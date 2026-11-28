@@ -46,7 +46,7 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
       - name: Dependency vulnerability audit
-        run: uvx pip-audit --strict --requirement <(uv export --frozen --no-dev --no-hashes)
+        run: uvx pip-audit --strict --requirement <(uv export --frozen --no-dev --no-hashes --no-emit-project)
 
   release-gate:
     if: startsWith(github.ref, 'refs/tags/v')

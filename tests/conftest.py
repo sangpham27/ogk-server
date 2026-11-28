@@ -4,9 +4,11 @@
 - ``migrated_db``: copies a database migrated to head once per session into the test's data dir.
 - ``fake_clock`` / ``ids``: deterministic time and identifiers.
 - ``app`` / ``client``: the real application with ``https://testserver`` so Secure cookies work.
-- ``@pytest.mark.red(story="USn")`` tests run as strict expected failures (an unexpected pass fails).
+- ``@pytest.mark.red(story="USn")`` tests run as strict expected failures.
+  An unexpected pass fails the test suite.
 - ``@pytest.mark.req(...)`` ids are validated against spec.md, and a traceability report is written
-  when ``OGK_TRACEABILITY_REPORT`` is set (consumed by scripts/check_traceability.py).
+  when ``OGK_TRACEABILITY_REPORT`` is set.
+  The report is consumed by ``scripts/check_traceability.py``.
 """
 
 from __future__ import annotations

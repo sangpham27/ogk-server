@@ -12,6 +12,7 @@ import asyncio
 import datetime as dt
 import logging
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 import anyio
@@ -138,8 +139,6 @@ class JobRunner:
         for task in self._tasks:
             task.cancel()
         for task in self._tasks:
-            try:
+            with suppress(asyncio.CancelledError):
                 await task
-            except (asyncio.CancelledError, Exception):  # noqa: PERF203 - shutdown path
-                pass
         self._tasks = []

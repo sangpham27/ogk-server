@@ -32,22 +32,26 @@ TRIGGERS = (
     BEGIN SELECT RAISE(ABORT, 'policy_audit_records is append-only'); END""",
     """CREATE TRIGGER policy_audit_records_no_delete BEFORE DELETE ON policy_audit_records
     WHEN NOT EXISTS (SELECT 1 FROM users WHERE id = OLD.parent_id AND status = 'PURGING')
-    BEGIN SELECT RAISE(ABORT, 'policy_audit_records is append-only (delete only while purging)'); END""",
+    BEGIN SELECT RAISE(ABORT,
+        'policy_audit_records is append-only (delete only while purging)'); END""",
     """CREATE TRIGGER admin_audit_records_no_update BEFORE UPDATE ON admin_audit_records
     BEGIN SELECT RAISE(ABORT, 'admin_audit_records is append-only'); END""",
     f"""CREATE TRIGGER admin_audit_records_retention_only BEFORE DELETE ON admin_audit_records
     WHEN OLD.occurred_at >= {RETENTION_WINDOW}
-    BEGIN SELECT RAISE(ABORT, 'admin_audit_records is append-only within the retention window'); END""",
+    BEGIN SELECT RAISE(ABORT,
+        'admin_audit_records is append-only within the retention window'); END""",
     """CREATE TRIGGER security_events_pseudonymize_only BEFORE UPDATE ON security_events
     WHEN NOT (NEW.id IS OLD.id AND NEW.type IS OLD.type AND NEW.occurred_at IS OLD.occurred_at
               AND NEW.source_ip_enc IS OLD.source_ip_enc AND NEW.reason_code IS OLD.reason_code
               AND NEW.created_at IS OLD.created_at
               AND (NEW.user_id IS OLD.user_id OR NEW.user_id IS NULL)
               AND (NEW.device_id IS OLD.device_id OR NEW.device_id IS NULL))
-    BEGIN SELECT RAISE(ABORT, 'security_events is append-only (only pseudonymization allowed)'); END""",
+    BEGIN SELECT RAISE(ABORT,
+        'security_events is append-only (only pseudonymization allowed)'); END""",
     f"""CREATE TRIGGER security_events_retention_only BEFORE DELETE ON security_events
     WHEN OLD.occurred_at >= {RETENTION_WINDOW}
-    BEGIN SELECT RAISE(ABORT, 'security_events is append-only within the retention window'); END""",
+    BEGIN SELECT RAISE(ABORT,
+        'security_events is append-only within the retention window'); END""",
 )
 TRIGGER_NAMES = (
     "policy_audit_records_no_update",
@@ -81,7 +85,8 @@ def upgrade() -> None:
         sa.Column("record_hash", sa.LargeBinary(length=32), nullable=False),
         sa.Column("created_at", ogk.platform.db.types.UtcDateTime(length=27), nullable=False),
         sa.CheckConstraint(
-            "action IN ('PARENT_PROVISIONED','PARENT_DISABLED','PARENT_ENABLED','PARENT_PURGED','TEMP_PASSWORD_RESET','CLASSIFICATION_CHANGED','EXEMPTION_CHANGED')",
+            "action IN ('PARENT_PROVISIONED','PARENT_DISABLED','PARENT_ENABLED',"
+            "'PARENT_PURGED','TEMP_PASSWORD_RESET','CLASSIFICATION_CHANGED','EXEMPTION_CHANGED')",
             name=op.f("ck_admin_audit_records_action"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_admin_audit_records")),
@@ -152,7 +157,8 @@ def upgrade() -> None:
         sa.Column("record_hash", sa.LargeBinary(length=32), nullable=False),
         sa.Column("created_at", ogk.platform.db.types.UtcDateTime(length=27), nullable=False),
         sa.CheckConstraint(
-            "action IN ('POLICY_CREATED','POLICY_PUBLISHED','OVERRIDE_CREATED','OVERRIDE_REMOVED','DATASET_CHANGED')",
+            "action IN ('POLICY_CREATED','POLICY_PUBLISHED','OVERRIDE_CREATED',"
+            "'OVERRIDE_REMOVED','DATASET_CHANGED')",
             name=op.f("ck_policy_audit_records_action"),
         ),
         sa.CheckConstraint(

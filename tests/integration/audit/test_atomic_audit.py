@@ -36,9 +36,10 @@ def env(tmp_path: Path) -> tuple[UnitOfWorkFactory, AuditRecorder, uuid.UUID]:
     with factory.write() as uow:
         uow.session.execute(
             text(
-                "INSERT INTO users (id, role, email_index, email_enc, display_name_enc, password_hash, "
-                "must_change_password, status, failed_login_count, password_changed_at, version, "
-                "created_at, updated_at) VALUES (:id, 'PARENT', :ix, x'00', x'00', 'h', 0, 'ACTIVE', 0, "
+                "INSERT INTO users (id, role, email_index, email_enc, display_name_enc, "
+                "password_hash, must_change_password, status, failed_login_count, "
+                "password_changed_at, version, created_at, updated_at) VALUES "
+                "(:id, 'PARENT', :ix, x'00', x'00', 'h', 0, 'ACTIVE', 0, "
                 ":ts, 1, :ts, :ts)"
             ),
             {"id": str(parent), "ix": uuid.uuid4().bytes * 2, "ts": "2026-11-29T08:00:00.000000Z"},
@@ -67,9 +68,14 @@ def _record(recorder: AuditRecorder, uow: object, parent: uuid.UUID, version: in
 
 def test_policy_change_is_recorded_in_the_callers_transaction(env) -> None:  # type: ignore[no-untyped-def]
     factory, recorder, parent = env
-    with pytest.raises(RuntimeError), factory.write() as uow:
-        _record(recorder, uow, parent, 1)
-        raise RuntimeError("business write failed")
+
+    def fail_transaction() -> None:
+        with factory.write() as uow:
+            _record(recorder, uow, parent, 1)
+            raise RuntimeError("business write failed")
+
+    with pytest.raises(RuntimeError):
+        fail_transaction()
     with factory.read() as uow:
         assert uow.session.execute(text("SELECT count(*) FROM policy_audit_records")).scalar() == 0
     with factory.write() as uow:
@@ -125,8 +131,9 @@ def test_database_check_rejects_parent_record_without_ip(env) -> None:  # type: 
     with pytest.raises(DBAPIError, match="CHECK"), factory.write() as uow:
         uow.session.execute(
             text(
-                "INSERT INTO policy_audit_records (id, parent_id, seq, child_id, policy_id, action, "
-                "actor_role, occurred_at, prev_hash, record_hash, created_at) VALUES (:id, :p, 1, :c, :pol, "
+                "INSERT INTO policy_audit_records (id, parent_id, seq, child_id, policy_id, "
+                "action, actor_role, occurred_at, prev_hash, record_hash, created_at) "
+                "VALUES (:id, :p, 1, :c, :pol, "
                 "'POLICY_CREATED', 'PARENT', :ts, x'00', x'00', :ts)"
             ),
             {
@@ -168,7 +175,7 @@ def test_audit_tables_reject_update_and_delete(env) -> None:  # type: ignore[no-
         "UPDATE security_events SET reason_code = 'x'",
         "DELETE FROM security_events",
     ):
-        with pytest.raises(DBAPIError, match="append-only|retention"), factory.write() as uow:
+        with pytest.raises(DBAPIError, match=r"append-only|retention"), factory.write() as uow:
             uow.session.execute(text(sql))
 
 

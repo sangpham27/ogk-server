@@ -43,7 +43,10 @@ def _quote(value: str) -> str:
 
 
 def write_env_file(path: Path, *, environment: str, force: bool = False) -> None:
-    """Write fresh keys into ``path``, keeping unrelated lines. Never overwrites without ``force``."""
+    """Write fresh keys into ``path``, keeping unrelated lines.
+
+    Never overwrites existing keys without ``force``.
+    """
     if environment == "production":
         raise KeysCliError("refusing to generate keys for production; supply them via secrets")
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []

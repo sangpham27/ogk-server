@@ -1,4 +1,7 @@
-"""SQLAlchemy implementation of the audit store. Source IPs are encrypted at rest (research R-12)."""
+"""SQLAlchemy audit store implementation.
+
+Source IPs are encrypted at rest (research R-12).
+"""
 
 from __future__ import annotations
 

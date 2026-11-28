@@ -38,7 +38,8 @@ ALLOWED_FIELDS = (
     "count",
     "details",
     "event",
-) + SENSITIVE_PARTS
+    *SENSITIVE_PARTS,
+)
 _STD_ATTRS = set(vars(logging.LogRecord("x", 0, "", 0, "", None, None))) | {"message", "asctime"}
 
 

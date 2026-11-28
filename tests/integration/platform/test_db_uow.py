@@ -39,16 +39,25 @@ def test_pragmas_are_applied(factory: UnitOfWorkFactory) -> None:
 
 
 def test_foreign_keys_are_enforced(factory: UnitOfWorkFactory) -> None:
-    with pytest.raises(Exception, match="FOREIGN KEY"), factory.write() as uow:
-        uow.session.execute(text("INSERT INTO child (id, parent_id) VALUES (1, 999)"))
+    def insert_orphan() -> None:
+        with factory.write() as uow:
+            uow.session.execute(text("INSERT INTO child (id, parent_id) VALUES (1, 999)"))
+
+    with pytest.raises(Exception, match="FOREIGN KEY"):
+        insert_orphan()
 
 
 def test_commit_and_rollback(factory: UnitOfWorkFactory) -> None:
     with factory.write() as uow:
         uow.session.execute(text("INSERT INTO t VALUES ('kept')"))
-    with pytest.raises(RuntimeError), factory.write() as uow:
-        uow.session.execute(text("INSERT INTO t VALUES ('rolled back')"))
-        raise RuntimeError("boom")
+
+    def fail_transaction() -> None:
+        with factory.write() as uow:
+            uow.session.execute(text("INSERT INTO t VALUES ('rolled back')"))
+            raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError):
+        fail_transaction()
     with factory.read() as uow:
         assert uow.session.execute(text("SELECT v FROM t")).scalars().all() == ["kept"]
 
@@ -60,9 +69,14 @@ def test_on_commit_runs_only_after_commit(factory: UnitOfWorkFactory) -> None:
         uow.on_commit(lambda: events.append("after"))
         assert events == []
     assert events == ["after"]
-    with pytest.raises(RuntimeError), factory.write() as uow:
-        uow.on_commit(lambda: events.append("never"))
-        raise RuntimeError("x")
+
+    def fail_transaction() -> None:
+        with factory.write() as uow:
+            uow.on_commit(lambda: events.append("never"))
+            raise RuntimeError("x")
+
+    with pytest.raises(RuntimeError):
+        fail_transaction()
     assert events == ["after"]
 
 

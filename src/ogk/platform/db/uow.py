@@ -101,7 +101,8 @@ class UnitOfWork:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        assert self._connection is not None and self._session is not None  # noqa: S101 - invariant
+        assert self._connection is not None
+        assert self._session is not None
         committed = False
         try:
             if exc_type is None:
