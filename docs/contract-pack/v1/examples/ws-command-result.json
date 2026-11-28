@@ -1,0 +1,17 @@
+{
+  "description": "agent -> server",
+  "validate": {
+    "ws": "command.result"
+  },
+  "payload": {
+    "type": "command.result",
+    "id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+    "ts": "2026-11-29T08:15:00.000Z",
+    "payload": {
+      "command_id": "3c9e6a10-7b2d-4f5e-9a1c-2d3e4f5a6b7c",
+      "outcome": "EXECUTED",
+      "executed_at": "2026-11-29T08:15:02.120Z",
+      "failure_code": null
+    }
+  }
+}

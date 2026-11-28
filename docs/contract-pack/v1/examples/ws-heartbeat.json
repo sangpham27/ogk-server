@@ -1,0 +1,20 @@
+{
+  "description": "agent -> server",
+  "validate": {
+    "ws": "heartbeat"
+  },
+  "payload": {
+    "type": "heartbeat",
+    "id": "8d5e2c1e-2b0e-4b8e-9a51-0f8f5b1d2a77",
+    "ts": "2026-11-29T08:15:00.000Z",
+    "payload": {
+      "applied_effective_revision": 42,
+      "state": "ACTIVE",
+      "agent_version": "1.0.0",
+      "usage": {
+        "local_date": "2026-11-29",
+        "used_sec": 3720
+      }
+    }
+  }
+}

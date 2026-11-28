@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ogk:ws",
+  "title": "OpenGuard Kids device WebSocket messages, protocol v1",
+  "description": "Machine-readable form of websocket-protocol.md §4–§6. Every message is an envelope; unknown keys are rejected.",
+  "$defs": {
+    "uuid": { "type": "string", "format": "uuid" },
+    "ts": { "type": "string", "format": "date-time" },
+    "localDate": { "type": "string", "format": "date" },
+    "usage": {
+      "type": "object", "additionalProperties": false, "required": ["local_date", "used_sec"],
+      "properties": { "local_date": { "$ref": "#/$defs/localDate" }, "used_sec": { "type": "integer", "minimum": 0, "maximum": 86400 } }
+    },
+    "envelope": {
+      "type": "object", "additionalProperties": false, "required": ["type", "id", "ts", "payload"],
+      "properties": { "type": { "type": "string" }, "id": { "$ref": "#/$defs/uuid" }, "ts": { "$ref": "#/$defs/ts" }, "payload": { "type": "object" } }
+    },
+    "heartbeat": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "type": { "const": "heartbeat" },
+        "payload": {
+          "type": "object", "additionalProperties": false,
+          "required": ["applied_effective_revision", "state", "agent_version", "usage"],
+          "properties": {
+            "applied_effective_revision": { "type": "integer", "minimum": 0 },
+            "state": { "enum": ["ACTIVE", "LOCKED", "QUOTA_LOCKED", "SCHEDULE_LOCKED", "IDLE"] },
+            "agent_version": { "type": "string", "maxLength": 32 },
+            "usage": { "$ref": "#/$defs/usage" },
+            "usage_backfill": { "type": "array", "maxItems": 7, "items": { "$ref": "#/$defs/usage" } }
+          }
+        }
+      }
+    },
+    "heartbeat.ack": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "type": { "const": "heartbeat.ack" },
+        "payload": {
+          "type": "object", "additionalProperties": false,
+          "required": ["in_reply_to", "server_time", "sync_required", "latest_effective_revision", "online_threshold_sec"],
+          "properties": {
+            "in_reply_to": { "$ref": "#/$defs/uuid" }, "server_time": { "$ref": "#/$defs/ts" },
+            "sync_required": { "type": "boolean" }, "latest_effective_revision": { "type": "integer", "minimum": 1 },
+            "online_threshold_sec": { "const": 180 }
+          }
+        }
+      }
+    },
+    "policy.updated": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "type": { "const": "policy.updated" },
+        "payload": { "type": "object", "additionalProperties": false, "required": ["effective_revision"],
+          "properties": { "effective_revision": { "type": "integer", "minimum": 1 } } }
+      }
+    },
+    "command.deliver": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "type": { "const": "command.deliver" },
+        "payload": {
+          "type": "object", "additionalProperties": false,
+          "required": ["command_id", "seq", "type", "grant_minutes", "created_at", "expires_at", "server_time"],
+          "properties": {
+            "command_id": { "$ref": "#/$defs/uuid" }, "seq": { "type": "integer", "minimum": 1 },
+            "type": { "enum": ["LOCK", "UNLOCK", "GRANT_EXTRA_TIME"] },
+            "grant_minutes": { "enum": [15, null] },
+            "created_at": { "$ref": "#/$defs/ts" }, "expires_at": { "$ref": "#/$defs/ts" }, "server_time": { "$ref": "#/$defs/ts" }
+          }
+        }
+      }
+    },
+    "command.ack": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "type": { "const": "command.ack" },
+        "payload": { "type": "object", "additionalProperties": false, "required": ["command_id", "seq"],
+          "properties": { "command_id": { "$ref": "#/$defs/uuid" }, "seq": { "type": "integer", "minimum": 1 } } }
+      }
+    },
+    "command.result": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "type": { "const": "command.result" },
+        "payload": {
+          "type": "object", "additionalProperties": false, "required": ["command_id", "outcome", "executed_at", "failure_code"],
+          "properties": {
+            "command_id": { "$ref": "#/$defs/uuid" }, "outcome": { "enum": ["EXECUTED", "FAILED"] },
+            "executed_at": { "$ref": "#/$defs/ts" },
+            "failure_code": { "enum": ["EXPIRED_ON_DEVICE", "SUPERSEDED_ON_DEVICE", "ENFORCEMENT_ERROR", "NOT_APPLICABLE", null] }
+          },
+          "if": { "properties": { "outcome": { "const": "FAILED" } } },
+          "then": { "properties": { "failure_code": { "type": "string" } } },
+          "else": { "properties": { "failure_code": { "type": "null" } } }
+        }
+      }
+    },
+    "deletion.instruction": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "type": { "const": "deletion.instruction" },
+        "payload": {
+          "type": "object", "additionalProperties": false,
+          "required": ["instruction_id", "deletion_request_id", "child_id", "range_start", "range_end"],
+          "properties": {
+            "instruction_id": { "$ref": "#/$defs/uuid" }, "deletion_request_id": { "$ref": "#/$defs/uuid" },
+            "child_id": { "$ref": "#/$defs/uuid" }, "range_start": { "anyOf": [{ "$ref": "#/$defs/ts" }, { "type": "null" }] },
+            "range_end": { "$ref": "#/$defs/ts" }
+          }
+        }
+      }
+    },
+    "deletion.confirm": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "type": { "const": "deletion.confirm" },
+        "payload": { "type": "object", "additionalProperties": false, "required": ["instruction_id", "deleted_at"],
+          "properties": { "instruction_id": { "$ref": "#/$defs/uuid" }, "deleted_at": { "$ref": "#/$defs/ts" } } }
+      }
+    }
+  }
+}

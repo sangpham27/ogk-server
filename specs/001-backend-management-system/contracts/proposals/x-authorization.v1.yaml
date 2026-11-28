@@ -1,0 +1,887 @@
+# APPLIED 2026-11-29 (P-3 approved): this mapping is now embedded in openapi.yaml, which is authoritative. Kept as the derivation record.
+# The authorization matrix test (T055) reads the embedded objects in openapi.yaml.
+# access: public|authenticated  principals: session|device|child_view  roles: PARENT|ADMIN
+# ownership: none|self_account|household|self_device|self_child  csrf: bool  optional: account_state, resource_state
+adminAddExemption:
+  method: POST
+  path: /admin/exempted-resources
+  previous_text: role ADMIN; admin-audited
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminCreateParent:
+  method: POST
+  path: /admin/parents
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminDeleteClassification:
+  method: DELETE
+  path: /admin/domain-classifications/{domain}
+  previous_text: role ADMIN; admin-audited
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminDisableParent:
+  method: POST
+  path: /admin/parents/{parent_id}/disable
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminEnableParent:
+  method: POST
+  path: /admin/parents/{parent_id}/enable
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminListAudit:
+  method: GET
+  path: /admin/audit-records
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminListClassifications:
+  method: GET
+  path: /admin/domain-classifications
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminListExemptions:
+  method: GET
+  path: /admin/exempted-resources
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminListParents:
+  method: GET
+  path: /admin/parents
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminListSecurityEvents:
+  method: GET
+  path: /admin/security-events
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminPurgeParent:
+  method: DELETE
+  path: /admin/parents/{parent_id}
+  previous_text: role ADMIN; account must be DISABLED
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    resource_state: disabled
+    roles:
+    - ADMIN
+adminPutClassification:
+  method: PUT
+  path: /admin/domain-classifications/{domain}
+  previous_text: role ADMIN; admin-audited
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminRemoveExemption:
+  method: DELETE
+  path: /admin/exempted-resources/{exemption_id}
+  previous_text: role ADMIN; admin-audited
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+adminResetTemporaryPassword:
+  method: POST
+  path: /admin/parents/{parent_id}/temporary-password
+  previous_text: role ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: none
+    principals:
+    - session
+    roles:
+    - ADMIN
+approveChildRequest:
+  method: POST
+  path: /child-requests/{request_id}/approve
+  previous_text: role PARENT; owner; request PENDING
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    resource_state: pending
+    roles:
+    - PARENT
+changePassword:
+  method: POST
+  path: /auth/password
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: self_account
+    principals:
+    - session
+    roles:
+    - PARENT
+    - ADMIN
+childViewCreateRequest:
+  method: POST
+  path: /child-view/requests
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewListRequests:
+  method: GET
+  path: /child-view/requests
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewMe:
+  method: GET
+  path: /child-view/me
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewPolicy:
+  method: GET
+  path: /child-view/policy
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewPolicyHistory:
+  method: GET
+  path: /child-view/policy-history
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewReportBlocked:
+  method: GET
+  path: /child-view/reports/blocked-counts
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewReportScreenTime:
+  method: GET
+  path: /child-view/reports/screen-time
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewReportTopApps:
+  method: GET
+  path: /child-view/reports/top-applications
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewReportTopDomains:
+  method: GET
+  path: /child-view/reports/top-domains
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+childViewScreenTime:
+  method: GET
+  path: /child-view/screen-time
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_child
+    principals:
+    - child_view
+    roles: []
+createChild:
+  method: POST
+  path: /children
+  previous_text: role PARENT
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+createEnrollmentCode:
+  method: POST
+  path: /children/{child_id}/enrollment-codes
+  previous_text: "role PARENT; owner; account ACTIVE; \u2264 3 active codes per parent"
+  x-authorization:
+    access: authenticated
+    account_state: active
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+deviceAckCommand:
+  method: POST
+  path: /device/commands/{command_id}/acknowledgements
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_device
+    principals:
+    - device
+    roles: []
+deviceCommandResult:
+  method: POST
+  path: /device/commands/{command_id}/results
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_device
+    principals:
+    - device
+    roles: []
+deviceConfirmDeletion:
+  method: POST
+  path: /device/deletion-instructions/{instruction_id}/confirmations
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_device
+    principals:
+    - device
+    roles: []
+deviceEnroll:
+  method: POST
+  path: /device/enrollments
+  previous_text: null
+  x-authorization:
+    access: public
+    csrf: false
+    ownership: none
+    principals: []
+    roles: []
+deviceGetPolicy:
+  method: GET
+  path: /device/policy
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_device
+    principals:
+    - device
+    roles: []
+deviceHeartbeat:
+  method: POST
+  path: /device/heartbeats
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_device
+    principals:
+    - device
+    roles: []
+deviceIssueChildViewToken:
+  method: POST
+  path: /device/child-view-tokens
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_device
+    principals:
+    - device
+    roles: []
+deviceRefresh:
+  method: POST
+  path: /device/tokens/refresh
+  previous_text: null
+  x-authorization:
+    access: public
+    csrf: false
+    ownership: none
+    principals: []
+    roles: []
+deviceUploadEvents:
+  method: POST
+  path: /device/event-batches
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_device
+    principals:
+    - device
+    roles: []
+getActivityDeletion:
+  method: GET
+  path: /activity-deletions/{deletion_id}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+getChild:
+  method: GET
+  path: /children/{child_id}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+getChildPolicy:
+  method: GET
+  path: /children/{child_id}/policy
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+getChildPolicyVersion:
+  method: GET
+  path: /children/{child_id}/policy/versions/{version}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+getChildRequest:
+  method: GET
+  path: /child-requests/{request_id}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+getCommand:
+  method: GET
+  path: /commands/{command_id}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+getDevice:
+  method: GET
+  path: /devices/{device_id}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+getDevicePolicy:
+  method: GET
+  path: /devices/{device_id}/policy
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+getMe:
+  method: GET
+  path: /parents/me
+  previous_text: role PARENT
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_account
+    principals:
+    - session
+    roles:
+    - PARENT
+getSession:
+  method: GET
+  path: /auth/session
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: self_account
+    principals:
+    - session
+    roles:
+    - PARENT
+    - ADMIN
+healthLive:
+  method: GET
+  path: /health/live
+  previous_text: null
+  x-authorization:
+    access: public
+    csrf: false
+    ownership: none
+    principals: []
+    roles: []
+healthReady:
+  method: GET
+  path: /health/ready
+  previous_text: null
+  x-authorization:
+    access: public
+    csrf: false
+    ownership: none
+    principals: []
+    roles: []
+issueCommand:
+  method: POST
+  path: /devices/{device_id}/commands
+  previous_text: role PARENT; owner; device ACTIVE. Admins forbidden.
+  x-authorization:
+    access: authenticated
+    account_state: active
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+listActivityDeletions:
+  method: GET
+  path: /children/{child_id}/activity-deletions
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+listCategories:
+  method: GET
+  path: /domain-categories
+  previous_text: role PARENT or ADMIN
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: none
+    principals:
+    - session
+    roles:
+    - PARENT
+    - ADMIN
+listChildDevices:
+  method: GET
+  path: /children/{child_id}/devices
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+listChildPolicyVersions:
+  method: GET
+  path: /children/{child_id}/policy/versions
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+listChildRequests:
+  method: GET
+  path: /children/{child_id}/requests
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+listChildren:
+  method: GET
+  path: /children
+  previous_text: role PARENT; scope parent_id = principal
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+listDeviceCommands:
+  method: GET
+  path: /devices/{device_id}/commands
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+listPolicyHistory:
+  method: GET
+  path: /children/{child_id}/policy-history
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+login:
+  method: POST
+  path: /auth/login
+  previous_text: null
+  x-authorization:
+    access: public
+    csrf: false
+    ownership: none
+    principals: []
+    roles: []
+logout:
+  method: POST
+  path: /auth/logout
+  previous_text: null
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: self_account
+    principals:
+    - session
+    roles:
+    - PARENT
+    - ADMIN
+lookupClassification:
+  method: GET
+  path: /domain-classifications/{domain}
+  previous_text: role PARENT
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: none
+    principals:
+    - session
+    roles:
+    - PARENT
+publishChildPolicy:
+  method: POST
+  path: /children/{child_id}/policy/versions
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+publishDevicePolicy:
+  method: POST
+  path: /devices/{device_id}/policy/versions
+  previous_text: role PARENT; owner; device ACTIVE
+  x-authorization:
+    access: authenticated
+    account_state: active
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+rejectChildRequest:
+  method: POST
+  path: /child-requests/{request_id}/reject
+  previous_text: role PARENT; owner; request PENDING
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    resource_state: pending
+    roles:
+    - PARENT
+removeDevice:
+  method: DELETE
+  path: /devices/{device_id}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+removeDeviceOverride:
+  method: DELETE
+  path: /devices/{device_id}/policy
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+renameDevice:
+  method: PATCH
+  path: /devices/{device_id}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+reportBlockedCounts:
+  method: GET
+  path: /children/{child_id}/reports/blocked-counts
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+reportScreenTime:
+  method: GET
+  path: /children/{child_id}/reports/screen-time
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+reportTopApps:
+  method: GET
+  path: /children/{child_id}/reports/top-applications
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+reportTopDomains:
+  method: GET
+  path: /children/{child_id}/reports/top-domains
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: false
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+requestActivityDeletion:
+  method: POST
+  path: /children/{child_id}/activity-deletions
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+revokeDevice:
+  method: POST
+  path: /devices/{device_id}/revoke
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+updateChild:
+  method: PATCH
+  path: /children/{child_id}
+  previous_text: role PARENT; owner
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: household
+    principals:
+    - session
+    roles:
+    - PARENT
+updateMe:
+  method: PATCH
+  path: /parents/me
+  previous_text: role PARENT
+  x-authorization:
+    access: authenticated
+    csrf: true
+    ownership: self_account
+    principals:
+    - session
+    roles:
+    - PARENT

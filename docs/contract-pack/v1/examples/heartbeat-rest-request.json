@@ -1,0 +1,21 @@
+{
+  "description": "POST /api/v1/device/heartbeats (REST fallback)",
+  "validate": {
+    "openapi": "Heartbeat"
+  },
+  "payload": {
+    "applied_effective_revision": 42,
+    "state": "ACTIVE",
+    "agent_version": "1.0.0",
+    "usage": {
+      "local_date": "2026-11-29",
+      "used_sec": 3720
+    },
+    "usage_backfill": [
+      {
+        "local_date": "2026-11-28",
+        "used_sec": 5400
+      }
+    ]
+  }
+}

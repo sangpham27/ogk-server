@@ -1,0 +1,78 @@
+# OpenGuard Kids — Backend
+
+Secure, privacy-preserving management backend for the OpenGuard Kids parental-control system. It
+connects administrator-provisioned parents, their children (through a restricted, device-based
+child view), and enrolled Windows agents.
+
+- **Specification and plan**: [`specs/001-backend-management-system/`](specs/001-backend-management-system/)
+- **Constitution**: [`.specify/memory/constitution.md`](.specify/memory/constitution.md)
+- **Privacy**: [PRIVACY.md](PRIVACY.md) · **Security**: [SECURITY.md](SECURITY.md) ·
+  **Architecture decisions**: [docs/adr/](docs/adr/)
+- **Contract Pack for external teams**: [docs/contract-pack/v1/](docs/contract-pack/v1/)
+
+## Architecture in one paragraph
+
+A modular monolith with Clean Architecture: 12 business modules under `src/ogk/modules/`, each
+exposing only a `public.py`. Modules form an acyclic layer order that import-linter enforces
+(`.importlinter`). The stack is FastAPI with synchronous SQLAlchemy 2.x on SQLite (WAL), run as
+**one Uvicorn process with one worker**. That process holds an in-memory WebSocket registry and
+in-process maintenance jobs. Policies are signed with Ed25519.
+
+## Local development
+
+Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync                                    # runtime + dev dependencies from uv.lock
+cp .env.example .env
+uv run ogk keys generate --env-file .env   # development keys only; refuses OGK_ENV=production
+uv run alembic upgrade head
+uv run ogk admin create --email admin@example.test
+uv run ogk serve --reload                  # HTTP on 127.0.0.1 only in development
+```
+
+## Testing and quality gates
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run lint-imports
+uv run pytest -m "not perf and not e2e_agent"        # random order (pytest-randomly)
+uv run python scripts/check_traceability.py --mode milestone
+```
+
+- **Test-first workflow**: tests are written first and tagged `@pytest.mark.red(story="USn")`. CI runs
+  them as strict expected failures: an unexpected pass fails the build. A finished story has no
+  `red` tests.
+- **Traceability**: each test declares the requirements it verifies with `@pytest.mark.req("FR-001")`.
+- **Coverage**: ≥ 80 % applies to implemented packages and to all of `src/ogk` at release.
+
+## Dependencies and their purpose
+
+| Package | Purpose |
+|---|---|
+| fastapi, uvicorn[standard] | HTTP and WebSocket API server |
+| pydantic, pydantic-settings | Request and response schemas; configuration validated at startup |
+| sqlalchemy, alembic | Persistence (SQLite WAL) and schema migrations |
+| argon2-cffi | Argon2id password hashing |
+| cryptography | AES-256-GCM field encryption, Ed25519 policy signing, HMAC |
+| tldextract | Registrable-domain validation from the bundled public-suffix list (no network) |
+| tzdata | IANA time zones on every platform |
+| dev: pytest, pytest-cov, pytest-randomly, hypothesis, httpx | Tests, coverage, order independence, property tests, HTTP client |
+| dev: ruff, mypy, import-linter | Lint and format, static typing, architecture contracts |
+| dev: jsonschema, pyyaml, types-pyyaml | Contract tests validating payloads against openapi.yaml |
+
+## Operations
+
+- **Single instance only.** Startup refuses `OGK_WORKERS` or `WEB_CONCURRENCY` other than 1, and
+  refuses to run if another process holds `<OGK_DATA_DIR>/ogk.instance.lock` (exit code 78). The
+  in-memory WebSocket registry and the background jobs are not designed for several workers or
+  replicas.
+- **SQLite has a single writer.** Writes use short `BEGIN IMMEDIATE` transactions with bounded
+  retries. A busy database returns 503 `DATABASE_BUSY`.
+- **TLS ≥ 1.2 is mandatory** for any network-facing deployment. Agents pin the server's public key
+  (SPKI).
+- **Backups are point-in-time.** Restore with `ogk backup restore`, which replays the deletion
+  journal before the server starts serving again. Deleted data is never served again.
+
+The full runbook is added as operational tasks complete (tasks.md T252).

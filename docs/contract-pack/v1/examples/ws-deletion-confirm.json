@@ -1,0 +1,15 @@
+{
+  "description": "agent -> server, only after local deletion",
+  "validate": {
+    "ws": "deletion.confirm"
+  },
+  "payload": {
+    "type": "deletion.confirm",
+    "id": "0d1e2f3a-4b5c-4d6e-9f7a-8b9c0d1e2f3a",
+    "ts": "2026-11-29T08:15:00.000Z",
+    "payload": {
+      "instruction_id": "5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f",
+      "deleted_at": "2026-11-29T08:16:00.000Z"
+    }
+  }
+}

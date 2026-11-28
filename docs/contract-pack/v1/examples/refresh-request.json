@@ -1,0 +1,11 @@
+{
+  "description": "POST /api/v1/device/tokens/refresh with header Idempotency-Key",
+  "validate": {
+    "openapi": "RefreshRequest"
+  },
+  "payload": {
+    "device_id": "6f1c2a8e-4d3b-4c5a-9e7f-1a2b3c4d5e6f",
+    "refresh_token": "EXAMPLE-ONLY-refresh-token-not-a-real-secret",
+    "device_fingerprint": "sha256:9f2c1e5b7a3d4c6e8f0a1b2c3d4e5f60"
+  }
+}

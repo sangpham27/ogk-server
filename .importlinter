@@ -1,0 +1,654 @@
+# Architecture contracts (research R-05, R-33 / ADR-0004, ADR-0017). Do not weaken without an ADR.
+[importlinter]
+root_package = ogk
+include_external_packages = True
+
+[importlinter:contract:module-layers]
+name = Business modules form an acyclic layer order (R-33)
+type = layers
+layers =
+    ogk.modules.device_gateway
+    ogk.modules.reporting
+    ogk.modules.activity | ogk.modules.child_requests
+    ogk.modules.commands | ogk.modules.privacy
+    ogk.modules.devices
+    ogk.modules.policies
+    ogk.modules.classification | ogk.modules.households
+    ogk.modules.identity
+    ogk.modules.audit
+
+[importlinter:contract:public-only-audit]
+name = audit may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.audit
+forbidden_modules =
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-identity]
+name = identity may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.identity
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-households]
+name = households may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.households
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-classification]
+name = classification may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.classification
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-policies]
+name = policies may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.policies
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-devices]
+name = devices may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.devices
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-commands]
+name = commands may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.commands
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-privacy]
+name = privacy may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.privacy
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-activity]
+name = activity may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.activity
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-child_requests]
+name = child_requests may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.child_requests
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-reporting]
+name = reporting may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.reporting
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.device_gateway.application
+    ogk.modules.device_gateway.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:public-only-device_gateway]
+name = device_gateway may use other modules only through their public.py
+type = forbidden
+source_modules =
+    ogk.modules.device_gateway
+forbidden_modules =
+    ogk.modules.audit.domain
+    ogk.modules.audit.application
+    ogk.modules.audit.infrastructure
+    ogk.modules.audit.presentation
+    ogk.modules.identity.domain
+    ogk.modules.identity.application
+    ogk.modules.identity.infrastructure
+    ogk.modules.identity.presentation
+    ogk.modules.households.domain
+    ogk.modules.households.application
+    ogk.modules.households.infrastructure
+    ogk.modules.households.presentation
+    ogk.modules.classification.domain
+    ogk.modules.classification.application
+    ogk.modules.classification.infrastructure
+    ogk.modules.classification.presentation
+    ogk.modules.policies.domain
+    ogk.modules.policies.application
+    ogk.modules.policies.infrastructure
+    ogk.modules.policies.presentation
+    ogk.modules.devices.domain
+    ogk.modules.devices.application
+    ogk.modules.devices.infrastructure
+    ogk.modules.devices.presentation
+    ogk.modules.commands.domain
+    ogk.modules.commands.application
+    ogk.modules.commands.infrastructure
+    ogk.modules.commands.presentation
+    ogk.modules.privacy.domain
+    ogk.modules.privacy.application
+    ogk.modules.privacy.infrastructure
+    ogk.modules.privacy.presentation
+    ogk.modules.activity.domain
+    ogk.modules.activity.application
+    ogk.modules.activity.infrastructure
+    ogk.modules.activity.presentation
+    ogk.modules.child_requests.domain
+    ogk.modules.child_requests.application
+    ogk.modules.child_requests.infrastructure
+    ogk.modules.child_requests.presentation
+    ogk.modules.reporting.application
+    ogk.modules.reporting.infrastructure
+    ogk.modules.reporting.presentation
+allow_indirect_imports = True
+
+[importlinter:contract:module-internal-layers]
+name = Inside each module: presentation/infrastructure -> application -> domain
+type = layers
+containers =
+    ogk.modules.audit
+    ogk.modules.identity
+    ogk.modules.households
+    ogk.modules.classification
+    ogk.modules.policies
+    ogk.modules.devices
+    ogk.modules.commands
+    ogk.modules.privacy
+    ogk.modules.activity
+    ogk.modules.child_requests
+    ogk.modules.reporting
+    ogk.modules.device_gateway
+layers =
+    (presentation) | (infrastructure)
+    (application)
+    (domain)
+
+[importlinter:contract:pure-domain]
+name = Domain layers do not depend on frameworks
+type = forbidden
+source_modules =
+    ogk.modules.audit.domain
+    ogk.modules.identity.domain
+    ogk.modules.households.domain
+    ogk.modules.classification.domain
+    ogk.modules.policies.domain
+    ogk.modules.devices.domain
+    ogk.modules.commands.domain
+    ogk.modules.privacy.domain
+    ogk.modules.activity.domain
+    ogk.modules.child_requests.domain
+    ogk.shared.domain
+forbidden_modules =
+    fastapi
+    starlette
+    sqlalchemy
+    pydantic
+    alembic
+allow_indirect_imports = True
+

@@ -126,9 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     docs = _available_docs(paths)
 
     try:
-        tasks_template_content = resolve_template_content(
-            "tasks-template", paths.repo_root
-        )
+        tasks_template_content = resolve_template_content("tasks-template", paths.repo_root)
     except TemplateResolutionError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

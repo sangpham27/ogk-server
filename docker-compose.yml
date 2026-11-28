@@ -1,0 +1,22 @@
+# Single-service deployment (research R-02). No additional infrastructure.
+services:
+  ogk:
+    build: .
+    image: ogk-server:local
+    env_file: .env
+    environment:
+      OGK_ENV: production
+      OGK_DATA_DIR: /data
+      OGK_TLS_CERT: /certs/server.crt
+      OGK_TLS_KEY: /certs/server.key
+      OGK_WORKERS: "1"
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./data:/data
+      - ./certs:/certs:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    stop_grace_period: 15s

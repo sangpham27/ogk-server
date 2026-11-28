@@ -1,0 +1,1688 @@
+openapi: 3.1.0
+info:
+  title: OpenGuard Kids Backend API
+  version: 1.0.0
+  description: |
+    REST contract for the OpenGuard Kids backend (spec 001-backend-management-system).
+
+    **Identity boundaries** (research R-08, R-10, R-11). Each route family accepts exactly one identity:
+    - `/auth/**`, `/parents/**`, `/children/**`, `/devices/**`, `/commands/**`, `/child-requests/**`,
+      `/activity-deletions/**` → **parent session** (cookie `ogk_session` + `X-CSRF-Token` on unsafe methods).
+    - `/admin/**` → **admin session** (same cookie mechanism, role ADMIN). Admins can never read household data
+      or issue commands.
+    - `/device/**` → **device access token** (Bearer, kind ACCESS).
+    - `/child-view/**` → **child-view token** (Bearer, kind CHILD_VIEW), issued only through `/device/child-view-tokens`.
+    - `/health/**` → unauthenticated, reveals no sensitive details.
+
+    **x-authorization** (structured, one object per operation): `access` (public|authenticated), `principals`
+    (session|device|child_view), `roles` (PARENT|ADMIN, session only), `ownership` (none|self_account|household|
+    self_device|self_child), `csrf`, and optional `account_state` / `resource_state`. The authorization matrix test reads it.
+
+    **Ownership**: every household resource is loaded with an OwnerScope predicate (R-28). Resources of another
+    household return `404 NOT_FOUND` (existence hiding).
+
+    **Errors**: every non-2xx response uses `ErrorResponse`. Submitted values are never echoed.
+
+    **Pagination**: list endpoints use `limit` (1–100, default 50) + opaque `cursor`; responses carry `next_cursor`.
+
+    **Idempotency** (research R-31): endpoints marked `x-idempotent: key` accept `Idempotency-Key` (UUID). The key
+    and a hash of the request body are persisted on the created row, so the guarantee survives restarts. Replaying
+    the same key and body (same principal) for as long as the created resource exists (≥ 24 h) returns `200` with the
+    resource's current state and the header `Idempotent-Replayed: true`. No second effect occurs. The same key with a
+    different body returns `422 IDEMPOTENCY_KEY_REUSED`. `/device/tokens/refresh` uses a 60 s grace re-issue
+    instead (agent-sync-protocol §4).
+
+    WebSocket protocol: see `websocket-protocol.md`. Agent behavior: see `agent-sync-protocol.md`.
+servers:
+  - url: https://ogk.example.test/api/v1
+tags:
+  - name: health
+  - name: auth
+  - name: admin
+  - name: parents
+  - name: children
+  - name: enrollment
+  - name: devices
+  - name: policies
+  - name: commands
+  - name: child-requests
+  - name: reports
+  - name: audit
+  - name: privacy
+  - name: device
+    description: Agent-facing endpoints (device identity).
+  - name: child-view
+    description: Child-facing read endpoints and request submission (child-view identity).
+
+security: []
+
+paths:
+  # ───────────────────────────── health ─────────────────────────────
+  /health/live:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      operationId: healthLive
+      x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
+      responses:
+        '200': { description: Process alive, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
+  /health/ready:
+    get:
+      tags: [health]
+      summary: Readiness probe (DB reachable, migrations at head, keys loaded)
+      operationId: healthReady
+      x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
+      responses:
+        '200': { description: Ready, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
+        '503': { description: Not ready (no internal detail), content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
+
+  # ───────────────────────────── auth ─────────────────────────────
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Sign in (parent or admin)
+      operationId: login
+      x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
+      description: |
+        Sets `ogk_session` cookie (HttpOnly, Secure, SameSite=Lax, 12 h absolute). Returns CSRF token.
+        IP rate limit 20/15 min. Five consecutive failures lock the account for 15 min (FR-003/004).
+        Unknown e-mail and wrong password are indistinguishable.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LoginRequest' } } }
+      responses:
+        '200':
+          description: Signed in
+          headers:
+            Set-Cookie: { schema: { type: string }, description: 'ogk_session=…; HttpOnly; Secure; SameSite=Lax; Path=/api' }
+          content: { application/json: { schema: { $ref: '#/components/schemas/SessionInfo' } } }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '423': { $ref: '#/components/responses/AccountLocked' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Sign out (server-side session revocation)
+      operationId: logout
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT, ADMIN], ownership: self_account, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      responses:
+        '204': { description: Session revoked, cookie cleared }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/CsrfFailed' }
+  /auth/session:
+    get:
+      tags: [auth]
+      summary: Current session info (re-issues CSRF token)
+      operationId: getSession
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT, ADMIN], ownership: self_account, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      responses:
+        '200': { description: Session, content: { application/json: { schema: { $ref: '#/components/schemas/SessionInfo' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/password:
+    post:
+      tags: [auth]
+      summary: Change own password (required after first login with temporary password)
+      operationId: changePassword
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT, ADMIN], ownership: self_account, csrf: true }
+      description: Revokes all other sessions of the user. New password 10–128 chars, ≠ e-mail, ≠ current.
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PasswordChangeRequest' } } }
+      responses:
+        '204': { description: Password changed }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '403': { $ref: '#/components/responses/CsrfFailed' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  # ───────────────────────────── admin ─────────────────────────────
+  /admin/parents:
+    post:
+      tags: [admin]
+      summary: Provision a parent account (FR-010)
+      operationId: adminCreateParent
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
+      description: |
+        Not replayable. The one-time temporary password is never stored in plaintext. A duplicate e-mail returns
+        409 EMAIL_ALREADY_EXISTS; use `/temporary-password` to issue a new temporary password.
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ParentProvisionRequest' } } }
+      responses:
+        '201': { description: Created; temporary password shown once, content: { application/json: { schema: { $ref: '#/components/schemas/ParentProvisioned' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [admin]
+      summary: List parent accounts (account metadata only — no household data)
+      operationId: adminListParents
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/ParentAccountPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/parents/{parent_id}/disable:
+    post:
+      tags: [admin]
+      summary: Disable parent account (FR-087)
+      description: Revokes all parent sessions and refuses sign-in, pairing codes and every parent action. Household devices keep authenticating and enforcing policy. Admin-audited.
+      operationId: adminDisableParent
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ParentId' } ]
+      responses:
+        '200': { description: Disabled, content: { application/json: { schema: { $ref: '#/components/schemas/ParentAccount' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/parents/{parent_id}/enable:
+    post:
+      tags: [admin]
+      summary: Re-enable parent account (FR-087; admin-audited)
+      operationId: adminEnableParent
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ParentId' } ]
+      responses:
+        '200': { description: Enabled, content: { application/json: { schema: { $ref: '#/components/schemas/ParentAccount' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/parents/{parent_id}/temporary-password:
+    post:
+      tags: [admin]
+      summary: Reset to a new temporary password (72 h, must change at next login)
+      operationId: adminResetTemporaryPassword
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ParentId' } ]
+      responses:
+        '200': { description: New temporary password (shown once), content: { application/json: { schema: { $ref: '#/components/schemas/TemporaryPassword' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/parents/{parent_id}:
+    delete:
+      tags: [admin]
+      summary: Purge a disabled parent account and all household data (FR-088)
+      description: |
+        Irreversible. 409 ACCOUNT_NOT_DISABLED if the account is active. Revokes all household device credentials
+        immediately (WS close 4403), deletes all household data in chunks, unlinks security events, writes an admin
+        audit record and a deletion-journal entry (R-32). The admin never receives household content.
+      operationId: adminPurgeParent
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true, resource_state: disabled }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ParentId' } ]
+      responses:
+        '202': { description: Purge started }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/domain-classifications:
+    get:
+      tags: [admin]
+      summary: List classification dataset
+      operationId: adminListClassifications
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/CategoryCode' } }
+        - { name: q, in: query, schema: { type: string, maxLength: 253 }, description: Domain prefix search }
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/ClassificationPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/domain-classifications/{domain}:
+    put:
+      tags: [admin]
+      summary: Create or change a domain's category (bumps classification revision → affected devices re-sync)
+      operationId: adminPutClassification
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { name: domain, in: path, required: true, schema: { $ref: '#/components/schemas/RegistrableDomain' } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [category], properties: { category: { $ref: '#/components/schemas/CategoryCode' } } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Classification' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [admin]
+      summary: Remove classification (domain becomes UNCLASSIFIED)
+      operationId: adminDeleteClassification
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { name: domain, in: path, required: true, schema: { $ref: '#/components/schemas/RegistrableDomain' } } ]
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/exempted-resources:
+    get:
+      tags: [admin]
+      summary: List permanently exempted resources
+      operationId: adminListExemptions
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      responses:
+        '200': { description: List, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ExemptedResource' } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin]
+      summary: Add exempted resource (bumps exemption revision)
+      operationId: adminAddExemption
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ExemptedResourceCreate' } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/ExemptedResource' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/exempted-resources/{exemption_id}:
+    delete:
+      tags: [admin]
+      summary: Remove exempted resource (bumps exemption revision)
+      operationId: adminRemoveExemption
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { name: exemption_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } } ]
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/audit-records:
+    get:
+      tags: [admin, audit]
+      summary: Administrative audit trail (no household content)
+      operationId: adminListAudit
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/AdminAuditPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/security-events:
+    get:
+      tags: [admin, audit]
+      summary: Security events (operational; codes only, IPs decrypted for admin)
+      operationId: adminListSecurityEvents
+      x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { name: type, in: query, schema: { type: string, pattern: '^[A-Z_]{3,40}$' } }
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/SecurityEventPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ───────────────────────────── parents ─────────────────────────────
+  /parents/me:
+    get:
+      tags: [parents]
+      summary: Own account profile
+      operationId: getMe
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: self_account, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      responses:
+        '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/ParentProfile' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    patch:
+      tags: [parents]
+      summary: Update own display name
+      operationId: updateMe
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: self_account, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [display_name], properties: { display_name: { $ref: '#/components/schemas/DisplayName' } } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/ParentProfile' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  # ───────────────────────────── children ─────────────────────────────
+  /children:
+    get:
+      tags: [children]
+      summary: List own children
+      operationId: listChildren
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/ChildPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [children]
+      summary: Create child profile (also creates default child policy v1 — FR-012, FR-034)
+      operationId: createChild
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      x-idempotent: key
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChildCreate' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Child' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /children/{child_id}:
+    get:
+      tags: [children]
+      summary: Get child profile
+      operationId: getChild
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' } ]
+      responses:
+        '200': { description: Child, content: { application/json: { schema: { $ref: '#/components/schemas/Child' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [children]
+      summary: Update child profile (optimistic concurrency)
+      operationId: updateChild
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChildUpdate' } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Child' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /children/{child_id}/devices:
+    get:
+      tags: [children, devices]
+      summary: List devices of a child, with derived connectivity (FR-014)
+      operationId: listChildDevices
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters:
+        - { $ref: '#/components/parameters/ChildId' }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, REVOKED, REMOVED] } }
+      responses:
+        '200': { description: Devices, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Device' } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── enrollment ─────────────────────────────
+  /children/{child_id}/enrollment-codes:
+    post:
+      tags: [enrollment]
+      summary: Generate an 8-character pairing code valid for 10 minutes (FR-016/017)
+      operationId: createEnrollmentCode
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true, account_state: active }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EnrollmentCodeRequest' } } }
+      responses:
+        '201': { description: Code (plaintext shown once), content: { application/json: { schema: { $ref: '#/components/schemas/EnrollmentCode' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  # ───────────────────────────── devices (parent) ─────────────────────────────
+  /devices/{device_id}:
+    get:
+      tags: [devices]
+      summary: Device details and status (online/stale derived — FR-045..047)
+      operationId: getDevice
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      responses:
+        '200': { description: Device, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [devices]
+      summary: Rename device
+      operationId: renameDevice
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [name, version], properties: { name: { type: string, minLength: 1, maxLength: 64 }, version: { type: integer, minimum: 1 } } } } }
+      responses:
+        '200': { description: Renamed, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [devices]
+      summary: Remove device (revokes credentials, closes WS 4403, status REMOVED)
+      operationId: removeDevice
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /devices/{device_id}/revoke:
+    post:
+      tags: [devices]
+      summary: Revoke device credentials immediately (FR-021/022)
+      operationId: revokeDevice
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      responses:
+        '200': { description: Revoked, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ───────────────────────────── policies ─────────────────────────────
+  /children/{child_id}/policy:
+    get:
+      tags: [policies]
+      summary: Current child-level policy (latest version)
+      operationId: getChildPolicy
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' } ]
+      responses:
+        '200': { description: Policy, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyView' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /children/{child_id}/policy/versions:
+    get:
+      tags: [policies]
+      summary: List child policy versions
+      operationId: listChildPolicyVersions
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyVersionPage' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [policies]
+      summary: Publish a new version of the child policy (validated, versioned, audited atomically)
+      operationId: publishChildPolicy
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      description: |
+        Optimistic concurrency via `expected_version` (FR-041). Validation per FR-024..038 (schedule 336 slots,
+        quotas 0–1440, rule formats, all six categories, exact exemption conflict → 422 EXEMPTION_CONFLICT).
+        On success: new PolicyVersion + policy audit record in the same transaction; affected devices'
+        effective_revision incremented; `policy.updated` pushed after commit.
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPublishRequest' } } }
+      responses:
+        '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPublishResult' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PolicyVersionConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /children/{child_id}/policy/versions/{version}:
+    get:
+      tags: [policies]
+      summary: Get a specific child policy version
+      operationId: getChildPolicyVersion
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
+      responses:
+        '200': { description: Version, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyView' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /devices/{device_id}/policy:
+    get:
+      tags: [policies]
+      summary: Effective policy source for the device (override if any, else child policy) and effective revision
+      operationId: getDevicePolicy
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      responses:
+        '200': { description: Effective policy info, content: { application/json: { schema: { $ref: '#/components/schemas/DevicePolicyView' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [policies]
+      summary: Remove device override (device reverts to child policy; effective_revision increments; audited)
+      operationId: removeDeviceOverride
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      responses:
+        '204': { description: Override removed }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /devices/{device_id}/policy/versions:
+    post:
+      tags: [policies]
+      summary: Create or publish a device-level override version (expected_version 0 creates the override)
+      operationId: publishDevicePolicy
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true, account_state: active }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPublishRequest' } } }
+      responses:
+        '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPublishResult' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PolicyVersionConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /domain-categories:
+    get:
+      tags: [policies]
+      summary: The six website categories with dataset counts
+      operationId: listCategories
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT, ADMIN], ownership: none, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      responses:
+        '200': { description: Categories, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Category' } } } } }
+  /domain-classifications/{domain}:
+    get:
+      tags: [policies]
+      summary: Look up a domain's category (for parents building rules)
+      operationId: lookupClassification
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: none, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { name: domain, in: path, required: true, schema: { $ref: '#/components/schemas/RegistrableDomain' } } ]
+      responses:
+        '200': { description: Classification (UNCLASSIFIED if absent), content: { application/json: { schema: { $ref: '#/components/schemas/Classification' } } } }
+
+  # ───────────────────────────── commands ─────────────────────────────
+  /devices/{device_id}/commands:
+    post:
+      tags: [commands]
+      summary: Issue LOCK / UNLOCK / GRANT_EXTRA_TIME (FR-056..062)
+      operationId: issueCommand
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true, account_state: active }
+      description: |
+        Persisted as PENDING then pushed over WS after commit. LOCK/UNLOCK supersede older non-terminal
+        LOCK/UNLOCK. Expiry: LOCK/UNLOCK +10 min; GRANT_EXTRA_TIME next local midnight (child time zone).
+      x-idempotent: key
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CommandCreate' } } }
+      responses:
+        '201': { description: Command created, content: { application/json: { schema: { $ref: '#/components/schemas/Command' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [commands]
+      summary: List commands for a device
+      operationId: listDeviceCommands
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/DeviceId' }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/CommandPage' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /commands/{command_id}:
+    get:
+      tags: [commands]
+      summary: Command status (EXECUTED only after agent confirmation)
+      operationId: getCommand
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { name: command_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } } ]
+      responses:
+        '200': { description: Command, content: { application/json: { schema: { $ref: '#/components/schemas/Command' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── child requests (parent) ─────────────────────────────
+  /children/{child_id}/requests:
+    get:
+      tags: [child-requests]
+      summary: List a child's requests (filter by status)
+      operationId: listChildRequests
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters:
+        - { $ref: '#/components/parameters/ChildId' }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/RequestStatus' } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequestPage' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /child-requests/{request_id}:
+    get:
+      tags: [child-requests]
+      summary: Get request
+      operationId: getChildRequest
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/RequestId' } ]
+      responses:
+        '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /child-requests/{request_id}/approve:
+    post:
+      tags: [child-requests]
+      summary: Approve (ADDITIONAL_TIME atomically creates exactly one 15-minute GRANT_EXTRA_TIME command)
+      operationId: approveChildRequest
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true, resource_state: pending }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/RequestId' } ]
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: '#/components/schemas/DecisionRequest' } } }
+      responses:
+        '200': { description: Approved, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'REQUEST_ALREADY_RESOLVED, REQUEST_EXPIRED, or TARGET_DEVICE_INACTIVE', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /child-requests/{request_id}/reject:
+    post:
+      tags: [child-requests]
+      summary: Reject request
+      operationId: rejectChildRequest
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true, resource_state: pending }
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/RequestId' } ]
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: '#/components/schemas/DecisionRequest' } } }
+      responses:
+        '200': { description: Rejected, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'REQUEST_ALREADY_RESOLVED or REQUEST_EXPIRED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  # ───────────────────────────── reports (parent) ─────────────────────────────
+  /children/{child_id}/reports/screen-time:
+    get:
+      tags: [reports]
+      summary: Daily or weekly screen time per device and summed (heartbeat-reported, research R-25)
+      operationId: reportScreenTime
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/Period' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/ScreenTimeReport' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /children/{child_id}/reports/top-applications:
+    get:
+      tags: [reports]
+      summary: Top 10 applications by running time (not screen time)
+      operationId: reportTopApps
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/TopApplicationsReport' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /children/{child_id}/reports/top-domains:
+    get:
+      tags: [reports]
+      summary: Top 10 domains by DNS lookup count (never duration)
+      operationId: reportTopDomains
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/TopDomainsReport' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /children/{child_id}/reports/blocked-counts:
+    get:
+      tags: [reports]
+      summary: Blocked application and website event counts per day
+      operationId: reportBlockedCounts
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/BlockedCountsReport' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── audit (parent) ─────────────────────────────
+  /children/{child_id}/policy-history:
+    get:
+      tags: [audit]
+      summary: Policy change history for the child (child and device policies)
+      operationId: listPolicyHistory
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/DeviceFilter' }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyAuditPage' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── privacy ─────────────────────────────
+  /children/{child_id}/activity-deletions:
+    post:
+      tags: [privacy]
+      summary: Request deletion of a child's activity data (all or range) — FR-079..082
+      operationId: requestActivityDeletion
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      x-idempotent: key
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequestCreate' } } }
+      responses:
+        '202': { description: Accepted; server deletion in progress, device instructions issued, content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [privacy]
+      summary: List deletion requests for the child
+      operationId: listActivityDeletions
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequestPage' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /activity-deletions/{deletion_id}:
+    get:
+      tags: [privacy]
+      summary: Deletion request with per-device confirmation status
+      operationId: getActivityDeletion
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
+      security: [ { sessionCookie: [] } ]
+      parameters: [ { name: deletion_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } } ]
+      responses:
+        '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── device (agent) ─────────────────────────────
+  /device/enrollments:
+    post:
+      tags: [device, enrollment]
+      summary: Enroll with a pairing code (unauthenticated; IP rate limited 10/10 min)
+      operationId: deviceEnroll
+      x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EnrollmentRequest' } } }
+      responses:
+        '201': { description: Enrolled, content: { application/json: { schema: { $ref: '#/components/schemas/EnrollmentResult' } } } }
+        '400': { description: PAIRING_CODE_INVALID (unknown, expired and consumed are indistinguishable), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: DEVICE_ALREADY_ENROLLED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /device/tokens/refresh:
+    post:
+      tags: [device]
+      summary: Rotate refresh token and issue new access token (reuse detection)
+      description: |
+        Retry recovery is persisted (`rotation_key` on the rotated credential). Presenting the previous refresh token
+        with the same Idempotency-Key within 60 s, while the successor is unused, revokes the unused successor and
+        issues a fresh pair. Any other reuse returns 401 REFRESH_REUSED and revokes the family.
+        Rate limit: 30 requests per 10 minutes per device (429 RATE_LIMITED with Retry-After).
+      operationId: deviceRefresh
+      x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
+      x-idempotent: grace re-issue (60 s, persisted; agent-sync-protocol §4)
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RefreshRequest' } } }
+      responses:
+        '200': { description: New tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { description: REFRESH_INVALID or REFRESH_REUSED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { $ref: '#/components/responses/DeviceRevoked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /device/policy:
+    get:
+      tags: [device]
+      summary: Signed effective policy document (Ed25519; anti-rollback effective_revision)
+      operationId: deviceGetPolicy
+      x-authorization: { access: authenticated, principals: [device], roles: [], ownership: self_device, csrf: false }
+      security: [ { deviceBearer: [] } ]
+      parameters: [ { name: If-None-Match, in: header, schema: { type: string, example: '"rev-43"' } } ]
+      responses:
+        '200': { description: Signed policy, headers: { ETag: { schema: { type: string } } }, content: { application/json: { schema: { $ref: '#/components/schemas/SignedPolicy' } } } }
+        '304': { description: Unchanged }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/DeviceRevoked' }
+  /device/heartbeats:
+    post:
+      tags: [device]
+      summary: Heartbeat (REST fallback for WS) — status, usage, revision compare, pending work
+      operationId: deviceHeartbeat
+      x-authorization: { access: authenticated, principals: [device], roles: [], ownership: self_device, csrf: false }
+      security: [ { deviceBearer: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Heartbeat' } } }
+      responses:
+        '200': { description: Heartbeat result, content: { application/json: { schema: { $ref: '#/components/schemas/HeartbeatResult' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/DeviceRevoked' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /device/event-batches:
+    post:
+      tags: [device]
+      summary: Upload activity events (partial acceptance, event-level idempotency, commit-before-ack)
+      operationId: deviceUploadEvents
+      x-authorization: { access: authenticated, principals: [device], roles: [], ownership: self_device, csrf: false }
+      security: [ { deviceBearer: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EventBatch' } } }
+      responses:
+        '200': { description: Per-event results (after commit), content: { application/json: { schema: { $ref: '#/components/schemas/EventBatchResult' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/DeviceRevoked' }
+        '413': { description: BATCH_TOO_LARGE, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '422': { description: MALFORMED_BATCH, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DatabaseBusy' }
+  /device/commands/{command_id}/acknowledgements:
+    post:
+      tags: [device]
+      summary: Acknowledge command (idempotent)
+      operationId: deviceAckCommand
+      x-authorization: { access: authenticated, principals: [device], roles: [], ownership: self_device, csrf: false }
+      security: [ { deviceBearer: [] } ]
+      parameters: [ { name: command_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } } ]
+      responses:
+        '200': { description: Current status, content: { application/json: { schema: { $ref: '#/components/schemas/CommandStatusResponse' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /device/commands/{command_id}/results:
+    post:
+      tags: [device]
+      summary: Report execution result (idempotent; ignored if command already terminal)
+      operationId: deviceCommandResult
+      x-authorization: { access: authenticated, principals: [device], roles: [], ownership: self_device, csrf: false }
+      security: [ { deviceBearer: [] } ]
+      parameters: [ { name: command_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CommandResult' } } }
+      responses:
+        '200': { description: Current status, content: { application/json: { schema: { $ref: '#/components/schemas/CommandStatusResponse' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /device/deletion-instructions/{instruction_id}/confirmations:
+    post:
+      tags: [device, privacy]
+      summary: Confirm agent-side deletion (only path to CONFIRMED)
+      operationId: deviceConfirmDeletion
+      x-authorization: { access: authenticated, principals: [device], roles: [], ownership: self_device, csrf: false }
+      security: [ { deviceBearer: [] } ]
+      parameters: [ { name: instruction_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [deleted_at], properties: { deleted_at: { $ref: '#/components/schemas/Timestamp' } } } } }
+      responses:
+        '200': { description: Confirmed (or already confirmed) }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /device/child-view-tokens:
+    post:
+      tags: [device, child-view]
+      summary: Issue a 15-minute child-view token for the Tray UI (device token never leaves the agent service)
+      operationId: deviceIssueChildViewToken
+      x-authorization: { access: authenticated, principals: [device], roles: [], ownership: self_device, csrf: false }
+      security: [ { deviceBearer: [] } ]
+      responses:
+        '201': { description: Token, content: { application/json: { schema: { $ref: '#/components/schemas/ChildViewToken' } } } }
+        '403': { $ref: '#/components/responses/DeviceRevoked' }
+
+  # ───────────────────────────── child view ─────────────────────────────
+  /child-view/me:
+    get:
+      tags: [child-view]
+      summary: Own minimal profile and the current device
+      operationId: childViewMe
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      responses:
+        '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/ChildViewProfile' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /child-view/screen-time:
+    get:
+      tags: [child-view]
+      summary: Remaining and used screen time per own device today (FR-028)
+      operationId: childViewScreenTime
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      responses:
+        '200': { description: Remaining time, content: { application/json: { schema: { $ref: '#/components/schemas/RemainingTime' } } } }
+  /child-view/policy:
+    get:
+      tags: [child-view]
+      summary: Policy applied to this device in readable form with block reasons (FR-031, FR-037)
+      operationId: childViewPolicy
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      responses:
+        '200': { description: Policy, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyView' } } } }
+  /child-view/policy-history:
+    get:
+      tags: [child-view, audit]
+      summary: History of own applicable policies (source IP redacted — G-4)
+      operationId: childViewPolicyHistory
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyAuditPage' } } } }
+  /child-view/reports/screen-time:
+    get:
+      tags: [child-view, reports]
+      summary: Same report as the parent's, scoped to self (FR-072)
+      operationId: childViewReportScreenTime
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Period' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/ScreenTimeReport' } } } }
+  /child-view/reports/top-applications:
+    get:
+      tags: [child-view, reports]
+      summary: Same as parent report, scoped to self
+      operationId: childViewReportTopApps
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      parameters: [ { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/TopApplicationsReport' } } } }
+  /child-view/reports/top-domains:
+    get:
+      tags: [child-view, reports]
+      summary: Same as parent report, scoped to self
+      operationId: childViewReportTopDomains
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      parameters: [ { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/TopDomainsReport' } } } }
+  /child-view/reports/blocked-counts:
+    get:
+      tags: [child-view, reports]
+      summary: Same as parent report, scoped to self
+      operationId: childViewReportBlocked
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      parameters: [ { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/BlockedCountsReport' } } } }
+  /child-view/requests:
+    get:
+      tags: [child-view, child-requests]
+      summary: Own requests and decisions (FR-067)
+      operationId: childViewListRequests
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      security: [ { childViewBearer: [] } ]
+      parameters: [ { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' } ]
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequestPage' } } } }
+    post:
+      tags: [child-view, child-requests]
+      summary: Submit ADDITIONAL_TIME or BLOCKED_SITE request (origin device = token's device; ≤ 3 pending per type)
+      operationId: childViewCreateRequest
+      x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
+      x-idempotent: key
+      security: [ { childViewBearer: [] } ]
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequestCreate' } } }
+      responses:
+        '201': { description: Submitted, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequest' } } } }
+        '409': { description: TOO_MANY_PENDING_REQUESTS, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ogk_session
+      description: Parent or admin server-side session (12 h absolute).
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Synchronizer CSRF token; required on POST/PUT/PATCH/DELETE with sessionCookie.
+    deviceBearer:
+      type: http
+      scheme: bearer
+      description: Opaque device ACCESS token (15 min). Rejected on child-view, parent and admin routes.
+    childViewBearer:
+      type: http
+      scheme: bearer
+      description: Opaque CHILD_VIEW token (15 min), bound to child_id + device_id, read-only plus request submission.
+
+  parameters:
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    Cursor: { name: cursor, in: query, schema: { type: string, maxLength: 512 } }
+    From: { name: from, in: query, schema: { $ref: '#/components/schemas/Timestamp' } }
+    To: { name: to, in: query, schema: { $ref: '#/components/schemas/Timestamp' } }
+    FromDate: { name: from, in: query, required: true, schema: { $ref: '#/components/schemas/LocalDate' }, description: Child-local date, inclusive }
+    ToDate: { name: to, in: query, required: true, schema: { $ref: '#/components/schemas/LocalDate' }, description: Child-local date, inclusive; range ≤ 92 days }
+    Period: { name: period, in: query, required: true, schema: { type: string, enum: [daily, weekly] } }
+    DeviceFilter: { name: device_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' }, description: Must belong to the scoped child }
+    ParentId: { name: parent_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+    ChildId: { name: child_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+    DeviceId: { name: device_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+    RequestId: { name: request_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+
+  responses:
+    ValidationError: { description: VALIDATION_FAILED (field paths only, values not echoed), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    Unauthenticated: { description: 'UNAUTHENTICATED / TOKEN_EXPIRED / TOKEN_INVALID / SESSION_EXPIRED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    InvalidCredentials: { description: INVALID_CREDENTIALS, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    AccountLocked: { description: ACCOUNT_LOCKED (Retry-After set), headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    Forbidden: { description: 'FORBIDDEN / PASSWORD_CHANGE_REQUIRED / ROLE_NOT_PERMITTED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    CsrfFailed: { description: CSRF_FAILED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    DeviceRevoked: { description: DEVICE_REVOKED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    NotFound: { description: NOT_FOUND (also for other households' resources), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    Conflict: { description: 'CONFLICT (version mismatch, state transition not allowed, duplicate)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    PolicyVersionConflict: { description: POLICY_VERSION_CONFLICT (details include current_version), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    RateLimited: { description: RATE_LIMITED, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    DatabaseBusy: { description: DATABASE_BUSY (retryable), headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+
+  schemas:
+    # ── primitives ──
+    Uuid: { type: string, format: uuid }
+    Timestamp: { type: string, format: date-time, description: 'RFC 3339 UTC, e.g. 2026-11-29T08:15:00.000Z' }
+    LocalDate: { type: string, format: date }
+    DisplayName: { type: string, minLength: 1, maxLength: 64 }
+    Password: { type: string, minLength: 10, maxLength: 128, writeOnly: true }
+    RegistrableDomain: { type: string, maxLength: 253, pattern: '^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$', description: 'Lowercase IDNA A-label; server additionally checks it equals its eTLD+1' }
+    Hostname: { type: string, maxLength: 253, pattern: '^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$' }
+    CategoryCode: { type: string, enum: [EDUCATION, ENTERTAINMENT, SOCIAL_NETWORKING, GAMING, AGE_INAPPROPRIATE, UNCLASSIFIED] }
+    AgeBand: { type: string, enum: [UNDER_6, AGE_6_11, AGE_12_14, AGE_15_17] }
+    RequestStatus: { type: string, enum: [PENDING, APPROVED, REJECTED, EXPIRED] }
+    CommandType: { type: string, enum: [LOCK, UNLOCK, GRANT_EXTRA_TIME] }
+    CommandStatus: { type: string, enum: [PENDING, DELIVERED, ACKNOWLEDGED, EXECUTED, FAILED, EXPIRED, SUPERSEDED] }
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: { type: string, pattern: '^[A-Z][A-Z0-9_]+$', example: POLICY_VERSION_CONFLICT }
+            message: { type: string }
+            request_id: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string, description: 'JSON path, e.g. content.schedule_slots' }
+                  issue: { type: string, description: 'Machine code, e.g. LENGTH_MUST_BE_336' }
+                  context: { type: object, additionalProperties: true, description: 'Safe server-side values only (e.g. current_version)' }
+
+    HealthStatus:
+      type: object
+      required: [status]
+      properties: { status: { type: string, enum: [ok, unavailable] } }
+
+    # ── auth ──
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties: { email: { type: string, format: email, maxLength: 254 }, password: { type: string, minLength: 1, maxLength: 128, writeOnly: true } }
+    SessionInfo:
+      type: object
+      required: [user_id, role, csrf_token, expires_at, must_change_password]
+      properties:
+        user_id: { $ref: '#/components/schemas/Uuid' }
+        role: { type: string, enum: [PARENT, ADMIN] }
+        csrf_token: { type: string }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+        must_change_password: { type: boolean }
+    PasswordChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties: { current_password: { type: string, maxLength: 128, writeOnly: true }, new_password: { $ref: '#/components/schemas/Password' } }
+
+    # ── admin ──
+    ParentProvisionRequest:
+      type: object
+      additionalProperties: false
+      required: [email, display_name]
+      properties: { email: { type: string, format: email, maxLength: 254 }, display_name: { $ref: '#/components/schemas/DisplayName' } }
+    ParentAccount:
+      type: object
+      required: [id, email, display_name, status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        email: { type: string }
+        display_name: { type: string }
+        status: { type: string, enum: [ACTIVE, DISABLED, PURGING] }
+        must_change_password: { type: boolean }
+        locked_until: { oneOf: [ { $ref: '#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+      description: Account metadata only. Never contains children, devices or activity data.
+    TemporaryPassword:
+      type: object
+      required: [temporary_password, expires_at]
+      properties: { temporary_password: { type: string, readOnly: true }, expires_at: { $ref: '#/components/schemas/Timestamp' } }
+    ParentProvisioned:
+      allOf:
+        - { $ref: '#/components/schemas/ParentAccount' }
+        - { type: object, required: [temporary_password, temporary_password_expires_at], properties: { temporary_password: { type: string }, temporary_password_expires_at: { $ref: '#/components/schemas/Timestamp' } } }
+    ParentAccountPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/ParentAccount' } }, next_cursor: { type: [string, 'null'] } } }
+    Classification:
+      type: object
+      required: [domain, category]
+      properties: { domain: { $ref: '#/components/schemas/RegistrableDomain' }, category: { $ref: '#/components/schemas/CategoryCode' }, updated_at: { $ref: '#/components/schemas/Timestamp' } }
+    ClassificationPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/Classification' } }, next_cursor: { type: [string, 'null'] } } }
+    Category:
+      type: object
+      required: [code, label, classified_domains]
+      properties: { code: { $ref: '#/components/schemas/CategoryCode' }, label: { type: string }, classified_domains: { type: integer } }
+    ExemptedResourceCreate:
+      type: object
+      additionalProperties: false
+      required: [kind, value, purpose, label]
+      properties:
+        kind: { type: string, enum: [EXE_NAME, SHA256, DOMAIN] }
+        value: { type: string, maxLength: 253 }
+        include_subdomains: { type: boolean, default: false }
+        purpose: { type: string, enum: [EDUCATION, EMERGENCY] }
+        label: { type: string, maxLength: 100 }
+    ExemptedResource:
+      allOf: [ { $ref: '#/components/schemas/ExemptedResourceCreate' }, { type: object, required: [id], properties: { id: { $ref: '#/components/schemas/Uuid' } } } ]
+    AdminAuditRecord:
+      type: object
+      required: [id, actor_user_id, action, target_type, occurred_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        actor_user_id: { $ref: '#/components/schemas/Uuid' }
+        action: { type: string }
+        target_type: { type: string }
+        target_id: { type: string }
+        occurred_at: { $ref: '#/components/schemas/Timestamp' }
+        source_ip: { type: string }
+        previous_value: {}
+        new_value: {}
+    AdminAuditPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminAuditRecord' } }, next_cursor: { type: [string, 'null'] } } }
+    SecurityEvent:
+      type: object
+      required: [id, type, occurred_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        type: { type: string }
+        user_id: { type: [string, 'null'], format: uuid }
+        device_id: { type: [string, 'null'], format: uuid }
+        occurred_at: { $ref: '#/components/schemas/Timestamp' }
+        source_ip: { type: [string, 'null'] }
+        reason_code: { type: [string, 'null'] }
+    SecurityEventPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/SecurityEvent' } }, next_cursor: { type: [string, 'null'] } } }
+
+    # ── parents / children ──
+    ParentProfile:
+      type: object
+      required: [id, email, display_name]
+      properties: { id: { $ref: '#/components/schemas/Uuid' }, email: { type: string }, display_name: { type: string } }
+    ChildCreate:
+      type: object
+      additionalProperties: false
+      required: [display_name, age_band, time_zone]
+      properties:
+        display_name: { $ref: '#/components/schemas/DisplayName' }
+        age_band: { $ref: '#/components/schemas/AgeBand' }
+        time_zone: { type: string, maxLength: 64, description: IANA time zone, validated server-side }
+    ChildUpdate:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        display_name: { $ref: '#/components/schemas/DisplayName' }
+        age_band: { $ref: '#/components/schemas/AgeBand' }
+        time_zone: { type: string, maxLength: 64 }
+        version: { type: integer, minimum: 1 }
+    Child:
+      type: object
+      required: [id, display_name, age_band, time_zone, version, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        display_name: { type: string }
+        age_band: { $ref: '#/components/schemas/AgeBand' }
+        time_zone: { type: string }
+        device_count: { type: integer }
+        version: { type: integer }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    ChildPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/Child' } }, next_cursor: { type: [string, 'null'] } } }
+
+    # ── enrollment / devices ──
+    EnrollmentCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [consent_acknowledged, consent_text_version]
+      properties:
+        consent_acknowledged: { type: boolean, const: true }
+        consent_text_version: { type: string, pattern: '^v[0-9]+(\.[0-9]+)?$' }
+    EnrollmentCode:
+      type: object
+      required: [code, expires_at, child_id]
+      properties:
+        code: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$', description: Shown once; not retrievable later }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+        child_id: { $ref: '#/components/schemas/Uuid' }
+    Device:
+      type: object
+      required: [id, child_id, name, status, enrolled_at, connectivity]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        child_id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, REVOKED, REMOVED] }
+        agent_version: { type: string }
+        os_version: { type: string }
+        enrolled_at: { $ref: '#/components/schemas/Timestamp' }
+        consent: { type: object, properties: { given_at: { $ref: '#/components/schemas/Timestamp' }, text_version: { type: string } } }
+        version: { type: integer }
+        connectivity:
+          type: object
+          required: [online, stale]
+          properties:
+            online: { type: boolean }
+            stale: { type: boolean, description: True when no heartbeat within 180 s; last-known values below are not current }
+            last_heartbeat_at: { type: [string, 'null'], format: date-time }
+            reported_state: { type: [string, 'null'], enum: [ACTIVE, LOCKED, QUOTA_LOCKED, SCHEDULE_LOCKED, IDLE, null] }
+            applied_effective_revision: { type: [integer, 'null'] }
+            latest_effective_revision: { type: integer }
+            used_today_sec: { type: [integer, 'null'] }
+            remaining_today_sec: { type: [integer, 'null'] }
+
+    # ── policies ──
+    AppRule:
+      type: object
+      additionalProperties: false
+      required: [action, match_type, value, reason]
+      properties:
+        action: { type: string, enum: [ALLOW, BLOCK] }
+        match_type: { type: string, enum: [EXE_NAME, SHA256] }
+        value: { type: string, maxLength: 128, description: 'EXE_NAME: lowercase *.exe; SHA256: 64 lowercase hex' }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+    DomainRule:
+      type: object
+      additionalProperties: false
+      required: [action, domain, include_subdomains, reason]
+      properties:
+        action: { type: string, enum: [ALLOW, BLOCK] }
+        domain: { $ref: '#/components/schemas/Hostname' }
+        include_subdomains: { type: boolean }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+    PolicyContent:
+      type: object
+      additionalProperties: false
+      required: [weekday_quota_min, weekend_quota_min, schedule_slots, safesearch_enabled, categories, applications, domains]
+      properties:
+        weekday_quota_min: { type: integer, minimum: 0, maximum: 1440 }
+        weekend_quota_min: { type: integer, minimum: 0, maximum: 1440 }
+        schedule_slots: { type: string, pattern: '^[01]{336}$', description: '7×48 half-hour slots, Monday first, "1" = permitted' }
+        safesearch_enabled: { type: boolean }
+        categories:
+          type: object
+          additionalProperties: false
+          required: [EDUCATION, ENTERTAINMENT, SOCIAL_NETWORKING, GAMING, AGE_INAPPROPRIATE, UNCLASSIFIED]
+          properties:
+            EDUCATION: { type: string, enum: [ALLOW, BLOCK] }
+            ENTERTAINMENT: { type: string, enum: [ALLOW, BLOCK] }
+            SOCIAL_NETWORKING: { type: string, enum: [ALLOW, BLOCK] }
+            GAMING: { type: string, enum: [ALLOW, BLOCK] }
+            AGE_INAPPROPRIATE: { type: string, enum: [ALLOW, BLOCK] }
+            UNCLASSIFIED: { type: string, enum: [ALLOW, BLOCK] }
+        applications: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/AppRule' } }
+        domains: { type: array, maxItems: 1000, items: { $ref: '#/components/schemas/DomainRule' } }
+    PolicyPublishRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version, content]
+      properties:
+        expected_version: { type: integer, minimum: 0, description: 'Current version the edit is based on (0 = create device override)' }
+        content: { $ref: '#/components/schemas/PolicyContent' }
+    PolicyWarning:
+      type: object
+      required: [code]
+      properties: { code: { type: string, enum: [EXEMPTION_PRESERVED] }, field: { type: string }, exemption_label: { type: string } }
+    PolicyView:
+      type: object
+      required: [policy_id, scope, version, content, created_at]
+      properties:
+        policy_id: { $ref: '#/components/schemas/Uuid' }
+        scope: { type: string, enum: [CHILD, DEVICE] }
+        version: { type: integer }
+        content: { $ref: '#/components/schemas/PolicyContent' }
+        warning_thresholds_min: { type: array, items: { type: integer }, example: [10, 5, 1] }
+        grace_period_sec: { type: integer, example: 60 }
+        exemptions: { type: array, items: { $ref: '#/components/schemas/ExemptedResource' } }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    PolicyPublishResult:
+      type: object
+      required: [policy, warnings, affected_devices]
+      properties:
+        policy: { $ref: '#/components/schemas/PolicyView' }
+        warnings: { type: array, items: { $ref: '#/components/schemas/PolicyWarning' } }
+        affected_devices: { type: array, items: { type: object, properties: { device_id: { $ref: '#/components/schemas/Uuid' }, effective_revision: { type: integer } } } }
+    PolicyVersionPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/PolicyView' } }, next_cursor: { type: [string, 'null'] } } }
+    DevicePolicyView:
+      type: object
+      required: [device_id, source, effective_revision]
+      properties:
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        source: { $ref: '#/components/schemas/PolicyView' }
+        has_override: { type: boolean }
+        effective_revision: { type: integer }
+        applied_effective_revision: { type: [integer, 'null'] }
+
+    # ── commands ──
+    CommandCreate:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties: { type: { $ref: '#/components/schemas/CommandType' } }
+    Command:
+      type: object
+      required: [id, device_id, type, seq, status, origin, created_at, expires_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        type: { $ref: '#/components/schemas/CommandType' }
+        grant_minutes: { type: [integer, 'null'], enum: [15, null] }
+        seq: { type: integer }
+        status: { $ref: '#/components/schemas/CommandStatus' }
+        origin: { type: string, enum: [PARENT, CHILD_REQUEST] }
+        child_request_id: { type: [string, 'null'], format: uuid }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+        delivered_at: { type: [string, 'null'], format: date-time }
+        acknowledged_at: { type: [string, 'null'], format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        failure_code: { type: [string, 'null'] }
+    CommandPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/Command' } }, next_cursor: { type: [string, 'null'] } } }
+    CommandResult:
+      type: object
+      additionalProperties: false
+      required: [outcome, executed_at]
+      properties:
+        outcome: { type: string, enum: [EXECUTED, FAILED] }
+        executed_at: { $ref: '#/components/schemas/Timestamp' }
+        failure_code: { type: [string, 'null'], enum: [EXPIRED_ON_DEVICE, SUPERSEDED_ON_DEVICE, ENFORCEMENT_ERROR, NOT_APPLICABLE, null] }
+    CommandStatusResponse:
+      type: object
+      required: [command_id, status]
+      properties: { command_id: { $ref: '#/components/schemas/Uuid' }, status: { $ref: '#/components/schemas/CommandStatus' } }
+
+    # ── child requests ──
+    ChildRequestCreate:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: { type: string, enum: [ADDITIONAL_TIME, BLOCKED_SITE] }
+        domain: { $ref: '#/components/schemas/Hostname' }
+      description: domain required iff type = BLOCKED_SITE.
+    DecisionRequest:
+      type: object
+      additionalProperties: false
+      properties: { note: { type: string, maxLength: 200 } }
+    ChildRequest:
+      type: object
+      required: [id, child_id, device_id, type, status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        child_id: { $ref: '#/components/schemas/Uuid' }
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        type: { type: string, enum: [ADDITIONAL_TIME, BLOCKED_SITE] }
+        domain: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/RequestStatus' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        decided_at: { type: [string, 'null'], format: date-time }
+        decision_note: { type: [string, 'null'] }
+        grant_command: { oneOf: [ { $ref: '#/components/schemas/CommandStatusResponse' }, { type: 'null' } ], description: For approved ADDITIONAL_TIME — independent lifecycle }
+    ChildRequestPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChildRequest' } }, next_cursor: { type: [string, 'null'] } } }
+
+    # ── reports ──
+    ScreenTimeReport:
+      type: object
+      required: [child_id, period, from, to, time_zone, rows, notes]
+      properties:
+        child_id: { $ref: '#/components/schemas/Uuid' }
+        period: { type: string, enum: [daily, weekly] }
+        from: { $ref: '#/components/schemas/LocalDate' }
+        to: { $ref: '#/components/schemas/LocalDate' }
+        time_zone: { type: string }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [bucket_start, per_device, sum_of_devices_sec]
+            properties:
+              bucket_start: { $ref: '#/components/schemas/LocalDate' }
+              per_device: { type: array, items: { type: object, properties: { device_id: { $ref: '#/components/schemas/Uuid' }, used_sec: { type: integer }, quota_sec: { type: [integer, 'null'] } } } }
+              sum_of_devices_sec: { type: integer }
+        notes: { type: array, items: { type: string }, example: ['SUM_COUNTS_SIMULTANEOUS_USE_TWICE'] }
+    TopApplicationsReport:
+      type: object
+      required: [items, metric]
+      properties:
+        metric: { type: string, const: APPLICATION_RUNNING_TIME_SEC, description: Overlapping running time — not screen time }
+        items: { type: array, maxItems: 10, items: { type: object, properties: { application: { type: string }, running_time_sec: { type: integer }, launches: { type: integer } } } }
+    TopDomainsReport:
+      type: object
+      required: [items, metric]
+      properties:
+        metric: { type: string, const: DNS_LOOKUP_COUNT, description: Count of lookups — never a duration }
+        items: { type: array, maxItems: 10, items: { type: object, properties: { domain: { type: string }, lookups: { type: integer } } } }
+    BlockedCountsReport:
+      type: object
+      required: [rows]
+      properties:
+        rows: { type: array, items: { type: object, properties: { date: { $ref: '#/components/schemas/LocalDate' }, blocked_app_events: { type: integer }, blocked_domain_events: { type: integer } } } }
+        totals: { type: object, properties: { blocked_app_events: { type: integer }, blocked_domain_events: { type: integer } } }
+
+    # ── audit ──
+    PolicyAuditRecord:
+      type: object
+      required: [id, action, occurred_at, actor_role, policy_id]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        action: { type: string, enum: [POLICY_CREATED, POLICY_PUBLISHED, OVERRIDE_CREATED, OVERRIDE_REMOVED, DATASET_CHANGED] }
+        policy_id: { $ref: '#/components/schemas/Uuid' }
+        device_id: { type: [string, 'null'], format: uuid }
+        policy_version: { type: [integer, 'null'] }
+        actor_user_id: { type: [string, 'null'], format: uuid, description: 'Null in child-view responses for ADMIN actors (anonymized)' }
+        actor_role: { type: string, enum: [PARENT, ADMIN, SYSTEM] }
+        occurred_at: { $ref: '#/components/schemas/Timestamp' }
+        source_ip: { type: [string, 'null'], description: Omitted (null) in child-view responses }
+        previous_value: { oneOf: [ { $ref: '#/components/schemas/PolicyContent' }, { type: 'null' } ] }
+        new_value: { oneOf: [ { $ref: '#/components/schemas/PolicyContent' }, { type: 'null' } ] }
+    PolicyAuditPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/PolicyAuditRecord' } }, next_cursor: { type: [string, 'null'] } } }
+
+    # ── privacy ──
+    DeletionRequestCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        range_start: { $ref: '#/components/schemas/Timestamp' }
+        range_end: { $ref: '#/components/schemas/Timestamp' }
+      description: Omit both to delete all activity data of the child; range_start < range_end ≤ now.
+    DeletionRequest:
+      type: object
+      required: [id, child_id, server_status, devices, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        child_id: { $ref: '#/components/schemas/Uuid' }
+        range_start: { type: [string, 'null'], format: date-time }
+        range_end: { type: [string, 'null'], format: date-time }
+        server_status: { type: string, enum: [IN_PROGRESS, COMPLETED] }
+        server_completed_at: { type: [string, 'null'], format: date-time }
+        devices:
+          type: array
+          items: { type: object, properties: { device_id: { $ref: '#/components/schemas/Uuid' }, status: { type: string, enum: [PENDING, DELIVERED, CONFIRMED, UNCONFIRMABLE] }, confirmed_at: { type: [string, 'null'], format: date-time } } }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    DeletionRequestPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/DeletionRequest' } }, next_cursor: { type: [string, 'null'] } } }
+
+    # ── device (agent) ──
+    EnrollmentRequest:
+      type: object
+      additionalProperties: false
+      required: [pairing_code, device_fingerprint, device_name, agent_version, os_version]
+      properties:
+        pairing_code: { type: string, minLength: 8, maxLength: 9, description: 'Case-insensitive; "-" ignored' }
+        device_fingerprint: { type: string, minLength: 16, maxLength: 128, writeOnly: true }
+        device_name: { type: string, minLength: 1, maxLength: 64 }
+        agent_version: { type: string, maxLength: 32 }
+        os_version: { type: string, maxLength: 64 }
+    TokenPair:
+      type: object
+      required: [access_token, access_expires_at, refresh_token, refresh_expires_at, server_time]
+      properties:
+        access_token: { type: string }
+        access_expires_at: { $ref: '#/components/schemas/Timestamp' }
+        refresh_token: { type: string }
+        refresh_expires_at: { $ref: '#/components/schemas/Timestamp' }
+        server_time: { $ref: '#/components/schemas/Timestamp' }
+    EnrollmentResult:
+      allOf:
+        - { $ref: '#/components/schemas/TokenPair' }
+        - type: object
+          required: [device_id, child_id, policy_signing_public_key, signing_key_id, heartbeat_interval_sec]
+          properties:
+            device_id: { $ref: '#/components/schemas/Uuid' }
+            child_id: { $ref: '#/components/schemas/Uuid' }
+            policy_signing_public_key: { type: string, description: Ed25519 raw public key, base64 }
+            signing_key_id: { type: string }
+            heartbeat_interval_sec: { type: integer, const: 60 }
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [device_id, refresh_token, device_fingerprint]
+      properties:
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        refresh_token: { type: string, writeOnly: true }
+        device_fingerprint: { type: string, minLength: 16, maxLength: 128, writeOnly: true }
+    SignedPolicy:
+      type: object
+      required: [document, signature, signing_key_id, effective_revision]
+      properties:
+        document: { type: string, contentEncoding: base64, description: Canonical JSON bytes (agent-sync-protocol §5) }
+        signature: { type: string, contentEncoding: base64 }
+        signing_key_id: { type: string }
+        effective_revision: { type: integer }
+    UsageReport:
+      type: object
+      additionalProperties: false
+      required: [local_date, used_sec]
+      properties: { local_date: { $ref: '#/components/schemas/LocalDate' }, used_sec: { type: integer, minimum: 0, maximum: 86400 } }
+    Heartbeat:
+      type: object
+      additionalProperties: false
+      required: [applied_effective_revision, state, agent_version, usage]
+      properties:
+        applied_effective_revision: { type: integer, minimum: 0 }
+        state: { type: string, enum: [ACTIVE, LOCKED, QUOTA_LOCKED, SCHEDULE_LOCKED, IDLE] }
+        agent_version: { type: string, maxLength: 32 }
+        usage: { $ref: '#/components/schemas/UsageReport' }
+        usage_backfill: { type: array, maxItems: 7, items: { $ref: '#/components/schemas/UsageReport' } }
+    HeartbeatResult:
+      type: object
+      required: [server_time, sync_required, latest_effective_revision, commands, deletion_instructions, next_heartbeat_sec]
+      properties:
+        server_time: { $ref: '#/components/schemas/Timestamp' }
+        sync_required: { type: boolean }
+        latest_effective_revision: { type: integer }
+        commands: { type: array, items: { $ref: '#/components/schemas/DeliveredCommand' } }
+        deletion_instructions: { type: array, items: { $ref: '#/components/schemas/DeletionInstruction' } }
+        next_heartbeat_sec: { type: integer, const: 60 }
+    DeliveredCommand:
+      type: object
+      required: [command_id, seq, type, created_at, expires_at]
+      properties:
+        command_id: { $ref: '#/components/schemas/Uuid' }
+        seq: { type: integer }
+        type: { $ref: '#/components/schemas/CommandType' }
+        grant_minutes: { type: [integer, 'null'] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+    DeletionInstruction:
+      type: object
+      required: [instruction_id, deletion_request_id, child_id, range_end]
+      properties:
+        instruction_id: { $ref: '#/components/schemas/Uuid' }
+        deletion_request_id: { $ref: '#/components/schemas/Uuid' }
+        child_id: { $ref: '#/components/schemas/Uuid' }
+        range_start: { type: [string, 'null'], format: date-time }
+        range_end: { $ref: '#/components/schemas/Timestamp' }
+    ActivityEvent:
+      type: object
+      additionalProperties: false
+      description: Exactly the seven permitted fields (Constitution VII). Any other key → per-event REJECTED PROHIBITED_FIELD.
+      required: [ts, device_id, child_id, type, subject, duration_sec, policy_id]
+      properties:
+        ts: { $ref: '#/components/schemas/Timestamp' }
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        child_id: { $ref: '#/components/schemas/Uuid' }
+        type: { type: string, enum: [app_start, app_stop, domain_query, blocked_app, blocked_domain, quota_warning, locked, unlock_request, override_granted] }
+        subject: { type: string, maxLength: 253, description: Application name or registrable domain only }
+        duration_sec: { type: integer, minimum: 0, maximum: 86400 }
+        policy_id: { $ref: '#/components/schemas/Uuid' }
+    EventEnvelope:
+      type: object
+      additionalProperties: false
+      required: [event_id, event]
+      properties:
+        event_id: { $ref: '#/components/schemas/Uuid' }
+        event: { type: object, description: 'Validated per event against ActivityEvent so one bad event does not fail the batch' }
+    EventBatch:
+      type: object
+      additionalProperties: false
+      required: [batch_id, events]
+      properties:
+        batch_id: { $ref: '#/components/schemas/Uuid' }
+        events: { type: array, minItems: 1, maxItems: 500, items: { $ref: '#/components/schemas/EventEnvelope' } }
+    EventBatchResult:
+      type: object
+      required: [batch_id, summary, results]
+      properties:
+        batch_id: { $ref: '#/components/schemas/Uuid' }
+        summary: { type: object, properties: { accepted: { type: integer }, duplicate: { type: integer }, discarded: { type: integer }, rejected: { type: integer } } }
+        results:
+          type: array
+          items:
+            type: object
+            required: [event_id, outcome]
+            properties:
+              event_id: { $ref: '#/components/schemas/Uuid' }
+              outcome: { type: string, enum: [ACCEPTED, DUPLICATE, DISCARDED, REJECTED] }
+              reason: { type: [string, 'null'], enum: [PROHIBITED_FIELD, MISSING_FIELD, DEVICE_MISMATCH, CHILD_MISMATCH, INVALID_TYPE, TS_IN_FUTURE, INVALID_TS, INVALID_DURATION, INVALID_SUBJECT, UNKNOWN_POLICY, RETENTION_EXPIRED, DELETED_RANGE, null] }
+    ChildViewToken:
+      type: object
+      required: [token, expires_at]
+      properties: { token: { type: string }, expires_at: { $ref: '#/components/schemas/Timestamp' } }
+
+    # ── child view ──
+    ChildViewProfile:
+      type: object
+      required: [child_id, display_name, device_id, time_zone]
+      properties:
+        child_id: { $ref: '#/components/schemas/Uuid' }
+        display_name: { type: string }
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        device_name: { type: string }
+        time_zone: { type: string }
+    RemainingTime:
+      type: object
+      required: [local_date, devices]
+      properties:
+        local_date: { $ref: '#/components/schemas/LocalDate' }
+        devices:
+          type: array
+          items: { type: object, properties: { device_id: { $ref: '#/components/schemas/Uuid' }, quota_sec: { type: integer }, granted_extra_sec: { type: integer }, used_sec: { type: integer }, remaining_sec: { type: integer }, stale: { type: boolean } } }

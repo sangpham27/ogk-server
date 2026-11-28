@@ -1,0 +1,83 @@
+# Progressive quality gates (research R-34). RED tests run as strict xfail; traceability runs in
+# milestone mode on every push and in release mode on release tags.
+name: ci
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 2 * * *"
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --frozen --python ${{ matrix.python-version }}
+      - name: Ruff
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Mypy
+        run: uv run mypy
+      - name: Architecture contracts
+        run: uv run lint-imports
+      - name: Tests (RED tests as strict xfail) and coverage of implemented packages
+        env:
+          OGK_TRACEABILITY_REPORT: .traceability.json
+        run: uv run pytest -m "not perf and not e2e_agent" --cov --cov-report=xml
+      - name: Traceability (milestone mode)
+        run: uv run python scripts/check_traceability.py --mode milestone
+      - name: Migrations up/down/up and drift check
+        env:
+          OGK_ENV: testing
+          OGK_DATA_DIR: ${{ runner.temp }}/ogk-ci
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+          uv run alembic check
+      - name: Dependency vulnerability audit
+        run: uvx pip-audit --strict --requirement <(uv export --frozen --no-dev --no-hashes)
+
+  release-gate:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - run: uv sync --frozen
+      - name: Tests with traceability report
+        env:
+          OGK_TRACEABILITY_REPORT: .traceability.json
+        run: uv run pytest -m "not perf and not e2e_agent"
+      - name: Traceability (release mode, 100 % mandatory)
+        run: uv run python scripts/check_traceability.py --mode release
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t ogk-server:ci .
+
+  nightly:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - run: uv sync --frozen
+      - name: Performance suite (records measurements; targets are acceptance targets)
+        run: uv run pytest -m perf
+      - name: Full suite (random order via pytest-randomly; seed printed in the log)
+        run: uv run pytest -m "not e2e_agent and not perf"

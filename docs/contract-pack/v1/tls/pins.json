@@ -1,0 +1,25 @@
+{
+  "test_only": true,
+  "warning": "TEST-ONLY TLS fixtures. Never deploy these keys. Production pins are delivered separately.",
+  "hosts": [
+    "ogk.example.test",
+    "localhost",
+    "127.0.0.1"
+  ],
+  "algorithm": "SHA-256 of DER SubjectPublicKeyInfo, base64",
+  "rotation": "Agents ship both pins; the server switches to the backup key only after agents carry it (agent-sync-protocol.md \u00a72).",
+  "pins": [
+    {
+      "role": "current",
+      "certificate": "server-current.crt",
+      "spki_sha256_b64": "Oi63WlwHCbd1DBJRv75giis4jlWjzXqHWAkS+LOFTAw=",
+      "not_after": "2029-03-02T18:46:52+00:00"
+    },
+    {
+      "role": "backup",
+      "certificate": "server-backup.crt",
+      "spki_sha256_b64": "Y3clSjyCa+SJnu0VHqwaw96cWTRyOGBfemEnlrt9D48=",
+      "not_after": "2029-03-02T18:46:52+00:00"
+    }
+  ]
+}

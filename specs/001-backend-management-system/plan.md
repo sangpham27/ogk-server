@@ -1,0 +1,927 @@
+# Implementation Plan: OpenGuard Kids Backend Management System
+
+**Branch**: `001-backend-management-system` (spec directory; work currently on `main`) | **Date**: 2026-11-29 | **Spec**: [spec.md](./spec.md)
+
+**Input**: Feature specification from `specs/001-backend-management-system/spec.md`
+
+**Companion artifacts**:
+
+- [research.md](./research.md): decisions and ADRs R-01 … R-30.
+- [data-model.md](./data-model.md): ER diagram, tables, and state machines.
+- [contracts/openapi.yaml](./contracts/openapi.yaml)
+- [contracts/websocket-protocol.md](./contracts/websocket-protocol.md)
+- [contracts/agent-sync-protocol.md](./contracts/agent-sync-protocol.md)
+- [quickstart.md](./quickstart.md)
+
+## Summary
+
+The OpenGuard Kids backend is the central, privacy-preserving management platform that connects
+administrator-provisioned parents, their children (through a restricted, device-based child view),
+and enrolled Windows agents.
+
+**Approach**: a **modular monolith** with **Clean Architecture**, organized package-by-feature into
+**12 modules** (research R-04). It runs on FastAPI with synchronous SQLAlchemy 2.x over SQLite in
+WAL mode (R-01, R-03), as a **single Uvicorn process**. That process holds an in-memory WebSocket
+registry and in-process maintenance jobs (R-02, R-07), so no broker, cache, or queue is needed.
+
+The decisions that carry the hardest requirements:
+
+- **Policies** are immutable, signed (Ed25519) canonical-JSON documents. Each device gets an
+  anti-rollback `effective_revision` (R-16 – R-18). Changes are pushed over WebSocket, designed to
+  meet the **60 s propagation acceptance target** (R-20).
+- **Commands** are persisted with a per-device sequence, supersession, and type-specific expiry,
+  designed to meet the **5 s execution acceptance target** on connected devices (R-22).
+- Both targets are validated by SC-003 and SC-004; the budgets in research.md are design estimates,
+  not measured results.
+- **Activity events** contain only the seven permitted fields. Their idempotency metadata is stored
+  separately, a batch can be partially accepted, and deletion tombstones guarantee that deleted
+  data can never be restored (R-23 – R-26).
+
+## Technical Context
+
+**Language/Version**: Python 3.11+ (CI matrix: 3.11 and 3.12)
+
+**Primary Dependencies**:
+
+- FastAPI, Uvicorn[standard], Pydantic v2 and pydantic-settings
+- SQLAlchemy 2.x and Alembic
+- argon2-cffi and cryptography (AES-GCM, Ed25519)
+- tldextract (offline public-suffix list) and tzdata
+- Dev: pytest, pytest-cov, hypothesis, httpx, ruff, mypy, import-linter, pip-audit
+
+**Storage**: a single SQLite file on a persistent volume. Pragmas: WAL, `foreign_keys=ON`,
+`synchronous=FULL`, `busy_timeout=5000`. Every write runs under `BEGIN IMMEDIATE`.
+
+**Testing**: pytest, with unit, use-case, repository, API, WebSocket, concurrency, privacy,
+simulated-agent, and performance suites. Each test module gets its own isolated file-based SQLite
+database.
+
+**Target Platform**: Linux container (Docker, `python:3.12-slim`, non-root). Development also runs
+on Windows and macOS through uv.
+
+**Project Type**: Web service (REST + WebSocket API). There is no frontend in this repository.
+
+**Performance Goals** (acceptance targets, still to be validated):
+
+- Policy effective on connected devices in ≤ 60 s (design estimate ≈ 8 s).
+- Commands executed in ≤ 5 s (design estimate ≈ 2–3 s).
+- Heartbeats every 60 s from ≤ 300 devices (≈ 5 req/s).
+- Report queries take ≤ 500 ms for 90 days of data per child.
+
+**Constraints**:
+
+- Single writer (SQLite) and a single process (WebSocket registry).
+- TLS ≥ 1.2.
+- No third-party data egress.
+- No blocking of the event loop.
+- Bounded batches (500 events or 512 KiB), page sizes (≤ 100), and report ranges (≤ 92 days).
+
+**Scale/Scope**: academic deployment of ≤ 100 households, ≤ 300 devices, and ≤ 50 k events per
+device per 90 days. The 90 functional requirements (FR-001 – FR-088, plus FR-053a and FR-076a) and
+16 non-functional requirements are delivered by **one backend developer**. The
+estimate is 662 h of mandatory effort at 35 h/week. The project owner approved **option A**
+(research P-4): keep the full scope, deliver an interim academic increment at week 7 (M1a plus most
+of US2), and complete the full backend at about week 19. Details are in [tasks.md](./tasks.md)
+under "Workload, Capacity, and Milestones".
+
+All earlier unknowns, such as async versus sync database access, HMAC versus signatures, the
+WebSocket deployment model, and the screen-time data source, are resolved in research.md. **No
+NEEDS CLARIFICATION remains.**
+
+## Constitution Check
+
+*GATE: must pass before Phase 0 research and again after Phase 1 design.*
+
+### Pre-design gate (evaluated against constitution v1.0.0)
+
+| # | Principle | Gate | Status |
+|---|---|---|---|
+| I | Clean Architecture | 4 layers per module; inward dependencies; DI in the composition root; ORM models never returned | **PASS**: enforced by import-linter (R-05) |
+| II | Modular Monolith | Explicit module boundaries; `public.py` only; no brokers or microservices | **PASS**: 14 capabilities → 12 modules, justified in R-04 |
+| III | Code quality | Ruff, mypy strict, typed public APIs, no secrets | **PASS**: CI gates |
+| IV | API-first | `/api/v1`, Pydantic schemas, uniform error body, pagination, OpenAPI, WebSocket contract | **PASS**: contracts/ |
+| V | Database integrity | Alembic only, FKs on, constraints, short transactions, no network I/O inside transactions | **PASS**: R-03, data-model §4 |
+| VI | AuthN/AuthZ (NON-NEGOTIABLE) | Argon2id, ≥ 10-character passwords, 5 failures → 15 min lock, IP rate limit, secure cookie, 12 h sessions, CSRF, 15 min device tokens, revocation, three roles, ownership checked at the data-access layer | **PASS**: R-08 – R-11, R-28 |
+| VII | Privacy (NON-NEGOTIABLE) | 7-field events, prohibited-field rejection, 90-day retention, agent-side deletion, child transparency, PRIVACY.md | **PASS**: R-23 – R-26; the extra dataset `device_daily_usage` is justified in R-25 and documented |
+| VIII | Policy integrity | Versioned, monotonic, signed, deterministic, conflict-safe, atomic with audit, exemptions win | **PASS**: R-16 – R-19 |
+| IX | Device communication & enrollment | TLS ≥ 1.2, 8-character single-use code with 10 min lifetime, brute-force protection, consent recorded, 60 s heartbeat, pinning documented | **PASS**: agent-sync-protocol |
+| X | Idempotency | Event-level idempotency, partial-batch rules, validation, out-of-order tolerance | **PASS**: R-23, R-24 |
+| XI | Command reliability | WebSocket delivery, required fields, lifecycle, no duplicate execution, expiry, restart-safe, 5 s target | **PASS**: R-22 |
+| XII | Audit & observability | Five-field audit, tamper protection, child history, JSON logs with redaction, separated stores, health checks | **PASS**: R-14, R-15 |
+| XIII | Test-first | pytest suites listed; critical tests written before implementation; isolated databases; no real children | **PASS**: §Testing |
+| XIV | Performance & reliability | Targets budgeted and tested; bounded sizes; idempotent background jobs; commit before acknowledgement | **PASS**: the heartbeat-only path is noted in R-20 |
+| XV | Configuration & dependencies | Validated settings, `.env.example`, `pyproject.toml` + `uv.lock`, documented dependencies | **PASS**: research §7 |
+| XVI | Documentation & traceability | README, PRIVACY, SECURITY, ADRs, protocol docs, FR → test map | **PASS**: §Traceability |
+
+**No violations.** Two interpretations are recorded rather than treated as violations:
+
+- `device_daily_usage` is a separate, minimal usage dataset rather than an activity event (R-25).
+- The child view redacts the parent's source IP in policy history (G-4).
+
+## Architecture
+
+### System context
+
+```mermaid
+flowchart LR
+    subgraph Household devices
+        AG[Windows Agent service\nSYSTEM] -- local IPC --> TR[Tray UI\nchild session]
+    end
+    PUI[Parent client\nbrowser/app] -- HTTPS cookie+CSRF --> API
+    ADM[Admin client] -- HTTPS cookie+CSRF --> API
+    AG -- HTTPS Bearer device token\nREST + WSS --> API
+    TR -- HTTPS Bearer child-view token --> API
+    subgraph Server [Single container]
+        API[FastAPI + Uvicorn\n1 process / 1 worker\nTLS ≥1.2]
+        JOBS[In-process jobs\nexpiry · retention · cleanup]
+        REG[(In-memory\nWS registry)]
+        DB[(SQLite WAL\n/data/ogk.sqlite3)]
+        API --- REG
+        API --- DB
+        JOBS --- DB
+    end
+```
+
+### Layering inside each module
+
+```mermaid
+flowchart TB
+    P[presentation\nFastAPI routers · Pydantic schemas · WS handlers] --> A
+    A[application\nuse cases · DTOs · ports · UnitOfWork] --> D
+    D[domain\nentities · value objects · rules · errors · repository Protocols]
+    I[infrastructure\nSQLAlchemy models + repositories · crypto adapters] --> A
+    I --> D
+    CR[bootstrap.py composition root] -.wires.-> P
+    CR -.wires.-> I
+    X[other modules] -- only via --> PUB[module/public.py]
+```
+
+Small modules (`reporting`, `device_gateway`) omit layers they do not need. Reporting has no
+domain entities. The gateway has no infrastructure layer, because the registry is in memory. No
+layer is created empty.
+
+### Module dependency graph (research R-33)
+
+Modules form a strict layer order and import only lower-layer `public.py` modules:
+
+`device_gateway` > `reporting` > `activity` | `child_requests` > `commands` | `privacy` >
+`devices` > `policies` > `classification` | `households` > `identity` > `audit`.
+
+Every upward call is inverted through a consumer-owned Protocol (port) bound in `bootstrap.py`,
+for example `DeviceConnectionTerminator`, `DeviceLifecycleListener`, `ChildPolicyInitializer`,
+`DeviceScopeReader`, `DatasetChangeListener`, `HouseholdPurger`. The full table is in R-33. Ports
+that join a business transaction receive the active `UnitOfWork`. import-linter's `layers`
+contract enforces the order, which also guarantees there are no cycles.
+
+**Where the module catalog below says "Dependencies: → X" for a higher-layer X, the call goes
+through such a port. The direction of the import is always downward.**
+
+### Module catalog
+
+The common transaction rule is that one write use case equals one `UnitOfWork` (`BEGIN IMMEDIATE`)
+(R-06). "→ X" means the module calls module X's `public.py`.
+
+#### 1. `identity`: authentication, sessions, roles, parent and admin accounts
+
+- **Responsibilities**:
+  - login and logout, sessions, and CSRF;
+  - password policy, lockout, and IP rate limits;
+  - admin provisioning, disable, enable, and purge orchestration (FR-087, FR-088);
+  - principal resolution and the authorization guard used by every router.
+- **Domain**:
+  - `User` aggregate (role, status, lockout state);
+  - value objects `EmailAddress`, `Password` (strength rules), `SessionToken`, `Role`,
+    `Principal` (`ParentPrincipal`, `AdminPrincipal`, `DevicePrincipal`, `ChildViewPrincipal`);
+  - errors `InvalidCredentials`, `AccountLocked`, `PasswordChangeRequired`.
+- **Use cases**:
+  - `Login`, `Logout`, `GetSession`, `ChangePassword`;
+  - `ProvisionParent`, `DisableParent`, `EnableParent`, `ResetTemporaryPassword`, `PurgeParent`;
+  - `BootstrapAdmin` (CLI).
+- **Ports**: `UserRepository`, `SessionRepository`, `PasswordHasher`, `FieldCipher`, `BlindIndexer`,
+  `RateLimiter`, `Clock`, `TokenGenerator`.
+- **Adapters**: SQLAlchemy repositories, Argon2id hasher, AES-GCM cipher, HMAC indexer, in-memory
+  sliding-window limiter.
+- **Endpoints**: `/auth/*`, `/parents/me`, `/admin/parents/*`.
+- **Dependencies**: → `audit` (security and admin events); → `devices` (revoke all on
+  disable/purge); → `privacy` (purge household data).
+- **Transactions**:
+  - Login updates the counters and inserts the session and a security event.
+  - Provisioning inserts the user and an admin audit record.
+  - Disable runs in one transaction: set the status, revoke sessions, write an admin audit record.
+    Devices are untouched.
+  - Purge is multi-step:
+    1. **Tx 1**: check the account is `DISABLED`, set `PURGING`, revoke device credentials, write
+       an admin audit record.
+    2. Append the deletion-journal entry.
+    3. `on_commit`: close the household's sockets with `4403`.
+    4. Chunked deletes through `privacy.PurgeHouseholdData`.
+    5. Unlink security events.
+    6. Delete the user.
+
+    A crash mid-purge is resumed on startup, because the status stays `PURGING`.
+- **Security**: constant-time comparisons, dummy hash for unknown emails, and a session cookie
+  limited to `Path=/api`.
+- **Tests**:
+  - unit: password and lockout rules;
+  - use case: `Login` with a fake clock;
+  - API: cookie flags, CSRF, 423 and 429 responses;
+  - security: the `PASSWORD_CHANGE_REQUIRED` gate.
+
+#### 2. `households`: child profiles
+
+- **Responsibilities**: CRUD for child profiles and their default policy at creation (TA-09).
+- **Domain**:
+  - `Child` (display name, `AgeBand`, `TimeZone` value object);
+  - `OwnerScope` value objects, shared from `ogk/shared/domain`.
+- **Use cases**: `CreateChild`, `UpdateChild`, `GetChild`, `ListChildren`.
+- **Ports**: `ChildRepository`.
+- **Dependencies**: → `policies` (`create_default_policy(uow, child)`); → `audit`
+  (`POLICY_CREATED`, with the requesting parent as actor and the trusted request IP; C1, R-14).
+- **Transactions**: `CreateChild` inserts the child, policy v1, and an audit record atomically.
+- **Endpoints**: `/children`, `/children/{id}`.
+- **Tests**: ownership (404 for another household), concurrency (version conflict), and data
+  minimization (no extra fields accepted).
+
+#### 3. `devices`: enrollment, credentials, device registry, status
+
+- **Responsibilities**:
+  - pairing codes, enrollment, and consent records;
+  - access, refresh, and child-view tokens (rotation and reuse detection);
+  - revoke and remove;
+  - device authentication for `/device/**` and the WebSocket;
+  - heartbeat state and daily-usage persistence;
+  - connectivity view.
+- **Domain**:
+  - `Device` aggregate (status machine);
+  - `EnrollmentCode` (expiry, single use);
+  - `DeviceCredential` (kind, family);
+  - value objects `PairingCode` (Crockford alphabet), `Fingerprint`, `UsageReport`.
+- **Use cases**:
+  - `IssueEnrollmentCode`, `EnrollDevice`, `RefreshDeviceTokens`, `IssueChildViewToken`;
+  - `AuthenticateDevice`, `AuthenticateChildView`;
+  - `RevokeDevice`, `RemoveDevice`, `RenameDevice`;
+  - `RecordHeartbeatState`, `GetDeviceStatus`.
+- **Ports**: `DeviceRepository`, `EnrollmentCodeRepository`, `CredentialRepository`,
+  `DeviceStatusRepository`, `UsageRepository`, `TokenGenerator`, `Hmac`.
+- **Endpoints**:
+  - `/children/{id}/enrollment-codes`, `/children/{id}/devices`, `/devices/{id}`,
+    `/devices/{id}/revoke`;
+  - `/device/enrollments`, `/device/tokens/refresh`, `/device/child-view-tokens`.
+- **Dependencies**:
+  - → `policies` (`initialize_device_policy_state`);
+  - → `audit` (security events);
+  - → `privacy` (mark instructions `UNCONFIRMABLE` on revoke or remove);
+  - → `commands` (fail open commands on remove);
+  - `on_commit` → `device_gateway.close(device_id, 4403)`.
+- **Transactions**:
+  - Enrollment is atomic: consume the code, then insert the device, status, policy state,
+    credentials, and a security event.
+  - Revocation is atomic: set the device status, revoke credentials, update instructions.
+- **Tests**:
+  - concurrency: 10 parallel enrollments with one code produce exactly 1 success;
+  - expiry: a 10-minute boundary test with a fake clock;
+  - refresh-token reuse revokes the whole family;
+  - a revoked device gets 403 and its WebSocket closes.
+
+#### 4. `policies`: authoring, validation, versions, exemptions, compilation, signing
+
+- **Responsibilities**:
+  - child policy and device overrides;
+  - validation (FR-024 – FR-038);
+  - immutable versions and optimistic concurrency;
+  - effective-policy resolution and `effective_revision`;
+  - compilation to canonical JSON, Ed25519 signing, and caching;
+  - exempted resources (admin).
+- **Domain**:
+  - aggregate `Policy` with `PolicyVersion`;
+  - value objects `WeeklySchedule` (336 bitmap), `ScreenTimeQuota`, `AppRule` (`ExeName` or
+    `Sha256`), `DomainRule` (`Hostname`), `CategorySettings`, `ExemptionSet`;
+  - service `PolicyValidator`;
+  - `EffectivePolicyCompiler` (pure function: inputs → document);
+  - `CanonicalJson`.
+- **Use cases**:
+  - `PublishChildPolicy`, `PublishDeviceOverride`, `RemoveDeviceOverride`;
+  - `GetPolicy`, `ListPolicyVersions`, `GetDevicePolicyView`, `GetSignedDevicePolicy`;
+  - `AddExemption`, `RemoveExemption`;
+  - `BumpEffectiveRevisions` (internal).
+- **Ports**: `PolicyRepository`, `DevicePolicyStateRepository`, `ExemptionRepository`,
+  `PolicySigner`, `ClassificationReader` (from `classification.public`).
+- **Endpoints**: `/children/{id}/policy*`, `/devices/{id}/policy*`, `/domain-categories`,
+  `/device/policy`, `/admin/exempted-resources*`.
+- **Dependencies**: → `classification` (read dataset and revision); → `audit`
+  (`record_policy_change`); `on_commit` → `device_gateway.notify_policy_updated`.
+- **Transactions**:
+  - A publish runs in one transaction: conditional version bump, version and rules insert, audit
+    record, and the device-state revision bump.
+  - Compilation is cached lazily, in a separate short write after a read.
+- **Tests**:
+  - property tests: canonical JSON stability, schedule validation;
+  - publish conflict race (2 threads produce 1 × 201 and 1 × 409);
+  - anti-rollback: override switch sequences;
+  - exemption precedence matrix;
+  - signature verification against a golden file.
+
+#### 5. `classification`: domain categories and dataset
+
+- **Responsibilities**: the six fixed categories, the ≥ 200-entry dataset, admin CRUD, the dataset
+  revision, and lookups.
+- **Domain**: `DomainCategory` (closed enum), `Classification`, value object `RegistrableDomain`
+  (validated with the public-suffix list).
+- **Use cases**: `ClassifyDomain`, `RemoveClassification`, `ListClassifications`, `LookupDomain`.
+- **Ports**: `ClassificationRepository`, `SuffixList`.
+- **Endpoints**: `/admin/domain-classifications*`, `/domain-classifications/{domain}`.
+- **Dependencies**: → `audit` (admin audit); → `policies.public.bump_for_dataset_change(uow)` in the
+  same transaction.
+- **Tests**: the seed has ≥ 200 rows covering every category; a change bumps the revision of every
+  active device.
+
+#### 6. `device_gateway`: WebSocket and heartbeat orchestration
+
+- **Responsibilities**:
+  - the WebSocket endpoint and message routing;
+  - the connection registry (one connection per device), token-expiry tracking, and close codes;
+  - the heartbeat use case composed from other modules;
+  - delivery fan-out for commands, policy notifications, and deletion instructions.
+- **Application**:
+  - `ProcessHeartbeat`:
+    1. `devices.record_heartbeat_state` and usage;
+    2. `policies.latest_revision`;
+    3. `commands.pending_for_delivery` (and mark `DELIVERED`);
+    4. `privacy.pending_instructions` (and mark `DELIVERED`).
+
+    All four run in one transaction.
+  - `HandleAgentMessage` (ack, result, confirm, refresh).
+- **Presentation**: the `/device/ws` handler (async), and `/device/heartbeats`, `/device/commands/*`,
+  `/device/deletion-instructions/*` (REST fallbacks).
+- **Infrastructure**: `ConnectionRegistry` (in-memory, event-loop owned).
+- **Dependencies**: → `devices`, `policies`, `commands`, `privacy` (all through their public
+  interfaces). It owns no tables.
+- **Security**: authenticate on upgrade, re-check revocation, rate-limit inbound messages, enforce
+  frame size, and never accept a token in the query string.
+- **Tests**: WebSocket contract tests (TestClient), close-code tests, reconnect re-delivery,
+  revocation while connected, and an expiry-without-refresh test (closes `4401`).
+
+#### 7. `activity`: event ingestion and usage data
+
+- **Responsibilities**:
+  - batch validation (R-24), dedup, partial acceptance, and tombstone and retention checks;
+  - storage of events and sync records;
+  - the read models used by reporting.
+- **Domain**:
+  - `ActivityEvent` (the 7 fields; strict factory);
+  - `EventEnvelope` (`event_id` + raw mapping);
+  - `EventValidator` (pure, returns an `Outcome` and a reason code);
+  - value objects `AppSubject`, `DomainSubject`, `EventType`, `Duration`.
+- **Use cases**: `IngestEventBatch`.
+- **Ports**: `ActivityEventRepository`, `SyncRecordRepository`, `TombstoneReader` (from
+  `privacy.public`), `PolicyMembership` (from `policies.public`), `SuffixList`.
+- **Endpoints**: `/device/event-batches`.
+- **Dependencies**: → `privacy` (tombstones); → `policies` (does a `policy_id` belong to this
+  child or device?).
+- **Transactions**: one transaction per batch (≤ 500 rows), using
+  `INSERT … ON CONFLICT DO NOTHING` on the sync records. The response is built only after commit.
+- **Security and privacy**: Pydantic `extra="forbid"` is applied per event inside the envelope.
+  Rejected payloads are never logged; logs carry only counts.
+- **Tests**:
+  - idempotency: the same batch three times produces one record each;
+  - partial batch: a mixed batch;
+  - prohibited fields: a hypothesis-generated extra key always produces `REJECTED`;
+  - out-of-order and late events;
+  - restoration prevention after deletion.
+
+#### 8. `commands`: remote commands
+
+- **Responsibilities**: issuing, sequencing, supersession, expiry (type-specific), the state
+  machine, idempotent ack and result handling, and listing.
+- **Domain**:
+  - `RemoteCommand` aggregate (state machine in data-model §3.7);
+  - `CommandType`;
+  - `ExpiryPolicy` (LOCK and UNLOCK +10 min; GRANT → next local midnight, given the child's time
+    zone).
+- **Use cases**: `IssueCommand` (parent), `IssueGrantForApprovedRequest` (internal, inside the
+  caller's transaction), `AcknowledgeCommand`, `RecordCommandResult`, `ExpireDueCommands` (job),
+  `ListCommands`, `GetCommand`, `PendingForDelivery`.
+- **Ports**: `CommandRepository`, `DeviceDirectory` (from `devices.public`, for ownership, status,
+  and sequence), `ChildTimeZoneReader` (from `households.public`).
+- **Endpoints**: `/devices/{id}/commands`, `/commands/{id}`.
+- **Dependencies**: → `devices`, `households`; `on_commit` → `device_gateway.deliver`.
+- **Security**: parent principal only. The admin role is rejected by the guard and by the use case.
+- **Tests**:
+  - state machine (all transitions, terminal immutability);
+  - supersession ordering;
+  - midnight expiry across DST, with the time zone fixed in the test;
+  - restart recovery (a new app instance re-delivers);
+  - a duplicate result is a no-op.
+
+#### 9. `child_requests`: child requests and decisions
+
+- **Responsibilities**: child submission (rate-limited to ≤ 3 pending per type), the parent review
+  list, approve and reject, and the child-visible status.
+- **Domain**: `ChildRequest` aggregate (`PENDING → APPROVED | REJECTED`); value object
+  `RequestType`.
+- **Use cases**: `SubmitRequest`, `ApproveRequest`, `RejectRequest`, `ListRequests`, `GetRequest`.
+- **Ports**: `ChildRequestRepository`; `CommandIssuer` (from `commands.public`).
+- **Endpoints**: `/children/{id}/requests`, `/child-requests/{id}[/approve|/reject]`,
+  `/child-view/requests`.
+- **Transactions**: approval runs in one transaction. A conditional update
+  (`WHERE status='PENDING'`) and the insert of exactly one `GRANT_EXTRA_TIME` (UQ on
+  `child_request_id`) are atomic. The command lifecycle then proceeds independently.
+- **Tests**:
+  - concurrency: 5 parallel approvals produce 1 approval and 1 command;
+  - approve after rejection returns 409;
+  - an approval for a revoked device returns 409 `TARGET_DEVICE_INACTIVE` (G-6).
+
+#### 10. `reporting`: read-only reports
+
+- **Responsibilities**: screen-time (daily and weekly, per device and summed), top applications,
+  top domains, blocked counts, and request history, for both the parent and the child view
+  through the same use cases.
+- **Application**: `ReportQueryService(scope: ParentScope | ChildViewScope)`. The aggregation
+  rules are in R-25 and the section "Reporting rules" below.
+- **Infrastructure**: SQLAlchemy Core read queries (parameterized `GROUP BY`) that respect
+  tombstones.
+- **Dependencies**: → `households` (time zone, ownership); reads the activity and usage tables
+  through `activity.public` read ports.
+- **Tests**: golden datasets with exact expected numbers; a parent-and-child equivalence test; a
+  test that the labels are present; a range-limit test (≤ 92 days).
+
+#### 11. `audit`: policy audit, admin audit, security events
+
+- **Responsibilities**: append-only recording (hash chain), queries for the parent, child (IP
+  redacted), and admin, and the `ogk audit verify` command.
+- **Domain**: `PolicyAuditRecord`, `AdminAuditRecord`, `SecurityEvent`; `HashChain`.
+- **Public transactional API**: `record_policy_change(uow, …)`, `record_admin_action(uow, …)`,
+  `record_security_event(uow, …)`.
+- **Endpoints**: `/children/{id}/policy-history`, `/child-view/policy-history`,
+  `/admin/audit-records`, `/admin/security-events`.
+- **Tests**: the trigger blocks UPDATE and DELETE; chain verification detects a modified row; the
+  child view has no IP; the admin cannot read policy audit records.
+
+#### 12. `privacy`: retention and deletion
+
+- **Responsibilities**:
+  - deletion requests, tombstones, and device instructions;
+  - confirmations (CONFIRMED only from the agent);
+  - retention jobs for activity, security, operational data, and auth cleanup;
+  - account-purge data removal;
+  - the `ogk privacy replay-deletions` command.
+- **Domain**: `DataDeletionRequest`, `DeletionTombstone`, `DeviceDeletionInstruction` (state
+  machine), `RetentionPolicy` (constants: 90 d and 365 d).
+- **Use cases**:
+  - `RequestActivityDeletion`, `ExecuteServerDeletion` (chunked), `ConfirmDeviceDeletion`;
+  - `PendingInstructions`, `MarkUnconfirmable`;
+  - `RunRetention(job)`, `PurgeHouseholdData`.
+- **Endpoints**: `/children/{id}/activity-deletions`, `/activity-deletions/{id}`.
+- **Dependencies**: → `devices` (device list for the child); `on_commit` → `device_gateway.deliver`.
+- **Tests**:
+  - retention boundaries (89 and 91 days);
+  - offline device confirmation;
+  - replay after deletion returns DUPLICATE or DISCARDED;
+  - backup-retention documentation test (PRIVACY.md lists every table, via a schema
+    introspection test).
+
+#### Platform (shared kernel, not a business module)
+
+`ogk/platform/` holds:
+
+- configuration (pydantic-settings, validated at startup);
+- the database engine and session factory, pragmas, and the UoW implementation;
+- error handling (exceptions mapped to error codes);
+- middleware for request ids, JSON logging, and redaction;
+- security primitives (tokens, AES-GCM, HMAC, Ed25519);
+- the clock and id providers;
+- pagination cursors;
+- health endpoints;
+- the background job runner and the CLI;
+- the single-instance guard (worker-count check and exclusive `ogk.instance.lock`, R-02);
+- the `restore-pending` startup check and the deletion-journal writer (R-32);
+- the idempotency-key and request-hash helper (R-31).
+
+`ogk/shared/domain/` holds the value objects every module uses: `OwnerScope`, `Uuid`, `UtcInstant`,
+`LocalDate`, `TimeZone`.
+
+### Permission matrix
+
+✔ = allowed (with the ownership scope noted), ✖ = denied (403 `ROLE_NOT_PERMITTED`, or 404 for a
+resource outside the household), — = not applicable.
+
+| Capability | Parent | Child-view | Admin | Device |
+|---|---|---|---|---|
+| Login / logout / change own password | ✔ | — | ✔ | — |
+| Provision / disable / purge parents | ✖ | ✖ | ✔ (metadata only) | ✖ |
+| Manage classifications and exemptions | ✖ (lookup only) | ✖ | ✔ | ✖ |
+| View admin audit and security events | ✖ | ✖ | ✔ | ✖ |
+| Create / view / update children | ✔ own | ✖ (own minimal profile via `/child-view/me`) | ✖ | ✖ |
+| Generate pairing code | ✔ own child | ✖ | ✖ | ✖ |
+| Enroll device | — | — | — | ✔ (with a valid code, unauthenticated) |
+| View / revoke / remove devices | ✔ own | ✖ | ✖ | ✖ |
+| Publish policies and overrides | ✔ own | ✖ | ✖ | ✖ |
+| Read effective signed policy | ✔ (view) own | ✔ (readable, own device) | ✖ | ✔ self |
+| Heartbeat / events / command ack and result / deletion confirm | ✖ | ✖ | ✖ | ✔ self |
+| Issue commands | ✔ own device | ✖ | **✖** | ✖ |
+| Submit child request | ✖ | ✔ self | ✖ | ✖ (only via a child-view token) |
+| Approve / reject child request | ✔ own | ✖ | ✖ | ✖ |
+| Reports | ✔ own children | ✔ self (same data) | **✖** | ✖ |
+| Policy history | ✔ own (with IP) | ✔ self (IP redacted) | ✖ | ✖ |
+| Request activity deletion / view status | ✔ own | ✖ | ✖ | ✖ |
+| Issue child-view token | ✖ | ✖ | ✖ | ✔ self |
+
+**Enforcement** has three layers:
+
+1. A route-family guard: each router prefix accepts exactly one principal type.
+2. A use-case role check.
+3. Repository `OwnerScope` predicates.
+
+All three are tested independently. A full matrix test iterates over every route and every
+principal.
+
+## Key Flows
+
+The enrollment, WebSocket, command, and heartbeat sequences are in the contracts. The flows
+specific to this plan follow.
+
+### Policy publish → propagation
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Parent
+    participant R as policies router
+    participant UC as PublishChildPolicy
+    participant DB as SQLite
+    participant AU as audit.public
+    participant GW as device_gateway
+    participant A as Agent(s)
+    P->>R: POST /children/{c}/policy/versions {expected_version: 4, content}
+    R->>UC: execute(ParentScope, cmd)
+    UC->>UC: PolicyValidator (schedule, quotas, rules, categories, exemptions)
+    alt invalid
+        UC-->>R: ValidationFailed → 422 (prior version stays active)
+    end
+    UC->>DB: BEGIN IMMEDIATE
+    UC->>DB: UPDATE policies SET current_version=5 WHERE id=? AND current_version=4
+    alt 0 rows
+        UC->>DB: ROLLBACK
+        UC-->>R: 409 POLICY_VERSION_CONFLICT {current_version}
+    end
+    UC->>DB: INSERT policy_versions v5 + rules
+    UC->>AU: record_policy_change(uow, prev=v4, new=v5, actor, ip)
+    UC->>DB: UPDATE device_policy_state SET effective_revision+=1 WHERE governed by this policy
+    UC->>DB: COMMIT
+    UC-->>R: 201 {version 5, warnings, affected_devices}
+    UC-)GW: on_commit notify_policy_updated(devices, revisions)
+    GW-)A: policy.updated {effective_revision}
+    A->>R: GET /device/policy → signed doc (compiled + cached)
+```
+
+### Approve an additional-time request
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Parent
+    participant UC as ApproveRequest
+    participant DB as SQLite
+    participant CI as commands.public.CommandIssuer
+    participant GW as device_gateway
+    P->>UC: approve(request_id)
+    UC->>DB: BEGIN IMMEDIATE
+    UC->>DB: UPDATE child_requests SET status=APPROVED,… WHERE id=? AND parent_id=? AND status='PENDING'
+    alt 0 rows
+        UC-->>P: 409 REQUEST_ALREADY_RESOLVED (or 404)
+    end
+    UC->>CI: issue_in(uow, GRANT_EXTRA_TIME, 15 min, device=request.device_id, child_request_id)
+    CI->>DB: device ACTIVE? next seq; INSERT command (UQ child_request_id)
+    UC->>DB: COMMIT
+    UC-)GW: on_commit deliver(command)
+    Note over P,GW: request = APPROVED (final); command proceeds PENDING→…→EXECUTED independently
+```
+
+### Parent activity deletion
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Parent
+    participant UC as RequestActivityDeletion
+    participant DB as SQLite
+    participant J as ExecuteServerDeletion (chunks)
+    participant GW as device_gateway
+    participant A1 as Agent online
+    participant A2 as Agent offline
+    P->>UC: POST /children/{c}/activity-deletions {range}
+    UC->>DB: Tx1 INSERT request, tombstone, instructions (PENDING / UNCONFIRMABLE)
+    UC-->>P: 202 {server_status: IN_PROGRESS, devices[…]}
+    UC-)J: run (thread pool)
+    loop until done
+        J->>DB: DELETE ≤1000 events/usage in range; NULL sync links; COMMIT
+    end
+    J->>DB: server_status=COMPLETED
+    UC-)GW: deliver deletion.instruction
+    GW-)A1: deletion.instruction
+    A1-->>GW: deletion.confirm → CONFIRMED
+    Note over A2: later reconnect → instruction re-sent → confirm → CONFIRMED
+```
+
+### Reporting rules
+
+The full rules are in R-25.
+
+| Report | Source | Rule | Label |
+|---|---|---|---|
+| Daily screen time | `device_daily_usage` | `used_sec` per (device, local_date); summed across devices as a separate field | `SUM_COUNTS_SIMULTANEOUS_USE_TWICE` note |
+| Weekly screen time | `device_daily_usage` | Sum of daily values Monday–Sunday in the child's time zone | same |
+| Top 10 applications | `app_stop` events | `SUM(duration_sec)` grouped by subject, with `COUNT(app_start)` as launches; ties broken by subject | `APPLICATION_RUNNING_TIME_SEC` (not screen time) |
+| Top 10 domains | `domain_query` events | `COUNT(*)` grouped by subject | `DNS_LOOKUP_COUNT` (never a duration) |
+| Blocked counts | `blocked_app` / `blocked_domain` | `COUNT(*)` per local date | — |
+| Request history | `child_requests` | Paginated, newest first | — |
+
+All event-based reports bucket `ts` into child-local dates using the IANA time zone and exclude
+tombstoned ranges. Duplicates cannot occur, because ingestion is deduplicated. Limitations are
+documented in R-25: lost `app_stop` events, and offline days that arrive later through backfill.
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/001-backend-management-system/
+├── spec.md
+├── plan.md                      # this file
+├── research.md                  # Phase 0 — decisions / ADR sources
+├── data-model.md                # Phase 1 — ER, tables, state machines
+├── quickstart.md                # Phase 1 — run & validation guide
+├── contracts/
+│   ├── openapi.yaml
+│   ├── websocket-protocol.md
+│   └── agent-sync-protocol.md
+├── checklists/requirements.md
+└── tasks.md                     # Phase 2 — created by /speckit-tasks (not yet)
+```
+
+### Source Code (repository root)
+
+```text
+pyproject.toml  uv.lock  .env.example  Dockerfile  docker-compose.yml  alembic.ini
+.importlinter                          # architecture contracts (R-05)
+README.md  PRIVACY.md  SECURITY.md
+docs/
+├── adr/0001-sync-sqlalchemy.md …      # ADR-0001..0014 from research.md
+├── architecture.md  database.md       # generated ER + table docs
+├── protocol/                          # published copies of contracts/*.md
+└── acceptance/                        # agent E2E results
+src/ogk/
+├── main.py                            # create_app(): FastAPI app, lifespan (jobs, registry), routers
+├── bootstrap.py                       # composition root: builds adapters, wires use cases, DI providers
+├── cli.py                             # ogk serve | admin create | keys | backup | maintenance | audit verify | privacy replay-deletions
+├── platform/
+│   ├── config.py                      # Settings (pydantic-settings), startup validation
+│   ├── db/ engine.py  uow.py  types.py (UtcInstant, Uuid TypeDecorators)  base.py
+│   ├── security/ tokens.py  cipher.py (AES-GCM)  hmac_index.py  signing.py (Ed25519)  passwords.py (Argon2id)
+│   ├── web/ errors.py  middleware.py (request-id, logging, body limits)  auth_guards.py  pagination.py  csrf.py
+│   ├── logging.py                     # JSON formatter + redaction filter
+│   ├── jobs.py                        # periodic runner + job leases
+│   ├── clock.py  ids.py  ratelimit.py
+│   └── health.py
+├── shared/domain/                     # OwnerScope, value objects, base errors
+└── modules/
+    ├── identity/        domain/ application/ infrastructure/ presentation/ public.py
+    ├── households/      domain/ application/ infrastructure/ presentation/ public.py
+    ├── devices/         domain/ application/ infrastructure/ presentation/ public.py
+    ├── policies/        domain/ (validator.py, compiler.py, canonical_json.py) application/ infrastructure/ presentation/ public.py
+    ├── classification/  domain/ application/ infrastructure/ presentation/ public.py
+    ├── device_gateway/  application/ presentation/ (ws.py, rest_fallback.py) registry.py public.py
+    ├── activity/        domain/ application/ infrastructure/ presentation/ public.py
+    ├── commands/        domain/ application/ infrastructure/ presentation/ public.py
+    ├── child_requests/  domain/ application/ infrastructure/ presentation/ public.py
+    ├── reporting/       application/ infrastructure/ presentation/ public.py
+    ├── audit/           domain/ application/ infrastructure/ presentation/ public.py
+    └── privacy/         domain/ application/ infrastructure/ presentation/ public.py
+migrations/                            # Alembic env + versions 0001..0006 (data-model §6)
+tests/
+├── conftest.py                        # temp-file DB per module, fake clock/ids, app factory, principals
+├── unit/<module>/                     # domain + pure application logic (no DB)
+├── integration/<module>/              # repositories + UoW on real SQLite
+├── api/<module>/                      # REST contract tests (schema, status codes, errors)
+├── ws/                                # WebSocket protocol tests
+├── security/                          # authz matrix, household isolation, CSRF, lockout, tokens
+├── privacy/                           # prohibited fields, retention, deletion, log redaction
+├── concurrency/                       # enrollment/publish/approve races
+├── acceptance/                        # Q1..Q17 from quickstart
+├── perf/                              # SC-003 / SC-004 latency with simulated agent
+└── agent_sim/                         # simulated Windows agent (also a CLI)
+.github/workflows/ci.yml               # lint · type · import-linter · tests+coverage · migrations · pip-audit · docker build
+```
+
+**Structure decision**: single backend project, package-by-feature under `src/ogk/modules`.
+
+- Each module has a `public.py` facade and only the layers it needs.
+- Cross-cutting technical code lives in `platform`, and cross-module value objects live in
+  `shared/domain`.
+
+Allowed dependencies:
+
+- `presentation → application → domain`;
+- `infrastructure → application/domain`;
+- any module → `platform` and `shared`, but never the reverse;
+- module A → module B **only** through `B.public`;
+- `bootstrap` and `main` → everything.
+
+All of these are enforced by `.importlinter`.
+
+## Testing Strategy
+
+**Principles** (Constitution XIII):
+
+- Critical security and privacy tests are written **first** in each work package; the red-green
+  order is visible in the commit history.
+- Tests are deterministic, with an injected `Clock` and `IdGenerator`.
+- Each test module gets an isolated temporary SQLite file.
+- Tests are order-independent (`pytest -p randomly` is used in CI on the nightly job).
+- No real children or devices are used.
+
+| Suite | Scope | Tooling |
+|---|---|---|
+| Domain unit | Validators, state machines, expiry, canonical JSON, compiler | pytest + hypothesis |
+| Use case | Use cases with in-memory fakes of the ports | pytest |
+| Repository integration | SQLAlchemy repositories, constraints, triggers, `OwnerScope` predicates | Temporary SQLite file + Alembic |
+| API contract | Every OpenAPI operation: status codes, error schema, validation, response schema conformance | TestClient + schema assertion against `openapi.yaml` |
+| WebSocket | Handshake, messages, close codes, revocation, expiry | TestClient websocket |
+| Security | Authorization matrix (every route × principal), household isolation, CSRF, lockout, rate limits, token reuse | pytest parametrized |
+| Concurrency | Enrollment, publish, approve, and event-batch races | ThreadPoolExecutor on a file DB |
+| Privacy | Prohibited fields (fuzzed), subject validation, log redaction (capture logs and assert no `subject`, tokens, or PII), retention, deletion, no restoration | pytest + caplog |
+| Restart recovery | Pending commands and instructions survive app re-creation on the same DB | Two app instances in sequence |
+| Simulated agent (backend E2E) | Enroll → WS → policy → commands → events → deletion, with steady and flaky profiles | `tests/agent_sim` |
+| Performance | SC-003 (≤ 60 s), SC-004 (≤ 5 s), 20 trials each; heartbeat load for 300 simulated devices | `perf` marker |
+| **Agent E2E (manual, week 7)** | Real Windows agent in a test VM | `e2e_agent` marker + checklist |
+
+Backend-only suites run in CI on every push. `perf` runs nightly. `e2e_agent` is run manually
+against the real agent, and it is the only validation of the end-to-end targets the constitution
+requires.
+
+### Requirement traceability
+
+The **authoritative** requirement → task → test mapping is the "Requirement Traceability Matrix"
+in [tasks.md](./tasks.md) (finding U1). The test file names in the module catalog above are
+indicative only. Every test declares `@pytest.mark.req(...)`.
+`scripts/check_traceability.py` enforces progressive coverage (`--mode milestone`) during
+development and 100 % mandatory coverage (`--mode release`) at release (R-34).
+
+## Deployment & Operations
+
+| Concern | Design |
+|---|---|
+| Container | Multi-stage Dockerfile: `uv sync --frozen --no-dev` → `python:3.12-slim`, non-root uid 10001, read-only root filesystem, `/data` volume (database and backups), `/certs` read-only |
+| Entrypoint | `alembic upgrade head` (a migration lock prevents concurrent runs) → `uvicorn ogk.main:app --workers 1 --ssl-* --timeout-graceful-shutdown 10 --proxy-headers` (only with trusted proxies) |
+| TLS | Native Uvicorn `SSLContext` with minimum TLS 1.2 (R-13). The certificate key is the SPKI pinned by agents |
+| Configuration | Environment variables or Docker secrets, validated with pydantic-settings. Startup **refuses** (exit 78) on: a missing or malformed key; `OGK_ENV=production` without TLS; a worker count other than 1 (`WEB_CONCURRENCY` / `OGK_WORKERS`); failure to take the exclusive `ogk.instance.lock` (a second worker or instance); or an existing `restore-pending` marker (R-02, R-32) |
+| Health | `/health/live` (process) and `/health/ready` (DB `SELECT 1`, Alembic head matches, keys loaded). Both return only `{status}`. The Docker `HEALTHCHECK` uses `live` |
+| Logging | JSON to stdout with redaction (R-15). Retention is a host concern and is documented as ≤ 30 days |
+| Background jobs | In-process with leases (R-07). `ogk maintenance run <job>` is available for manual runs |
+| Backup | Nightly `ogk backup create` (SQLite online backup API) from a host cron or compose sidecar, keeping 7 copies on the same volume plus an encrypted off-host copy if one is available. Backups are covered in PRIVACY.md (deleted data disappears from backups within 7 days) |
+| Restore | `ogk backup restore` (quickstart §8): replace the database → migrate → replay the deletion journal (`/data/journal/deletions.jsonl`, 30 days, ids and ranges only) → retention → serve. Startup is blocked until the replay completes (R-32) |
+| Graceful shutdown | Lifespan stops new upgrades, closes sockets with 1001, cancels jobs at a safe point (between chunks), and disposes the engine |
+| WebSocket lifecycle | In-memory registry. A restart disconnects every agent, and agents reconnect with backoff. Pending state is in the DB |
+| Limitations (README) | One process. No horizontal scaling without introducing pub/sub and a job owner. SQLite has a single writer. Backups are point-in-time. A host disk failure loses data written after the last backup |
+
+## Implementation Roadmap (one backend developer)
+
+The roadmap, effort figures, and milestones are maintained in [tasks.md](./tasks.md) ("Workload,
+Capacity, and Milestones"). The original 3-developer roadmap was **withdrawn** (finding K1),
+because the backend has a single developer. Summary:
+
+| Milestone | Content | Cumulative effort |
+|---|---|---|
+| C0 | Contract Pack v1 to external teams (week 1) | about 40 h (Setup) |
+| M0 | Foundations, progressive gates | 146 h |
+| M1a / M1 | US1 / US2 | 207 h / 264 h |
+| M-S | Integrated skeleton (login → child → enroll → heartbeat → signed policy) | 323 h |
+| M2 (MVP) | US3 complete, including WebSocket push | 349 h |
+| M3 – M5 | US4 – US12 | up to 601 h |
+| M6 | Final phase; external validations PENDING | 662 h |
+
+At 35 h/week, 7 weeks = 245 h reaches M1a plus about ⅔ of US2. That is the **approved academic
+delivery** (P-4 option A). Full implementation lands at about week 19.
+
+### Major risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Agent team slips, so the E2E targets cannot be validated | High | Simulated agent implements the full protocol and gives backend-side latency evidence; protocol frozen in week 1 |
+| SQLite lock contention under bursty uploads | Medium | `BEGIN IMMEDIATE`, short transactions, bounded batches, retry with 503, and a perf test with 300 devices in week 6 |
+| Cross-module transaction design leaks repositories | Medium | `public.py` transactional functions, import-linter, a design review at M1 |
+| Canonical JSON mismatch between server and agent | High | Golden test vectors (document bytes and signature) shared with the agent team in week 3 |
+| Scope creep (optional features, UI) | Medium | Optional enhancements are explicitly gated behind M6 |
+| Time-zone and DST bugs in expiry and reports | Medium | `zoneinfo` + `tzdata`, tests at DST boundaries for two zones |
+| Single-process limits are misunderstood in deployment | Low | Startup refuses more than one worker; README limitations section |
+| Key loss (signing or data keys) | High | Key backup procedure in SECURITY.md; key ids allow rotation |
+
+### Security & privacy risk register (residual)
+
+| Threat | Control | Residual |
+|---|---|---|
+| A child extracts device tokens | SYSTEM-only storage, Tray UI gets only child-view tokens (R-11) | A local administrator child could still extract them. They cannot forge policies (Ed25519), and refresh reuse detection limits replay |
+| Pairing code brute force | 32⁸ space, 10 min lifetime, IP limit, ≤ 3 active codes | Negligible |
+| Session theft | HttpOnly, Secure, SameSite cookie; 12 h lifetime; logout revokes | Device-level malware on the parent's machine is out of scope |
+| Cross-household access | Three-layer enforcement and a matrix test | Low |
+| Surveillance-data creep | Schema `extra="forbid"`, a schema-introspection test, log redaction | Low |
+| Deleted data in backups | Deletion journal replayed on every restore (R-32); 7-day backup rotation | Deleted data stays in backup files at rest for up to 7 days, but is never served again |
+| Admin overreach | No household routes for admins; admin audit trail | An admin with direct DB or host access is an operational trust issue, documented in SECURITY.md |
+
+## Post-Design Constitution Check
+
+Re-evaluated after Phase 1 (data model and contracts):
+
+| Principle | Evidence in design | Status |
+|---|---|---|
+| I / II | Module catalog, `public.py` rule, import-linter contracts, composition root | **PASS** |
+| III | CI gates in quickstart §4 | **PASS** |
+| IV | `openapi.yaml` (62 paths, 75 operations, uniform `ErrorResponse`, pagination); every idempotency claim is backed by persisted keys (R-31); WebSocket contract with authentication, types, ids, acks, and reconnection | **PASS** |
+| V | data-model.md: PKs and FKs, CHECK and UNIQUE constraints, indexes, Alembic plan, `BEGIN IMMEDIATE`, chunked deletes; single-writer safety guaranteed by the single-instance guard | **PASS** |
+| VI | Permission matrix; session, CSRF, and lockout design; 15 min device tokens; revocation and purge close the socket; refresh grace re-issue does not weaken reuse detection | **PASS** |
+| VII | `activity_events` has exactly the 7 fields; separate sync records; independent tombstones covering events **and** usage; 90-day jobs; agent-side wipe on revocation; deletion journal replayed on restore; child-view parity; PRIVACY.md generated from the retention summary and checked by a test | **PASS** |
+| VIII | Immutable versions, conditional publish, atomic audit, Ed25519 over canonical JSON, anti-rollback revision, exemption precedence including prolonged offline operation and an installer baseline | **PASS** |
+| IX | Enrollment sequence, uniform code errors, rate limit, consent fields, heartbeat contract, pinning section | **PASS** |
+| X | Per-event outcomes, batch-level error rules, out-of-order tolerance, deletion-aware ingestion | **PASS** |
+| XI | Command state machine, seq and supersession, type-specific expiry, restart recovery, 5 s budget | **PASS** |
+| XII | Three separate append-only stores, hash chain, triggers, JSON logs with redaction, health checks | **PASS** |
+| XIII | Testing strategy, FR → test map, traceability enforcement | **PASS** |
+| XIV | Targets stated as acceptance targets with design estimates, to be validated by SC-003 and SC-004 (simulated agent, then real agent); bounded limits; idempotent jobs; commit-before-acknowledgement | **PASS** |
+| XV | Dependency table with purposes, `.env.example`, startup validation | **PASS** |
+| XVI | ADR list, protocol docs, required documents, traceability | **PASS** |
+
+## Complexity Tracking
+
+No constitution violations. The deliberate additions beyond the minimum are justified here for
+reviewers:
+
+| Addition | Why needed | Simpler alternative rejected because |
+|---|---|---|
+| `device_policy_state.effective_revision` | Prevents rollback errors when switching between override and child policy (FR-039, user requirement §10) | Comparing policy versions breaks when the governing policy changes |
+| Ed25519 instead of HMAC | The child must not be able to forge their own policy | HMAC puts the signing secret on the attacked device |
+| Separate `event_sync_records` | Event-level idempotency while keeping events to exactly 7 fields | Adding `event_id` to events violates Constitution VII |
+| Tombstones | No restoration through delayed sync (FR-082) | Sync records alone do not cover events never seen before |
+| Hash chain + triggers on audit | "Protected against unauthorized modification" | Application-only protection does not stop accidental or manual SQL |
+| Child-view tokens issued through the agent | Keep device credentials away from the Tray UI | Sharing the device token lets the child impersonate the agent |
+| Persisted idempotency keys + request hash (R-31) | Retry guarantees must survive restarts (NFR-016) | An in-memory cache loses guarantees on restart; a generic response store would hold secrets |
+| Deletion journal file + restore-pending marker (R-32) | Backup restore must not resurrect deleted data (FR-082) | A journal inside SQLite is rolled back by the restore; logs are not durable |
+| Exclusive instance lock file (R-02) | Production must reject multi-worker setups that break WS routing and job ownership | Checking only an environment variable misses `--workers N` and second containers |
+
+## Plan Review Record (2026-11-29)
+
+**Accepted decisions**: G-1 … G-6 (research §9). They are recorded in spec.md under
+"Clarifications → plan review decisions".
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Artifacts synchronized | spec, plan, research, data-model, openapi, websocket, agent-sync, and quickstart updated together. The OpenAPI file re-parses and its references resolve |
+| 2 | Single-worker enforcement | Was inconsistent: research said "log a warning", the plan said "fail". Now **refuse** everywhere: worker count ≠ 1 or no exclusive instance lock → exit 78 (R-02) |
+| 3 | Prolonged offline exemptions | Verified and tightened: every document carries the exemptions, all lock states honor them, there is an installer baseline when the cache is invalid, and Q20 tests it (R-19, agent-sync §5 rule 6) |
+| 4 | No restoration of deleted data | Gaps fixed: (a) usage backfill could re-create deleted usage, now covered by the tombstone usage rule (R-26); (b) a tombstone could be cascade-deleted with its request metadata, now `SET NULL` with independent retention; (c) backup restore relied on logs, now uses a durable deletion journal plus a blocked startup until replay (R-32); (d) agent-side wipe on revocation or purge |
+| 5 | Idempotency backed by persistence | Gaps fixed: the in-memory refresh window is now the persisted `rotation_key` grace re-issue; keys and request hashes are persisted for children, commands, deletions, and child requests; unbackable claims removed (admin provisioning, batch-level key) (R-31) |
+| 6 | Targets worded as targets | Plan, research, websocket protocol, and quickstart now call 60 s and 5 s *acceptance targets* with *design estimates*. No result is claimed before SC-003 and SC-004 run |
+| 7 | FR → acceptance → test | spec has a traceability table: all 90 FRs map to scenarios (checked by script). Eighteen scenarios were added and three were
+tightened. The plan maps all 90 FRs plus NFR-016 to tests |
+| 8 | Constitution gates | Pre-design and post-design: **PASS**, no violations. Complexity Tracking is unchanged apart from R-31 and R-32, which add no infrastructure |
+| 9 | Quality checklist | Updated (iteration 3), 16/16 passing |
+
+## Post-Analysis Remediation Record (2026-11-29)
+
+These records answer the `/speckit-analyze` findings. Details: research R-33 – R-37 and P-1 – P-4,
+plus tasks.md.
+
+| Finding | Status | Where |
+|---|---|---|
+| K1 capacity | RESOLVED: option A approved (P-4) | Technical Context, Roadmap, tasks.md |
+| C1 audit actor and IP | RESOLVED | R-14, data-model `policy_audit_records`, spec FR-073 and US3.10 |
+| C2 dataset-change history | RESOLVED: P-1 approved; spec FR-073, FR-075, US7.7 | research P-1, tasks.md |
+| D1, D2 dependencies and cycles | RESOLVED | R-33, Module dependency graph, tasks.md |
+| Q1 progressive gates | RESOLVED | R-34, tasks.md DoD and CI |
+| I1, G3 Contract Pack | RESOLVED (backend side); external sign-off PENDING | R-35, tasks.md Setup |
+| F1, M1, M2, M3 | RESOLVED | data-model §6, tasks.md |
+| G1 keys CLI | RESOLVED | R-36, tasks.md |
+| G2 retention | RESOLVED: removed-device purge; P-2 approved (spec FR-064a, US10.8) | data-model, tasks.md |
+| A1 structured authorization | RESOLVED: P-3 approved and applied to openapi.yaml | openapi.yaml |
+| U1, U2 | RESOLVED | This plan's traceability section; tasks.md consolidation |
+| L1 – L4 | RESOLVED | tasks.md, spec SC-002 |
+
+The architecture is unchanged: 12 modules, synchronous SQLAlchemy, SQLite WAL, a single worker,
+and Ed25519. The constitution is unchanged.
+
+## Readiness for `/speckit-tasks`
+
+> **Superseded for implementation**: tasks.md exists. All analysis findings are resolved or
+> approved. Confirm readiness by re-running `/speckit-analyze`.
+
+- **Ready.** No NEEDS CLARIFICATION remains, no decisions are open, and both constitution gates
+  pass. The 12-module architecture and the technology stack are unchanged.
+- **Remaining blockers**: none for task generation.
+- **External dependencies** (tracked as risks, not blockers):
+  - agent-team sign-off of the protocol at M0;
+  - an agent build with pinning and offline-exemption behavior by week 6;
+  - a test VM in week 7.
+
+  Until the real-agent run passes, SC-003 and SC-004 remain unvalidated targets.
+- **Feasibility**: R-31 and R-32 add about 2 developer-days; they are absorbed in weeks 1 and 6.
+  Superseded: see "Post-Analysis Remediation Record" below (K1).
+- **Suggested next command**: `/speckit-tasks`.

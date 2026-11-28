@@ -1,0 +1,135 @@
+"""SQLAlchemy implementation of the audit store. Source IPs are encrypted at rest (research R-12)."""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ogk.modules.audit.domain.records import AdminAuditRecord, PolicyAuditRecord, SecurityEvent
+from ogk.modules.audit.infrastructure.models import AdminAuditRow, PolicyAuditRow, SecurityEventRow
+from ogk.platform.security.cipher import FieldCipher
+from ogk.shared.domain.value_objects import UtcInstant
+
+POLICY_IP_AAD = "policy_audit_records.source_ip_enc"
+ADMIN_IP_AAD = "admin_audit_records.source_ip_enc"
+SECURITY_IP_AAD = "security_events.source_ip_enc"
+
+
+class SqlAuditStore:
+    def __init__(self, session: Session, cipher: FieldCipher) -> None:
+        self._s = session
+        self._cipher = cipher
+
+    def _enc(self, value: str | None, aad: str) -> bytes | None:
+        return None if value is None else self._cipher.encrypt(value, aad=aad)
+
+    def _dec(self, value: bytes | None, aad: str) -> str | None:
+        return None if value is None else self._cipher.decrypt_str(value, aad=aad)
+
+    def last_policy_record(self, parent_id: uuid.UUID) -> tuple[int, bytes] | None:
+        row = self._s.execute(
+            select(PolicyAuditRow.seq, PolicyAuditRow.record_hash)
+            .where(PolicyAuditRow.parent_id == parent_id)
+            .order_by(PolicyAuditRow.seq.desc())
+            .limit(1)
+        ).first()
+        return None if row is None else (row[0], row[1])
+
+    def add_policy_record(self, record: PolicyAuditRecord) -> None:
+        self._s.add(
+            PolicyAuditRow(
+                id=record.id,
+                parent_id=record.parent_id,
+                seq=record.seq,
+                child_id=record.child_id,
+                policy_id=record.policy_id,
+                device_id=record.device_id,
+                action=record.action,
+                policy_version=record.policy_version,
+                actor_user_id=record.actor_user_id,
+                actor_role=record.actor_role,
+                occurred_at=record.occurred_at.value,
+                source_ip_enc=self._enc(record.source_ip, POLICY_IP_AAD),
+                previous_value=record.previous_value,
+                new_value=record.new_value,
+                prev_hash=record.prev_hash,
+                record_hash=record.record_hash,
+                created_at=record.occurred_at.value,
+            )
+        )
+        self._s.flush()
+
+    def policy_records(self, parent_id: uuid.UUID) -> list[PolicyAuditRecord]:
+        rows = self._s.execute(
+            select(PolicyAuditRow)
+            .where(PolicyAuditRow.parent_id == parent_id)
+            .order_by(PolicyAuditRow.seq)
+        ).scalars()
+        return [
+            PolicyAuditRecord(
+                id=r.id,
+                parent_id=r.parent_id,
+                seq=r.seq,
+                child_id=r.child_id,
+                policy_id=r.policy_id,
+                device_id=r.device_id,
+                action=r.action,
+                policy_version=r.policy_version,
+                actor_user_id=r.actor_user_id,
+                actor_role=r.actor_role,
+                occurred_at=UtcInstant(r.occurred_at),
+                source_ip=self._dec(r.source_ip_enc, POLICY_IP_AAD),
+                previous_value=r.previous_value,
+                new_value=r.new_value,
+                prev_hash=r.prev_hash,
+                record_hash=r.record_hash,
+            )
+            for r in rows
+        ]
+
+    def last_admin_hash(self) -> bytes | None:
+        # rowid preserves insertion order for this append-only table (ids are random UUIDs).
+        result = (
+            self._s.connection()
+            .exec_driver_sql(
+                "SELECT record_hash FROM admin_audit_records ORDER BY rowid DESC LIMIT 1"
+            )
+            .first()
+        )
+        return None if result is None else bytes(result[0])
+
+    def add_admin_record(self, record: AdminAuditRecord) -> None:
+        self._s.add(
+            AdminAuditRow(
+                id=record.id,
+                actor_user_id=record.actor_user_id,
+                action=record.action,
+                target_type=record.target_type,
+                target_id=record.target_id,
+                occurred_at=record.occurred_at.value,
+                source_ip_enc=self._enc(record.source_ip, ADMIN_IP_AAD),
+                previous_value=record.previous_value,
+                new_value=record.new_value,
+                prev_hash=record.prev_hash,
+                record_hash=record.record_hash,
+                created_at=record.occurred_at.value,
+            )
+        )
+        self._s.flush()
+
+    def add_security_event(self, event: SecurityEvent) -> None:
+        self._s.add(
+            SecurityEventRow(
+                id=event.id,
+                type=event.type,
+                user_id=event.user_id,
+                device_id=event.device_id,
+                occurred_at=event.occurred_at.value,
+                source_ip_enc=self._enc(event.source_ip, SECURITY_IP_AAD),
+                reason_code=event.reason_code,
+                created_at=event.occurred_at.value,
+            )
+        )
+        self._s.flush()

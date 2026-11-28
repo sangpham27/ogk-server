@@ -1,0 +1,13 @@
+{
+  "description": "200 OK: the same old token and the same Idempotency-Key within 60 s while the successor is unused. A fresh pair is issued (not byte-identical); the unused successor is revoked (agent-sync §4).",
+  "validate": {
+    "openapi": "TokenPair"
+  },
+  "payload": {
+    "access_token": "EXAMPLE-ONLY-access-token-3",
+    "access_expires_at": "2026-11-29T08:30:00.000Z",
+    "refresh_token": "EXAMPLE-ONLY-refresh-token-3",
+    "refresh_expires_at": "2027-02-27T08:15:00.000Z",
+    "server_time": "2026-11-29T08:15:00.000Z"
+  }
+}

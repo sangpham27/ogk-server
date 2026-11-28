@@ -1,0 +1,142 @@
+"""`ogk` command-line interface (tasks T047, T048)."""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from ogk.platform.config import ConfigError, load_settings
+from ogk.platform.instance import EXIT_CONFIG, StartupRefused, check_worker_count
+from ogk.platform.security.keys_cli import KeysCliError, write_env_file
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn  # noqa: PLC0415 - only needed for this command
+
+    from ogk.platform.security.tls import TlsConfigError, build_server_ssl_context  # noqa: PLC0415
+
+    if args.workers != 1:
+        raise StartupRefused(
+            f"--workers {args.workers} is not supported: exactly one worker (ADR-0002)"
+        )
+    settings = load_settings()
+    check_worker_count(os.environ, settings.env)
+    has_tls = settings.tls_cert is not None and settings.tls_key is not None
+    if not has_tls and not (settings.env == "development" and _is_loopback(settings.bind_host)):
+        raise StartupRefused("TLS is required unless running in development on a loopback address")
+    if args.reload:
+        if has_tls or settings.env != "development":
+            raise StartupRefused("--reload is only available in development without TLS")
+        uvicorn.run(
+            "ogk.main:create_app_from_env",
+            factory=True,
+            host=settings.bind_host,
+            port=settings.bind_port,
+            reload=True,
+            workers=1,
+            access_log=False,
+        )
+        return 0
+    from ogk.main import create_app  # noqa: PLC0415 - import after settings validation
+
+    config = uvicorn.Config(
+        create_app(settings),
+        host=settings.bind_host,
+        port=settings.bind_port,
+        workers=1,
+        access_log=False,
+        timeout_graceful_shutdown=10,
+        proxy_headers=bool(settings.trusted_proxies),
+        forwarded_allow_ips=",".join(settings.trusted_proxies) or None,
+    )
+    config.load()
+    if has_tls:
+        try:
+            config.ssl = build_server_ssl_context(settings.tls_cert, settings.tls_key)  # type: ignore[arg-type]
+        except TlsConfigError as exc:
+            raise StartupRefused(str(exc)) from None
+    uvicorn.Server(config).run()
+    return 0
+
+
+def cmd_keys_generate(args: argparse.Namespace) -> int:
+    environment = os.environ.get("OGK_ENV", "development")
+    env_file = Path(args.env_file)
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            name, sep, value = line.partition("=")
+            if sep and name.strip() == "OGK_ENV":
+                environment = value.strip().strip('"')
+    write_env_file(env_file, environment=environment, force=args.force)
+    print(f"wrote development keys to {env_file}")
+    return 0
+
+
+def cmd_maintenance_run(args: argparse.Namespace) -> int:
+    from ogk.bootstrap import build_container  # noqa: PLC0415
+
+    container = build_container(load_settings())
+    if args.job not in container.jobs.names:
+        print(
+            f"unknown job {args.job!r}; known jobs: {', '.join(container.jobs.names) or '(none)'}",
+            file=sys.stderr,
+        )
+        return 2
+    ran = container.jobs.run_once(args.job)
+    print("completed" if ran else "skipped: another run holds the lease")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="ogk", description="OpenGuard Kids backend")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    serve = sub.add_parser("serve", help="run the API server (single worker)")
+    serve.add_argument("--workers", type=int, default=1)
+    serve.add_argument("--reload", action="store_true")
+    serve.set_defaults(func=cmd_serve)
+
+    keys = sub.add_parser("keys", help="key management").add_subparsers(
+        dest="keys_command", required=True
+    )
+    gen = keys.add_parser("generate", help="write development keys into an env file")
+    gen.add_argument("--env-file", default=".env")
+    gen.add_argument("--force", action="store_true")
+    gen.set_defaults(func=cmd_keys_generate)
+
+    maint = sub.add_parser("maintenance", help="background jobs").add_subparsers(
+        dest="m", required=True
+    )
+    run = maint.add_parser("run", help="run one background job now")
+    run.add_argument("job")
+    run.set_defaults(func=cmd_maintenance_run)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return int(args.func(args))
+    except StartupRefused as exc:
+        print(f"startup refused: {exc}", file=sys.stderr)
+        return exc.exit_code
+    except (ConfigError, KeysCliError) as exc:
+        print(str(exc), file=sys.stderr)
+        return EXIT_CONFIG
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

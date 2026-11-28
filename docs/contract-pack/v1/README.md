@@ -1,0 +1,35 @@
+# OpenGuard Kids Contract Pack v1.0.0
+
+Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
+Everything here is **test-only**: no production key, certificate, or secret is ever included.
+
+| Path | Contents |
+|---|---|
+| `contracts/` | Frozen copies of `openapi.yaml`, `websocket-protocol.md`, and `agent-sync-protocol.md`. A test fails if they drift from the authoritative contracts in `specs/001-backend-management-system/contracts/` |
+| `schemas/ws-messages.schema.json` | JSON Schema (2020-12) for every WebSocket message type |
+| `examples/*.json` | Example payloads for enrollment, refresh (including the grace re-issue), heartbeat (REST and WebSocket), the signed policy envelope, command deliver, ack, and result, the event batch and its result, deletion instruction and confirm, and the child-view token. Each file names the schema it validates against |
+| `vectors/policy-vectors.json` | Ed25519 golden vectors: canonical document bytes, SHA-256, signature, and expected agent behavior (accept, anti-rollback, reject a bad signature, reject a wrong device) |
+| `tls/` | Test CA, current and backup server certificates and keys, and their SPKI SHA-256 pins (`pins.json`) |
+| `exemption-baseline.json` | The mandatory exemption baseline that the agent installer embeds as its fallback. The current content is **placeholder** reserved domains; the production list needs the project owner's approval |
+| `SIGNOFF.md` | External review status |
+
+## How to use the vectors (agent team)
+
+1. Base64-decode `canonical_b64` to get the exact signed bytes. Verify `signature_b64` with
+   `public_key_b64`, a raw Ed25519 public key.
+2. Re-serialize `document` with your canonical-JSON implementation (keys sorted, no whitespace,
+   UTF-8, NFC strings, integers only) and compare the bytes with the decoded `canonical_b64`.
+3. Apply each vector's `expect`: `accept`; `accept-then-ignore` (anti-rollback after revision 43);
+   `reject-signature`; `reject-device` (the document's `device_id` differs from `agent_device_id`).
+
+## Regenerating (backend team)
+
+```bash
+uv run python -m scripts.contract_pack.make_vectors    # deterministic, from a public test-only seed
+uv run python -m scripts.contract_pack.make_examples
+uv run python -m scripts.contract_pack.make_tls        # new random test keys; also regenerates the pins
+uv run pytest tests/contract_pack
+```
+
+A contract change requires deliberately publishing a new pack version. The drift test enforces
+this.

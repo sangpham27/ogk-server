@@ -1,0 +1,11 @@
+{
+  "description": "POST /api/v1/device/commands/{command_id}/results (REST fallback)",
+  "validate": {
+    "openapi": "CommandResult"
+  },
+  "payload": {
+    "outcome": "FAILED",
+    "executed_at": "2026-11-29T08:25:01.000Z",
+    "failure_code": "EXPIRED_ON_DEVICE"
+  }
+}

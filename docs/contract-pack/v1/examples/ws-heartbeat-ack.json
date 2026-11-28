@@ -1,0 +1,18 @@
+{
+  "description": "server -> agent",
+  "validate": {
+    "ws": "heartbeat.ack"
+  },
+  "payload": {
+    "type": "heartbeat.ack",
+    "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    "ts": "2026-11-29T08:15:00.000Z",
+    "payload": {
+      "in_reply_to": "8d5e2c1e-2b0e-4b8e-9a51-0f8f5b1d2a77",
+      "server_time": "2026-11-29T08:15:00.000Z",
+      "sync_required": true,
+      "latest_effective_revision": 43,
+      "online_threshold_sec": 180
+    }
+  }
+}

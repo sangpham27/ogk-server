@@ -1,0 +1,129 @@
+"""Shared test infrastructure (tasks T050; research R-30, R-34).
+
+- ``settings``: testing configuration with fresh keys and a temporary data directory.
+- ``migrated_db``: copies a database migrated to head once per session into the test's data dir.
+- ``fake_clock`` / ``ids``: deterministic time and identifiers.
+- ``app`` / ``client``: the real application with ``https://testserver`` so Secure cookies work.
+- ``@pytest.mark.red(story="USn")`` tests run as strict expected failures (an unexpected pass fails).
+- ``@pytest.mark.req(...)`` ids are validated against spec.md, and a traceability report is written
+  when ``OGK_TRACEABILITY_REPORT`` is set (consumed by scripts/check_traceability.py).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+import shutil
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ogk.platform.clock import FakeClock
+from ogk.platform.config import Settings, load_settings
+from ogk.platform.ids import SequentialIdGenerator
+from ogk.platform.security.keys_cli import generate_dev_keys
+from tests._support.db import migrate
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = ROOT / "specs" / "001-backend-management-system" / "spec.md"
+REQ_PATTERN = re.compile(r"\*\*((?:FR|NFR|SC)-\d{3}a?)\*\*")
+START = dt.datetime(2026, 11, 29, 8, 0, tzinfo=dt.UTC)
+
+_KNOWN_REQS: set[str] = set(REQ_PATTERN.findall(SPEC.read_text(encoding="utf-8")))
+_REPORT: list[dict[str, Any]] = []
+
+
+# --------------------------------------------------------------------- markers and reporting
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    for item in items:
+        for marker in item.iter_markers("req"):
+            unknown = [r for r in marker.args if r not in _KNOWN_REQS]
+            if unknown:
+                raise pytest.UsageError(f"{item.nodeid}: unknown requirement id(s) {unknown}")
+        red = item.get_closest_marker("red")
+        if red is not None:
+            story = red.kwargs.get("story") or (red.args[0] if red.args else "?")
+            item.add_marker(pytest.mark.xfail(strict=True, reason=f"RED test for {story}"))
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    if report.when != "call" and not (report.when == "setup" and report.outcome != "passed"):
+        return
+    _REPORT.append(
+        {"nodeid": report.nodeid, "outcome": report.outcome, "xfail": hasattr(report, "wasxfail")}
+    )
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    target = os.environ.get("OGK_TRACEABILITY_REPORT")
+    if not target:
+        return
+    reqs: dict[str, dict[str, Any]] = {}
+    for item in session.items:
+        red = item.get_closest_marker("red")
+        reqs[item.nodeid] = {
+            "reqs": sorted({r for m in item.iter_markers("req") for r in m.args}),
+            "red": red is not None,
+        }
+    outcomes = {r["nodeid"]: r for r in _REPORT}
+    rows = [
+        {"nodeid": k, **v, "outcome": outcomes.get(k, {}).get("outcome", "not-run")}
+        for k, v in reqs.items()
+    ]
+    Path(target).write_text(json.dumps({"tests": rows}, indent=1), encoding="utf-8")
+
+
+# --------------------------------------------------------------------- core fixtures
+@pytest.fixture
+def fake_clock() -> FakeClock:
+    return FakeClock(START)
+
+
+@pytest.fixture
+def ids() -> SequentialIdGenerator:
+    return SequentialIdGenerator()
+
+
+@pytest.fixture(scope="session")
+def _session_keys() -> dict[str, str]:
+    return generate_dev_keys()
+
+
+@pytest.fixture
+def settings(tmp_path: Path, _session_keys: dict[str, str]) -> Settings:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    return load_settings({"OGK_ENV": "testing", "OGK_DATA_DIR": str(data_dir), **_session_keys})
+
+
+@pytest.fixture(scope="session")
+def _migrated_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    template = tmp_path_factory.mktemp("template") / "ogk.sqlite3"
+    migrate(template)
+    return template
+
+
+@pytest.fixture
+def migrated_db(settings: Settings, _migrated_template: Path) -> Path:
+    target = settings.database_file
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(_migrated_template, target)
+    return target
+
+
+@pytest.fixture
+def app(settings: Settings, migrated_db: Path) -> Any:
+    from ogk.main import create_app  # noqa: PLC0415 - import after settings exist
+
+    return create_app(settings)
+
+
+@pytest.fixture
+def client(app: Any) -> Iterator[TestClient]:
+    with TestClient(app, base_url="https://testserver") as c:
+        yield c

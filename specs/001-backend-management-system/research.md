@@ -1,0 +1,1093 @@
+# Phase 0 Research & Architecture Decisions
+
+**Feature**: OpenGuard Kids Backend Management System
+**Spec**: [spec.md](./spec.md) | **Plan**: [plan.md](./plan.md)
+**Date**: 2026-11-29
+
+Each entry follows the format **Decision / Rationale / Alternatives considered / Trade-offs**.
+Entries marked **ADR** are architecture decision records and MUST be copied into
+`docs/adr/NNNN-*.md` during implementation (Constitution XVI).
+
+All "NEEDS CLARIFICATION" items from the Technical Context are resolved below. Remaining
+items that need *team confirmation* (not blockers) are collected in §9.
+
+---
+
+## 1. Runtime, Concurrency, and Deployment Model
+
+### R-01 (ADR-0001) Synchronous SQLAlchemy + FastAPI thread pool
+
+- **Decision**: Use SQLAlchemy 2.x **synchronous** ORM sessions with the `pysqlite` driver. REST
+  endpoints are declared as plain `def` (FastAPI runs them in its thread pool). WebSocket handlers
+  are `async def` and call use cases through `anyio.to_thread.run_sync(...)`.
+- **Rationale**:
+  - SQLite allows only one writer at a time; async drivers (`aiosqlite`) run each connection on a
+    background thread anyway, so async gives no extra throughput and adds complexity.
+  - Synchronous code is easier to type-check under `mypy --strict`, debug, and test for a
+    three-person team in seven weeks.
+  - The thread pool keeps blocking I/O off the event loop (Constitution XIV).
+- **Alternatives considered**: `AsyncSession` + `aiosqlite` (rejected: no real concurrency gain,
+  harder session lifecycle, fewer examples for SQLite edge cases); mixing sync and async repositories
+  (rejected: two code paths for the same rule).
+- **Trade-offs**: Thread-pool size (default 40) caps concurrent blocking requests, which is far above
+  the expected load. Post-commit notifications from worker threads must hop back onto the event loop
+  (R-06).
+
+### R-02 (ADR-0002) Single-process deployment, in-memory connection registry
+
+- **Decision**: Production runs exactly **one Uvicorn process with one worker**. The WebSocket
+  connection registry, rate-limit counters, and background maintenance jobs live in that process.
+- **Rationale**: Command routing to a device's WebSocket needs a shared registry. With one process
+  the registry is a dict, with no broker needed (Constitution II forbids brokers without a
+  justification). The expected scale (tens of households, under 200 devices) fits easily.
+- **Alternatives considered**: Several workers or replicas plus Redis pub/sub for command routing and
+  a distributed lock for jobs (rejected: no mandatory requirement needs them, and they add
+  operational risk); sticky sessions (rejected: they still need cross-worker fan-out for
+  parent-issued commands).
+- **Trade-offs / limitations** (documented in README "Operations"):
+  - No horizontal scaling. Scaling out later needs a pub/sub channel and a job-lease owner (the
+    `job_leases` table already exists to make jobs duplicate-safe).
+  - A restart drops every WebSocket. Agents reconnect with backoff, and pending commands are
+    persisted (FR-061).
+  - **Single-instance enforcement** (the same rule everywhere: README, plan, quickstart). When
+    `OGK_ENV` is `production` or `development`, startup **refuses to run** (exit code 78) if
+    either of these checks fails:
+    1. `WEB_CONCURRENCY` or `OGK_WORKERS` is set to a value other than 1.
+    2. The process cannot take an exclusive OS file lock on `<data dir>/ogk.instance.lock`,
+       using `fcntl.flock` on POSIX and `msvcrt.locking` on Windows.
+
+    The lock also catches `uvicorn --workers N`, a second container on the same volume, or a
+    second `ogk serve`, because every extra worker process fails to get the lock and exits before
+    serving. The lock is released on shutdown, and the OS releases it if the process crashes.
+    `OGK_ENV=testing` skips the lock, so tests can create app instances one after another. The
+    Docker entrypoint passes `--workers 1` explicitly. This uses only the stdlib and adds no
+    infrastructure.
+
+### R-03 SQLite configuration and write strategy
+
+- **Decision**: Set these pragmas on every connection: `journal_mode=WAL`, `foreign_keys=ON`,
+  `synchronous=FULL`, `busy_timeout=5000`, `temp_store=MEMORY`. Writes:
+  - Every write use case opens its transaction with **`BEGIN IMMEDIATE`**, so it takes the write
+    lock up front and never fails a deferred-to-write upgrade.
+  - Reads use ordinary deferred transactions; under WAL they never block writers.
+  - On `SQLITE_BUSY`, retry with a bounded policy (3 attempts, 50/150/400 ms jitter). If all fail,
+    return HTTP 503 `DATABASE_BUSY` with `Retry-After: 1`.
+  - Transactions never wrap network I/O. WebSocket sends happen only **after** commit.
+  - Bulk deletes (retention, parent-requested deletion) run in **chunks of 1 000 rows**, one short
+    transaction each.
+- **Rationale**: These settings address SQLite's single-writer limit (Constitution V).
+  `synchronous=FULL` ensures a committed transaction survives power loss before we acknowledge it
+  (Constitution XIV, FR-054).
+- **Alternatives considered**: `synchronous=NORMAL` (faster, but can lose the last commits on power
+  loss); PostgreSQL (rejected by the constitution's stack).
+- **Trade-offs**: FULL costs one extra fsync per commit, which is acceptable at this scale. The
+  write throughput ceiling is roughly hundreds of small transactions per second, far above the
+  load (200 devices × 1 heartbeat/min ≈ 3.3 writes/s).
+
+### R-04 (ADR-0003) Module consolidation: 14 requested capabilities → 12 modules
+
+| Requested capability | Module | Reason |
+|---|---|---|
+| Authentication & Authorization + Parent Account Management | `identity` | Same aggregate (User): credentials, sessions, lockout, roles, provisioning |
+| Child Profile Management | `households` | Ownership root for children |
+| Device Management & Enrollment | `devices` | Enrollment produces the Device and its credentials; one aggregate lifecycle |
+| Policy Management | `policies` | Includes exemptions, compilation, signing |
+| Domain Classification | `classification` | Admin-owned dataset with its own revision |
+| Device Communication | `device_gateway` | WebSocket and heartbeat orchestration only; owns no tables (in-memory connection registry) |
+| Activity Event Synchronization | `activity` | Ingestion plus per-device daily usage |
+| Remote Command Management | `commands` | |
+| Child Request Management | `child_requests` | |
+| Reporting | `reporting` | Read-only queries |
+| Audit & Security Events | `audit` | Policy audit, admin audit, security events (three separate stores) |
+| Privacy & Data Retention | `privacy` | Deletion requests, tombstones, instructions, retention jobs |
+| System Administration | *(dissolved)* | Admin endpoints live in the owning modules (`identity`, `classification`, `policies`) under a shared `/api/v1/admin` router prefix, and health checks in `platform` |
+
+- **Rationale**: A separate "admin" module would need write access to other modules' data, which
+  breaks Constitution II. Merging auth with parent accounts avoids two modules sharing one table.
+- **Alternatives considered**: Exactly 14 modules (rejected: two would be empty pass-throughs);
+  merging `reporting` into `activity` (rejected: reporting is read-only and also reads `commands`,
+  `child_requests`, and `households` through their public interfaces).
+
+### R-05 (ADR-0004) Module boundaries and the public-interface rule
+
+- **Decision**: Each module exposes exactly one importable public surface,
+  `ogk/modules/<name>/public.py`. It holds Protocol interfaces, frozen DTO dataclasses, and
+  domain errors meant for other modules. Other modules may import **only** `public.py`. The
+  composition root (`ogk/bootstrap.py`) wires the concrete implementations.
+- **Enforcement**: `import-linter` contracts run in CI:
+  1. *layers*: `presentation → application → domain` inside each module, with `infrastructure`
+     depending inward only.
+  2. *independence*: `ogk.modules.X` must not import `ogk.modules.Y` except `ogk.modules.Y.public`.
+  3. *forbidden*: `**.domain` must not import `fastapi`, `sqlalchemy`, `pydantic`, or `starlette`.
+- **Rationale**: Constitution I and II need machine-checked boundaries, not just conventions.
+- **Alternatives considered**: Separate installable packages per module (rejected: too much
+  packaging overhead for a monolith).
+
+### R-06 (ADR-0005) Transactions across modules and post-commit notifications
+
+- **Decision**:
+  - A **Unit of Work** port (`application/ports.py: UnitOfWork`) wraps one SQLAlchemy `Session` and
+    one `BEGIN IMMEDIATE` transaction. The use case that owns the business operation opens it.
+  - When an operation must be atomic across modules (policy publish + audit record; request
+    approval + grant command; enrollment + code consumption + security event), the owning use case
+    passes its active `UnitOfWork` to the other module's public *transactional* function (for
+    example `AuditRecorder.record_policy_change(uow, …)` or `CommandIssuer.issue_in(uow, …)`). That
+    function builds its own repository on the shared session, so it never reaches into another
+    module's repository class.
+  - Side effects that must happen only after a commit (WebSocket push, connection close on
+    revocation) are registered with `uow.on_commit(callback)`. Callbacks run after a successful
+    commit and are scheduled onto the event loop with `anyio.from_thread.run_sync` (or
+    `loop.call_soon_threadsafe`). They are best-effort; heartbeats provide eventual delivery.
+- **Rationale**: Keeps transaction boundaries inside application use cases (Constitution V), makes
+  them atomic (Constitution VIII: policy + audit), and uses no message broker.
+- **Alternatives considered**: An outbox table plus a dispatcher (rejected for now: persisted
+  command and instruction rows already act as the outbox, because heartbeats re-deliver them);
+  domain events through a global bus (rejected: hidden coupling, and harder to type).
+
+### R-07 In-process background jobs
+
+- **Decision**: The FastAPI `lifespan` starts asyncio tasks that call use cases in the thread pool:
+
+  | Job | Interval | Work |
+  |---|---|---|
+  | `expire_commands` | 15 s | Move overdue commands to `EXPIRED` and push nothing |
+  | `retention_activity` | 1 h | Delete activity events, sync records, and daily usage older than 90 days; delete expired tombstones |
+  | `retention_security` | 24 h | Delete security events and admin audit records older than 365 days |
+  | `cleanup_auth` | 1 h | Delete expired sessions, credentials, and enrollment codes |
+  | `retention_operational` | 24 h | Delete finished commands, resolved deletion requests, and child requests past their retention |
+
+  Each run first takes a `job_leases` row lease (`UPDATE … WHERE lease_until < now`), so a second
+  process or an overlapping run is a no-op. Every job is an idempotent, range-bounded `DELETE` or
+  `UPDATE`.
+- **Rationale**: Satisfies "background tasks MUST be safe against duplicate execution" without
+  Celery or cron.
+- **Alternatives considered**: APScheduler (rejected: one more dependency for five loops); host
+  cron calling a CLI (kept as a fallback because `ogk maintenance run <job>` exists for operators).
+
+---
+
+## 2. Security
+
+### R-08 Parent and admin sessions, CSRF
+
+- **Decision**:
+  - Use opaque, random 256-bit session tokens in cookie `ogk_session`, flagged `HttpOnly; Secure;
+    SameSite=Lax; Path=/api`. The DB stores only `SHA-256(token)`.
+  - Sessions have an absolute lifetime of 12 h with no sliding extension. Logout sets `revoked_at`.
+    A password change revokes all other sessions of that user.
+  - **CSRF**: use a synchronizer token. On login the server creates a random CSRF token, stores
+    its hash on the session, and returns it in the JSON body (and from `GET /auth/session`).
+    Clients send it in `X-CSRF-Token` on every POST/PUT/PATCH/DELETE. The comparison runs in
+    constant time. `SameSite=Lax` is defense in depth.
+  - **Temporary password**: an admin-provisioned account receives a random 16-character temporary
+    password that is valid for 72 h. While `must_change_password` is set, the session can only call
+    `GET /auth/session`, `POST /auth/password`, and `POST /auth/logout`; everything else returns
+    403 `PASSWORD_CHANGE_REQUIRED`.
+- **Rationale**: Server-side sessions make logout and revocation immediate (FR-006), and the cookie
+  flags match Constitution VI.
+- **Alternatives considered**: JWT in cookies (rejected: revocation needs a server lookup anyway);
+  double-submit cookie (rejected: the synchronizer token is stronger against subdomain cookie
+  injection).
+
+### R-09 Password hashing, lockout, rate limiting
+
+- **Decision**:
+  - Hash with **Argon2id** (`argon2-cffi`) using `time_cost=3, memory_cost=64 MiB, parallelism=2`,
+    and rehash on login if the parameters change.
+  - Passwords must be 10–128 characters (the upper bound blocks hash-DoS) and are rejected if
+    they equal the email.
+  - **Lockout**: persistent `failed_login_count` / `locked_until` on the user. The fifth
+    consecutive failure sets `locked_until = now + 15 min`. While locked, even a correct password
+    returns 423 `ACCOUNT_LOCKED`, and success resets the counter.
+  - **IP rate limiting**: an in-memory sliding window keyed by client IP (from the TLS peer, or from
+    `X-Forwarded-For` only when `OGK_TRUSTED_PROXIES` is configured):
+    - login: 20 attempts per 15 min per IP;
+    - enrollment: 10 attempts per 10 min per IP;
+    - device token refresh: 30 per 10 min per device.
+
+    Exceeding a limit returns 429 `RATE_LIMITED` with `Retry-After`.
+  - Unknown emails take the same time as wrong passwords (a dummy hash verification) and return the
+    same `INVALID_CREDENTIALS` code.
+- **Alternatives considered**: scrypt (allowed by the constitution; Argon2id is the OWASP first
+  choice); DB-backed rate limits (rejected: write amplification on SQLite. In-memory is fine for a
+  single process, and the counters reset on restart, which is acceptable because the lockout is
+  persistent).
+
+### R-10 (ADR-0006) Device credentials
+
+- **Decision**:
+  - **Access token**: opaque random 256-bit token with a TTL of **15 min**, stored as SHA-256 in
+    `device_credentials(kind=ACCESS)`. It is validated on every request and every WebSocket message
+    batch with one indexed lookup that also checks device status.
+  - **Refresh token**: opaque random 256-bit token with a TTL of **90 days**, **rotated on every
+    use**. Tokens belong to a *family*. Presenting a refresh token that was already used revokes the
+    whole family and the device's active access tokens, records security event
+    `DEVICE_REFRESH_REUSE`, and requires re-enrollment.
+  - **Lost-response recovery (persisted, restart-safe)**: the agent sends `Idempotency-Key` with
+    each refresh. When a token is rotated, the server stores the key (`rotation_key`), the time
+    (`used_at`), and the successor pair (`replaced_by_id`) on the old token's row.
+    - **Grace re-issue**: the old token comes back with the **same key**, within **60 s**, and the
+      successor refresh token has **not been used yet**. The server revokes the unused successor
+      pair and issues a fresh pair. The response is equivalent but not byte-identical.
+    - **Reuse**: any other repeated use of the old token is treated as reuse.
+    - **No secret storage**: plaintext tokens are never stored, so a re-issue always generates new
+      tokens.
+  - **Binding**: the refresh request must include `device_id` and the original
+    `device_fingerprint`. The server compares `HMAC(fingerprint)` with the stored value. Every
+    token row carries `device_id`, and the authenticated principal is always derived from the token
+    row, never from request fields.
+  - **Revocation**: revoking or removing a device revokes all of its credential rows in the same
+    transaction. An `on_commit` hook closes any open WebSocket for that device with close code
+    `4403`. Revoked or expired tokens fail lookup immediately (FR-022).
+- **Rationale**: Opaque tokens make revocation immediate without a deny-list. A 90-day refresh
+  lifetime covers long offline periods, such as school holidays.
+- **Alternatives considered**: JWT access tokens (rejected: 15-minute revocation latency would
+  break "revoked credentials MUST NOT authorize new requests"); mTLS client certificates (rejected
+  for v1: PKI overhead. Listed as a future hardening option).
+
+### R-11 (ADR-0007) Child-view authorization without exposing device credentials
+
+- **Decision**: The Windows **agent service** (running as SYSTEM) is the only holder of device
+  access and refresh tokens. The child-facing **Tray UI** gets a **child-view token** like this:
+  1. The Tray UI asks the agent service over local IPC (the agent's concern; documented in the
+     protocol).
+  2. The agent calls `POST /api/v1/device/child-view-tokens` with its device access token.
+  3. The backend issues an opaque token with `kind=CHILD_VIEW`, a TTL of 15 min, bound to
+     `device_id` and `child_id`, role `child-view`, and no refresh token.
+  4. The Tray UI calls `/api/v1/child-view/**` with `Authorization: Bearer <child-view token>`.
+
+  Child-view tokens are rejected on every `/device/**`, parent, and admin route. Device tokens are
+  rejected on `/child-view/**`, so each identity has exactly one route family.
+- **Rationale**: Implements clarification Q2 (the child authenticates through the enrolled device)
+  while keeping privileged credentials away from a process the child controls (user requirement §8).
+- **Alternatives considered**: The Tray UI uses the device token directly (rejected: a child could
+  extract it and impersonate the agent, for example by sending fake usage or command results);
+  a child PIN (rejected by the clarification).
+
+### R-12 Field encryption and key management
+
+- **Decision**:
+  - **AES-256-GCM** (`cryptography`) encrypts fields that identify people:
+    - `users.email` and `users.display_name`;
+    - `children.display_name`;
+    - `source_ip` in audit and security records.
+
+    The ciphertext format is `version(1B) | key_id(1B) | nonce(12B) | ciphertext+tag`. The column
+    name is used as associated data (AAD), which prevents swapping ciphertexts between columns.
+  - **Blind index** for login lookup: `users.email_index = HMAC-SHA256(index_key, lower(email))`,
+    unique.
+  - **Not encrypted**:
+    - Activity `subject` (an application name or registrable domain): reports must group by it,
+      it already passes the minimization rule, and it is documented in PRIVACY.md.
+    - Device fingerprint: stored only as an HMAC.
+  - **Keys** come from the environment or Docker secrets: `OGK_DATA_KEYS` (a JSON map of
+    `key_id → base64 32 B`, plus `OGK_ACTIVE_DATA_KEY_ID`), `OGK_INDEX_KEY`, and
+    `OGK_POLICY_SIGNING_KEY` (Ed25519 PEM). Configuration validation fails startup if any key is
+    missing or malformed. Keys never appear in the repository, and `.env.example` holds placeholders
+    only.
+  - **Rotation**: add a new key id, switch the active id, and let `ogk keys reencrypt` rewrite the
+    rows of **mutable** tables. Append-only audit and security tables cannot be rewritten (R-14),
+    so their ciphertexts keep the old key id. A retired key therefore stays **decrypt-only** until
+    `ogk keys status` reports zero rows referencing it; details in R-36.
+- **Alternatives considered**: SQLCipher whole-database encryption (rejected: native build issues
+  on Windows and CI; field-level encryption plus disk encryption is enough); encrypting `subject`
+  (rejected: it breaks aggregation and would need client-side reporting).
+
+### R-13 TLS and certificate pinning
+
+- **Decision**:
+  - Uvicorn terminates TLS directly (`--ssl-certfile/--ssl-keyfile`). An `ssl.SSLContext` sets
+    `minimum_version = TLSVersion.TLSv1_2` and modern cipher suites.
+  - Development uses a local CA (`mkcert`) or HTTP on `127.0.0.1` only when `OGK_ENV=development`.
+    Startup refuses `OGK_ENV=production` without TLS material.
+  - A reverse proxy (Caddy or nginx) is a documented alternative. The proxy must enforce TLS ≥ 1.2,
+    and `OGK_TRUSTED_PROXIES` must be set.
+  - **Pinning** (agent side, specified in `contracts/agent-sync-protocol.md`): the agent pins the
+    **SHA-256 of the server certificate's SubjectPublicKeyInfo (SPKI)** and ships **two pins**
+    (current and backup key). It fails closed on mismatch and never falls back to system trust
+    alone. Rotating to a new key requires an agent release that contains the backup pin first.
+- **Rationale**: Native TLS keeps the deployment to one container and gives the team control over
+  the pinned key.
+
+### R-14 Audit immutability and tamper evidence
+
+- **Decision**:
+  - Three separate append-only tables: `policy_audit_records`, `admin_audit_records`, and
+    `security_events`.
+  - **Immutability**: SQLite triggers `BEFORE UPDATE` → `RAISE(ABORT)` on all three. A
+    `BEFORE DELETE` trigger on `policy_audit_records` aborts unless the owning parent user has
+    `status = 'PURGING'` (account deletion). The retention purge for admin audit and security
+    events goes through a `retention_window` check in its trigger (it deletes only rows older than
+    365 days).
+  - **Tamper evidence**: each policy audit record stores
+    `record_hash = SHA-256(prev_hash || canonical_json(record_fields))`, chained per household.
+    The hash covers **plaintext** field values (the source IP is decrypted for hashing), so it is
+    independent of which encryption key protects the stored ciphertext. `ogk audit verify`
+    re-computes the chain.
+  - **Actor and source IP** (Constitution XII; fixes analysis finding C1):
+    - A change triggered by an authenticated request, including the default policy created inside
+      `CreateChild`, is recorded with that user as the actor (`actor_role = PARENT` or `ADMIN`)
+      and the **trusted** request source IP. The IP is resolved once per request by the platform
+      `RequestContext`, which honors `OGK_TRUSTED_PROXIES` and is passed into the use case.
+    - `SYSTEM` is reserved for changes no request triggered. In v1 **no policy modification is
+      system-initiated**.
+    - A CHECK constraint enforces this: `actor_role = 'SYSTEM' OR source_ip_enc IS NOT NULL`.
+    - An IP is never fabricated.
+  - **Remaining constitution ambiguity**: Constitution XII requires a source IP for *every* policy
+    modification. If a future system-initiated policy change is introduced (for example an
+    automated migration of policy schema v1 → v2), it would have no request IP. That case needs a
+    constitution clarification or amendment before it is implemented; it is not silently allowed.
+  - The application layer exposes no update or delete operation for audit records (FR-074).
+- **Alternatives considered**: An external write-once store (overkill); a hash chain alone without
+  triggers (detects tampering but does not prevent it).
+
+### R-15 Structured logging and redaction
+
+- **Decision**:
+  - Use the stdlib `logging` module with a JSON formatter (in-house, about 40 lines). Fields: `ts`,
+    `level`, `logger`, `request_id`, `operation`, `status`, `duration_ms`, `error_code`, and
+    `principal_kind`.
+  - A **redaction filter** drops or masks the keys `password`, `token`, `access_token`,
+    `refresh_token`, `cookie`, `authorization`, `csrf`, `subject`, `key`, and `fingerprint`.
+  - Request and response bodies are **never** logged.
+  - Uvicorn's access log is replaced by the app's middleware log line, so query strings are never
+    printed.
+- **Alternatives considered**: `structlog` (rejected: one more dependency; stdlib is enough).
+
+---
+
+## 3. Policies
+
+### R-16 (ADR-0008) Policy integrity: Ed25519 signatures, not HMAC
+
+- **Decision**: Sign the compiled effective policy document with **Ed25519** (`cryptography`). The
+  agent holds only the public key, which is delivered at enrollment and also shipped in the agent
+  installer.
+- **Rationale**:
+
+  | Criterion | HMAC-SHA256 | Ed25519 |
+  |---|---|---|
+  | Secret on the device | Yes (shared key) | No (public key only) |
+  | A child with local admin rights could forge their own policy | **Yes** | No |
+  | Per-device keys needed to limit blast radius | Yes (key distribution and rotation) | No |
+  | Performance | Faster | About 50 µs per signature, negligible |
+  | Library | stdlib | `cryptography` (already needed for AES-GCM) |
+
+  The threat model includes a technically capable child tampering with the local policy cache.
+  HMAC cannot prevent that.
+- **Alternatives considered**: HMAC with a per-device key (rejected: the key would still be on the
+  attacked device); RSA-PSS (rejected: larger keys and signatures for no benefit).
+
+### R-17 Deterministic serialization
+
+- **Decision**: Use **canonical JSON following RFC 8785 (JCS)**, restricted to integers, strings,
+  booleans, arrays, objects, and null. **Floats are forbidden** in policy documents: quotas are
+  integer minutes and the schedule is a 336-character `"0"/"1"` string. Object keys are sorted by
+  code point, there is no insignificant whitespace, the encoding is UTF-8 with NFC-normalized
+  strings, and arrays are sorted by an explicit key before serialization (rules sorted by
+  `(action, match_type, value)`). The in-house serializer is about 60 lines and covered by
+  property-based tests (`hypothesis`).
+- **Rationale**: Byte-identical output is required for signature verification (FR-040,
+  Constitution VIII). Banning floats removes the hardest part of JCS.
+- **Alternatives considered**: Signing protobuf or CBOR (rejected: an extra schema toolchain for
+  the agent team).
+
+### R-18 (ADR-0009) Policy versions, effective policy, and anti-rollback revision
+
+- **Decision**:
+  - **Policy**: a mutable header, either child-scope (exactly one active per child) or device-scope
+    (at most one active per device, as an override).
+  - **PolicyVersion**: an immutable snapshot with `version` = 1, 2, 3, … per policy. Its rules live
+    in normalized child tables that are copied for each version (copy-on-write).
+  - **Publishing** uses optimistic concurrency: the request carries `expected_version`, and the
+    write is `UPDATE policies SET current_version = current_version + 1 WHERE id = :id AND
+    current_version = :expected`. If 0 rows change, the server returns 409
+    `POLICY_VERSION_CONFLICT` (FR-041).
+  - **EffectiveDevicePolicy** (`device_policy_state`): for each device it stores the governing
+    `policy_id` and `version` and a monotonically increasing **`effective_revision`**. Any change to
+    an input of the compiled document increments it:
+    - a publish of the governing policy;
+    - an override created or removed;
+    - a new classification dataset revision;
+    - a new exemption-set revision.
+  - The agent compares **`effective_revision` only**. It rejects any document whose revision is
+    lower than the one it has applied, or whose signature or `device_id` does not match.
+- **Rationale**: Switching from a device override (say version 7) back to the child policy (say
+  version 3) would otherwise look like a rollback. A per-device revision counter makes every switch
+  strictly increasing (user requirement §10).
+- **Alternatives considered**: Global timestamps (rejected: clock dependence); a hash comparison
+  only (rejected: it cannot order two documents).
+
+### R-19 Exemptions and rule precedence
+
+- **Decision**:
+  - The **exempted resource set** is global and admin-managed, seeded with neutral educational and
+    emergency resources (placeholder entries in tests). Its revision is tracked in
+    `system_revisions('exemptions')`.
+  - **Compile-time precedence**, from highest to lowest:
+    1. exempted;
+    2. explicit allow rule;
+    3. explicit block rule;
+    4. blocked category;
+    5. schedule or quota lock;
+    6. default allow.
+
+    Schedule and quota locks block everything except exempted resources.
+  - **Validation**: a block rule that *exactly* matches an exempted resource is rejected with 422
+    `EXEMPTION_CONFLICT`. A broader rule that would cover an exempted resource (a parent domain with
+    `include_subdomains`, or a blocked category that contains an exempted domain) is accepted with a
+    `warnings[]` entry, `EXEMPTION_PRESERVED`, and the exemption still wins at compile time
+    (FR-038, SC-012).
+  - `LOCK` commands and agent session locks keep exempted resources reachable. The compiled document
+    carries `exemptions[]` so the agent can enforce this.
+  - **Prolonged offline enforcement** (verified): every signed document carries the full
+    `exemptions[]`, and the agent enforces its last valid document indefinitely. Exemptions
+    therefore stay in force through quota locks, schedule locks, LOCK commands, expired device
+    credentials, and revocation-pending periods.
+    - **No valid document**: if the agent has none (for example a corrupted cache), it falls back
+      to the installer-embedded baseline exemption list and never to "block everything".
+    - **Removed exemption**: removing an exemption reaches an offline device only on its next sync,
+      so the offline device errs on the side of access to educational and emergency resources.
+    - **Test coverage**: agent-sync-protocol §5 and §9 state these rules, and the simulated agent's
+      `offline_long` profile asserts them.
+
+### R-20 (ADR-0010) Policy propagation within 60 seconds
+
+- **Decision**: **Push first, heartbeat as fallback.** After a publish commits, an `on_commit` hook
+  sends `policy.updated {effective_revision}` to every affected connected device. The agent then
+  fetches `GET /device/policy`. Heartbeats (every 60 s) carry `sync_required` for devices without a
+  live WebSocket.
+- **Design latency budget** (connected device). These are **estimates used for design, not
+  measured results**. The target is validated by the SC-003 acceptance tests: simulated agent in
+  week 4, real agent in week 7.
+
+  | Step | Budget |
+  |---|---|
+  | Publish transaction commit | ≤ 0.2 s |
+  | WS push | ≤ 0.5 s |
+  | Agent fetch and verify | ≤ 2 s |
+  | Agent apply (agent-side) | ≤ 5 s |
+  | **Estimated total** | **≈ 8 s (target ≤ 60 s)** |
+
+- **Heartbeat-only path**: worst case = 60 s heartbeat interval + fetch + apply ≈ 67 s, which
+  **would exceed 60 s**. SC-003 / NFR-011 are therefore defined and tested for *connected* devices,
+  meaning devices with an open WebSocket, as the spec states. Without a socket, the agent should
+  reconnect immediately, and protocol guidance says to send heartbeats over the WebSocket.
+- **Alternatives considered**: Shortening the heartbeat to 30 s (rejected: the constitution fixes
+  60 s, and it doubles write load); long polling (rejected: WS is already required for commands).
+
+---
+
+## 4. Device Communication and Commands
+
+### R-21 WebSocket design
+
+- **Decision**:
+  - **Connection**: one socket per device at `wss://<host>/api/v1/device/ws`, authenticated with an
+    `Authorization: Bearer <access token>` header on the upgrade request. The token never goes in
+    the URL, so it never reaches logs.
+  - **Superseding**: a new connection for the same device closes the old one with `4409`.
+  - **Token expiry**: the agent sends `auth.refresh {access_token}` with a new access token before
+    expiry. The server sends `auth.expiring` 60 s before expiry, and on expiry closes the socket
+    with `4401`.
+  - **Revocation**: an `on_commit` hook closes the socket with `4403`. Every inbound message is also
+    re-authorized against a revocation status kept in memory per connection, which the hook updates.
+  - **Heartbeats**: sent as WS messages, processed by the same use case as
+    `POST /device/heartbeats`.
+  - **Message format**: JSON text frames ≤ 64 KiB, with an envelope containing `type`, `id`, `ts`,
+    and `payload`. Unknown types are answered with `error`; malformed frames close the socket with
+    `4400`.
+  - Full contract: [contracts/websocket-protocol.md](./contracts/websocket-protocol.md).
+- **Alternatives considered**: Authenticating with a first message (kept as an alternative if a
+  proxy strips headers); a token in the query string (rejected: logs).
+
+### R-22 (ADR-0011) Command lifecycle, ordering, and supersession
+
+- **Decision**:
+  - **Ordering**: each device has a monotonically increasing `command_seq`, and each command gets
+    the next value inside the issuing transaction.
+  - **States**: `PENDING → DELIVERED → ACKNOWLEDGED → EXECUTED | FAILED`. Any non-terminal state
+    can also move to **`EXPIRED`** or **`SUPERSEDED`**.
+  - **Supersession**: a new `LOCK` or `UNLOCK` supersedes every earlier non-terminal `LOCK` or
+    `UNLOCK` for the same device. `GRANT_EXTRA_TIME` never supersedes and is never superseded,
+    because grants are additive. The agent also refuses to execute a lock-family command whose
+    `seq` is lower than the highest lock-family `seq` it has already executed, which protects
+    against out-of-order delivery.
+  - **Expiry**: `LOCK` and `UNLOCK` expire at `created_at + 10 min`. `GRANT_EXTRA_TIME` expires
+    at the **next local midnight** in the child's time zone. The server sweeps every 15 s, and the
+    agent checks `expires_at` (corrected for clock skew using `server_time`) before executing.
+  - **Duplicate protection**:
+    - the agent keeps executed command ids (30 days);
+    - the server's ack and result handlers are idempotent, so a repeated result for a terminal
+      command returns 200 without changing state;
+    - parent POSTs take an optional `Idempotency-Key`.
+  - **Delivery**: commands are sent immediately after commit if the device is connected. On every
+    (re)connect and every heartbeat, all non-terminal, non-expired commands are re-sent in `seq`
+    order. A command that is `DELIVERED` but not acknowledged is re-sent, and the agent dedupes it.
+  - **Restart recovery**: all state is in the DB, so on reconnect the server re-sends.
+  - **Reporting**: `EXECUTED` is set **only** from the agent's `command.result` (FR-059).
+- **Design budget for the 5-second acceptance target** (connected device; estimates, **not
+  measured**): commit 0.2 s + push 0.3 s + agent execution about 1–2 s + result 0.3 s. To be
+  measured by the SC-004 acceptance tests (20 trials), first with the simulated agent and then
+  end-to-end with the real agent.
+
+---
+
+## 5. Activity Events and Usage
+
+### R-23 (ADR-0012) Event idempotency and separate sync metadata
+
+- **Decision**:
+  - The batch request wraps each event: `{"event_id": "<UUIDv4>", "event": {seven permitted
+    fields}}`. The agent generates `event_id` once and stores it with the cached event, so it stays
+    the same across retries.
+  - The `event` object is validated with `extra="forbid"`. Any additional key rejects **that
+    event** with `PROHIBITED_FIELD` (FR-048), and neither the key name nor its value is echoed.
+  - **Storage**:
+    - `activity_events` holds exactly the seven fields plus a surrogate integer PK;
+    - `event_sync_records(device_id, event_id) PK` holds the dedup metadata (`outcome`, `event_ts`,
+      `received_at`, `activity_event_id`).
+  - **Per-event outcomes**:
+
+    | Outcome | Meaning | Agent action |
+    |---|---|---|
+    | `ACCEPTED` | Stored | Drop from cache |
+    | `DUPLICATE` | Same `event_id` already processed | Drop |
+    | `DISCARDED` | Valid, but inside a deleted range or past retention | Drop, never resend |
+    | `REJECTED` | Permanent validation failure, with a reason code | Drop, record locally without content |
+
+  - **Batch-level outcomes**:
+
+    | Status | Meaning | Agent action |
+    |---|---|---|
+    | 401/403 | Authentication | Refresh or re-enroll |
+    | 413 `BATCH_TOO_LARGE` (> 500 events or > 512 KiB) | Batch too big | Split |
+    | 422 `MALFORMED_BATCH` | Batch cannot be parsed | Fix |
+    | 429 / 503 | Retryable | Exponential backoff, max 6 attempts per cycle |
+
+  - The whole batch commits in **one short transaction** (≤ 500 inserts, < 100 ms). The response is
+    sent only after commit (FR-054).
+- **Rationale**: Event-level idempotency is confirmed (user requirement §5). Separating the dedup
+  metadata keeps the event record restricted to the seven fields (Constitution VII and X).
+- **Alternatives considered**: A content hash of the seven fields as the key (rejected: two
+  legitimate identical events would collapse, for example two `quota_warning` events in the same
+  second); batch-level idempotency only (rejected: it does not survive re-batching after a
+  partial failure).
+
+### R-24 Event validation rules
+
+| Rule | Detail | Reason code |
+|---|---|---|
+| Fields | Exactly the 7 keys | `PROHIBITED_FIELD` / `MISSING_FIELD` |
+| `device_id` | Equals the authenticated device | `DEVICE_MISMATCH` |
+| `child_id` | Equals the device's enrolled child | `CHILD_MISMATCH` |
+| `type` | One of the 9 types | `INVALID_TYPE` |
+| `ts` | RFC 3339 UTC; `now − 90 d ≤ ts ≤ now + 5 min` | `TS_IN_FUTURE` (reject) / older than 90 d → `DISCARDED` |
+| `duration_sec` | Integer, 0 ≤ d ≤ 86 400; must be 0 for `domain_query`, `blocked_*`, `quota_warning`, `locked`, `unlock_request`, `override_granted`, `app_start` | `INVALID_DURATION` |
+| `subject` (app types) | 1–128 chars, regex `^[A-Za-z0-9 ._()+\-]+$`, no path separators, no `://` | `INVALID_SUBJECT` |
+| `subject` (domain types) | Lowercase IDNA A-label, ≤ 253 chars, equal to its **registrable domain** (eTLD+1) per the public-suffix list, no port, path, `@`, or scheme | `INVALID_SUBJECT` |
+| `subject` (other types) | Empty string, or an app name for `locked` / `quota_warning` | `INVALID_SUBJECT` |
+| `policy_id` | A policy (any version, including a retired override) belonging to this child or this device | `UNKNOWN_POLICY` |
+| Deleted range | `ts` inside a tombstone for (child, device) | `DISCARDED` |
+
+- **Public-suffix list**: `tldextract` with its **bundled snapshot** and network fetching
+  disabled (`suffix_list_urls=()`).
+
+### R-25 (ADR-0013) Screen-time measurement source and report semantics
+
+- **Decision**:
+  - **Screen time** (daily and weekly, per device) comes from the agent's **heartbeat-reported
+    per-device daily usage** (`usage_today_sec` for `local_date`), stored in `device_daily_usage`.
+    The agent measures active, unlocked time. The server keeps the max value seen for
+    (device, local_date), because the value never decreases within a day.
+  - **Aggregated screen time** across devices is the **sum of per-device values**, labelled "sum of
+    per-device screen time (simultaneous use on two devices is counted twice)".
+  - **Top applications** are ranked by the summed `duration_sec` of `app_stop` events and labelled
+    "application running time". Applications can overlap, so this is **not screen time**, and the
+    report never presents it as such.
+  - **Top domains** are ranked by the count of `domain_query` events and labelled "DNS lookups".
+    They are never shown as time (FR-071).
+  - **Blocked counts** count `blocked_app` and `blocked_domain` events.
+  - Day buckets use the child's IANA time zone, and weeks run Monday–Sunday.
+- **Rationale**: The seven-field event schema cannot produce non-overlapping screen time.
+  Heartbeat usage is the only source that measures it directly (FR-028).
+- **Limitation**: If an `app_stop` event never arrives (for example after a crash), that session's
+  running time is lost. Daily usage for days when a device was offline arrives only through the
+  agent's next heartbeat for that date. The agent sends `usage_backfill[]` for up to 7 previous days
+  (see the agent protocol).
+- **Privacy**: `device_daily_usage` is listed in PRIVACY.md, follows the 90-day retention, and is
+  included in parent deletion requests.
+- **Consistency rules** (accepted decision G-5):
+
+  | Concern | Rule |
+  |---|---|
+  | Offline backfill | A heartbeat carries `usage` for today plus `usage_backfill[]` for ≤ 7 previous local dates. Older days are not recovered (spec assumption) |
+  | Deduplication | The value is cumulative per (device, local_date), and the server stores `max(existing, reported)`. A repeated or reordered heartbeat cannot double-count, and an older lower value cannot lower the stored value |
+  | Validation | `local_date` must be within [child-local today − 7 d, today + 1 d] (clock-skew tolerance), and `0 ≤ used_sec ≤ 86 400` |
+  | Retention | Rows whose `local_date` is older than 90 days are deleted. Backfill for a date older than 90 days is discarded |
+  | Deletion | See R-26 (usage rule) |
+  | Restore | See R-32 |
+
+### R-26 (ADR-0014) Deletion without restoration
+
+- **Decision**: A parent deletion request runs as follows:
+  1. **Tx 1**: insert the `data_deletion_request`, a `deletion_tombstone` (child, optional range),
+     and one `device_deletion_instruction` per device of the child. Devices whose status is
+     `ACTIVE` get `PENDING`; `REMOVED` and `REVOKED` devices get `UNCONFIRMABLE`.
+  2. **Chunked deletes** of `activity_events` and `device_daily_usage` in the range, using
+     `event_sync_records.activity_event_id → NULL`. The sync rows are **kept**, so a re-submission
+     returns `DUPLICATE` and nothing is restored.
+  3. **Final tx**: set `server_completed_at`.
+  4. Instructions are pushed immediately and also included in heartbeats. The agent replies with
+     `deletion.confirm`, and only then is the instruction marked `CONFIRMED` (FR-081).
+  5. While step 2 is running, report queries exclude tombstoned ranges.
+- **Usage rule**:
+  - On deletion, server-side `device_daily_usage` rows are deleted for every child-local date that
+    intersects the range.
+  - Heartbeat usage for a date **entirely before** the date containing `range_end` is then
+    **discarded**. The tombstone covers it, and nothing is stored.
+  - The date containing `range_end` (normally *today*, for an "all data" request) is an exception:
+    later reports for that date are accepted again. Today's cumulative counter is live enforcement
+    state, needed so the quota keeps working after deletion; it is not restored history.
+  - The deletion instruction tells the agent to delete its usage **history** for the range.
+  - This trade-off is documented in PRIVACY.md.
+- **Retention**:
+  - **Tombstones are independent of the request row.** `deletion_request_id` uses
+    `ON DELETE SET NULL`, so deleting request metadata never removes a tombstone. A tombstone is
+    deleted only when `range_end + 90 d < now`, which is exactly when the 90-day `ts` floor alone
+    guarantees non-restoration (G-3).
+  - Sync records are kept until `event_ts + 90 d`.
+  - Deletion-request metadata and instructions are deleted **90 days** after all instructions
+    reach a terminal state (G-3).
+- **Alternatives considered**: Soft-delete flags on events (rejected: the data would still be
+  stored).
+
+---
+
+## 6. Data and API Conventions
+
+### R-27 Identifiers, time, pagination, errors
+
+- **IDs**: UUIDv4 stored as `TEXT(36)`. `activity_events` uses `INTEGER PRIMARY KEY` for
+  compactness and is never exposed.
+- **Time**: all instants are UTC. A TypeDecorator stores ISO-8601 `YYYY-MM-DDTHH:MM:SS.ffffffZ`,
+  which sorts lexicographically. Local dates are `YYYY-MM-DD`. Time zones use the stdlib `zoneinfo`
+  with the `tzdata` package, so behavior is identical on Windows and slim containers.
+- **Clock and ID providers** are injected ports (`Clock`, `IdGenerator`) so tests are deterministic.
+- **Pagination**: keyset cursors (`?limit=1..100`, default 50, plus an opaque `cursor`
+  that encodes `(sort_key, id)` base64url and is integrity-protected with HMAC). Responses are
+  `{"items": [...], "next_cursor": "..."|null}`.
+- **Errors**: `{"error": {"code": "UPPER_SNAKE", "message": "...", "request_id": "...", "details":
+  [{"field": "...", "issue": "..."}]}}`. Validation errors map to 422 with field paths. Rejected
+  values are **never** echoed back.
+- **Existence hiding**: another household's resource returns **404 `NOT_FOUND`**, the same as a
+  missing one (NFR-004).
+
+### R-28 Ownership enforcement at the data-access layer
+
+- **Decision**:
+  - Every repository method that loads household data takes an **`OwnerScope`** value object, one
+    of:
+    - `ParentScope(parent_id)`;
+    - `ChildViewScope(child_id, device_id)`;
+    - `DeviceScope(device_id, child_id)`.
+
+    The method adds the matching `WHERE` predicate (`parent_id = :p`, `child_id = :c`, …).
+  - There are no unscoped household queries outside the `privacy` retention jobs, which are
+    system-scoped and audited in logs.
+  - `devices.parent_id` is denormalized and kept consistent with a composite FK `(child_id,
+    parent_id) → children(id, parent_id)`.
+- **Rationale**: Constitution VI requires ownership validation at the data-access layer, not just
+  in controllers.
+
+### R-29 Account lifecycle (admin)
+
+- **Decision**:
+  - Admins can **disable** a parent: sessions are revoked, the parent's devices keep enforcing their
+    cached policy, and enrollment is blocked. They can also **re-enable** the parent.
+  - Admins can **purge** a parent, but only when the account is disabled:
+    1. set `users.status = PURGING`;
+    2. revoke all device credentials and close their sockets;
+    3. delete household data in chunks (children cascade to devices, policies, events, and audit
+       records; the trigger allows the audit deletion because the status is `PURGING`);
+    4. null out `user_id` on security events (they are kept ≤ 365 days, pseudonymized);
+    5. delete the user row.
+
+    Admins never see household content during any of these steps.
+- **Agent-side data on revocation, removal, or purge**: the agent receives close code `4403` or
+  `403 DEVICE_REVOKED`, either immediately or on its next connection. It must then delete its
+  cached activity events, usage history, request drafts, and credentials, because it can no longer
+  upload them (agent-sync-protocol §9). The backend reports those devices' deletion as
+  `UNCONFIRMABLE` and never as confirmed.
+- **Disabled accounts**: devices keep authenticating, sending heartbeats, and enforcing policy.
+  Only parent actions are blocked (FR-087).
+- **Journal**: each purge is appended to the deletion journal (R-32).
+- **Spec**: now covered by FR-087 and FR-088 (accepted decision G-1).
+
+### R-30 Testing tooling
+
+- **pytest**, `pytest-cov` (fail under 80 %), `httpx` / FastAPI `TestClient` (REST and WS),
+  `hypothesis` (canonical JSON, schedule validation, subject validation).
+- **Database isolation**: a temporary SQLite **file** per test module (not `:memory:`, because WAL
+  and concurrency behavior must be real), migrated by Alembic once per session, then copied for
+  each test.
+- **Concurrency tests**: `concurrent.futures.ThreadPoolExecutor` with 2–10 threads racing on
+  enrollment, publish, and approve against the file DB.
+- **Simulated agent** (`tests/agent_sim/`): a scriptable client implementing the full agent
+  protocol (enroll, WS, heartbeat, verify signatures, execute commands, events, deletion). It is used
+  for backend-side end-to-end tests and latency measurements.
+
+### R-31 (ADR-0015) API idempotency: every guarantee is persisted
+
+Every operation the contracts call safe to retry is backed by database state, so it survives a
+restart (NFR-016). There is no in-memory idempotency cache and no generic response store; storing
+responses would mean storing plaintext secrets.
+
+| Operation | Mechanism | Replay result |
+|---|---|---|
+| `POST /children` | `children.idempotency_key` + `request_hash`, UQ `(parent_id, idempotency_key)` | 200 with the current child, header `Idempotent-Replayed: true` |
+| `POST /devices/{id}/commands` | `remote_commands.idempotency_key` + `request_hash`, UQ `(issued_by_user_id, idempotency_key)` | 200 with the current command state |
+| `POST /children/{id}/activity-deletions` | `data_deletion_requests.idempotency_key` + `request_hash`, UQ `(parent_id, idempotency_key)` | 200 with the current deletion request |
+| `POST /child-view/requests` | `child_requests.idempotency_key` + `request_hash`, UQ `(device_id, idempotency_key)` | 200 with the current request |
+| `POST /device/tokens/refresh` | `device_credentials.rotation_key` (R-10 grace re-issue) | Fresh equivalent pair within 60 s |
+| `POST /device/event-batches` | `event_sync_records` PK `(device_id, event_id)` | Per-event `DUPLICATE` |
+| Heartbeat | `max()` usage merge; status overwrite | Naturally idempotent |
+| Command ack and result, deletion confirm | Conditional state transitions; terminal states are immutable | Current status |
+| Approve / reject request | Conditional `WHERE status='PENDING'` | 409 `REQUEST_ALREADY_RESOLVED` (not a duplicate effect) |
+| Policy publish | `expected_version` | 409 `POLICY_VERSION_CONFLICT` on a retry after success; the client re-reads |
+| Enrollment | Single-use code | Not retry-safe by design: a lost response needs a new code (agent-sync-protocol §3) |
+
+- The same key with a different body (`request_hash` mismatch) returns 422
+  `IDEMPOTENCY_KEY_REUSED`.
+- A key stays effective for as long as the created row exists, which is at least 24 h. That
+  satisfies the "≥ 24 h" contract wording.
+- **Removed**: `Idempotency-Key` on `POST /admin/parents`. Email uniqueness already prevents
+  duplicates (409 `EMAIL_ALREADY_EXISTS`), and replaying the one-time temporary password would
+  need storing it. The admin uses `temporary-password` reset instead.
+- **Removed**: the batch-level `Idempotency-Key` on event uploads. Correctness relies on
+  `event_id` only.
+
+### R-32 (ADR-0016) No restoration of deleted data from backups
+
+- **Decision**: maintain an append-only **deletion journal** at `<data dir>/journal/deletions.jsonl`
+  on the same volume. It is copied off-host together with the backups when an off-host copy
+  exists.
+  - **Contents**: one line per parent deletion request and one per account purge, containing
+    `{journal_seq, kind, id, child_id or parent_id, range_start, range_end, created_at}`. There
+    is no activity content.
+  - **Durability**: each line is written and fsynced **after** the transaction that created
+    the request commits and **before** the 202 response.
+  - **Lifetime**: entries are kept for 30 days, longer than the 7-day backup rotation.
+
+  The restore procedure (`ogk backup restore <file>`) runs these steps:
+  1. Replace the database file.
+  2. Run `alembic upgrade head`.
+  3. Run `ogk privacy replay-deletions --since <backup timestamp>`. This idempotently re-creates
+     the tombstones and deletions, re-runs purges, and re-issues device instructions; agents treat
+     repeated instructions as no-ops.
+  4. Run the retention jobs (90 d and 365 d).
+  5. Only then start serving. Startup refuses to serve while a `restore-pending` marker file
+     exists; step 3 removes the marker.
+- **Why this is sufficient**:
+  - Deleted events cannot come back from agents, because agents deleted their caches and keep
+    local tombstones.
+  - Events uploaded after the backup are lost, which is the documented point-in-time limitation.
+  - Re-uploads of events that were never deleted are accepted normally.
+  - Usage history for deleted dates is discarded by the R-26 usage rule once the tombstone is
+    replayed.
+- **Alternatives considered**: storing the journal inside SQLite (rejected: the backup would roll
+  it back too); not supporting restore (rejected: Constitution XIV and operational need).
+
+---
+
+## 6a. Post-Analysis Decisions (2026-11-29)
+
+### R-33 (ADR-0017) Acyclic module dependency graph and consumer-owned ports (fixes D1, D2)
+
+- **Decision**: modules form a strict layer order. A module may import only the `public.py` of a
+  module in a **lower** layer. Modules in the same layer are independent of each other.
+
+  | Layer (top → bottom) | Modules |
+  |---|---|
+  | 9 | `device_gateway` |
+  | 8 | `reporting` |
+  | 7 | `activity`, `child_requests` |
+  | 6 | `commands`, `privacy` |
+  | 5 | `devices` |
+  | 4 | `policies` |
+  | 3 | `classification`, `households` |
+  | 2 | `identity` |
+  | 1 | `audit` |
+
+  ```mermaid
+  flowchart TB
+    GW[device_gateway] --> DEV[devices]
+    GW --> POL[policies]
+    GW --> CMD[commands]
+    GW --> PRV[privacy]
+    REP[reporting] --> ACT[activity]
+    REP --> REQ[child_requests]
+    REP --> DEV
+    REP --> HH[households]
+    ACT --> PRV
+    ACT --> POL
+    ACT --> CLS[classification]
+    REQ --> CMD
+    REQ --> DEV
+    CMD --> DEV
+    CMD --> HH
+    PRV --> DEV
+    DEV --> POL
+    DEV --> HH
+    POL --> HH
+    POL --> CLS
+    HH --> AUD[audit]
+    CLS --> AUD
+    ID[identity] --> AUD
+    POL --> AUD
+    DEV --> AUD
+  ```
+
+- **Upward calls are inverted** through narrow Protocols that the *calling* (lower) module owns.
+  The higher module implements each one in its infrastructure, and `bootstrap.py` wires it. Every
+  port that takes part in a business transaction receives the active `UnitOfWork`, so the operation
+  stays atomic (R-06).
+
+  | Port (owner → implementer) | Purpose |
+  |---|---|
+  | `households.ChildPolicyInitializer` → `policies` | Create the default policy inside the `CreateChild` transaction |
+  | `policies.DeviceScopeReader` → `devices` | Device ownership, status, and child for override and `GetDevicePolicyView` |
+  | `classification.DatasetChangeListener` → `policies` | Bump revisions and write household audit records (P-1) on dataset change |
+  | `devices.DeviceConnectionTerminator` → `device_gateway` | Close the socket with 4403 after commit on revoke or remove |
+  | `devices.PresenceProvider` → `device_gateway` | Online status |
+  | `devices.DeviceLifecycleListener` → `commands`, `privacy` | End open commands; mark instructions `UNCONFIRMABLE` |
+  | `devices.UsageTombstonePolicy` → `privacy` | Discard usage for tombstoned dates |
+  | `devices.GrantedTimeReader` → `commands` | Executed grants for remaining time |
+  | `devices.DeviceReferenceChecker` → `activity`, `commands`, `privacy`, `child_requests` | Removed-device purge (G2) |
+  | `identity.HouseholdDeviceRevoker` → `devices` | Purge step 2 |
+  | `identity.HouseholdPurger` → `privacy` | Purge data deletion |
+
+- **Enforcement**: import-linter `layers` contract across `ogk.modules` with the order above, which
+  guarantees acyclicity. A `forbidden` contract blocks imports of another module's `domain`,
+  `application`, `infrastructure`, or `presentation` packages. `tests/integration/test_bootstrap_wiring.py`
+  asserts every port is bound exactly once.
+- **Not added**: no event bus, no generic mediator, no dependency-injection framework.
+  Constructor injection in `bootstrap.py` is enough.
+
+### R-34 (ADR-0018) Progressive quality gates (fixes Q1)
+
+- **RED tests** are marked `@pytest.mark.red(story="USn")`. In CI, `conftest.py` turns them into
+  `xfail(strict=True)`:
+  - a RED test that fails is reported as expected;
+  - a RED test that **unexpectedly passes** fails the build, so the marker must be removed;
+  - a story whose manifest status is `done` may contain **zero** `red` markers.
+
+  Regressions in already-green tests are never hidden.
+- **Milestone manifest** `tests/traceability/manifest.yml` lists each story's status
+  (`pending`, `in_progress`, `done`) with its FR, NFR, and SC ids. External items are flagged
+  `external: pending|verified`.
+- `scripts/check_traceability.py` has two modes:
+  - `--mode milestone` (every push): every requirement of a `done` story has at least one passing,
+    non-`red` test tagged `req(...)`. Requirements of `in_progress` stories need at least one
+    tagged test, which may be red. `pending` requirements are listed as pending.
+  - `--mode release` (T256): 100 % of mandatory requirements are done and verified. Only the
+    `external` items may remain `pending`, and they are listed in the release checklist.
+- **Coverage**: the ≥ 80 % threshold applies to the packages of `done` stories plus `platform` and
+  `shared`, starting at M1. At release it applies to all of `src/ogk`.
+- **Checkpoints**: a story checkpoint passes when its manifest entry is `done`, it has zero `red`
+  tests, all gates are green, and the milestone-mode checker passes.
+
+### R-35 (ADR-0019) Contract Pack v1 in week 1 (fixes I1, G3)
+
+- **Location**: `docs/contract-pack/v1/`, versioned `1.0.0`. Contents:
+  - frozen copies of `openapi.yaml`, `websocket-protocol.md`, and `agent-sync-protocol.md`;
+  - example payloads for enrollment, refresh (including grace re-issue), heartbeat (WS and REST),
+    the signed policy envelope, command deliver, ack, and result, the event batch and its result,
+    and deletion instruction and confirm. Every example is validated against the OpenAPI and WS
+    schemas in CI;
+  - **Ed25519 golden vectors**: canonical document bytes, signature, and public key, generated with
+    a dedicated **test-only** key by `scripts/contract_pack/make_vectors.py`. The backend
+    `CanonicalJson` and signer must later reproduce these bytes exactly (T103);
+  - **test TLS material**: a test CA, current and backup leaf keys, and SPKI SHA-256 pins, for
+    fixtures only;
+  - the **mandatory exemption baseline** `exemption-baseline.json`. This is the single source used
+    by the 0004 seed migration and exported for the agent installer.
+- **Never included**: production keys, certificates, or secrets.
+- **Sign-off**: external sign-off by the agent, Dashboard, and Tray teams is recorded in
+  `SIGNOFF.md` and is **separate** from backend completion.
+
+### R-36 (ADR-0020) Key management CLI (fixes G1)
+
+- `ogk keys generate` writes development keys to an env file: data keys plus key id, index key, and
+  an Ed25519 signing key. It refuses to overwrite existing values without `--force` and refuses to
+  run with `OGK_ENV=production`.
+- `ogk keys reencrypt`:
+  1. Re-encrypts the mutable encrypted columns (`users.email_enc`, `users.display_name_enc`,
+     `children.display_name_enc`) from any non-active key id to the active key id. It works in
+     batches, one short transaction per batch, and is idempotent: rows already under the active
+     key are skipped.
+  2. Is resumable after a crash. Progress is implied by each row's key id, so no separate
+     checkpoint file is needed.
+  3. Never touches append-only tables. Their ciphertexts keep their key ids.
+- `ogk keys status` reports the row count per key id and table. A key may be removed from
+  `OGK_DATA_KEYS` only when its count is 0. For audit and security tables that happens through
+  retention (365 days), or for policy audit, at account purge.
+- The blind index key (`OGK_INDEX_KEY`) is not rotated in v1. Rotating it would require
+  re-indexing every email and is documented as out of scope.
+
+### R-37 Just-in-time infrastructure and the integrated skeleton (fixes K1 partly)
+
+- **Moved later, to the point of first use**:
+  - the authorization matrix harness, to US1;
+  - the simulated-agent foundation, to US2;
+  - the WebSocket registry and endpoint, from US2 to US3, where policy push first needs them.
+
+  REST device authentication and revocation (FR-021, FR-022) stay in US2. The WebSocket half of
+  FR-022 (close `4403`) is verified when the endpoint exists.
+- **Integrated skeleton checkpoint M-S** (inside US3, before WebSocket work): admin provisions a
+  parent → parent logs in → creates a child (default policy, audited) → generates a code → the
+  simulated agent enrolls → REST heartbeat → `GET /device/policy` returns a signed, verified
+  document.
+
+  Every security mechanism an active feature needs is already in place at M-S: lockout, rate
+  limits, CSRF, ownership checks, token expiry, and audit. TLS is enforced for any non-loopback
+  bind from Foundational onward.
+- **Effect**: M-S is the earliest end-to-end integration point for the agent team. It reorders
+  work but reduces total effort only slightly.
+
+## 6b. Approved Proposals (project owner, 2026-11-29)
+
+All four proposals below were **approved**: P-1, P-2, and P-3 as written, and P-4 with option A.
+They are recorded in spec.md (Clarifications → analysis remediation decisions), and their tasks are
+mandatory.
+
+### P-1 (finding C2): household-visible audit of dataset changes. APPROVED
+
+- **Trigger**: an admin changes a domain classification or the exempted-resource set.
+- **Records written** in the same transaction as the dataset change and the
+  `effective_revision` bump:
+  - **one** `policy_audit_records` row per **affected household**, *not* per device and *not* per
+    policy, with `action = 'DATASET_CHANGED'`;
+  - fields: `actor_user_id` (the admin), `actor_role = 'ADMIN'`, the trusted `source_ip_enc`,
+    `occurred_at`, `previous_value` and `new_value` holding the **change details** (for example
+    `{"dataset":"classification","domain":"example.org","category":{"from":"GAMING","to":"EDUCATION"}}`),
+    and the affected `effective_revision` range per device in `new_value.revisions`;
+  - `child_id` set to each affected child.
+
+  The single admin record in `admin_audit_records` is unchanged.
+- **Affected household**: one with at least one active device whose compiled document would change.
+  For a classification change, that means a policy blocking or allowing that category. For an
+  exemption change, it means every household with an active device. Unaffected households get
+  no record, which prevents noise.
+- **Visibility**: parents see the record with the IP. The child view sees it with the IP redacted
+  and the admin shown only as "Administrator" (no admin id). These are the same rules as R-14 and
+  G-4.
+- **Volume**: with ≤ 100 households, ≤ 100 rows per change, inserted in one transaction.
+- **Schema**: `'DATASET_CHANGED'` is part of the `policy_audit_records.action` CHECK from migration
+  0001. No later rebuild is needed, so the table's triggers stay intact.
+  `policy_id` refers to the child-scope policy of the affected child.
+- **Spec change on approval**: amend FR-073 and FR-075 to state that dataset changes affecting a
+  household's effective policy appear in its history.
+
+### P-2 (finding G2): expiry of pending child requests. APPROVED
+
+- A `PENDING` child request **expires after 30 days**. Status becomes `EXPIRED`, which is
+  terminal. Expired requests cannot be approved or rejected, and approval returns 409
+  `REQUEST_EXPIRED`.
+- Terminal requests (`APPROVED`, `REJECTED`, `EXPIRED`) are deleted 90 days after reaching the
+  terminal state (G-3).
+- The expiry job is idempotent:
+  `UPDATE … SET status='EXPIRED' WHERE status='PENDING' AND created_at < now − 30 d`.
+- **Concurrency**: approval and expiry use the same conditional transition from `PENDING`, so
+  exactly one wins and the loser sees a 409.
+- **Schema**: `'EXPIRED'` is part of the `child_requests.status` CHECK from migration 0007. No later
+  rebuild is needed, which preserves the `remote_commands.child_request_id` FK. The CHECK becomes
+  `(status='PENDING') = (decided_at IS NULL)`, with `decided_at` meaning "resolved at" for
+  `EXPIRED`.
+- **Spec change on approval**: a new FR-064a and a scenario in US10.
+
+### P-3 (finding A1): structured `x-authorization`. APPROVED and applied
+
+- Replace the free-text `x-authorization` with a structured object on every operation:
+
+  ```yaml
+  x-authorization:
+    access: authenticated        # public | authenticated
+    principals: [session]        # session | device | child_view
+    roles: [PARENT]              # PARENT | ADMIN (session only)
+    ownership: household         # none | self_account | household | self_device | self_child
+    csrf: true                   # required on unsafe session methods
+    account_state: active        # optional (enrollment codes, commands)
+  ```
+
+- The mapping is now embedded in `openapi.yaml` for all 75 operations. The file
+  `contracts/proposals/x-authorization.v1.yaml` is kept as the derivation record. Authorization semantics are unchanged. The
+  authorization matrix test (T055) reads this object instead of parsing prose.
+
+### P-4 (finding K1): capacity and schedule. APPROVED: option A
+
+- The full mandatory scope is kept, with **one backend developer** at 35 h/week.
+- **Full backend implementation** is planned for about **week 19**. **Final release readiness**
+  also depends on the external validations.
+- The **7-week academic milestone** is an interim increment:
+  - Contract Pack v1;
+  - Foundational (M0);
+  - US1 complete (M1a);
+  - US2 in progress, about 65 %, completing in early week 8.
+- No mandatory requirement is removed or deferred beyond the extended date.
+
+---
+
+## 7. Dependencies (all declared in `pyproject.toml`, locked with `uv.lock`)
+
+| Package | Purpose |
+|---|---|
+| fastapi | HTTP and WS framework |
+| uvicorn[standard] | ASGI server (websockets, httptools) |
+| pydantic ≥ 2, pydantic-settings | Schemas and configuration validation |
+| sqlalchemy ≥ 2 | ORM and Core |
+| alembic | Migrations |
+| argon2-cffi | Argon2id password hashing |
+| cryptography | AES-GCM, Ed25519, HMAC helpers |
+| tldextract | Registrable-domain validation (offline bundled PSL) |
+| tzdata | IANA time-zone database for `zoneinfo` |
+| **dev:** pytest, pytest-cov, hypothesis, httpx, ruff, mypy, import-linter, pip-audit | Testing, quality, architecture checks, vulnerability audit |
+
+No Redis, Celery, Kafka, RabbitMQ, or Kubernetes (Constitution II and the user constraint).
+
+---
+
+## 8. Technical Assumptions
+
+| ID | Assumption |
+|---|---|
+| TA-01 | Scale: ≤ 100 households, ≤ 300 devices, ≤ 50 k events per device per 90 days |
+| TA-02 | The agent stores `event_id`, the executed command ids, the policy cache, and the pinned keys in protected local storage that is unreadable by the child's user account |
+| TA-03 | The agent's clock may drift. The server returns `server_time` in every heartbeat and WS hello, and the agent corrects expiry checks with it |
+| TA-04 | Refresh-token lifetime is 90 days. Devices offline for longer must re-enroll |
+| TA-05 | Temporary-password lifetime is 72 hours |
+| TA-06 | Batch limits: 500 events and 512 KiB. Request body limit: 1 MiB. WS frame limit: 64 KiB |
+| TA-07 | Policy limits: 500 application rules, 1 000 domain rules, quotas 0–1 440 min |
+| TA-08 | Pending child requests: at most 3 pending per device per type, to stop request spam |
+| TA-09 | Child age is stored as an age band (`UNDER_6`, `AGE_6_11`, `AGE_12_14`, `AGE_15_17`). Every band starts from the 6–11 default profile (Age-inappropriate blocked, SafeSearch on), which the parent can relax |
+| TA-10 | Report date ranges are limited to 92 days per request |
+| TA-11 | One active WebSocket per device. A newer connection replaces the older one |
+
+---
+
+## 9. Accepted Decisions (plan review, 2026-11-29)
+
+All proposed defaults were **accepted** and recorded in spec.md (Clarifications → plan review
+decisions).
+
+| ID | Decision | Where reflected |
+|---|---|---|
+| G-1 | Admin disable, enable, and purge of parent accounts | spec FR-087, FR-088, US12.5–7, SC-014; R-29; openapi `/admin/parents/*` |
+| G-2 | Admin audit records retained 365 days | spec FR-078; data-model §3.9, §5 |
+| G-3 | Terminal commands, resolved requests, and deletion-request metadata retained 90 days after reaching a terminal state; tombstones independent and kept until `range_end + 90 d` | spec FR-078, FR-082; R-26; data-model §3.6, §3.10, §5 |
+| G-4 | Parent source IP redacted in the child-view policy history | spec FR-075; openapi `PolicyAuditRecord.source_ip` |
+| G-5 | Heartbeat-reported per-device usage is the authoritative screen-time source, with backfill, dedup, retention, and deletion rules | spec FR-068, FR-082, US8.6; R-25, R-26 |
+| G-6 | Approval for an inactive device returns 409 `TARGET_DEVICE_INACTIVE`, and the request stays pending | spec FR-066, US10.6; openapi approve 409 |
+
+No item conflicts with the constitution or with confirmed clarifications. **No open decisions
+remain.**

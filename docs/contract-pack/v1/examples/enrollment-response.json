@@ -1,0 +1,18 @@
+{
+  "description": "201 Created",
+  "validate": {
+    "openapi": "EnrollmentResult"
+  },
+  "payload": {
+    "access_token": "EXAMPLE-ONLY-access-token-not-a-real-secret",
+    "access_expires_at": "2026-11-29T08:30:00.000Z",
+    "refresh_token": "EXAMPLE-ONLY-refresh-token-not-a-real-secret",
+    "refresh_expires_at": "2027-02-27T08:15:00.000Z",
+    "server_time": "2026-11-29T08:15:00.000Z",
+    "device_id": "6f1c2a8e-4d3b-4c5a-9e7f-1a2b3c4d5e6f",
+    "child_id": "2b4d6f80-1a3c-4e5f-8a9b-0c1d2e3f4a5b",
+    "policy_signing_public_key": "MYHAOrzhtxIdtoXrgZIhKBHojt9s8dfrefLQuAETfzM=",
+    "signing_key_id": "test-k1",
+    "heartbeat_interval_sec": 60
+  }
+}

@@ -1,0 +1,88 @@
+"""Schema at migration head (tasks T052; data-model.md §4, §6; findings M2).
+
+Extend ``EXPECTED`` whenever a migration task lands (T066, T088, T107, T135, T146, T161). A table
+rebuild that silently drops a trigger or constraint fails here.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytestmark = [pytest.mark.integration, pytest.mark.req("FR-074", "NFR-010")]
+
+EXPECTED: dict[str, dict[str, Any]] = {
+    "users": {
+        "checks": {"ck_users_role", "ck_users_status", "ck_users_failed_login_count"},
+        "unique": [{"email_index"}],
+        "fks": {("created_by_user_id", "users", "SET NULL")},
+        "triggers": set(),
+    },
+    "sessions": {
+        "checks": {"ck_sessions_expires_after_created"},
+        "unique": [{"token_hash"}],
+        "fks": {("user_id", "users", "CASCADE")},
+        "triggers": set(),
+    },
+    "security_events": {
+        "checks": set(),
+        "unique": [],
+        "fks": {("user_id", "users", "SET NULL")},
+        "triggers": {"security_events_pseudonymize_only", "security_events_retention_only"},
+    },
+    "admin_audit_records": {
+        "checks": {"ck_admin_audit_records_action"},
+        "unique": [],
+        "fks": set(),
+        "triggers": {"admin_audit_records_no_update", "admin_audit_records_retention_only"},
+    },
+    "policy_audit_records": {
+        "checks": {
+            "ck_policy_audit_records_action",
+            "ck_policy_audit_records_actor_role",
+            "ck_policy_audit_records_actor_has_source_ip",
+        },
+        "unique": [{"parent_id", "seq"}],
+        "fks": {("parent_id", "users", "CASCADE")},
+        "triggers": {"policy_audit_records_no_update", "policy_audit_records_no_delete"},
+    },
+    "job_leases": {"checks": set(), "unique": [], "fks": set(), "triggers": set()},
+}
+
+
+@pytest.fixture
+def db(migrated_db: Path) -> sqlite3.Connection:
+    return sqlite3.connect(migrated_db)
+
+
+@pytest.mark.parametrize("table", sorted(EXPECTED))
+def test_table_constraints_and_triggers_exist(db: sqlite3.Connection, table: str) -> None:
+    expected = EXPECTED[table]
+    sql = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
+    ).fetchone()
+    assert sql is not None, f"table {table} missing at head"
+    for check in expected["checks"]:
+        assert f"CONSTRAINT {check} CHECK" in sql[0], f"{table}: missing CHECK {check}"
+    uniques = []
+    for _, name, unique, *_ in db.execute(f"PRAGMA index_list('{table}')"):
+        if unique:
+            uniques.append({row[2] for row in db.execute(f"PRAGMA index_info('{name}')")})
+    for cols in expected["unique"]:
+        assert cols in uniques, f"{table}: missing UNIQUE {cols}"
+    fks = {(row[3], row[2], row[6]) for row in db.execute(f"PRAGMA foreign_key_list('{table}')")}
+    assert expected["fks"] <= fks, f"{table}: FKs {fks}"
+    triggers = {
+        r[0]
+        for r in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name=?", (table,)
+        )
+    }
+    assert expected["triggers"] <= triggers, f"{table}: triggers {triggers}"
+
+
+def test_foreign_key_check_is_clean(db: sqlite3.Connection) -> None:
+    assert db.execute("PRAGMA foreign_key_check").fetchall() == []

@@ -1,0 +1,10 @@
+{
+  "description": "POST /api/v1/device/child-view-tokens -> 201 (given to the Tray UI over local IPC)",
+  "validate": {
+    "openapi": "ChildViewToken"
+  },
+  "payload": {
+    "token": "EXAMPLE-ONLY-child-view-token",
+    "expires_at": "2026-11-29T08:30:00.000Z"
+  }
+}

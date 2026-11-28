@@ -267,9 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     template_content = None
     if args.template_name:
         try:
-            template_content = resolve_template_content(
-                args.template_name, paths.repo_root
-            )
+            template_content = resolve_template_content(args.template_name, paths.repo_root)
         except TemplateResolutionError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
@@ -288,9 +286,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         if args.template_name:
             payload["TEMPLATE_CONTENT"] = template_content
-        sys.stdout.write(
-            _json_line(payload)
-        )
+        sys.stdout.write(_json_line(payload))
     else:
         _print_text_results(paths, args.include_tasks)
     return 0

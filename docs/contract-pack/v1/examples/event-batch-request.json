@@ -1,0 +1,35 @@
+{
+  "description": "POST /api/v1/device/event-batches: the second event is invalid on purpose",
+  "validate": {
+    "openapi": "EventBatch"
+  },
+  "payload": {
+    "batch_id": "6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b9c",
+    "events": [
+      {
+        "event_id": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+        "event": {
+          "ts": "2026-11-29T07:00:00.000Z",
+          "device_id": "6f1c2a8e-4d3b-4c5a-9e7f-1a2b3c4d5e6f",
+          "child_id": "2b4d6f80-1a3c-4e5f-8a9b-0c1d2e3f4a5b",
+          "type": "app_stop",
+          "subject": "notepad.exe",
+          "duration_sec": 900,
+          "policy_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+        }
+      },
+      {
+        "event_id": "8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e",
+        "event": {
+          "ts": "2026-11-29T07:01:00.000Z",
+          "device_id": "6f1c2a8e-4d3b-4c5a-9e7f-1a2b3c4d5e6f",
+          "child_id": "2b4d6f80-1a3c-4e5f-8a9b-0c1d2e3f4a5b",
+          "type": "domain_query",
+          "subject": "https://videos.example/watch?v=1",
+          "duration_sec": 0,
+          "policy_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+        }
+      }
+    ]
+  }
+}

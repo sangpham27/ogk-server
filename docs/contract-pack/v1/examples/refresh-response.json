@@ -1,0 +1,13 @@
+{
+  "description": "200 OK: rotated pair; the old refresh token is now used",
+  "validate": {
+    "openapi": "TokenPair"
+  },
+  "payload": {
+    "access_token": "EXAMPLE-ONLY-access-token-2",
+    "access_expires_at": "2026-11-29T08:30:00.000Z",
+    "refresh_token": "EXAMPLE-ONLY-refresh-token-2",
+    "refresh_expires_at": "2027-02-27T08:15:00.000Z",
+    "server_time": "2026-11-29T08:15:00.000Z"
+  }
+}

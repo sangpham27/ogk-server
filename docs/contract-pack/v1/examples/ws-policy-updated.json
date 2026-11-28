@@ -1,0 +1,14 @@
+{
+  "description": "server -> agent, after a publish commits",
+  "validate": {
+    "ws": "policy.updated"
+  },
+  "payload": {
+    "type": "policy.updated",
+    "id": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+    "ts": "2026-11-29T08:15:00.000Z",
+    "payload": {
+      "effective_revision": 43
+    }
+  }
+}

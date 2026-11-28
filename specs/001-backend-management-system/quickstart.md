@@ -1,0 +1,161 @@
+# Quickstart & Validation Guide
+
+**Spec**: [spec.md](./spec.md) | **Plan**: [plan.md](./plan.md) | **Contracts**: [contracts/](./contracts/)
+
+This guide shows how to run the backend locally and prove each user story end to end. It covers
+validation only; implementation details live in `tasks.md` and the source code.
+
+## 1. Prerequisites
+
+- Python 3.11+ (CI uses 3.12) and [uv](https://docs.astral.sh/uv/) ≥ 0.4
+- Docker 24+ (optional, for the production-like run)
+- `mkcert` (optional, for local TLS)
+- No real children's devices. Use **only** the simulated agent (`tests/agent_sim`) or a test VM
+  with the real agent (Constitution XIII).
+
+## 2. Setup
+
+```bash
+uv sync --frozen                       # installs runtime + dev deps from uv.lock
+cp .env.example .env                   # then generate dev keys:
+uv run ogk keys generate --env-file .env   # writes OGK_DATA_KEYS, OGK_INDEX_KEY, OGK_POLICY_SIGNING_KEY (dev only)
+uv run alembic upgrade head            # creates ./data/ogk.sqlite3 (WAL) with seed classifications/exemptions
+uv run ogk admin create --email admin@example.test   # prompts for password (≥10 chars)
+```
+
+Required configuration is listed and validated at startup. See `.env.example`:
+
+- `OGK_ENV`;
+- `OGK_DATABASE_PATH`;
+- `OGK_DATA_KEYS` and `OGK_ACTIVE_DATA_KEY_ID`;
+- `OGK_INDEX_KEY`;
+- `OGK_POLICY_SIGNING_KEY`;
+- `OGK_TLS_CERT` and `OGK_TLS_KEY` (production);
+- `OGK_TRUSTED_PROXIES`;
+- `OGK_CORS_ORIGINS`.
+
+## 2a. Contract Pack v1 (for external teams)
+
+`docs/contract-pack/v1/` holds the frozen contracts, example payloads, the Ed25519 golden vectors
+(test-only key), test TLS pins, and the exemption baseline (research R-35). Validate it with
+`uv run pytest tests/contract_pack`. External sign-off is tracked in
+`docs/contract-pack/v1/SIGNOFF.md`.
+
+Key rotation (R-36): `uv run ogk keys status`, then `uv run ogk keys reencrypt`. Retired keys stay
+decrypt-only while any append-only audit or security row still references them.
+
+## 3. Run
+
+```bash
+# development (HTTP on loopback only — refused when OGK_ENV=production)
+uv run ogk serve --reload
+
+# production-like, TLS ≥1.2, single worker (required — research R-02)
+docker compose up --build              # mounts ./data → /data, ./certs → /certs; runs migrations then uvicorn --workers 1
+
+# negative check: multi-worker configurations are refused (exit code 78, nothing served)
+OGK_ENV=production WEB_CONCURRENCY=2 uv run ogk serve      # → refused: worker count must be 1
+# a second instance on the same data directory is refused (instance lock held)
+```
+
+- OpenAPI UI: `https://localhost:8443/api/v1/docs` (disabled when `OGK_ENV=production` unless
+  `OGK_EXPOSE_DOCS=true`)
+- Health: `GET /api/v1/health/live` and `GET /api/v1/health/ready`
+
+## 4. Quality Gates (same as CI)
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run mypy src
+uv run lint-imports                    # Clean Architecture + module-boundary contracts
+uv run pytest -m "not perf and not e2e_agent"     # `red` tests run as strict expected failures (R-34)
+uv run python scripts/check_traceability.py --mode milestone   # progressive; --mode release at release
+uv run alembic upgrade head && uv run alembic downgrade base && uv run alembic upgrade head
+uvx pip-audit                          # dependency vulnerabilities
+```
+
+Coverage ≥ 80 % applies to the packages the manifest marks implemented, and to all of `src/ogk`
+at release (R-34).
+
+Useful markers:
+
+- `unit`, `integration`, `api`, `ws`, `security`, `privacy`;
+- `red(story="USn")` for RED-phase tests of the active story. A `done` story has none;
+- `concurrency` (thread races on a file DB);
+- `sim_agent` (simulated agent, backend only);
+- `perf` (latency targets);
+- `e2e_agent` (real Windows agent in a VM, run manually).
+
+## 5. Validation Scenarios
+
+Each scenario maps to a spec user story and has an automated test with the same id under
+`tests/acceptance/`. Run all of them with `uv run pytest tests/acceptance -m "not e2e_agent"`.
+The manual steps below use `httpie`-style pseudo-requests against the REST contract
+([openapi.yaml](./contracts/openapi.yaml)).
+
+| # | Story | Steps | Expected |
+|---|---|---|---|
+| Q1 | US1 Accounts & isolation | Admin `POST /admin/parents` ×2 → each parent logs in with temp password → `POST /auth/password` → `POST /children` | 403 `PASSWORD_CHANGE_REQUIRED` before change; children visible only to owner; cross-parent `GET /children/{id}` → **404** |
+| Q2 | US1 Lockout | 5× wrong password → correct password | 6th attempt → **423** `ACCOUNT_LOCKED` for 15 min; security events recorded |
+| Q3 | US2 Enrollment | Parent `POST /children/{id}/enrollment-codes` → sim agent `POST /device/enrollments` | 201 with tokens + signing key; second use of code → 400 `PAIRING_CODE_INVALID`; code after 10 min (clock advanced) → 400 |
+| Q4 | US2 Revocation | Sim agent connected on WS → parent `POST /devices/{id}/revoke` | WS closed `4403` immediately; any `/device/**` call → 403 `DEVICE_REVOKED` |
+| Q5 | US3 Policy publish & propagation | Parent `POST /children/{id}/policy/versions` (expected_version = current) | 201, version +1, `policy.updated` received by sim agent, signature verifies; **acceptance target**: applied within 60 s in each of 20 trials (record the measured values; design estimate ≈ 8 s) |
+| Q6 | US3 Conflict & invalid | Two publishes with same `expected_version`; schedule of 335 chars | Second → **409** `POLICY_VERSION_CONFLICT`; invalid → 422, previous version still served |
+| Q7 | US3 Anti-rollback | Create device override (v1..v3) → remove override | `effective_revision` strictly increases on each change; agent rejects any lower revision |
+| Q8 | US4 Rules & exemptions | Publish block rule equal to an exempted domain; block parent domain covering an exempted subdomain | 422 `EXEMPTION_CONFLICT`; 201 with warning `EXEMPTION_PRESERVED`; compiled doc lists exemption first |
+| Q9 | US5 Events | Sim agent uploads batch (valid + `window_title` extra field + full URL subject) twice | 1st: ACCEPTED / REJECTED `PROHIBITED_FIELD` / REJECTED `INVALID_SUBJECT`; 2nd: DUPLICATE; DB + logs contain no rejected content |
+| Q10 | US6 Commands | Connected sim agent; parent issues LOCK | **Acceptance target**: EXECUTED within 5 s in each of 20 trials (record the measured values); status never EXECUTED before agent result; duplicate delivery executes once |
+| Q11 | US6 Offline & restart | Agent offline → LOCK issued → restart server → agent reconnects after 11 min | Command EXPIRED, never executed; GRANT issued at 23:00 local expires at 00:00 local |
+| Q12 | US7 Audit | Publish 3 versions → `GET /children/{id}/policy-history`; child-view history; try SQL UPDATE on audit row | 3 complete records (actor, ts, IP, prev, new); the child's initial policy record names the creating parent with the request IP (C1); child sees same records without IP; trigger aborts UPDATE; `ogk audit verify` passes |
+| Q13 | US8 Retention & deletion | Seed events at 89/91 days → run `ogk maintenance run retention_activity`; deletion request with one online + one offline sim agent; replay old events | 91-day events gone; online device CONFIRMED, offline PENDING until reconnect; replay → DUPLICATE/DISCARDED, nothing restored |
+| Q14 | US9 Status | Heartbeats then stop for 181 s | online → offline, `stale: true`, last-known values retained |
+| Q15 | US10 Requests | Child-view `POST /child-view/requests {ADDITIONAL_TIME}` → parent approves twice concurrently; a second request left pending 30 days (clock advanced) | Exactly one APPROVED + one GRANT_EXTRA_TIME (15 min) to originating device; second → 409 `REQUEST_ALREADY_RESOLVED`; the stale request becomes `EXPIRED` and approval → 409 `REQUEST_EXPIRED` |
+| Q16 | US11 Reports | Seed known events + usage → parent and child-view report endpoints | Identical figures; top domains labelled `DNS_LOOKUP_COUNT`; top apps `APPLICATION_RUNNING_TIME_SEC` |
+| Q17a | US7/US12 Dataset change history | Admin reclassifies a domain blocked by one household's category rule | Exactly one `DATASET_CHANGED` record in that household's history (admin + IP for parent; redacted for child); none for an unaffected household |
+| Q17 | US12 Admin | Admin tries `GET /children`, `POST /devices/{id}/commands`, reports | 403 `ROLE_NOT_PERMITTED` on every household route |
+| Q18 | US12 Disable & purge | Admin disables parent → parent login; sim agent heartbeat; admin purges active account; admin purges disabled account | Login refused, device still served; purge of active → 409 `ACCOUNT_NOT_DISABLED`; purge of disabled → 202, WS `4403`, zero household rows remain (SC-014), security events unlinked |
+| Q19 | US8 No restoration | Upload events + usage → backup → deletion request → `ogk backup restore <file>` → sim agent replays old events and usage backfill | Server refuses to serve until `replay-deletions` completes; after restore, deleted events/usage absent; replays → DUPLICATE/DISCARDED |
+| Q20 | US4/US6 Offline exemptions | Sim agent `offline_long` profile: quota exhausted + LOCK + 7 days offline + corrupted cache | Exempted resources reachable in every state; baseline exemptions used when cache invalid |
+| Q21 | NFR-016 Idempotency | Repeat `POST /devices/{id}/commands`, `/children`, `/activity-deletions`, `/child-view/requests` with same `Idempotency-Key` across a server restart; reuse key with different body; lose a refresh response and retry within 60 s | One effect each, replay → 200 `Idempotent-Replayed: true`; different body → 422 `IDEMPOTENCY_KEY_REUSED`; refresh retry → fresh pair, no family revocation |
+
+## 6. Simulated Agent
+
+```bash
+uv run python -m tests.agent_sim enroll --code XXXX-XXXX --server https://localhost:8443
+uv run python -m tests.agent_sim run --profile steady      # WS + heartbeats + events every 5 min
+uv run python -m tests.agent_sim run --profile flaky       # random disconnects, duplicate uploads, clock skew ±2 min
+uv run python -m tests.agent_sim run --profile offline_long  # days offline, quota/LOCK, corrupted cache → exemptions must hold
+```
+
+The simulator verifies policy signatures with the key returned at enrollment, enforces
+anti-rollback, dedupes commands, honors deletion instructions, and prints latency measurements
+for Q5 and Q10.
+
+## 7. Real-Agent Acceptance (week 7, manual)
+
+1. Test VM (Windows 10/11) with the agent build that contains the pinned SPKI of the test server
+   certificate.
+2. Run Q3, Q5, Q10, Q11, Q13, Q15, and Q20 with the real agent, 20 trials each for Q5 and Q10
+   (SC-003, SC-004). Until this step passes, the 60 s and 5 s figures are acceptance targets, not
+   achieved results.
+3. Record the results in `docs/acceptance/agent-e2e.md`. These are the only tests that validate
+   the end-to-end performance targets (Constitution XIV).
+
+## 8. Backup & Restore Drill
+
+```bash
+uv run ogk backup create            # online SQLite backup API → /data/backups/ogk-YYYYMMDD.sqlite3 (7 kept)
+uv run ogk backup verify <file>     # integrity_check + migration revision
+```
+
+To restore, stop the service and run `uv run ogk backup restore <file>`. This one command:
+
+1. Replaces the database file and writes a `restore-pending` marker.
+2. Runs `alembic upgrade head`.
+3. Runs `ogk privacy replay-deletions --since <backup timestamp>` from
+   `/data/journal/deletions.jsonl`. This re-applies the tombstones, deletions, and purges recorded
+   after the backup (ids and ranges only) and re-issues device instructions.
+4. Runs the retention jobs.
+5. Removes the marker.
+
+Startup refuses to serve while the marker exists (research R-32). Validated by Q19.

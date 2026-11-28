@@ -1,0 +1,20 @@
+{
+  "description": "server -> agent",
+  "validate": {
+    "ws": "command.deliver"
+  },
+  "payload": {
+    "type": "command.deliver",
+    "id": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+    "ts": "2026-11-29T08:15:00.000Z",
+    "payload": {
+      "command_id": "3c9e6a10-7b2d-4f5e-9a1c-2d3e4f5a6b7c",
+      "seq": 17,
+      "type": "LOCK",
+      "grant_minutes": null,
+      "created_at": "2026-11-29T08:14:59.900Z",
+      "expires_at": "2026-11-29T08:24:59.900Z",
+      "server_time": "2026-11-29T08:15:00.000Z"
+    }
+  }
+}

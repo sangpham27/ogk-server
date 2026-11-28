@@ -1,0 +1,15 @@
+{
+  "description": "agent -> server, after durably queueing the command",
+  "validate": {
+    "ws": "command.ack"
+  },
+  "payload": {
+    "type": "command.ack",
+    "id": "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
+    "ts": "2026-11-29T08:15:00.000Z",
+    "payload": {
+      "command_id": "3c9e6a10-7b2d-4f5e-9a1c-2d3e4f5a6b7c",
+      "seq": 17
+    }
+  }
+}
