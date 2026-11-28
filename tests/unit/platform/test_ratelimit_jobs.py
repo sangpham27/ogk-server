@@ -58,8 +58,8 @@ def test_overlapping_run_is_a_noop(tmp_path: Path) -> None:
     calls: list[str] = []
     a = JobRunner(factory, clock, owner="a")
     b = JobRunner(factory, clock, owner="b")
-    a.register("retention_activity", 3600, lambda cancel: calls.append("a"), lease_seconds=600)
-    b.register("retention_activity", 3600, lambda cancel: calls.append("b"), lease_seconds=600)
+    a.register("retention_activity", 3600, lambda _cancel: calls.append("a"), lease_seconds=600)
+    b.register("retention_activity", 3600, lambda _cancel: calls.append("b"), lease_seconds=600)
     assert a.try_acquire("retention_activity")  # a holds the lease (simulating a running job)
     assert b.run_once("retention_activity") is False
     assert calls == []
@@ -74,7 +74,7 @@ def test_expired_lease_can_be_taken_over(tmp_path: Path) -> None:
     a = JobRunner(factory, clock, owner="a")
     b = JobRunner(factory, clock, owner="b")
     for r in (a, b):
-        r.register("cleanup_auth", 3600, lambda cancel: None, lease_seconds=60)
+        r.register("cleanup_auth", 3600, lambda _cancel: None, lease_seconds=60)
     assert a.try_acquire("cleanup_auth")  # a crashed while holding it
     assert not b.try_acquire("cleanup_auth")
     clock.advance(seconds=61)

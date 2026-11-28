@@ -1,4 +1,4 @@
-"""ASGI middleware: request id, trusted client IP, request logging, and body limit (research R-15)."""
+"""ASGI middleware for request IDs, trusted client IPs, logs, and body limits (research R-15)."""
 
 from __future__ import annotations
 

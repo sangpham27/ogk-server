@@ -30,7 +30,7 @@ def database_ready(engine: Engine) -> bool:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
             current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    except Exception:  # any failure means "not ready"; details are logged, never returned
+    except Exception:  # noqa: BLE001 - any DB failure means not-ready; never returned
         log.warning("readiness check failed", extra={"event": "health_not_ready"})
         return False
     return current is not None and current == _expected_head()

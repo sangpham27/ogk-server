@@ -55,7 +55,8 @@ def write_env_file(path: Path, *, environment: str, force: bool = False) -> None
     real = [n for n, v in existing.items() if v and PLACEHOLDER_MARK not in v]
     if real and not force:
         raise KeysCliError(
-            f"{path.name} already contains keys ({', '.join(real)}); use --force to replace"
+            f"{path.name} already contains keys ({', '.join(real)}); "
+            "use --force to replace"
         )
     kept = [ln for ln in lines if ln.partition("=")[0].strip() not in KEY_NAMES]
     values = generate_dev_keys()

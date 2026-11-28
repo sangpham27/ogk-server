@@ -1,4 +1,4 @@
-"""Security primitives (T019; research R-08 – R-12, R-16; NFR-003)."""
+"""Security primitives (T019; research R-08 - R-12, R-16; NFR-003)."""
 
 from __future__ import annotations
 

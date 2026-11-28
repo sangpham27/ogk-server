@@ -53,7 +53,7 @@ def coverage(report: dict[str, Any]) -> tuple[dict[str, int], dict[str, int]]:
     return passing, tagged
 
 
-def check(
+def check(  # noqa: PLR0912 - the gate evaluates independent manifest and coverage conditions
     mode: str,
     stories: dict[str, dict[str, Any]],
     external: set[str],
@@ -106,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     report_path = Path(args.report)
     if not report_path.exists():
         print(
-            f"report {report_path} not found: run pytest with OGK_TRACEABILITY_REPORT={report_path}",
+            f"report {report_path} not found: run pytest with "
+            f"OGK_TRACEABILITY_REPORT={report_path}",
             file=sys.stderr,
         )
         return 2

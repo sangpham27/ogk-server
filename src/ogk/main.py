@@ -28,7 +28,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     docs_enabled = settings.expose_docs or settings.env != "production"
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if settings.env != "testing":
             configure_logging(settings.log_level)
         lock = enforce_single_instance(settings.data_dir, settings.env)

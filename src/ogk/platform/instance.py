@@ -57,7 +57,10 @@ def check_restore_marker(data_dir: Path) -> None:
 
 
 class FileLock:
-    """Exclusive, non-blocking OS file lock (``fcntl.flock`` on POSIX, ``msvcrt.locking`` on Windows)."""
+    """Exclusive, non-blocking OS file lock.
+
+    Uses ``fcntl.flock`` on POSIX and ``msvcrt.locking`` on Windows.
+    """
 
     def __init__(self, path: Path, purpose: str = "instance") -> None:
         self.path = path

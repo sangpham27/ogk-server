@@ -15,6 +15,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 FORMAT_VERSION = 1
+HEADER_BYTES = 2
 NONCE_BYTES = 12
 KEY_BYTES = 32
 MAX_KEY_ID_LEN = 255
@@ -65,10 +66,10 @@ class FieldCipher:
 
     @staticmethod
     def _split(blob: bytes) -> tuple[str, bytes, bytes]:
-        if len(blob) < 2 or blob[0] != FORMAT_VERSION:
+        if len(blob) < HEADER_BYTES or blob[0] != FORMAT_VERSION:
             raise CipherError("unsupported ciphertext format")
         id_len = blob[1]
-        start = 2 + id_len
+        start = HEADER_BYTES + id_len
         if len(blob) < start + NONCE_BYTES + 16:
             raise CipherError("truncated ciphertext")
         key_id = blob[2:start].decode("ascii", errors="strict")
