@@ -32,7 +32,8 @@ TRIGGERS = (
     BEGIN SELECT RAISE(ABORT, 'policy_audit_records is append-only'); END""",
     """CREATE TRIGGER policy_audit_records_no_delete BEFORE DELETE ON policy_audit_records
     WHEN NOT EXISTS (SELECT 1 FROM users WHERE id = OLD.parent_id AND status = 'PURGING')
-    BEGIN SELECT RAISE(ABORT, 'policy_audit_records is append-only (delete only while purging)'); END""",
+    BEGIN SELECT RAISE(ABORT,
+        'policy_audit_records is append-only (delete only while purging)'); END""",
     """CREATE TRIGGER admin_audit_records_no_update BEFORE UPDATE ON admin_audit_records
     BEGIN SELECT RAISE(ABORT, 'admin_audit_records is append-only'); END""",
     f"""CREATE TRIGGER admin_audit_records_retention_only BEFORE DELETE ON admin_audit_records

@@ -46,7 +46,8 @@ class RequestContextMiddleware:
         }
         incoming = headers.get("x-request-id", "")
         request_id = incoming if SAFE_REQUEST_ID.match(incoming) else str(uuid.uuid4())
-        peer = scope.get("client")[0] if scope.get("client") else None
+        client = scope.get("client")
+        peer = client[0] if client is not None else None
         state: dict[str, Any] = scope.setdefault("state", {})
         state["request_id"] = request_id
         state["client_ip"] = resolve_client_ip(peer, headers.get("x-forwarded-for"), self.trusted)

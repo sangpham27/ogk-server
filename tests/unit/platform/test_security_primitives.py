@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from scripts.contract_pack.make_vectors import TEST_SEED
 
 from ogk.platform.security.cipher import CipherError, FieldCipher
 from ogk.platform.security.hmac_index import BlindIndexer
 from ogk.platform.security.passwords import PasswordHasher
 from ogk.platform.security.signing import PolicySigner, verify_signature
 from ogk.platform.security.tokens import TokenGenerator, constant_time_equals
-from scripts.contract_pack.make_vectors import TEST_SEED
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("NFR-003")]
 

@@ -50,6 +50,7 @@ def test_foreign_keys_are_enforced(factory: UnitOfWorkFactory) -> None:
 def test_commit_and_rollback(factory: UnitOfWorkFactory) -> None:
     with factory.write() as uow:
         uow.session.execute(text("INSERT INTO t VALUES ('kept')"))
+
     def fail_transaction() -> None:
         with factory.write() as uow:
             uow.session.execute(text("INSERT INTO t VALUES ('rolled back')"))
@@ -68,6 +69,7 @@ def test_on_commit_runs_only_after_commit(factory: UnitOfWorkFactory) -> None:
         uow.on_commit(lambda: events.append("after"))
         assert events == []
     assert events == ["after"]
+
     def fail_transaction() -> None:
         with factory.write() as uow:
             uow.on_commit(lambda: events.append("never"))

@@ -69,14 +69,14 @@ def request_id_of(request: Request) -> str:
     return str(getattr(request.state, "request_id", "") or "unknown")
 
 
-def error_response(
+def error_response(  # noqa: PLR0917 - mirrors the API error response contract
     request: Request,
     status: int,
     code: str,
     message: str,
     details: list[dict[str, Any]] | None = None,
     headers: dict[str, str] | None = None,
-) -> JSONResponse:  # noqa: PLR0917 - mirrors the API error response contract
+) -> JSONResponse:
     body: dict[str, Any] = {"code": code, "message": message, "request_id": request_id_of(request)}
     if details:
         body["details"] = details

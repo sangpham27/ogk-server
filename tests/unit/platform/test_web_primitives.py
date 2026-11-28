@@ -7,9 +7,9 @@ from typing import Annotated, Any
 
 import pytest
 from fastapi import Depends, FastAPI, Header, Request
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict, Field
-from fastapi.responses import JSONResponse
 
 from ogk.platform.web.errors import install_error_handlers
 from ogk.platform.web.idempotency import (

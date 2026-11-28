@@ -38,9 +38,7 @@ class UuidText(TypeDecorator[uuid.UUID]):
     impl = String(36)
     cache_ok = True
 
-    def process_bind_param(
-        self, value: uuid.UUID | str | None, _dialect: Dialect
-    ) -> str | None:
+    def process_bind_param(self, value: uuid.UUID | str | None, _dialect: Dialect) -> str | None:
         if value is None:
             return None
         return str(uuid.UUID(str(value)))
