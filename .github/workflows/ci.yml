@@ -15,6 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
+    env:
+      # `uv run` follows .python-version unless told otherwise, so pin every uv command to the leg.
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
@@ -22,6 +25,14 @@ jobs:
           enable-cache: true
       - name: Install
         run: uv sync --frozen --python ${{ matrix.python-version }}
+      - name: Verify interpreter
+        run: |
+          uv run python - <<'PY'
+          import os, platform, sys
+          want, got = os.environ["UV_PYTHON"], platform.python_version()
+          print(f"CI interpreter: expected Python {want}, running {got} ({sys.executable})")
+          sys.exit(0 if got.startswith(f"{want}.") else 1)
+          PY
       - name: Ruff
         run: |
           uv run ruff check .
@@ -46,7 +57,12 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
       - name: Dependency vulnerability audit
-        run: uvx pip-audit --strict --requirement <(uv export --frozen --no-dev --no-hashes)
+        # Resolved runtime dependencies, with hashes, without the project itself. A file rather
+        # than process substitution: a failed export would otherwise audit nothing and pass.
+        run: |
+          uv export --frozen --no-dev --no-emit-project --quiet \
+            --output-file "$RUNNER_TEMP/requirements-audit.txt"
+          uvx pip-audit --strict --requirement "$RUNNER_TEMP/requirements-audit.txt"
 
   release-gate:
     if: startsWith(github.ref, 'refs/tags/v')
