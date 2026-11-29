@@ -103,3 +103,15 @@ def test_server_messages_are_formatted_without_query_strings() -> None:
 
 def test_other_loggers_never_interpolate_arguments() -> None:
     assert _format("thirdparty", "value is %s", "window title") == "value is %s"
+
+
+def test_alembic_migration_messages_are_formatted_but_other_arguments_are_not() -> None:
+    def rendered(logger: str, message: str, *args: object) -> str:
+        record = logging.LogRecord(logger, logging.INFO, "", 0, message, args, None)
+        return str(json.loads(JsonFormatter().format(record))["msg"])
+
+    assert rendered("alembic.runtime.migration", "Running %s", "upgrade  -> 0001") == (
+        "Running upgrade  -> 0001"
+    )
+    for logger in ("alembic.other", "alembic.runtime.migration.child", "sqlalchemy.engine"):
+        assert rendered(logger, "value %s", "request-data") == "value %s", logger

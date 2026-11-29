@@ -45,9 +45,15 @@ _STD_ATTRS = set(vars(logging.LogRecord("x", 0, "", 0, "", None, None))) | {"mes
 
 
 QUERY_STRING = re.compile(r"\?[^\s\"']*")
-# Only the server's own lifecycle logger has its arguments interpolated. Arguments from other
-# libraries could carry request data, so their message template is logged unformatted.
-FORMATTED_LOGGERS = frozenset({"uvicorn.error"})
+# Only these loggers have their arguments interpolated: the server's lifecycle logger, and
+# Alembic's migration logger, whose arguments are dialect and revision names. Arguments from
+# other libraries could carry request data, so their message template is logged unformatted.
+FORMATTED_LOGGERS = frozenset(
+    {
+        "uvicorn.error",
+        "alembic.runtime.migration",
+    }
+)
 
 
 def _message(record: logging.LogRecord) -> str:
