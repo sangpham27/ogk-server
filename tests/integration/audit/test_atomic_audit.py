@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from ogk.modules.audit.public import AuditRecorder, verify_policy_audit_chain
 from ogk.platform.clock import FakeClock
 from ogk.platform.db.engine import create_db_engine
+from ogk.platform.db.types import to_db_ts
 from ogk.platform.db.uow import UnitOfWorkFactory
 from ogk.platform.ids import SequentialIdGenerator
 from ogk.platform.security.cipher import FieldCipher
@@ -25,7 +27,7 @@ NOW = dt.datetime(2026, 11, 29, 8, 0, tzinfo=dt.UTC)
 
 
 @pytest.fixture
-def env(tmp_path: Path) -> tuple[UnitOfWorkFactory, AuditRecorder, uuid.UUID]:
+def env(tmp_path: Path) -> Iterator[tuple[UnitOfWorkFactory, AuditRecorder, uuid.UUID]]:
     db = tmp_path / "audit.sqlite3"
     migrate(db)
     factory = UnitOfWorkFactory(create_db_engine(db))
@@ -36,14 +38,16 @@ def env(tmp_path: Path) -> tuple[UnitOfWorkFactory, AuditRecorder, uuid.UUID]:
     with factory.write() as uow:
         uow.session.execute(
             text(
-                "INSERT INTO users (id, role, email_index, email_enc, display_name_enc, password_hash, "
-                "must_change_password, status, failed_login_count, password_changed_at, version, "
-                "created_at, updated_at) VALUES (:id, 'PARENT', :ix, x'00', x'00', 'h', 0, 'ACTIVE', 0, "
+                "INSERT INTO users (id, role, email_index, email_enc, display_name_enc, "
+                "password_hash, must_change_password, status, failed_login_count, "
+                "password_changed_at, version, created_at, updated_at) "
+                "VALUES (:id, 'PARENT', :ix, x'00', x'00', 'h', 0, 'ACTIVE', 0, "
                 ":ts, 1, :ts, :ts)"
             ),
             {"id": str(parent), "ix": uuid.uuid4().bytes * 2, "ts": "2026-11-29T08:00:00.000000Z"},
         )
-    return factory, recorder, parent
+    yield factory, recorder, parent
+    factory.engine.dispose()
 
 
 def _ctx(parent: uuid.UUID) -> AuditContext:
@@ -67,7 +71,7 @@ def _record(recorder: AuditRecorder, uow: object, parent: uuid.UUID, version: in
 
 def test_policy_change_is_recorded_in_the_callers_transaction(env) -> None:  # type: ignore[no-untyped-def]
     factory, recorder, parent = env
-    with pytest.raises(RuntimeError), factory.write() as uow:
+    with pytest.raises(RuntimeError), factory.write() as uow:  # noqa: PT012 - rollback of the whole unit
         _record(recorder, uow, parent, 1)
         raise RuntimeError("business write failed")
     with factory.read() as uow:
@@ -125,8 +129,9 @@ def test_database_check_rejects_parent_record_without_ip(env) -> None:  # type: 
     with pytest.raises(DBAPIError, match="CHECK"), factory.write() as uow:
         uow.session.execute(
             text(
-                "INSERT INTO policy_audit_records (id, parent_id, seq, child_id, policy_id, action, "
-                "actor_role, occurred_at, prev_hash, record_hash, created_at) VALUES (:id, :p, 1, :c, :pol, "
+                "INSERT INTO policy_audit_records (id, parent_id, seq, child_id, policy_id, "
+                "action, actor_role, occurred_at, prev_hash, record_hash, created_at) "
+                "VALUES (:id, :p, 1, :c, :pol, "
                 "'POLICY_CREATED', 'PARENT', :ts, x'00', x'00', :ts)"
             ),
             {
@@ -168,7 +173,7 @@ def test_audit_tables_reject_update_and_delete(env) -> None:  # type: ignore[no-
         "UPDATE security_events SET reason_code = 'x'",
         "DELETE FROM security_events",
     ):
-        with pytest.raises(DBAPIError, match="append-only|retention"), factory.write() as uow:
+        with pytest.raises(DBAPIError, match=r"append-only|retention"), factory.write() as uow:
             uow.session.execute(text(sql))
 
 
@@ -208,3 +213,41 @@ def test_secrets_are_not_stored_in_plaintext(env) -> None:  # type: ignore[no-un
         _record(recorder, uow, parent, 1)
     raw = Path(str(factory.engine.url.database)).read_bytes()
     assert b"198.51.100.7" not in raw  # source IP is encrypted at rest
+
+
+def test_rows_older_than_the_retention_window_can_be_deleted(env) -> None:  # type: ignore[no-untyped-def]
+    # The triggers compare with the database clock, so use real timestamps on both sides.
+    factory, _, parent = env
+    now = dt.datetime.now(dt.UTC)
+    cipher = FieldCipher({"k1": b"a" * 32}, "k1")
+    for age_days in (366, 364):
+        recorder = AuditRecorder(
+            cipher, FakeClock(now - dt.timedelta(days=age_days)), SequentialIdGenerator(age_days)
+        )
+        with factory.write() as uow:
+            recorder.record_admin_action(
+                uow,
+                _ctx(parent),
+                action="PARENT_DISABLED",
+                target_type="user",
+                target_id=str(age_days),
+                previous_value=None,
+                new_value=None,
+            )
+            recorder.record_security_event(
+                uow,
+                event_type="LOGOUT",
+                user_id=None,
+                device_id=None,
+                source_ip=None,
+                reason_code=str(age_days),
+            )
+    cutoff = to_db_ts(now - dt.timedelta(days=365))
+    for table in ("admin_audit_records", "security_events"):
+        with factory.write() as uow:
+            uow.session.execute(
+                text(f"DELETE FROM {table} WHERE occurred_at < :c"),  # noqa: S608 - fixed names
+                {"c": cutoff},
+            )
+        with factory.read() as uow:
+            assert uow.session.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 1  # noqa: S608

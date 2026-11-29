@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -51,3 +52,19 @@ def test_never_overwrites_without_force(tmp_path: Path) -> None:
 def test_refuses_production(tmp_path: Path) -> None:
     with pytest.raises(KeysCliError, match="production"):
         write_env_file(tmp_path / ".env", environment="production")
+
+
+def test_works_on_a_fresh_copy_of_env_example(tmp_path: Path) -> None:
+    # README setup: copy .env.example, then generate. Placeholders are not "existing keys".
+    env = tmp_path / ".env"
+    shutil.copyfile(Path(__file__).resolve().parents[3] / ".env.example", env)
+    write_env_file(env, environment="development")
+    assert "<" not in env.read_text(encoding="utf-8").split("OGK_DATA_KEYS=", 1)[1]
+
+
+@pytest.mark.parametrize("secret", ["OGK_DATA_KEYS", "OGK_INDEX_KEY", "OGK_POLICY_SIGNING_KEY"])
+def test_any_real_secret_blocks_overwrite(tmp_path: Path, secret: str) -> None:
+    env = tmp_path / ".env"
+    env.write_text(f'{secret}="real-value"\n', encoding="utf-8")
+    with pytest.raises(KeysCliError, match="--force"):
+        write_env_file(env, environment="development")

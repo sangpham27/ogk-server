@@ -6,7 +6,9 @@ rebuild that silently drops a trigger or constraint fails here.
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -54,8 +56,9 @@ EXPECTED: dict[str, dict[str, Any]] = {
 
 
 @pytest.fixture
-def db(migrated_db: Path) -> sqlite3.Connection:
-    return sqlite3.connect(migrated_db)
+def db(migrated_db: Path) -> Iterator[sqlite3.Connection]:
+    with contextlib.closing(sqlite3.connect(migrated_db)) as connection:
+        yield connection
 
 
 @pytest.mark.parametrize("table", sorted(EXPECTED))

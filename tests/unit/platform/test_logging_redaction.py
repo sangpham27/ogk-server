@@ -86,3 +86,20 @@ def test_exception_text_is_not_logged_as_free_text_with_secrets() -> None:
     line = json.loads(stream.getvalue())
     assert line["exc_type"] == "ValueError"
     assert "abc123" not in stream.getvalue()
+
+
+def _format(name: str, msg: str, *args: object) -> str:
+    record = logging.LogRecord(name, logging.INFO, "", 0, msg, args, None)
+    return str(json.loads(JsonFormatter().format(record))["msg"])
+
+
+def test_server_messages_are_formatted_without_query_strings() -> None:
+    url = _format("uvicorn.error", "Uvicorn running on %s://%s:%d", "https", "127.0.0.1", 8443)
+    assert url == "Uvicorn running on https://127.0.0.1:8443"
+    ws = _format("uvicorn.error", '%s - "WebSocket %s" [accepted]', "1.2.3.4", "/ws?token=abc123")
+    assert "abc123" not in ws
+    assert "/ws" in ws
+
+
+def test_other_loggers_never_interpolate_arguments() -> None:
+    assert _format("thirdparty", "value is %s", "window title") == "value is %s"

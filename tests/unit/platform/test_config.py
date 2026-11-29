@@ -113,3 +113,25 @@ def test_settings_repr_hides_secrets(tmp_path: Path) -> None:
     assert _key() not in text
     assert "BEGIN PRIVATE KEY" not in text
     assert isinstance(settings, Settings)
+
+
+def test_explicit_mapping_ignores_dotenv_and_process_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Ambient sources must never fill a gap in an explicitly supplied mapping.
+    env = valid_env(tmp_path)
+    (tmp_path / ".env").write_text(f"OGK_INDEX_KEY={_key()}\nOGK_LOG_LEVEL=DEBUG\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OGK_BIND_PORT", "9999")
+    settings = load_settings(env)
+    assert (settings.log_level, settings.bind_port) == ("INFO", 8443)
+    del env["OGK_INDEX_KEY"]
+    with pytest.raises(ConfigError):
+        load_settings(env)
+
+
+@pytest.mark.parametrize("name", ["OGK_TLS_CERT", "OGK_TLS_KEY", "OGK_DATABASE_PATH"])
+def test_blank_optional_paths_mean_unset(tmp_path: Path, name: str) -> None:
+    # .env.example ships these blank; a blank value must not become the path ".".
+    settings = load_settings(valid_env(tmp_path, **{name: ""}))
+    assert (settings.tls_cert, settings.tls_key, settings.database_path) == (None, None, None)

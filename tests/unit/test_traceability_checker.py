@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-
 from scripts.check_traceability import check, load_manifest, spec_requirements
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("NFR-014")]

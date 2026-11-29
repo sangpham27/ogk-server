@@ -1,4 +1,4 @@
-"""Column types: UTC instants as sortable ISO text, UUIDs as text, local dates (research R-27)."""
+"""Column types: UTC instants as sortable ISO text, UUIDs as text, local dates (R-27)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ ISO_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
 class UtcDateTime(TypeDecorator[dt.datetime]):
-    """Timezone-aware UTC datetime stored as ``YYYY-MM-DDTHH:MM:SS.ffffffZ`` (lexically sortable)."""
+    """Aware UTC datetime stored as sortable ``YYYY-MM-DDTHH:MM:SS.ffffffZ`` text."""
 
     impl = String(27)
     cache_ok = True

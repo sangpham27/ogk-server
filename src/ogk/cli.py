@@ -3,24 +3,21 @@
 from __future__ import annotations
 
 import argparse
-import ipaddress
 import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from ogk.platform.config import ConfigError, load_settings
-from ogk.platform.instance import EXIT_CONFIG, StartupRefused, check_worker_count
+from ogk.platform.instance import (
+    EXIT_CONFIG,
+    StartupRefused,
+    check_worker_count,
+    enforce_single_instance,
+)
+from ogk.platform.logging import configure_logging
 from ogk.platform.security.keys_cli import KeysCliError, write_env_file
-
-
-def _is_loopback(host: str) -> bool:
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
+from ogk.platform.transport import is_loopback
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -35,7 +32,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     settings = load_settings()
     check_worker_count(os.environ, settings.env)
     has_tls = settings.tls_cert is not None and settings.tls_key is not None
-    if not has_tls and not (settings.env == "development" and _is_loopback(settings.bind_host)):
+    if not has_tls and not (settings.env == "development" and is_loopback(settings.bind_host)):
         raise StartupRefused("TLS is required unless running in development on a loopback address")
     if args.reload:
         if has_tls or settings.env != "development":
@@ -52,23 +49,32 @@ def cmd_serve(args: argparse.Namespace) -> int:
         return 0
     from ogk.main import create_app  # noqa: PLC0415 - import after settings validation
 
-    config = uvicorn.Config(
-        create_app(settings),
-        host=settings.bind_host,
-        port=settings.bind_port,
-        workers=1,
-        access_log=False,
-        timeout_graceful_shutdown=10,
-        proxy_headers=bool(settings.trusted_proxies),
-        forwarded_allow_ips=",".join(settings.trusted_proxies) or None,
-    )
-    config.load()
-    if has_tls:
-        try:
-            config.ssl = build_server_ssl_context(settings.tls_cert, settings.tls_key)  # type: ignore[arg-type]
-        except TlsConfigError as exc:
-            raise StartupRefused(str(exc)) from None
-    uvicorn.Server(config).run()
+    configure_logging(settings.log_level)  # before uvicorn logs anything
+    # Take the lock before uvicorn starts: a refusal raised inside the lifespan would exit with
+    # uvicorn's own status instead of 78.
+    lock = enforce_single_instance(settings.data_dir, settings.env)
+    try:
+        config = uvicorn.Config(
+            create_app(settings, instance_lock=lock),
+            host=settings.bind_host,
+            port=settings.bind_port,
+            workers=1,
+            access_log=False,
+            log_config=None,  # keep the JSON handlers installed above
+            timeout_graceful_shutdown=10,
+            proxy_headers=bool(settings.trusted_proxies),
+            forwarded_allow_ips=",".join(settings.trusted_proxies) or None,
+        )
+        config.load()
+        if settings.tls_cert is not None and settings.tls_key is not None:
+            try:
+                config.ssl = build_server_ssl_context(settings.tls_cert, settings.tls_key)
+            except TlsConfigError as exc:
+                raise StartupRefused(str(exc)) from None
+        uvicorn.Server(config).run()
+    finally:
+        if lock is not None:
+            lock.release()  # release() is idempotent; the lifespan may already have released it
     return 0
 
 

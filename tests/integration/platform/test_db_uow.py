@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 
+import anyio
 import pytest
 from sqlalchemy import text
 
@@ -15,7 +17,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.req("NFR-010", "FR-054")]
 
 
 @pytest.fixture
-def factory(tmp_path: Path) -> UnitOfWorkFactory:
+def factory(tmp_path: Path) -> Iterator[UnitOfWorkFactory]:
     engine = create_db_engine(tmp_path / "t.sqlite3", busy_timeout_ms=200)
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE parent (id INTEGER PRIMARY KEY)"))
@@ -26,7 +28,8 @@ def factory(tmp_path: Path) -> UnitOfWorkFactory:
             )
         )
         conn.execute(text("CREATE TABLE t (v TEXT)"))
-    return UnitOfWorkFactory(engine, retry_delays=(0.01, 0.02))
+    yield UnitOfWorkFactory(engine, retry_delays=(0.01, 0.02))
+    engine.dispose()
 
 
 def test_pragmas_are_applied(factory: UnitOfWorkFactory) -> None:
@@ -46,7 +49,7 @@ def test_foreign_keys_are_enforced(factory: UnitOfWorkFactory) -> None:
 def test_commit_and_rollback(factory: UnitOfWorkFactory) -> None:
     with factory.write() as uow:
         uow.session.execute(text("INSERT INTO t VALUES ('kept')"))
-    with pytest.raises(RuntimeError), factory.write() as uow:
+    with pytest.raises(RuntimeError), factory.write() as uow:  # noqa: PT012 - rollback of the whole unit
         uow.session.execute(text("INSERT INTO t VALUES ('rolled back')"))
         raise RuntimeError("boom")
     with factory.read() as uow:
@@ -60,7 +63,7 @@ def test_on_commit_runs_only_after_commit(factory: UnitOfWorkFactory) -> None:
         uow.on_commit(lambda: events.append("after"))
         assert events == []
     assert events == ["after"]
-    with pytest.raises(RuntimeError), factory.write() as uow:
+    with pytest.raises(RuntimeError), factory.write() as uow:  # noqa: PT012 - rollback of the whole unit
         uow.on_commit(lambda: events.append("never"))
         raise RuntimeError("x")
     assert events == ["after"]
@@ -106,3 +109,22 @@ def test_run_retries_then_succeeds(factory: UnitOfWorkFactory) -> None:
         lambda uow: uow.session.execute(text("INSERT INTO t VALUES ('ok')")) and "done"
     )
     assert result == "done"
+
+
+def test_on_commit_runs_on_the_event_loop_when_committing_in_a_worker_thread(
+    factory: UnitOfWorkFactory,
+) -> None:
+    seen: dict[str, int] = {}
+
+    def commit_in_worker() -> None:
+        seen["worker"] = threading.get_ident()
+        with factory.write() as uow:
+            uow.on_commit(lambda: seen.__setitem__("callback", threading.get_ident()))
+
+    async def main() -> None:
+        seen["loop"] = threading.get_ident()
+        await anyio.to_thread.run_sync(commit_in_worker)
+
+    anyio.run(main)
+    assert seen["worker"] != seen["loop"]
+    assert seen["callback"] == seen["loop"]  # safe place to touch the WebSocket registry

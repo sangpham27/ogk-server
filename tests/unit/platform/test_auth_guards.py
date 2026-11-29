@@ -22,6 +22,7 @@ from ogk.platform.web.auth_guards import (
 )
 from ogk.platform.web.csrf import CSRF_HEADER, csrf_matches
 from ogk.platform.web.errors import install_error_handlers
+from tests._support.principals import child_view_principal, device_principal, session_principal
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("FR-007", "FR-008")]
 
@@ -39,12 +40,8 @@ class FakeSessionResolver:
     def resolve(self, credential: str) -> SessionPrincipal | None:
         if credential != "good-session":
             return None
-        return SessionPrincipal(
-            user_id=PARENT,
-            session_id=uuid.uuid4(),
-            role=self.role,
-            csrf_token_hash=TokenGenerator.hash_token(CSRF),
-            must_change_password=self.must_change,
+        return session_principal(
+            self.role, user_id=PARENT, must_change_password=self.must_change, csrf_token=CSRF
         )
 
 
@@ -57,8 +54,8 @@ class FakeBearerResolver:
         if credential != self.token:
             return None
         if self.kind is PrincipalKind.DEVICE:
-            return DevicePrincipal(device_id=uuid.uuid4(), child_id=uuid.uuid4(), parent_id=PARENT)
-        return ChildViewPrincipal(child_id=uuid.uuid4(), device_id=uuid.uuid4(), parent_id=PARENT)
+            return device_principal(parent_id=PARENT)
+        return child_view_principal(parent_id=PARENT)
 
 
 def make_app(session: FakeSessionResolver | None = None) -> FastAPI:

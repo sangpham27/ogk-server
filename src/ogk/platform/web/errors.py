@@ -6,6 +6,7 @@ Submitted values, stack traces, SQL, and implementation details never reach the 
 from __future__ import annotations
 
 import logging
+from http import HTTPStatus
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -73,6 +74,7 @@ def error_response(
     status: int,
     code: str,
     message: str,
+    *,
     details: list[dict[str, Any]] | None = None,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
@@ -99,7 +101,12 @@ def install_error_handlers(app: FastAPI) -> None:
         if isinstance(exc, RateLimited):
             headers["Retry-After"] = str(exc.retry_after_seconds)
         return error_response(
-            request, _status_for(exc), exc.code, exc.message, exc.details, headers
+            request,
+            _status_for(exc),
+            exc.code,
+            exc.message,
+            details=exc.details,
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -113,11 +120,11 @@ def install_error_handlers(app: FastAPI) -> None:
                 {"field": ".".join(loc) or "body", "issue": str(err.get("type", "invalid")).upper()}
             )
         return error_response(
-            request, 422, "VALIDATION_FAILED", "One or more values are invalid.", details
+            request, 422, "VALIDATION_FAILED", "One or more values are invalid.", details=details
         )
 
     @app.exception_handler(DatabaseBusy)
-    async def _busy(request: Request, exc: DatabaseBusy) -> JSONResponse:
+    async def _busy(request: Request, _exc: DatabaseBusy) -> JSONResponse:
         return error_response(
             request,
             503,
@@ -130,7 +137,9 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = HTTP_CODES.get(exc.status_code, "HTTP_ERROR")
         message = (
-            "The resource was not found." if exc.status_code == 404 else "The request was rejected."
+            "The resource was not found."
+            if exc.status_code == HTTPStatus.NOT_FOUND
+            else "The request was rejected."
         )
         return error_response(request, exc.status_code, code, message)
 

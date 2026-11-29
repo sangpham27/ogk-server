@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import re
 from typing import Any
 
 REDACTED = "[REDACTED]"
@@ -38,8 +39,22 @@ ALLOWED_FIELDS = (
     "count",
     "details",
     "event",
-) + SENSITIVE_PARTS
+    *SENSITIVE_PARTS,
+)
 _STD_ATTRS = set(vars(logging.LogRecord("x", 0, "", 0, "", None, None))) | {"message", "asctime"}
+
+
+QUERY_STRING = re.compile(r"\?[^\s\"']*")
+# Only the server's own lifecycle logger has its arguments interpolated. Arguments from other
+# libraries could carry request data, so their message template is logged unformatted.
+FORMATTED_LOGGERS = frozenset({"uvicorn.error"})
+
+
+def _message(record: logging.LogRecord) -> str:
+    if not record.args or record.name in FORMATTED_LOGGERS:
+        text = record.getMessage()
+        return QUERY_STRING.sub("", text) if record.name in FORMATTED_LOGGERS else text
+    return str(record.msg)
 
 
 def _is_sensitive(name: str) -> bool:
@@ -75,7 +90,7 @@ class JsonFormatter(logging.Formatter):
             ),
             "level": record.levelname,
             "logger": record.name,
-            "msg": record.getMessage() if not record.args else record.msg,
+            "msg": _message(record),
         }
         for name, value in vars(record).items():
             if name in _STD_ATTRS:

@@ -53,15 +53,9 @@ def coverage(report: dict[str, Any]) -> tuple[dict[str, int], dict[str, int]]:
     return passing, tagged
 
 
-def check(
-    mode: str,
-    stories: dict[str, dict[str, Any]],
-    external: set[str],
-    report: dict[str, Any],
-    spec_ids: set[str],
-) -> tuple[list[str], list[str]]:
+def _manifest_problems(stories: dict[str, dict[str, Any]], spec_ids: set[str]) -> list[str]:
+    """Statuses must be valid and every spec requirement listed exactly once."""
     problems: list[str] = []
-    notes: list[str] = []
     seen: dict[str, str] = {}
     for name, story in stories.items():
         if story.get("status") not in STATUSES:
@@ -76,21 +70,44 @@ def check(
     unknown = sorted(set(seen) - spec_ids)
     if unknown:
         problems.append(f"manifest lists unknown requirements: {unknown}")
+    return problems
 
+
+def _story_problems(
+    mode: str,
+    name: str,
+    story: dict[str, Any],
+    external: set[str],
+    counts: tuple[dict[str, int], dict[str, int]],
+) -> list[str]:
+    passing, tagged = counts
+    status = story.get("status")
+    reqs = story.get("requirements") or []
+    if mode == "release" or status == "done":
+        return [
+            f"{name} ({status}): {req} has no passing, non-red test"
+            for req in reqs
+            if passing[req] == 0 and req not in external
+        ]
+    if status == "in_progress":
+        return [f"{name} (in_progress): {r} has no tagged test yet" for r in reqs if tagged[r] == 0]
+    return []
+
+
+def check(
+    mode: str,
+    stories: dict[str, dict[str, Any]],
+    external: set[str],
+    report: dict[str, Any],
+    spec_ids: set[str],
+) -> tuple[list[str], list[str]]:
+    problems = _manifest_problems(stories, spec_ids)
+    notes: list[str] = []
     passing, tagged = coverage(report)
     for name, story in stories.items():
-        status = story.get("status")
-        reqs = story.get("requirements") or []
-        if mode == "release" or status == "done":
-            for req in reqs:
-                if passing[req] == 0 and req not in external:
-                    problems.append(f"{name} ({status}): {req} has no passing, non-red test")
-        elif status == "in_progress":
-            for req in reqs:
-                if tagged[req] == 0:
-                    problems.append(f"{name} (in_progress): {req} has no tagged test yet")
-        else:
-            notes.append(f"{name}: pending ({len(reqs)} requirements)")
+        problems += _story_problems(mode, name, story, external, (passing, tagged))
+        if mode != "release" and story.get("status") == "pending":
+            notes.append(f"{name}: pending ({len(story.get('requirements') or [])} requirements)")
     for req in sorted(external):
         state = "has backend-side evidence" if passing[req] else "no backend-side test yet"
         notes.append(f"external {req}: PENDING external validation ({state})")
@@ -106,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     report_path = Path(args.report)
     if not report_path.exists():
         print(
-            f"report {report_path} not found: run pytest with OGK_TRACEABILITY_REPORT={report_path}",
+            f"report {report_path} not found: set OGK_TRACEABILITY_REPORT and run pytest",
             file=sys.stderr,
         )
         return 2

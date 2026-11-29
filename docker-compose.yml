@@ -7,6 +7,11 @@ services:
     environment:
       OGK_ENV: production
       OGK_DATA_DIR: /data
+      # Pinned here because `environment` overrides `env_file` (a copied .env.example binds loopback).
+      OGK_BIND_HOST: 0.0.0.0
+      OGK_BIND_PORT: "8443"
+      OGK_DEPLOYMENT_MODE: self_hosted
+      OGK_TLS_MODE: direct
       OGK_TLS_CERT: /certs/server.crt
       OGK_TLS_KEY: /certs/server.key
       OGK_WORKERS: "1"
