@@ -197,17 +197,20 @@ def test_authentication_csrf_and_cors_still_apply_to_external_requests(
     app = create_app(load_settings(), require_current_schema=False)
     app.add_middleware(ManagedEdgeMiddleware, allowed_hosts=[HOST])
 
-    @app.post("/api/v1/probe-session")
-    def probe_session(
-        principal: Annotated[SessionPrincipal, Depends(require_session("PARENT"))],
-    ) -> dict[str, str]:
-        return {"ok": "yes"}
+    def add_probes() -> None:
+        @app.post("/api/v1/probe-session")
+        def probe_session(
+            principal: Annotated[SessionPrincipal, Depends(require_session("PARENT"))],
+        ) -> dict[str, str]:
+            return {"ok": "yes"}
 
-    @app.get("/api/v1/probe-device")
-    def probe_device(principal: Annotated[Any, Depends(require_device)]) -> dict[str, str]:
-        return {"ok": "yes"}
+        @app.get("/api/v1/probe-device")
+        def probe_device(principal: Annotated[Any, Depends(require_device)]) -> dict[str, str]:
+            return {"ok": "yes"}
 
+    # Staging refuses to start with these routes (T257), so they are added once it runs.
     with external(app) as c:
+        add_probes()
         assert c.post("/api/v1/probe-session").status_code == 401
         assert c.get("/api/v1/probe-device").status_code == 401
         forged = {"Authorization": "Bearer anything", "X-Forwarded-User": "admin"}
@@ -292,11 +295,13 @@ def test_routes_added_after_startup_checks_are_still_not_served(
 ) -> None:
     app = load_app()
 
-    @app.post("/api/v1/auth/login", include_in_schema=include_in_schema)
-    def login() -> dict[str, str]:
-        return {"token": "must never be reachable on staging"}
-
+    # Registered once startup has passed: before startup it would refuse startup (T257).
     with external(app) as c:
+
+        @app.post("/api/v1/auth/login", include_in_schema=include_in_schema)
+        def login() -> dict[str, str]:
+            return {"token": "must never be reachable on staging"}
+
         response = c.post("/api/v1/auth/login", headers={"X-Forwarded-Proto": "https"})
     assert response.status_code == 404
     assert "token" not in response.text
@@ -305,16 +310,18 @@ def test_routes_added_after_startup_checks_are_still_not_served(
 def test_websockets_are_not_served_on_staging(env: Path) -> None:
     app = load_app()
 
-    @app.websocket("/api/v1/device/ws")
-    async def device_socket(websocket: WebSocket) -> None:
-        await websocket.accept()
+    # Registered once startup has passed: before startup it would refuse startup (T257).
+    with external(app) as c:
 
-    with (
-        external(app) as c,
-        pytest.raises(WebSocketDisconnect) as refused,
-        c.websocket_connect("/api/v1/device/ws"),
-    ):
-        pass
+        @app.websocket("/api/v1/device/ws")
+        async def device_socket(websocket: WebSocket) -> None:
+            await websocket.accept()
+
+        with (
+            pytest.raises(WebSocketDisconnect) as refused,
+            c.websocket_connect("/api/v1/device/ws"),
+        ):
+            pass
     assert refused.value.code == 1008
 
 

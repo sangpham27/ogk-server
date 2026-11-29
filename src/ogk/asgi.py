@@ -9,13 +9,16 @@ An external server owns the listening socket, so this process cannot verify or e
 - ``development``: direct loopback requests only. The database must already be migrated.
 - ``staging``: FastAPI Cloud, with TLS terminated by the platform. Needs
   ``OGK_DEPLOYMENT_MODE=cloud``, ``OGK_TLS_MODE=managed``, ``OGK_ALLOWED_HOSTS``, and ``stg-``
-  keys. Migrates at startup. Serves the health endpoints only (plus API docs if enabled); any
-  other route refuses startup. Synthetic data only.
+  keys. Composes health only (T257): no business service, login handler, or job. At startup it
+  initializes an empty database to the approved revision and refuses any other state. Serves
+  the health endpoints only (plus API docs if enabled); any other route refuses startup.
+  Synthetic data only.
 - anything else, including ``production`` and an unset value: refused.
 
-In both, startup also requires the schema to be at the migration head. Settings and secrets are
-validated at import time. The instance lock, worker-count check, restore marker, foreign-key
-check, logging, and background jobs run in the shared lifespan.
+Startup requires the schema to be at the migration head in development, and at the approved
+revision in staging. Settings and secrets are validated at import time. The instance lock,
+worker-count check, restore marker, foreign-key check, logging, and background jobs run in the
+shared lifespan.
 """
 
 from __future__ import annotations

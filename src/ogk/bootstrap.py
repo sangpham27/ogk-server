@@ -3,6 +3,11 @@
 This is the only place that knows concrete implementations. Ports declared in a module's
 ``application/ports.py`` are bound here exactly once in ``PORT_BINDINGS``; the bootstrap wiring
 test enforces that.
+
+Only the composition root decides what the exposure profile composes (T257). Health-only cloud
+staging gets the platform parts alone: no business or authentication service is constructed, and
+no business route, login handler, or job is registered. Each story adds its registrations to the
+``register_business_*`` functions and to ``build_business_services``, never elsewhere.
 """
 
 from __future__ import annotations
@@ -12,6 +17,8 @@ import socket
 from dataclasses import dataclass, field
 from typing import Any
 
+from fastapi import APIRouter, FastAPI
+from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
 from ogk.modules.audit.public import AuditRecorder
@@ -20,17 +27,35 @@ from ogk.platform.config import Settings
 from ogk.platform.db.engine import create_db_engine
 from ogk.platform.db.uow import UnitOfWorkFactory
 from ogk.platform.ids import IdGenerator, Uuid4Generator
+from ogk.platform.instance import StartupRefused
 from ogk.platform.jobs import JobRunner
 from ogk.platform.security.cipher import FieldCipher
 from ogk.platform.security.hmac_index import BlindIndexer
 from ogk.platform.security.passwords import PasswordHasher
 from ogk.platform.security.signing import PolicySigner
 from ogk.platform.security.tokens import TokenGenerator
+from ogk.platform.transport import STAGING_DOCS_PATHS, STAGING_HEALTH_PATHS
 from ogk.platform.web.auth_guards import PrincipalResolvers
 from ogk.platform.web.pagination import CursorCodec
 
 # Port Protocol -> bound implementation. Filled in as modules gain ports (R-33).
 PORT_BINDINGS: dict[type[Any], object] = {}
+
+# Background jobs that health-only staging may run. Adding one needs a new approval (STG-4).
+STAGING_APPROVED_JOBS: frozenset[str] = frozenset()
+
+
+@dataclass
+class BusinessServices:
+    """Authentication and business services. Never constructed for health-only staging."""
+
+    cipher: FieldCipher
+    indexer: BlindIndexer
+    tokens: TokenGenerator
+    signer: PolicySigner
+    hasher: PasswordHasher
+    cursors: CursorCodec
+    audit: AuditRecorder
 
 
 @dataclass
@@ -40,15 +65,27 @@ class Container:
     uow: UnitOfWorkFactory
     clock: Clock
     ids: IdGenerator
-    cipher: FieldCipher
-    indexer: BlindIndexer
-    tokens: TokenGenerator
-    signer: PolicySigner
-    hasher: PasswordHasher
-    cursors: CursorCodec
-    audit: AuditRecorder
     jobs: JobRunner
+    business: BusinessServices | None
     principal_resolvers: PrincipalResolvers = field(default_factory=PrincipalResolvers)
+
+
+def build_business_services(
+    settings: Settings, clock: Clock, ids: IdGenerator, hasher: PasswordHasher | None = None
+) -> BusinessServices:
+    cipher = FieldCipher(settings.data_key_bytes(), settings.active_data_key_id)
+    index_key = settings.index_key_bytes()
+    return BusinessServices(
+        cipher=cipher,
+        indexer=BlindIndexer(index_key),
+        tokens=TokenGenerator(),
+        signer=PolicySigner(
+            settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
+        ),
+        hasher=hasher or PasswordHasher(),
+        cursors=CursorCodec(BlindIndexer(index_key).index("ogk.pagination.cursor")),
+        audit=AuditRecorder(cipher, clock, ids),
+    )
 
 
 def build_container(
@@ -62,29 +99,68 @@ def build_container(
     ids = ids or Uuid4Generator()
     engine = create_db_engine(settings.database_file)
     uow = UnitOfWorkFactory(engine)
-    cipher = FieldCipher(settings.data_key_bytes(), settings.active_data_key_id)
-    index_key = settings.index_key_bytes()
+    full = settings.exposure_profile == "full"
     container = Container(
         settings=settings,
         engine=engine,
         uow=uow,
         clock=clock,
         ids=ids,
-        cipher=cipher,
-        indexer=BlindIndexer(index_key),
-        tokens=TokenGenerator(),
-        signer=PolicySigner(
-            settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
-        ),
-        hasher=hasher or PasswordHasher(),
-        cursors=CursorCodec(BlindIndexer(index_key).index("ogk.pagination.cursor")),
-        audit=AuditRecorder(cipher, clock, ids),
         jobs=JobRunner(uow, clock, owner=f"{socket.gethostname()}:{os.getpid()}"),
+        business=build_business_services(settings, clock, ids, hasher) if full else None,
     )
-    _register_jobs(container)
+    register_platform_jobs(container)
+    if full:
+        register_business_resolvers(container)
+        register_business_jobs(container)
     return container
 
 
-def _register_jobs(container: Container) -> None:
-    """Background jobs are registered here as modules provide them (research R-07)."""
+def register_platform_jobs(container: Container) -> None:
+    """Jobs every profile runs (research R-07). Staging also needs them in its allowlist."""
     del container
+
+
+def register_business_jobs(container: Container) -> None:
+    """Business background jobs are registered here as modules provide them (research R-07)."""
+    del container
+
+
+def register_business_resolvers(container: Container) -> None:
+    """Login handlers (principal resolvers) are registered here by identity and devices."""
+    del container
+
+
+def register_business_routes(api: APIRouter, container: Container) -> None:
+    """Each story adds its routers here and nowhere else."""
+    del api, container
+
+
+def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:
+    """Refuse health-only staging if anything beyond the platform has been composed.
+
+    Covers routes (including WebSockets and mounted applications), services, login handlers, and
+    jobs, whenever they were added. Every request is also checked by ``ApprovedRoutesMiddleware``.
+    """
+    if settings.exposure_profile != "health_only":
+        return
+    found = []
+    approved = STAGING_HEALTH_PATHS | (STAGING_DOCS_PATHS if settings.expose_docs else frozenset())
+    paths = {str(getattr(r, "path", "")) for r in iter_route_contexts(application.routes)}
+    if paths - approved:
+        found.append(f"{len(paths - approved)} route(s) beyond the approved health endpoints")
+    resolvers = application.state.principal_resolvers
+    if container.settings.exposure_profile != "health_only":
+        found.append("the container was built for another profile")
+    if container.business is not None:
+        found.append("business services are constructed")
+    if any(r != PrincipalResolvers() for r in (container.principal_resolvers, resolvers)):
+        found.append("authentication handlers are registered")
+    unapproved = sorted(set(container.jobs.names) - STAGING_APPROVED_JOBS)
+    if unapproved:
+        found.append(f"unapproved background jobs: {', '.join(unapproved)}")
+    if found:
+        raise StartupRefused(
+            f"health-only staging refused: {'; '.join(found)}. Enabling them needs a new "
+            "approval (STG-4, STG-6)."
+        )

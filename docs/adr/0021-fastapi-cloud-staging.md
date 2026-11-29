@@ -50,3 +50,8 @@ production ready.
   above. It does not authorize production use, cloud authentication, business endpoints, or real
   child data. The conditions in this decision still apply, T257 is not implemented, and several
   findings remain unresolved.
+- **T257 accepted** (2026-11-29) on local gates and review; **not deployed or verified on cloud
+  staging**. Enforcement changes from "refuse a build with business routes" to "never compose
+  business features on staging", with the schema pinned to revision `0001` and its structure
+  ([details](../deployment/option-a-staging-composition.md#as-implemented)). The route gate stays.
+  This enables no business feature, and every deployment still needs explicit approval.

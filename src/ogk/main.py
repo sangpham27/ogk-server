@@ -10,11 +10,17 @@ import anyio
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from ogk import bootstrap
 from ogk.bootstrap import Container, build_container
 from ogk.platform import health
 from ogk.platform.config import Settings, load_settings
 from ogk.platform.db.engine import verify_foreign_keys_enabled
-from ogk.platform.db.migrate import MigrationsNotFound, upgrade_to_head
+from ogk.platform.db.migrate import (
+    IncompatibleStagingDatabase,
+    MigrationsNotFound,
+    prepare_staging_database,
+    required_revision,
+)
 from ogk.platform.instance import FileLock, StartupRefused, enforce_single_instance
 from ogk.platform.logging import configure_logging
 from ogk.platform.web.errors import install_error_handlers
@@ -24,11 +30,13 @@ API_PREFIX = "/api/v1"
 log = logging.getLogger("ogk.app")
 
 
-def _migrate(settings: Settings) -> None:
+def _prepare_staging(settings: Settings) -> None:
     try:
-        upgrade_to_head(settings.database_file)
+        prepare_staging_database(settings.database_file)
     except MigrationsNotFound as exc:
         raise StartupRefused(f"database migration impossible: {exc}") from exc
+    except IncompatibleStagingDatabase as exc:
+        raise StartupRefused(str(exc)) from None
 
 
 def create_app(
@@ -44,8 +52,12 @@ def create_app(
     uvicorn so a refusal keeps exit code 78). Otherwise the lifespan takes it, which still stops
     a direct ``uvicorn --workers N``.
 
-    ``require_current_schema`` refuses startup unless the database is at the migration head, for
-    entrypoints that do not run migrations first.
+    ``require_current_schema`` refuses startup unless the database is at the migration head (on
+    health-only staging: at the approved revision), for entrypoints that do not run migrations
+    first.
+
+    Health-only staging composes the health routes alone, and startup is refused if anything
+    else has been composed (T257).
     """
     settings = settings or load_settings()
     container = container or build_container(settings)
@@ -53,20 +65,27 @@ def create_app(
     docs_enabled = settings.expose_docs or settings.env in ("development", "testing")
 
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         if settings.env != "testing":
             configure_logging(settings.log_level)
         lock = instance_lock or enforce_single_instance(settings.data_dir, settings.env)
         try:
-            if settings.uses_managed_tls:
-                # The platform has no pre-start step, so staging migrates here, under the
-                # instance lock. A failure stops startup.
-                await anyio.to_thread.run_sync(_migrate, settings)
+            # Before the database is touched.
+            bootstrap.verify_composition(settings, container, application)
+            required = required_revision(settings)
+            if required is not None:
+                # The platform has no pre-start step, so health-only staging prepares its
+                # database here, under the instance lock. A failure stops startup.
+                await anyio.to_thread.run_sync(_prepare_staging, settings)
             verify_foreign_keys_enabled(container.engine)
-            if require_current_schema and not health.database_ready(container.engine):
+            if require_current_schema and not health.database_ready(container.engine, required):
                 raise StartupRefused(
                     "database schema is not at the migration head; run `alembic upgrade head`"
+                    if required is None
+                    else "database schema is not at the approved staging revision"
                 )
+            # Again, immediately before any background job can start.
+            bootstrap.verify_composition(settings, container, application)
             container.jobs.start()
             log.info("startup", extra={"event": "startup"})
             yield
@@ -101,6 +120,8 @@ def create_app(
 
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(health.router)
+    if settings.exposure_profile == "full":
+        bootstrap.register_business_routes(api, container)
     app.include_router(api)
     return app
 
