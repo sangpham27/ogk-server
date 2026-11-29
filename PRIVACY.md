@@ -20,6 +20,24 @@ can see, and the history of policies that apply to them.
 |---|---|---|---|
 | *(filled in as each table is implemented)* | | | |
 
+## Operational logs
+
+Operational logs are for running the service. They are separate from audit records, security
+events, and activity data.
+
+- **Client IP addresses are redacted**: public, private-network, and link-local. Loopback and
+  unspecified server bind addresses may appear.
+- Server log messages never include the client address.
+- Passwords, tokens, cookies, and keys must not be logged. Recognised credential forms are also
+  redacted as a safeguard. **This cannot detect every secret written as free text**
+  (research R-15 lists the limits).
+- Request ids and diagnostics such as method, path, status, and duration are kept.
+- Source IP addresses in authorized security audit records are a separate matter: they are
+  encrypted at rest and follow those records' access controls and retention.
+- **The hosting platform and its network edge keep their own logs**, which this application cannot
+  redact. On FastAPI Cloud staging only synthetic data is allowed
+  ([staging guide](docs/deployment/fastapi-cloud.md)).
+
 ## Retention summary
 
 | Data | Retention |

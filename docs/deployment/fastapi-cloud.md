@@ -142,6 +142,25 @@ test fails. Tests that exist must execute and pass: skips, expected failures, un
 branch. The release job runs the same script with `--mode release`: every listed requirement must
 be delivered, its task ticked, and its tests passing. A release tag would **fail today**.
 
+**F-6. Client addresses reached application logs (privacy). Fixed in code; not yet deployed or
+verified on staging.** Uvicorn logs each refused WebSocket with the client address, which here comes
+from the forwarded header (F-1; the logged `:0` port shows it). The application's formatter filled
+that argument in. The same behaviour would have written `Authorization` and `Cookie` headers if the
+server ran at debug level. The fix is described in research R-15. It does not change what the
+platform or its edge records.
+
+*Confirmed historical exposure (sanitised record, checked 2026-11-29 09:07 UTC):*
+
+- **9 retrievable application log lines** hold a client address: **one distinct address**. Five are
+  WebSocket messages written by the application (07:25 – 07:47 UTC). Four are plain server access
+  lines from an earlier deployment (2026-11-28 15:48 UTC).
+- **No credential leakage was observed** in the cloud logs inspected: no debug record, header dump,
+  or authorization or cookie line. Credential leakage was reproduced **only locally**, with
+  synthetic values at server debug level.
+- **Retention:** the platform's pricing page lists 1 day (Hobby) and 14 days (Pro). This
+  account's plan is **not confirmed**. No deletion control was found. Nothing was deleted and the
+  provider was not contacted.
+
 ## Staging profile
 
 | Concern | Local development | **Staging** | Production |
@@ -609,7 +628,7 @@ has not been done.
 
 - `fastapi[standard]` puts the FastAPI Cloud CLI and `sentry-sdk` in the runtime. The application
   does not initialise Sentry, and the `fastapi` command does not either (CLI 0.28.1).
-- A refused WebSocket may be logged by uvicorn with the peer address.
+- A refused WebSocket is logged with `[client]` in place of the address (F-6, once deployed).
 - Startup refusals under an external server exit with uvicorn's status, not 78.
 
 ## Sources
