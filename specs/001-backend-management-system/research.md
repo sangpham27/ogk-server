@@ -352,6 +352,32 @@ items that need *team confirmation* (not blockers) are collected in §9.
   - Request and response bodies are **never** logged.
   - Uvicorn's access log is replaced by the app's middleware log line, so query strings are never
     printed.
+  - **Operational logging policy, approved by the project owner on 2026-11-29** (added after a
+    client address reached staging logs). It applies to operational logs:
+    1. public IPv4 and IPv6 addresses are redacted;
+    2. private-network and link-local addresses are redacted;
+    3. loopback and unspecified server bind addresses may appear;
+    4. a client-address argument of a server log template is never rendered;
+    5. recognised credential forms are redacted;
+    6. request ids and legitimate operational diagnostics are preserved;
+    7. authorized security audit records keep their encrypted source IP and access controls
+       (R-12, R-14). They are not operational logs.
+  - **How**: arguments are rendered only for allowlisted `uvicorn.error` templates and Alembic's
+    migration logger (`uvicorn.error` is shared with the websockets library, whose debug messages
+    carry request headers). As a last step every emitted string is sanitised. A record that cannot
+    be formatted or written is replaced by a fixed notice without its content. Library handlers
+    present at startup are removed, and Python's last-resort printer uses the same formatter.
+  - **Limits. This is not comprehensive secret detection.**
+    - Only recognised forms are removed. A secret in free text with no recognisable label or
+      scheme is not detected.
+    - Some forms are not recognised: for example an IPv4 address glued to a dotted number
+      (`v1.10.0.0.1` also reads as a five-part version), or addresses encoded in other ways, such as
+      inside host names or percent-encoding.
+    - Redaction can hide a harmless word that follows a credential label (`token: signature`).
+    - A handler that a library adds **after** startup bypasses the formatter. A test shows that the
+      current dependencies add none while serving requests; nothing prevents it.
+    - Output before logging is configured, `print`, and logs written by a platform or its edge are
+      not covered.
 - **Alternatives considered**: `structlog` (rejected: one more dependency; stdlib is enough).
 
 ---

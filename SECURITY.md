@@ -19,6 +19,33 @@ Never test against real children's devices or unauthorized computers.
 | Audit tampering | Append-only tables protected by triggers; per-household hash chain (`ogk audit verify`) |
 | Data restoration after deletion | Independent tombstones; deletion journal replayed on backup restore |
 
+## Operational logging
+
+One formatter writes operational logs (research R-15). It renders message arguments only for
+allowlisted server templates, never a client address, and removes IP addresses (except loopback and
+unspecified) and recognised credential forms from every emitted string. It replaces records it
+cannot format or write with a fixed notice.
+
+This is a safeguard, **not comprehensive secret detection**: code must not log secrets. Known gaps
+include unlabelled secrets in free text, handlers added by a library after startup, output before
+logging is configured, `print`, and platform or edge logs. Keep the server at its default log
+level in reachable environments.
+
+### Open logging follow-ups
+
+Each item can defeat NFR-005 or Constitution XII in some case. None is fixed yet. The milestones are
+**proposed**: they add no task to tasks.md until approved.
+
+| ID | Concern | Proposed resolution | Proposed milestone |
+|---|---|---|---|
+| LOG-1 | A secret in free text with no label or scheme is not detected | Do not log secrets or free-form request data; test each new secret type with canary values; verify every flow (T246) | From M1a for each new flow; complete at T246 |
+| LOG-2 | Ambiguous or encoded addresses are not recognised (glued to a dotted number or to letters, inside host names, percent-encoded) | Never pass client addresses to log calls; assess the remaining forms in the ASVS review | T249 |
+| LOG-3 | A handler that a library adds after startup bypasses the formatter | Extend the guard test to WebSocket traffic and background jobs; decide whether to enforce it at run time | Before M2 |
+| LOG-4 | Output before logging is configured is not formatted | Check startup output when startup is next changed | T257 |
+| LOG-5 | `print` output bypasses the formatter (the `ogk` command line prints, including startup refusals) | Review what each call can print; add a lint rule that limits `print` to approved command-line output | M1a |
+| LOG-6 | Platform and edge logs are outside the application, and their retention and deletion controls are unconfirmed | Confirm the plan, retention, and controls with the provider (needs owner approval); until then synthetic data only | Before cloud authentication or real data |
+| LOG-7 | A structured field that contains itself raises `RecursionError` to the caller; nothing is written (this behaviour predates the privacy fix) | Bound the recursion and write a fixed notice | M-S |
+
 ## Key management
 
 Keys are supplied through environment variables or Docker secrets, never committed:
