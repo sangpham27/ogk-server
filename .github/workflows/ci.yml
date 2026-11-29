@@ -93,7 +93,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --frozen
-      - name: Performance suite (records measurements; targets are acceptance targets)
-        run: uv run pytest -m perf
+      # NOT_APPLICABLE until a milestone requires performance tests; afterwards missing tests
+      # fail. Tests that exist must always run and pass (tests/traceability/performance_gate.yml).
+      - name: Performance gate (milestone-aware; targets are acceptance targets)
+        run: uv run python scripts/check_performance.py
       - name: Full suite (random order via pytest-randomly; seed printed in the log)
         run: uv run pytest -m "not e2e_agent and not perf"
