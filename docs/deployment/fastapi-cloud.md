@@ -4,11 +4,12 @@ FastAPI Cloud hosts **staging only**: integration testing and demonstrations wit
 data**. It is **not production**, and nothing here makes the system production ready. Production
 remains `ogk serve` with direct TLS and certificate pinning.
 
-> **Status (2026-11-29):** the deployment is **conditionally accepted as health-only staging**,
-> subject to the [open items](#open-verification-items). This is not production readiness.
-> Exceptions STG-1 – STG-7 are approved with conditions ([below](#approved-exceptions)).
-> **M0 is not closed** until an actual GitHub Actions run passes. The project owner runs every
-> deployment command manually.
+> **Status (2026-11-29): M0 Foundation is closed for health-only staging with synthetic data**
+> ([closure record](../acceptance/m0-closure.md)). The accepted deployment is `28cad086`, from
+> commit `d0320fe`. This is **not** production readiness, and it does not authorize cloud
+> authentication, business endpoints, or real child data. Several findings stay
+> [unresolved](#open-verification-items). Exceptions STG-1 – STG-7 are approved with conditions
+> ([below](#approved-exceptions)). Every deployment needs the project owner's explicit approval.
 
 Evidence is labelled **Reported** (from the project owner's deployment, not independently
 verified), **Observed** (a generic platform hostname, measured 2026-11-29), **Documented**
@@ -18,8 +19,26 @@ shown is in the [acceptance record](#cloud-acceptance-record).
 
 ## Cloud acceptance record
 
-Reviewed 2026-11-29. Source: the project owner's report. **Reported** results were not re-run by
-the reviewer.
+### Accepted deployment (M0 closure)
+
+Observed by the reviewer on 2026-11-29 (UTC). Details, provenance, and limits are in the
+[closure record](../acceptance/m0-closure.md).
+
+| Item | Result |
+|---|---|
+| Deployment | `28cad086-ca17-4243-bf9d-27e1ee18d173`, 100 % traffic |
+| Source | `d0320fe` (GitHub Actions run 46248136732). The platform stores no commit; the link is indirect |
+| Readiness during deployment and checks | 487 probes, no failure observed (one client and path) |
+| Health, HSTS, redirect; docs, authentication, and 73 non-health operations 404; WebSockets 403 | Pass |
+| 20 synthetic privacy cases; 24 refused WebSockets with 24 `[client]` records | Pass for the observed logging paths |
+| App and build logs after the deployment started: no client address, synthetic value, or secret pattern | Pass within the scanner's patterns |
+| Synthetic client address reached the application through the proxy | **Inconclusive** |
+| Platform and edge logs | **Inconclusive** (not inspected) |
+
+### Historical record: first deployment (superseded)
+
+Reviewed 2026-11-29, before the later deployments. Source: the project owner's report. **Reported**
+results were not re-run by the reviewer.
 
 - Base URL: `https://ogk-server-527cb4e6.fastapicloud.dev`
 - Profile: `staging`, `cloud`, `managed`, `ogk.asgi:app`, disposable SQLite, health only
@@ -52,22 +71,36 @@ the reviewer.
 
 ### Open verification items
 
-None of these is passed.
+Answered for the accepted deployment (`28cad086`):
 
-- [ ] Maximum replicas is 1 (not reported)
-- [ ] `transport_observed` content: proxy header names, peer class, scheme (not reported)
-- [ ] Build logs contain no secrets (only supplied logs were reviewed)
-- [ ] Whether any log line contains a client IP address, and which component wrote it
-- [ ] App variable names reviewed for leftovers. (Reported: `FORWARDED_ALLOW_IPS` was not in the
-      variable list previously supplied)
-- [ ] Source of `FORWARDED_ALLOW_IPS` and the edge's `X-Forwarded-For` behaviour (finding F-1)
-- [ ] Controlled redeployment ([procedure](#controlled-redeployment-and-cold-start-verification))
-- [ ] Cold start after idle
-- [ ] Database persistence across deployment and scale to zero
+- [x] Maximum replicas is 1, minimum 0 (read from the platform API). This does not establish a
+      single running instance
+- [x] `transport_observed`: header names `cf-connecting-ip`, `forwarded`, `x-forwarded-for`,
+      `x-forwarded-proto`; peer class `public`; scheme `https`
+- [x] The build log held no match for the scanner's secret patterns
+- [x] Client addresses in application logs: found and fixed (F-6); none in the logs checked after
+      the accepted deployment started
+- [x] App variables reviewed: 15, three secret; `FORWARDED_ALLOW_IPS` is not among them
+- [x] Controlled redeployment performed
+- [x] Deployed revision linked to a commit **indirectly** (clean worktree, byte-exact local
+      archive, matching upload size, behaviour). The upload bytes were not captured
+
+Still unresolved. None of these is passed:
+
+- [ ] Whether a client-supplied forwarded address reaches the application through the proxy
+- [ ] Privacy of platform-managed and edge logs
+- [ ] How long logs are stored, and whether earlier affected lines are deleted
+- [ ] Source of `FORWARDED_ALLOW_IPS`, and the edge's `X-Forwarded-For` behaviour (F-1); no
+      trusted client IP
+- [ ] Database persistence: not established. In both controlled redeployments the new instance
+      applied `0001` to an empty database, so data did not carry over
+- [ ] Platform-wide single instance
+- [ ] Deployment overlap: in both controlled redeployments the new `startup` preceded a
+      `shutdown` by about 43 s. Attributing that shutdown to the old instance is an inference
+- [ ] Cold start after idle: inconclusive. One uncontrolled observation was consistent with a
+      wake from zero
 - [ ] Root cause of the initial 503
-- [ ] Deployed revision matches a commit
-- [ ] Platform-wide single instance (cannot be established by these tests)
-- [ ] WebSocket compatibility (out of scope: staging refuses WebSockets)
+- [ ] WebSocket compatibility (staging refuses WebSockets)
 
 ### M0 checkpoint
 
@@ -75,15 +108,14 @@ The criteria are the `Checkpoint (M0)` line in `tasks.md`.
 
 | Criterion | Evidence | Met |
 |---|---|---|
-| The application boots | Local, Docker, and Reported cloud startup | Yes |
+| The application boots | Automated tests, Docker, and cloud startup | Yes |
 | The guard refuses more than one worker | Automated tests, per machine only | Yes |
 | The audit foundation is atomic | Automated tests | Yes |
 | `ogk keys generate` works | Automated tests | Yes |
-| Milestone-mode gates are green | Pass locally, including a local simulation of the corrected CI job on 3.11 and 3.12. **No GitHub Actions run exists for this work** | **Not yet** |
+| Milestone-mode gates are green | GitHub Actions run 46248136732: `quality` on Python 3.11.18 and 3.12.16, and `docker` | Yes |
 
-**M0 closure requires:** the [commits](#commit-plan) are pushed, and an actual GitHub Actions run
-of that revision passes both `quality` jobs (3.11 and 3.12) and the `docker` job. A local
-simulation does not count.
+**M0 is closed — health-only staging** (project owner, 2026-11-29). The `nightly` and
+`release-gate` jobs were skipped in that run and are not verified.
 
 ### Findings
 
@@ -116,7 +148,8 @@ To settle it, ask FastAPI Cloud: (1) do you set `FORWARDED_ALLOW_IPS` or pass pr
 passing the edge. Until verified, **authentication, IP-based rate limiting, and business audit
 operations stay unavailable on cloud staging.**
 
-**F-2. CI would not pass, and one leg tested the wrong Python. Fixed, not yet run on GitHub.**
+**F-2. CI would not pass, and one leg tested the wrong Python. Fixed and verified on GitHub
+(run 46248136732: each leg ran its own interpreter, and the audit passed).**
 
 - The 3.11 leg ran 3.12, because `uv run` follows `.python-version`. The job now sets `UV_PYTHON`
   and has a step that prints and checks the running interpreter.
@@ -126,14 +159,16 @@ operations stay unavailable on cloud staging.**
 
 **F-3. Alembic JSON logs showed `%s`. Fixed.** Only `uvicorn.error` and
 `alembic.runtime.migration` have arguments filled in; other loggers, including other `alembic.*`
-loggers, do not. Redaction is unchanged. The currently deployed build predates this fix.
+loggers, do not. Redaction is unchanged by this fix. It has been deployed since `bf9d0d5`; the
+accepted deployment's migration messages are formatted.
 
 **F-4. Initial 503, cause unconfirmed.** Application responses carry `x-request-id`; a readiness
 failure from the application also has the body `{"status":"unavailable"}` and logs
 `health_not_ready`. A 503 with none of these probably came from the platform. The original
 response was not supplied, so this is not concluded.
 
-**F-5. The scheduled nightly CI job would have failed. Fixed, not yet run on GitHub.** It ran
+**F-5. The scheduled nightly CI job would have failed. Fixed in code; not verified on GitHub (no
+scheduled or tag run has happened, and the push and pull request runs skip both jobs).** It ran
 `pytest -m perf` with no performance test, so pytest exited 5. The job now runs
 `scripts/check_performance.py`: `NOT_APPLICABLE` until a milestone requires a test
 (`tests/traceability/performance_gate.yml`: story `done` or task ticked); after that, a missing
@@ -142,24 +177,26 @@ test fails. Tests that exist must execute and pass: skips, expected failures, un
 branch. The release job runs the same script with `--mode release`: every listed requirement must
 be delivered, its task ticked, and its tests passing. A release tag would **fail today**.
 
-**F-6. Client addresses reached application logs (privacy). Fixed in code; not yet deployed or
-verified on staging.** Uvicorn logs each refused WebSocket with the client address, which here comes
-from the forwarded header (F-1; the logged `:0` port shows it). The application's formatter filled
-that argument in. The same behaviour would have written `Authorization` and `Cookie` headers if the
-server ran at debug level. The fix is described in research R-15. It does not change what the
-platform or its edge records.
+**F-6. Client addresses reached application logs (privacy). Fixed, deployed in `28cad086`, and
+verified for the observed logging paths.** Uvicorn logs each refused WebSocket with the client
+address, which here comes from the forwarded header (F-1; the logged `:0` port shows it). The
+application's formatter filled that argument in. The same behaviour would have written
+`Authorization` and `Cookie` headers if the server ran at debug level. The fix is described in
+research R-15, and its remaining gaps are LOG-1 to LOG-7 in [SECURITY.md](../../SECURITY.md). It
+does not change what the platform or its edge records.
 
-*Confirmed historical exposure (sanitised record, checked 2026-11-29 09:07 UTC):*
+*Confirmed historical exposure (sanitised record):*
 
-- **9 retrievable application log lines** hold a client address: **one distinct address**. Five are
-  WebSocket messages written by the application (07:25 – 07:47 UTC). Four are plain server access
-  lines from an earlier deployment (2026-11-28 15:48 UTC).
+- At the last complete count (2026-11-29 09:44 UTC), **9 retrievable application log lines** held a
+  client address: **one distinct address**. Five are WebSocket messages written by the application
+  (07:25 – 07:47 UTC). Four are plain server access lines from an earlier deployment (2026-11-28
+  15:48 UTC).
 - **No credential leakage was observed** in the cloud logs inspected: no debug record, header dump,
   or authorization or cookie line. Credential leakage was reproduced **only locally**, with
   synthetic values at server debug level.
-- **Retention:** the platform's pricing page lists 1 day (Hobby) and 14 days (Pro). This
-  account's plan is **not confirmed**. No deletion control was found. Nothing was deleted and the
-  provider was not contacted.
+- **Retention and deletion are unknown.** The account's plan is not confirmed, and no retention
+  period is concluded from the [retrieval limits](#log-retrieval-limits). No deletion control was
+  found. Nothing was deleted and the provider was not contacted.
 
 ## Staging profile
 
@@ -311,6 +348,10 @@ If it stops part-way, fix the cause and run it again. Keep `.env.staging` privat
 .\.venv312\Scripts\fastapi.exe deploy --app-id $APP
 ```
 
+The accepted deployment was not made from the working directory. It used a **clean, detached
+worktree** of the merged commit with LF line endings, after building the upload archive locally and
+comparing it with the commit file by file. Prefer this: pass the worktree path before `--app-id`.
+
 **Database migration:** no manual step. Startup migrates under the instance lock, and fails if it
 cannot.
 
@@ -343,6 +384,20 @@ curl.exe -sS -o NUL -w "%{http_code}" -H "X-Forwarded-Proto: http" "https://$H/a
   Select-String -SimpleMatch "PRIVATE KEY", "OGK_INDEX_KEY", "OGK_DATA_KEYS"   # expect no output
 .\.venv312\Scripts\fastapi.exe cloud deployments list --app-id $APP --limit 5
 ```
+
+### Log retrieval limits
+
+Observed 2026-11-29 with CLI 0.28.1:
+
+- `fastapi cloud logs` returns **at most 1,000 lines** (`--tail` maximum).
+- A 48-hour window was refused: `Cannot fetch logs older than 1 day`, with the hint
+  `Log retention depends on your plan.`
+
+These are limits on **retrieval** only. They do not show the account's plan, how long logs are
+stored, or that any line was deleted. Under frequent probing, 1,000 lines cover far less than a
+day: fetch soon after the events, use a narrow `--since`, and check that the oldest line returned
+is older than the window you are checking. A line that is no longer returned has not been shown to
+be deleted.
 
 Record results in the [acceptance record](#cloud-acceptance-record). Check 5 does not verify
 client IPs, so STG-6 stays blocked whatever it returns.
@@ -420,6 +475,9 @@ After the probe ends:
   `x-request-id`; the order of the new `startup` and old `shutdown` lines (a new startup first
   indicates overlap); the persistence reading above.
 - The check suite in [post-deployment verification](#post-deployment-verification) still passes.
+- **Privacy:** send no WebSocket request until the new instance is known to serve all traffic.
+  Then send synthetic requests; each must be refused and have its `[client]` log record. A missing
+  record is inconclusive, not a pass. Report counts only, and rescan after a delay.
 
 ### B. Cold start
 
@@ -480,9 +538,8 @@ Platform rollback is **not available** (**Documented** as coming soon).
 
 ## Commit plan
 
-The M0 work is on the local branch `staging/fastapi-cloud-m0`. On 2026-11-29 the project owner
-approved local commits only. **Pushing needs separate approval**, and nothing is merged
-automatically.
+History. M0 was merged to `main` by pull request #2 (merge `bf9d0d5`), and the privacy fix by pull
+request #3 (merge `d0320fe`).
 
 | Hash | Commit |
 |---|---|
@@ -492,15 +549,20 @@ automatically.
 | `4289fc7` | `ci: run the matrix interpreter and audit dependencies without the project` |
 | `9fb5133` | `fix(logging): format Alembic migration messages` |
 | `ffb7c99` | `ci: make nightly performance gate milestone-aware` |
+| `95abd1c` | `docs: track Option A staging safeguards (T257) and record approvals` |
+| `c0aa7c1` | `fix(ci): enforce milestone and release performance requirements` |
+| `dbfecdb` | `docs(spec): strengthen NFR-005 operational logging privacy` |
+| `b551eaa` | `fix(logging): prevent client address and credential exposure` |
 
 Commit `c07ad95` on its own fails Ruff and Mypy, as the previous `HEAD` did; the next commit fixes
 both. The `.agents/skills` deletions and the root file `ruff.exe check .` are not part of this work.
-The documentation commit that records this section follows them.
 
 ### Pull request #1: on hold
 
 **Decision (project owner, 2026-11-29):** do not merge, close, modify, or delete pull request #1
-or its branch, and do not cherry-pick from it. Its open or closed state has not been verified.
+or its branch, and do not cherry-pick from it. On 2026-11-29 it was verified as an **open draft** at
+`bf85a99`. The analysis below was made before pull requests #2 and #3 merged and has not been
+repeated.
 
 - Branch `copilot/fix-quality-job-failure` at `bf85a99`: four commits on top of `b795474`, changing
   24 files. It targets lint, type, and dependency audit failures of the `quality` job.
@@ -569,7 +631,8 @@ any deploy, restart, or scale-to-zero erases all data.
 
 Staging acceptance removes none of these.
 
-- M0 is not closed: no GitHub Actions run of this work has passed.
+- M0 is closed for **health-only staging only**. The `nightly` and `release-gate` CI jobs are not
+  verified.
 - Authentication and every business feature are unbuilt (203 of 257 tasks open). Separately, the
   final release checklist has 9 open items, and release-mode traceability has not passed.
 - **Certificate pinning** is unresolved for any managed platform. FastAPI Cloud cannot meet it;
@@ -628,7 +691,7 @@ has not been done.
 
 - `fastapi[standard]` puts the FastAPI Cloud CLI and `sentry-sdk` in the runtime. The application
   does not initialise Sentry, and the `fastapi` command does not either (CLI 0.28.1).
-- A refused WebSocket is logged with `[client]` in place of the address (F-6, once deployed).
+- A refused WebSocket is logged with `[client]` in place of the address (F-6).
 - Startup refusals under an external server exit with uvicorn's status, not 78.
 
 ## Sources

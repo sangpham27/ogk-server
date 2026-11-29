@@ -33,10 +33,12 @@ level in reachable environments.
 
 ### Open logging follow-ups
 
-Each item can defeat NFR-005 or Constitution XII in some case. None is fixed yet. The milestones are
-**proposed**: they add no task to tasks.md until approved.
+Each item can defeat NFR-005 or Constitution XII in some case. **None is fixed yet.** The project
+owner approved these milestones on 2026-11-29 as **planning decisions**. They add no task to
+tasks.md and do not change the plan. Passing tests and cloud checks cover only the paths they
+exercise: they do not show that NFR-005 holds in every case.
 
-| ID | Concern | Proposed resolution | Proposed milestone |
+| ID | Concern | Proposed resolution | Approved milestone |
 |---|---|---|---|
 | LOG-1 | A secret in free text with no label or scheme is not detected | Do not log secrets or free-form request data; test each new secret type with canary values; verify every flow (T246) | From M1a for each new flow; complete at T246 |
 | LOG-2 | Ambiguous or encoded addresses are not recognised (glued to a dotted number or to letters, inside host names, percent-encoded) | Never pass client addresses to log calls; assess the remaining forms in the ASVS review | T249 |
