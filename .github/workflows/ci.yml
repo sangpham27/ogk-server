@@ -78,6 +78,9 @@ jobs:
         run: uv run pytest -m "not perf and not e2e_agent"
       - name: Traceability (release mode, 100 % mandatory)
         run: uv run python scripts/check_traceability.py --mode release
+      # Every listed performance requirement must be delivered, completed, executed, and passing.
+      - name: Performance gate (release mode)
+        run: uv run python scripts/check_performance.py --mode release
 
   docker:
     runs-on: ubuntu-latest

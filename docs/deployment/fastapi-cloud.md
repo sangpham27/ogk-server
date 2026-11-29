@@ -137,8 +137,10 @@ response was not supplied, so this is not concluded.
 `pytest -m perf` with no performance test, so pytest exited 5. The job now runs
 `scripts/check_performance.py`: `NOT_APPLICABLE` until a milestone requires a test
 (`tests/traceability/performance_gate.yml`: story `done` or task ticked); after that, a missing
-test fails. Tests that exist must execute and pass: skips, expected failures, and pytest errors
-fail. The nightly job runs only on the schedule, from the default branch.
+test fails. Tests that exist must execute and pass: skips, expected failures, unmarked tests under
+`tests/perf`, and pytest errors fail. The nightly job runs only on the schedule, from the default
+branch. The release job runs the same script with `--mode release`: every listed requirement must
+be delivered, its task ticked, and its tests passing. A release tag would **fail today**.
 
 ## Staging profile
 

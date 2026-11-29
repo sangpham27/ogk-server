@@ -70,6 +70,7 @@ uv run mypy src
 uv run lint-imports                    # Clean Architecture + module-boundary contracts
 uv run pytest -m "not perf and not e2e_agent"     # `red` tests run as strict expected failures (R-34)
 uv run python scripts/check_traceability.py --mode milestone   # progressive; --mode release at release
+uv run python scripts/check_performance.py                     # nightly; --mode release at release
 uv run alembic upgrade head && uv run alembic downgrade base && uv run alembic upgrade head
 uvx pip-audit                          # dependency vulnerabilities
 ```

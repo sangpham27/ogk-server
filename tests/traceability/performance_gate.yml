@@ -1,7 +1,8 @@
 # Which performance tests are mandatory, and when (research R-34).
-# A test file is required once its story is `done` in manifest.yml OR its task is ticked in
-# tasks.md. Until then, "no performance tests" is NOT_APPLICABLE. A file that exists must always
-# execute and pass.
+# Milestone mode (nightly): a test file is required once its story is `done` in manifest.yml OR
+# its task is ticked in tasks.md. Until then, "no performance tests" is NOT_APPLICABLE.
+# Release mode (release tags): every entry is required and its task must be ticked.
+# In both modes, performance tests that exist must execute and pass. The list must not be empty.
 required:
   - task: T127
     story: US3

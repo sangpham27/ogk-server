@@ -1,14 +1,22 @@
-"""Milestone-aware performance gate for the nightly job (research R-34).
+"""Performance gate for the nightly job and for releases (research R-34).
 
-Runs ``pytest -m perf`` and reports one of:
+Two modes, which differ only in what is mandatory:
 
-- ``NOT_APPLICABLE`` (exit 0): no performance test exists and no milestone requires one yet.
-- ``PASS`` (exit 0): every performance test executed and passed, including all required files.
-- ``FAIL`` (non-zero): a required test is missing or did not run; any test failed, errored, was
-  skipped, or was expected to fail; a file under ``tests/perf`` ran nothing; or the requirement
-  list is inconsistent. pytest's own failure exit codes are passed through.
+- ``milestone`` (default, nightly): a requirement is mandatory once its story is ``done`` or its
+  task is ticked.
+- ``release``: every listed requirement is mandatory, and its task must be ticked.
 
-Usage (from the repository root): ``python scripts/check_performance.py``
+It runs ``pytest -m perf`` and reports one of:
+
+- ``NOT_APPLICABLE`` (exit 0, milestone mode only): no performance test exists and none is
+  mandatory yet.
+- ``PASS`` (exit 0): every performance test executed and passed, including all mandatory files.
+- ``FAIL`` (non-zero): a mandatory test is missing or its task is incomplete; any test failed,
+  errored, was skipped, or was expected to fail; a test under ``tests/perf`` was not run (no
+  ``perf`` marker) or a file there ran nothing; or the configuration or mode is invalid.
+  pytest's own failure exit codes are passed through.
+
+Usage (from the repository root): ``python scripts/check_performance.py [--mode release]``
 """
 
 from __future__ import annotations
@@ -32,6 +40,10 @@ MANIFEST = "tests/traceability/manifest.yml"
 TASKS = "specs/001-backend-management-system/tasks.md"
 PYTEST_NO_TESTS_COLLECTED = 5
 TASK_LINE = re.compile(r"^- \[([ xX])\] (T\d{3})\b", re.M)
+MILESTONE, RELEASE = "milestone", "release"
+MODES = (MILESTONE, RELEASE)
+# AttributeError covers wrongly shaped YAML, such as an empty story entry.
+CONFIGURATION_ERRORS = (ValueError, KeyError, TypeError, AttributeError, OSError, yaml.YAMLError)
 
 
 class Outcome(Enum):
@@ -57,25 +69,67 @@ class Requirement:
 
 def load_requirements(root: Path) -> list[Requirement]:
     data = yaml.safe_load((root / CONFIG).read_text(encoding="utf-8"))
-    return [Requirement(**entry) for entry in data["required"]]
+    requirements = [Requirement(**entry) for entry in data["required"]]
+    if not requirements:
+        raise ValueError(f"{CONFIG} lists no performance requirement")
+    return requirements
 
 
-def active_requirements(root: Path) -> list[Requirement]:
-    """Requirements whose milestone has been reached. Unknown ids are errors, never ignored."""
+def _task_states(root: Path, requirements: list[Requirement]) -> dict[str, bool]:
+    """Whether each task is ticked. Also rejects unknown ids, so a typo cannot disable a check."""
     stories = yaml.safe_load((root / MANIFEST).read_text(encoding="utf-8"))["stories"]
     tasks = {t: box != " " for box, t in TASK_LINE.findall((root / TASKS).read_text("utf-8"))}
-    active = []
-    for requirement in load_requirements(root):
+    for requirement in requirements:
         if requirement.story not in stories:
             raise ValueError(f"unknown story in {CONFIG}: {requirement.story}")
         if requirement.task not in tasks:
             raise ValueError(f"unknown task in {CONFIG}: {requirement.task}")
-        if stories[requirement.story].get("status") == "done" or tasks[requirement.task]:
-            active.append(requirement)
-    return active
+    return tasks
 
 
-def _run_pytest(root: Path, report: Path) -> int:
+def active_requirements(root: Path, mode: str = MILESTONE) -> list[Requirement]:
+    """The mandatory requirements in this mode."""
+    if mode not in MODES:
+        raise ValueError(f"unknown mode: {mode}")
+    requirements = load_requirements(root)
+    tasks = _task_states(root, requirements)
+    if mode == RELEASE:
+        return requirements
+    stories = yaml.safe_load((root / MANIFEST).read_text(encoding="utf-8"))["stories"]
+    return [r for r in requirements if stories[r.story].get("status") == "done" or tasks[r.task]]
+
+
+def _performance_files(root: Path) -> list[str]:
+    found = (root / "tests/perf").rglob("test_*.py")
+    return sorted(p.relative_to(root).as_posix() for p in found)
+
+
+def missing_required_tests(root: Path, mode: str = MILESTONE) -> list[str]:
+    """Mandatory test files that do not exist."""
+    present = set(_performance_files(root))
+    return [
+        f"{r.test} ({r.task}, {r.story})"
+        for r in active_requirements(root, mode)
+        if r.test not in present
+    ]
+
+
+def _unfinished(root: Path, required: list[Requirement]) -> list[str]:
+    tasks = _task_states(root, required)
+    return [f"{r.task} ({r.story})" for r in required if not tasks[r.task]]
+
+
+def _blockers(root: Path, mode: str, required: list[Requirement]) -> str:
+    """Reasons to fail without running anything."""
+    problems = []
+    if missing := missing_required_tests(root, mode):
+        problems.append(f"required performance tests are missing: {', '.join(missing)}")
+    if mode == RELEASE and (unfinished := _unfinished(root, required)):
+        problems.append(f"release requires these tasks to be completed: {', '.join(unfinished)}")
+    return "; ".join(problems)
+
+
+def _pytest(root: Path, *arguments: str, capture: bool = False) -> subprocess.CompletedProcess[str]:
     # Inherited options could deselect tests, and a nested run must not rewrite the
     # traceability report.
     env = {
@@ -83,9 +137,34 @@ def _run_pytest(root: Path, report: Path) -> int:
         for k, v in os.environ.items()
         if k not in ("PYTEST_ADDOPTS", "OGK_TRACEABILITY_REPORT")
     }
-    command = [sys.executable, "-m", "pytest", "tests", "-m", "perf", "-p", "no:cacheprovider"]
-    command += [f"--junitxml={report}", "-o", "junit_family=xunit1"]
-    return subprocess.run(command, cwd=root, env=env, check=False).returncode  # noqa: S603
+    command = [sys.executable, "-m", "pytest", *arguments, "-p", "no:cacheprovider"]
+    return subprocess.run(  # noqa: S603 - this interpreter, fixed arguments
+        command,
+        cwd=root,
+        env=env,
+        capture_output=capture,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+
+
+def _run_pytest(root: Path, report: Path) -> int:
+    options = (f"--junitxml={report}", "-o", "junit_family=xunit1")
+    return _pytest(root, "tests", "-m", "perf", *options).returncode
+
+
+def _unmarked_tests(root: Path) -> Result | None:
+    """Tests under tests/perf that ``-m perf`` would never run."""
+    if not (root / "tests/perf").is_dir():
+        return None
+    listing = _pytest(root, "tests/perf", "-m", "not perf", "--collect-only", "-q", capture=True)
+    if listing.returncode == PYTEST_NO_TESTS_COLLECTED:
+        return None
+    if listing.returncode != 0:
+        return _fail(f"pytest could not list tests/perf (exit {listing.returncode})")
+    names = [line for line in listing.stdout.splitlines() if "::" in line]
+    return _fail(f"tests under tests/perf are not run (no `perf` marker): {', '.join(names)}")
 
 
 def _fail(reason: str, exit_code: int = 1) -> Result:
@@ -115,15 +194,15 @@ def _judge_cases(cases: list[ET.Element], present: list[str]) -> Result:
     return Result(Outcome.PASS, f"{len(cases)} performance test(s) passed", executed=len(cases))
 
 
-def run_gate(root: Path) -> Result:
+def run_gate(root: Path, mode: str = MILESTONE) -> Result:
     try:
-        required = active_requirements(root)
-    except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as exc:
+        required = active_requirements(root, mode)
+        blockers = _blockers(root, mode, required)
+    except CONFIGURATION_ERRORS as exc:
         return _fail(f"invalid performance gate configuration: {exc}")
-    found = (root / "tests/perf").rglob("test_*.py")
-    present = sorted(p.relative_to(root).as_posix() for p in found)
-    if missing := [f"{r.test} ({r.task}, {r.story})" for r in required if r.test not in present]:
-        return _fail(f"required performance tests are missing: {', '.join(missing)}")
+    if blockers:
+        return _fail(blockers)
+    present = _performance_files(root)
 
     with tempfile.TemporaryDirectory() as scratch:
         report = Path(scratch) / "perf.xml"
@@ -133,7 +212,10 @@ def run_gate(root: Path) -> Result:
         if code != 0:
             return _fail(f"pytest failed with exit code {code}", code)
         cases = list(ET.parse(report).getroot().iter("testcase"))  # noqa: S314 - our own file
-    return _judge_cases(cases, present)
+    verdict = _judge_cases(cases, present)
+    if verdict.outcome is Outcome.PASS:
+        return _unmarked_tests(root) or verdict
+    return verdict
 
 
 def _publish(result: Result) -> None:
@@ -150,7 +232,9 @@ def _publish(result: Result) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".")
-    result = run_gate(Path(parser.parse_args(argv).root).resolve())
+    parser.add_argument("--mode", choices=MODES, default=MILESTONE)
+    args = parser.parse_args(argv)
+    result = run_gate(Path(args.root).resolve(), args.mode)
     sys.stdout.flush()
     _publish(result)
     return result.exit_code

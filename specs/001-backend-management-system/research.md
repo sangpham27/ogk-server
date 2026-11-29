@@ -892,6 +892,16 @@ responses would mean storing plaintext secrets.
     tagged test, which may be red. `pending` requirements are listed as pending.
   - `--mode release` (T256): 100 % of mandatory requirements are done and verified. Only the
     `external` items may remain `pending`, and they are listed in the release checklist.
+- `scripts/check_performance.py` has the same two modes, over the requirements listed in
+  `tests/traceability/performance_gate.yml`:
+  - `milestone` (nightly): a performance test is mandatory once its story is `done` or its task is
+    ticked. Before that, having none is `NOT_APPLICABLE`.
+  - `--mode release` (release tags): every listed test is mandatory and its task must be ticked;
+    `NOT_APPLICABLE` is impossible.
+
+  In both modes, performance tests that exist must execute and pass: failures, errors, skips,
+  expected failures, and unmarked tests under `tests/perf` fail the gate. A passing gate shows that
+  the tests ran and passed, not that they assert the right targets.
 - **Coverage**: the ≥ 80 % threshold applies to the packages of `done` stories plus `platform` and
   `shared`, starting at M1. At release it applies to all of `src/ogk`.
 - **Checkpoints**: a story checkpoint passes when its manifest entry is `done`, it has zero `red`
