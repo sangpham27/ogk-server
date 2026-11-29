@@ -1,0 +1,644 @@
+# FastAPI Cloud staging
+
+FastAPI Cloud hosts **staging only**: integration testing and demonstrations with **synthetic
+data**. It is **not production**, and nothing here makes the system production ready. Production
+remains `ogk serve` with direct TLS and certificate pinning.
+
+> **Status (2026-11-29):** the deployment is **conditionally accepted as health-only staging**,
+> subject to the [open items](#open-verification-items). This is not production readiness.
+> Exceptions STG-1 – STG-7 are approved with conditions ([below](#approved-exceptions)).
+> **M0 is not closed** until an actual GitHub Actions run passes. The project owner runs every
+> deployment command manually.
+
+Evidence is labelled **Reported** (from the project owner's deployment, not independently
+verified), **Observed** (a generic platform hostname, measured 2026-11-29), **Documented**
+(FastAPI Cloud's public docs), **Simulated** (a local run of the exact upload set), or **Not
+documented**. Not documented does not mean unsupported. What the real deployment has and has not
+shown is in the [acceptance record](#cloud-acceptance-record).
+
+## Cloud acceptance record
+
+Reviewed 2026-11-29. Source: the project owner's report. **Reported** results were not re-run by
+the reviewer.
+
+- Base URL: `https://ogk-server-527cb4e6.fastapicloud.dev`
+- Profile: `staging`, `cloud`, `managed`, `ogk.asgi:app`, disposable SQLite, health only
+- **Deployed revision: not traceable to a commit.** At review time `HEAD` and `origin/main` did
+  not contain this work.
+- Acceptance (project owner, 2026-11-29): **conditional**, health only.
+- The project owner separately approved this exact hostname for STG-1.
+
+| Check | Reported result | Verdict |
+|---|---|---|
+| Application startup | successful | Pass |
+| Alembic migration at startup | successful | Pass |
+| `GET /api/v1/health/live` | 200 | Pass |
+| `GET /api/v1/health/ready` | 200 | Pass |
+| `GET /`, `/docs`, `/api/v1/docs`, `/openapi.json`, `/api/v1/openapi.json` | 404 | Pass |
+| `POST /api/v1/auth/login` | 404 | Pass (see note 1) |
+| HTTP to HTTPS | 301 | Pass |
+| HSTS | `max-age=86400` | Pass |
+| Client `X-Forwarded-Proto: http` over HTTPS | 200 | Recorded (see note 2) |
+| Three cryptographic keys stored as secrets | yes | Pass |
+| Sensitive data in the supplied logs | none observed | Pass for the supplied logs only |
+
+1. No login route or documentation route exists in this configuration, so these 404s confirm what
+   is exposed. They do not exercise the health-only gate; local tests do.
+2. The value the application evaluated was not `http`, so the platform did not pass the client's
+   value through as the effective one. This says nothing about `X-Forwarded-For` or client IPs.
+
+**Application processing times (Reported):** liveness 1.32, 0.50, 0.49 ms; readiness 1.84,
+1.95 ms. These are not end-to-end latency and not a load test. They accept no performance target.
+
+### Open verification items
+
+None of these is passed.
+
+- [ ] Maximum replicas is 1 (not reported)
+- [ ] `transport_observed` content: proxy header names, peer class, scheme (not reported)
+- [ ] Build logs contain no secrets (only supplied logs were reviewed)
+- [ ] Whether any log line contains a client IP address, and which component wrote it
+- [ ] App variable names reviewed for leftovers. (Reported: `FORWARDED_ALLOW_IPS` was not in the
+      variable list previously supplied)
+- [ ] Source of `FORWARDED_ALLOW_IPS` and the edge's `X-Forwarded-For` behaviour (finding F-1)
+- [ ] Controlled redeployment ([procedure](#controlled-redeployment-and-cold-start-verification))
+- [ ] Cold start after idle
+- [ ] Database persistence across deployment and scale to zero
+- [ ] Root cause of the initial 503
+- [ ] Deployed revision matches a commit
+- [ ] Platform-wide single instance (cannot be established by these tests)
+- [ ] WebSocket compatibility (out of scope: staging refuses WebSockets)
+
+### M0 checkpoint
+
+The criteria are the `Checkpoint (M0)` line in `tasks.md`.
+
+| Criterion | Evidence | Met |
+|---|---|---|
+| The application boots | Local, Docker, and Reported cloud startup | Yes |
+| The guard refuses more than one worker | Automated tests, per machine only | Yes |
+| The audit foundation is atomic | Automated tests | Yes |
+| `ogk keys generate` works | Automated tests | Yes |
+| Milestone-mode gates are green | Pass locally, including a local simulation of the corrected CI job on 3.11 and 3.12. **No GitHub Actions run exists for this work** | **Not yet** |
+
+**M0 closure requires:** the five commits are pushed and an actual GitHub Actions run of that
+revision passes. A local simulation does not count.
+
+### Findings
+
+**F-1. The server is configured to trust every proxy (STG-6, high for any future authentication).**
+`client_ip_unverified` is logged only when the application process has `FORWARDED_ALLOW_IPS`
+equal to `*`. With that setting, uvicorn 0.55.0 takes the **first** `X-Forwarded-For` entry as the
+client address before the application runs, so the empty `OGK_TRUSTED_PROXIES` does not protect
+it. In a local demonstration with a caller-chosen first entry, the application recorded the
+caller's value. Whether the platform's edge appends or overwrites that header is **unverified**.
+`ogk serve` enables proxy headers only for listed proxies. No staging endpoint uses client
+addresses.
+
+*Source investigation (locked versions):*
+
+| Candidate | Result |
+|---|---|
+| This repository (code, migrations, Dockerfile, Compose, template) | only reads it |
+| uvicorn 0.55.0 | only reads it (default `127.0.0.1,::1`); loads a `.env` only if given `--env-file` |
+| FastAPI CLI 0.0.34, FastAPI Cloud CLI 0.28.1, other installed packages | no reference |
+| A clean local `fastapi run` process | variable absent; no warning in four simulated starts |
+| Uploaded files | no `.env` is uploaded |
+| App variables (Reported) | not in the list previously supplied |
+| FastAPI Cloud documentation and a web search | nothing found |
+
+**Inference, not proof:** something in the platform's runtime environment or launch setup sets it.
+The platform's actual start command, image, and package versions have not been seen. A
+`--forwarded-allow-ips` command-line option would not create the variable, and could override it.
+To settle it, ask FastAPI Cloud: (1) do you set `FORWARDED_ALLOW_IPS` or pass proxy options,
+(2) does your edge overwrite or append `X-Forwarded-For`, (3) can the app be reached without
+passing the edge. Until verified, **authentication, IP-based rate limiting, and business audit
+operations stay unavailable on cloud staging.**
+
+**F-2. CI would not pass, and one leg tested the wrong Python. Fixed, not yet run on GitHub.**
+
+- The 3.11 leg ran 3.12, because `uv run` follows `.python-version`. The job now sets `UV_PYTHON`
+  and has a step that prints and checks the running interpreter.
+- The audit failed because the export included the project. It now uses `--no-emit-project`,
+  keeps hashes and `--strict`, and writes a **file**. The earlier `<(uv export ...)` form was
+  tested: when the export failed, the audit reported no vulnerabilities and **passed**.
+
+**F-3. Alembic JSON logs showed `%s`. Fixed.** Only `uvicorn.error` and
+`alembic.runtime.migration` have arguments filled in; other loggers, including other `alembic.*`
+loggers, do not. Redaction is unchanged. The currently deployed build predates this fix.
+
+**F-4. Initial 503, cause unconfirmed.** Application responses carry `x-request-id`; a readiness
+failure from the application also has the body `{"status":"unavailable"}` and logs
+`health_not_ready`. A 503 with none of these probably came from the platform. The original
+response was not supplied, so this is not concluded.
+
+**F-5. The scheduled nightly CI job would fail. Open, outside the approved fixes.** It runs
+`pytest -m perf`, no performance test exists yet, and pytest exits 5. It runs only on the schedule,
+not on pushes or pull requests.
+
+## Staging profile
+
+| Concern | Local development | **Staging** | Production |
+|---|---|---|---|
+| Entrypoint | `ogk.asgi:app` | `ogk.asgi:app` | `ogk serve` |
+| TLS | none, loopback only | platform edge | the application, TLS 1.2+, pinned |
+| Requests accepted | direct loopback | `OGK_ALLOWED_HOSTS` only (health: any host) | all, over TLS |
+| Routes served | all | **health only** (plus docs if enabled) | all |
+| Migrations | run by hand | automatic at startup | container entrypoint |
+| API docs | on | **off** by default | off unless enabled |
+| Data | developer test data | **synthetic only, disposable** | persistent |
+
+Managed TLS and cloud mode are rejected in every environment except staging. Constitution XV names
+Development, Testing, and Production; `staging` is an additional profile recorded here and in
+ADR-0021. The constitution has not been changed.
+
+## Deployment scope: health only
+
+Staging serves `GET /api/v1/health/live` and `GET /api/v1/health/ready`. This is enforced in
+`ogk.asgi`, for staging only:
+
+1. **Per request:** any other HTTP path returns `404`, and every WebSocket is refused, however and
+   whenever the route was registered.
+2. **At startup:** if the application defines any other route, startup is refused.
+
+So **no business route can be served on staging** (STG-4, STG-6). One placeholder route makes
+startup refuse and 20 staging tests fail.
+
+**The gate does not cover migrations or jobs.** In a scratch copy with a new migration and a new
+job but no new route, staging started, applied the migration, and ran the job. **Interim rule:
+deploy only builds that contain no Phase 3 change**, until
+[Option A](option-a-staging-composition.md) is reviewed and implemented. No code enforces this
+rule. At M0 the application registers no background jobs, and the only migration is `0001`.
+`ogk serve` and local development are not affected.
+
+## Configuration
+
+Template: `.env.staging.example`. Copy it to `.env.staging` (ignored by git, never uploaded).
+
+| Variable | Value | Secret | Note |
+|---|---|---|---|
+| `OGK_ENV` | `staging` | no | |
+| `OGK_DEPLOYMENT_MODE` | `cloud` | no | |
+| `OGK_TLS_MODE` | `managed` | no | |
+| `OGK_ALLOWED_HOSTS` | your app's exact hostname | no | no scheme, port, or wildcard |
+| `OGK_DATA_DIR` | `/tmp/ogk-staging` | no | writability **Not documented**; failure stops startup |
+| `OGK_WORKERS` | `1` | no | validated; does not control platform processes |
+| `OGK_LOG_LEVEL` | `INFO` | no | |
+| `OGK_EXPOSE_DOCS` | `false` | no | keep off for the first deployment |
+| `OGK_BIND_HOST` | `0.0.0.0` | no | **no effect** on FastAPI Cloud |
+| `OGK_BIND_PORT` | `8080` | no | **no effect** on FastAPI Cloud |
+| `OGK_DATA_KEYS` | generated | **yes** | |
+| `OGK_ACTIVE_DATA_KEY_ID` | `stg-k1` | no | |
+| `OGK_INDEX_KEY` | generated | **yes** | |
+| `OGK_POLICY_SIGNING_KEY` | generated (one line, literal `\n`) | **yes** | |
+| `OGK_POLICY_SIGNING_KEY_ID` | `stg-k1` | no | |
+
+Must be **absent** on the app: `OGK_TLS_CERT`, `OGK_TLS_KEY`, `WEB_CONCURRENCY`,
+`FORWARDED_ALLOW_IPS`, `OGK_DATABASE_PATH`, `OGK_WS_AUTH_FRAME`. Leave `OGK_TRUSTED_PROXIES` and
+`OGK_CORS_ORIGINS` unset.
+
+**Enabling docs later** (`OGK_EXPOSE_DOCS=true`) makes the API description public, and the docs
+page loads scripts from a third-party CDN.
+
+## Secrets
+
+- Generate **new** keys for staging with `ogk keys generate`. Never copy them from another
+  environment.
+- `scripts/set_staging_env.py` sends them. It validates the file first, sends values through
+  stdin, requires an explicit app id, confirms the three keys are stored as secrets, and never
+  prints a secret. It also **discards the CLI's own output**: when the API rejects a value, the CLI
+  prints the value back (confirmed offline against CLI 0.28.1).
+- It refuses key material that also appears in a `.env` or `.env.production` beside the file. It
+  **cannot** check secrets kept elsewhere, such as on a production host.
+- `stg-` key ids are a labelling guard. They do not prove that keys differ.
+- Do not pipe secrets in Windows PowerShell 5.1: it adds a byte-order mark that corrupts them.
+- Do not set `FASTAPI_CLOUD_DEBUG`. Do not run `ogk keys generate --force` on a file in use.
+- Secrets cannot be read back from the platform (**Documented**). A variable that already exists
+  keeps its secret flag, so delete a plain one before setting it as a secret.
+
+## Pre-deployment checklist
+
+- [ ] The diff has been reviewed and committed ([commit plan](#commit-plan)); `git status` shows
+      nothing you do not intend to deploy. `fastapi deploy` uploads the **working directory**.
+- [ ] Tests, Ruff, Mypy, and import contracts pass.
+- [ ] The upload listing shows only `.python-version`, `README.md`, `alembic.ini`, `migrations/`,
+      `pyproject.toml`, `uv.lock`, and `src/`.
+- [ ] The linked app is the **staging** app (check its id and hostname in the dashboard).
+- [ ] Maximum replicas is **1** (dashboard → Autoscaling; **Documented**: Hobby allows 1–3).
+- [ ] The app has no leftover variables, especially production secrets or the "must be absent"
+      names above.
+- [ ] `.env.staging` is new, its keys were generated for staging, and the dry run succeeds.
+- [ ] `OGK_EXPOSE_DOCS=false`.
+
+## Deploy
+
+Run from the repository root in PowerShell.
+
+**1. Preflight (local only).**
+
+```powershell
+.\.venv312\Scripts\ruff.exe check .
+.\.venv312\Scripts\mypy.exe
+.\.venv312\Scripts\lint-imports.exe
+.\.venv312\Scripts\python.exe -m pytest tests -q
+.\.venv312\Scripts\python.exe -I -c "from pathlib import Path; from fastapi_cloud_cli.commands.deploy.archive import _rignore_walk; r=Path('.').resolve(); print(*sorted(p.relative_to(r).as_posix() for p in _rignore_walk(r) if not p.is_dir()), sep='\n')"
+git status --short
+```
+
+**2. Select the app.**
+
+```powershell
+.\.venv312\Scripts\fastapi.exe login
+.\.venv312\Scripts\fastapi.exe cloud whoami
+$APP = (Get-Content .fastapicloud\cloud.json | ConvertFrom-Json).app_id
+$APP    # confirm in the dashboard that this is the STAGING app
+.\.venv312\Scripts\fastapi.exe cloud env list --app-id $APP
+```
+
+If there is no `.fastapicloud\cloud.json`, set `$APP` to the id shown in the dashboard. Delete
+each leftover variable with:
+
+```powershell
+.\.venv312\Scripts\fastapi.exe cloud env delete NAME --app-id $APP --no-redeploy --yes
+```
+
+**3. Create the secrets.**
+
+```powershell
+if (Test-Path .env.staging) { throw ".env.staging already exists: review it first" }
+Copy-Item .env.staging.example .env.staging
+notepad .env.staging      # set only OGK_ALLOWED_HOSTS to your staging hostname; save and close
+.\.venv312\Scripts\ogk.exe keys generate --env-file .env.staging
+.\.venv312\Scripts\python.exe -m scripts.set_staging_env
+```
+
+Check the dry run: values as in the table, and each secret shown as redacted. Then send:
+
+```powershell
+.\.venv312\Scripts\python.exe -m scripts.set_staging_env --apply --app-id $APP
+.\.venv312\Scripts\fastapi.exe cloud env list --app-id $APP
+```
+
+If it stops part-way, fix the cause and run it again. Keep `.env.staging` private.
+
+**4. Deploy.**
+
+```powershell
+.\.venv312\Scripts\fastapi.exe deploy --app-id $APP
+```
+
+**Database migration:** no manual step. Startup migrates under the instance lock, and fails if it
+cannot.
+
+## Post-deployment verification
+
+```powershell
+$H = "YOUR-STAGING-HOSTNAME"
+function Get-Status($path) { curl.exe -sS -o NUL -w "%{http_code}" "https://$H$path" }
+
+# 1. Health: both print {"status":"ok"}
+curl.exe -sS "https://$H/api/v1/health/live"
+curl.exe -sS "https://$H/api/v1/health/ready"
+
+# 2. HSTS: expect "strict-transport-security: max-age=86400" (the edge may change it: record it)
+curl.exe -sS -D - -o NUL "https://$H/api/v1/health/live"
+
+# 3. Nothing else is served: every line must print 404
+foreach ($p in "/", "/docs", "/api/v1/docs", "/api/v1/openapi.json", "/openapi.json") { "$p $(Get-Status $p)" }
+curl.exe -sS -o NUL -w "%{http_code}" -X POST "https://$H/api/v1/auth/login"
+
+# 4. Plain HTTP: expect 301 to https
+curl.exe -sS -o NUL -w "%{http_code} %{redirect_url}" "http://$H/api/v1/health/live"
+
+# 5. Evidence only: 200 means the edge replaced the header; 403 means it passed yours through
+curl.exe -sS -o NUL -w "%{http_code}" -H "X-Forwarded-Proto: http" "https://$H/api/v1/health/live"
+
+# 6. Logs
+.\.venv312\Scripts\fastapi.exe cloud logs --app-id $APP --no-follow --since 30m --tail 500
+.\.venv312\Scripts\fastapi.exe cloud logs --app-id $APP --no-follow --since 30m --tail 500 |
+  Select-String -SimpleMatch "PRIVATE KEY", "OGK_INDEX_KEY", "OGK_DATA_KEYS"   # expect no output
+.\.venv312\Scripts\fastapi.exe cloud deployments list --app-id $APP --limit 5
+```
+
+Record results in the [acceptance record](#cloud-acceptance-record). Check 5 does not verify
+client IPs, so STG-6 stays blocked whatever it returns.
+
+If normal requests return `403`, the platform is reporting them as plaintext. Stop and report it;
+do not remove the check. If they return `400`, `OGK_ALLOWED_HOSTS` does not match the hostname.
+
+## Controlled redeployment and cold-start verification
+
+Run only after approval. Do **not** regenerate or re-upload secrets, and do not change variables.
+
+**Before, in this order. Stop if any step fails.**
+
+1. **Maximum replicas:** dashboard → Autoscaling shows **1**. Record it. If it does not, fix that
+   first and do not deploy.
+2. The [commits](#commit-plan) are pushed and the GitHub Actions run of that revision **passed**.
+3. The revision contains **no Phase 3 change** (interim rule).
+4. `git status --short` shows no change under `src/`, `migrations/`, `pyproject.toml`, or
+   `uv.lock`. Record `git rev-parse HEAD`.
+5. The preflight passes. Save the current `deployments list`.
+6. **Keep the existing secrets and variables.** Do not run `ogk keys generate` or
+   `set_staging_env`.
+
+**How to read persistence.** At startup Alembic logs `Running upgrade ...` (`Running %s` in a
+build without the F-3 fix) **only when it applies a migration**. For one new instance running the
+same schema revision:
+
+| New instance's startup logs | Meaning |
+|---|---|
+| a `Running` line | its database was empty or behind: data did not carry over |
+| `Context impl` and `startup`, no `Running` line | its database was already at head: the file was still there **that time** |
+| no startup lines | no new instance was observed: inconclusive |
+
+One observation never guarantees persistence. STG-3 stays in force.
+
+### A. Redeployment
+
+Window 1, start the probe (10 minutes). Failed responses are saved in full:
+
+```powershell
+$URL = "https://ogk-server-527cb4e6.fastapicloud.dev/api/v1/health/ready"
+$LOG = Join-Path $env:TEMP "ogk-probe.csv"
+Set-Content $LOG "utc,status,seconds,request_id" -Encoding utf8
+$END = (Get-Date).AddMinutes(10)
+while ((Get-Date) -lt $END) {
+    $out = @(curl.exe -s -i --max-time 60 -w "`nRESULT %{http_code} %{time_total}" $URL)
+    $r = ($out | Select-String "^RESULT ").Line -split " "
+    $id = $out | Select-String "^x-request-id: (\S+)" | ForEach-Object { $_.Matches[0].Groups[1].Value }
+    $line = "{0},{1},{2},{3}" -f (Get-Date).ToUniversalTime().ToString("o"), $r[1], $r[2], $id
+    $line
+    Add-Content $LOG $line -Encoding utf8
+    if ($r[1] -ne "200") { Add-Content "$LOG.failures.txt" (@($line) + $out) -Encoding utf8 }
+    Start-Sleep -Seconds 2
+}
+```
+
+Window 2, from the committed tree, once the probe shows 200:
+
+```powershell
+$APP = (Get-Content .fastapicloud\cloud.json | ConvertFrom-Json).app_id
+(Get-Date).ToUniversalTime().ToString("o")
+.\.venv312\Scripts\fastapi.exe deploy --app-id $APP
+```
+
+After the probe ends:
+
+```powershell
+.\.venv312\Scripts\fastapi.exe cloud logs --app-id $APP --no-follow --since 30m --tail 1000
+.\.venv312\Scripts\fastapi.exe cloud deployments list --app-id $APP --limit 5
+```
+
+- **Pass:** the deployment succeeds, `ready` returns 200 afterwards, the new instance logs
+  `startup` with no errors, and logs contain no secrets.
+- **Record, not pass or fail:** count and time span of non-200 results; whether each had an
+  `x-request-id`; the order of the new `startup` and old `shutdown` lines (a new startup first
+  indicates overlap); the persistence reading above.
+- The check suite in [post-deployment verification](#post-deployment-verification) still passes.
+
+### B. Cold start
+
+1. Stop the probe and every monitor. Close browser tabs for the app.
+2. Wait 30 minutes. The idle timeout is **Not documented**; any request restarts the wait.
+3. Send one request and note the time:
+
+   ```powershell
+   (Get-Date).ToUniversalTime().ToString("o")
+   curl.exe -sS -i --max-time 90 -w "`nconnect=%{time_connect} tls=%{time_appconnect} first_byte=%{time_starttransfer} total=%{time_total}`n" "https://ogk-server-527cb4e6.fastapicloud.dev/api/v1/health/ready"
+   ```
+
+4. Fetch the logs. A cold start is **confirmed only if** a new `startup` line appears at or after
+   that time. Otherwise it is inconclusive: wait longer and repeat.
+5. Record status, timings, `x-request-id`, and the persistence reading. One sample is not a
+   latency measurement.
+
+### C. Record
+
+| Item | Value |
+|---|---|
+| Date, deployed commit, CI run link | |
+| Maximum replicas (before and after) | |
+| Probe: total requests, non-200 count, first and last failure (UTC) | |
+| `x-request-id` of failed responses, or "absent" | |
+| New `startup` and old `shutdown` times, and their order | |
+| `Context impl` seen / `Running upgrade` seen | |
+| Cold start confirmed, inconclusive, or not run; timings | |
+| `transport_observed` details | |
+| Secrets or client IPs found in application or build logs | |
+
+These checks cannot establish durable storage, trusted client IPs, WebSocket compatibility, or
+platform-wide single-instance enforcement.
+
+Before sharing results, remove client IP addresses and anything that looks like a secret.
+
+## Rollback
+
+Platform rollback is **not available** (**Documented** as coming soon).
+
+- **A failed deployment** leaves the last successful one live (**Documented**).
+- **First deployment:** there is no earlier good version. To withdraw it, disable or delete the app
+  in the dashboard. If secrets may have been exposed, delete them and generate new ones.
+- **Later deployments:** deploy the last good commit from a separate checkout:
+
+  ```powershell
+  git worktree add ..\ogk-rollback GOOD-COMMIT
+  .\.venv312\Scripts\fastapi.exe deploy ..\ogk-rollback --app-id $APP
+  git worktree remove ..\ogk-rollback
+  ```
+
+  Only roll back to a commit that contains the health-only gate. Older builds have no staging mode
+  or no scope enforcement.
+- Do not downgrade the database. If startup reports a schema mismatch, set `OGK_DATA_DIR` to a new
+  directory.
+- Variable changes are not versioned. To restore them, rerun the script with the earlier
+  `.env.staging`.
+
+## Commit plan
+
+Five ordered commits. Each needs approval; push only after all five. The
+`.agents/skills` deletions and the root file `ruff.exe check .` are not part of this work.
+
+Commit 5 changes two files that commit 2 also contains. Commit 2 therefore removes the Alembic
+change **from the index only**, using a patch kept at `.git/ogk-m0/alembic-logging.patch`. The
+working files are not touched.
+
+Rehearsed on 2026-11-29 with a throwaway index. Stages 2 – 5 each passed Ruff, Mypy, the import
+contracts, and tests on Windows with Python 3.12. **Commit 1 on its own fails Ruff (99 findings)
+and Mypy (1 error)**: the previous `HEAD` already did, and commit 2 fixes them. CI runs on the
+pushed tip, not on each commit.
+
+```powershell
+git switch -c staging/fastapi-cloud-m0
+$TRAILER = "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+
+# Before EVERY commit: review the file list, then scan the staged file contents.
+$SECRET_PATTERNS = @(
+    '^-----BEGIN [A-Z ]*PRIVATE KEY-----\s*$',
+    '-----BEGIN [A-Z ]*PRIVATE KEY-----\\n[A-Za-z0-9+/]{20}',
+    'OGK_(INDEX_KEY|DATA_KEYS|POLICY_SIGNING_KEY)\s*=\s*[^<\s]*[A-Za-z0-9+/]{40}',
+    'fcp_[A-Za-z0-9]{20}'
+)
+function Show-Staged {
+    git diff --cached --name-status
+    "--- staged files matching a secret pattern:"
+    foreach ($f in git diff --cached --name-only --diff-filter=AMR) {
+        if (git show ":$f" | Select-String -Pattern $SECRET_PATTERNS -Quiet) { "    MATCH $f" }
+    }
+    "--- end of matches"
+}
+
+# 1
+git add -- docs/contract-pack/v1/README.md docs/contract-pack/v1/tls scripts/contract_pack/make_tls.py tests/contract_pack/test_tls_handshake.py
+Show-Staged   # expected: only the two public TEST keys, server-backup.key and server-current.key
+git commit -m "test(contract-pack): regenerate TLS fixtures" -m $TRAILER
+
+# 2
+git add -- .env.example .env.staging.example .fastapicloudignore .gitignore .python-version Dockerfile docker-compose.yml pyproject.toml uv.lock scripts/check_traceability.py scripts/set_staging_env.py specs/001-backend-management-system/tasks.md src tests
+git restore --staged -- tests/unit/test_ci_workflow.py
+git apply --cached --reverse .git/ogk-m0/alembic-logging.patch
+Show-Staged
+git commit -m "feat(platform): complete M0 foundations and add health-only managed-TLS staging" -m $TRAILER
+
+# 3
+git add -- README.md docs/adr docs/deployment specs/001-backend-management-system/research.md
+Show-Staged
+git commit -m "docs: record FastAPI Cloud staging profile and approved exceptions" -m $TRAILER
+
+# 4
+git add -- .github/workflows/ci.yml tests/unit/test_ci_workflow.py
+Show-Staged
+git commit -m "ci: run the matrix interpreter and audit dependencies without the project" -m $TRAILER
+
+# 5
+git add -- src/ogk/platform/logging.py tests/unit/platform/test_logging_redaction.py
+Show-Staged
+git commit -m "fix(logging): format Alembic migration messages" -m $TRAILER
+
+git status --short   # expect only the .agents/skills deletions and "ruff.exe check ."
+git push -u origin staging/fastapi-cloud-m0     # separate approval
+```
+
+Commits 2 – 5 should show **no** match. If anything is unexpected, stop;
+`git restore --staged .` clears the index without
+changing files. Do not use `git add -A` or `git add .`.
+
+## Transport
+
+**Observed** on a generic `*.fastapicloud.dev` hostname (edge behaviour, not a platform promise):
+
+- TLS 1.0 and 1.1 are refused; TLS 1.2 and 1.3 are accepted.
+- Plain HTTP receives `301` to HTTPS from Cloudflare.
+- The certificate is a **shared wildcard** (`*.fastapicloud.dev`) from Google Trust Services with
+  a validity of about 90 days.
+
+**Not documented, therefore unverified (STG-2):** a minimum TLS version guarantee, where TLS ends,
+whether the hop from there to the application is encrypted or isolated, who can read traffic on
+that path, which proxy headers are sent, and the proxy addresses.
+
+The application cannot verify the client's TLS connection. It uses headers only to refuse: a
+request reported as `X-Forwarded-Proto: http` is rejected, forwarded host headers are ignored, and
+HSTS (one day, this host only) is added. CORS accepts only exact `https` origins.
+
+**Client IP addresses are unverified (STG-6).** No served endpoint uses them. The deployment
+logs `client_ip_unverified`, so it has `FORWARDED_ALLOW_IPS=*`; see finding F-1. A command-line
+flag set by the platform cannot be detected.
+
+**WebSockets** are refused by staging, and platform support is **Not documented**. Before US3
+relies on it, verify upgrade, `Authorization` passthrough, close codes `4401`, `4403`, and `4409`,
+idle timeout, and redeploy behaviour, under a new approval.
+
+## Database, instances, and lifecycle
+
+SQLite stays. **The database is disposable (STG-3)**: no persistent storage is documented. Assume
+any deploy, restart, or scale-to-zero erases all data.
+
+- Migrations run at startup under the instance lock and a migration lock. If they fail or the
+  scripts are missing, startup fails; `/health/ready` checks the schema head. **Simulated** with
+  editable and non-editable installs.
+- If a disk survives with a newer schema than the code, startup is refused. A restore-pending
+  marker also blocks startup.
+- **The instance lock is a local file, not distributed enforcement.** Separate disks mean separate
+  locks and separate databases. A maximum of 1 replica does not prevent overlap during a deploy
+  (**Documented**: gradual rollout).
+- **Scale to zero** is on by default and Hobby cannot disable it (**Documented**). Jobs do not run
+  while stopped.
+
+**Integration tests:** only health tests are possible now. Production availability, retention,
+5-second command, and 60-second propagation requirements are **not** satisfied or measured here.
+
+## Production blockers
+
+Staging acceptance removes none of these.
+
+- M0 is not closed: no GitHub Actions run of this work has passed.
+- Authentication and every business feature are unbuilt (202 of 256 tasks open). Separately, the
+  final release checklist has 9 open items, and release-mode traceability has not passed.
+- **Certificate pinning** is unresolved for any managed platform. FastAPI Cloud cannot meet it;
+  production must run where the application terminates TLS (R-13).
+- **Client IP trust** (F-1) is unresolved on this platform.
+- Durable storage, backup and restore, deletion replay, and platform-wide single instance are
+  unverified on any production host, and no production host has been verified.
+- WebSocket behaviour, command latency, policy propagation, and load targets are unmeasured.
+- External validations (Contract Pack sign-off, frontend compatibility, real agent) are pending.
+
+## Approved exceptions
+
+Approved by the project owner on 2026-11-29, **for staging only**. The constitution, spec
+requirements, and agent contracts are unchanged.
+
+| ID | Exception | Conflicts with | Approval condition |
+|---|---|---|---|
+| STG-1 | No certificate pinning | R-13; agent-sync-protocol §2; NFR-002 | Only in a **dedicated staging agent build** for the **explicitly approved staging hostname**; standard certificate and hostname validation stay enabled |
+| STG-2 | TLS ends at the platform | Constitution IX; NFR-001 | The unverified internal transport limits are documented ([Transport](#transport)) |
+| STG-3 | Disposable SQLite | Constitution V, XI, XII; FR-061, FR-076a, FR-082 | No real user or children's data |
+| STG-4 | Overlapping instances | R-02; Constitution XIV | **M0 health testing only.** Reassess before deploying stateful business features |
+| STG-5 | Scale to zero | Constitution VII, XI, XIV | No claim that production availability or retention requirements are met |
+| STG-6 | Unverified client IPs | Constitution VI, XII | **M0 health endpoints only.** Authentication deployment is blocked until trusted proxy handling is verified or an explicitly approved alternative is implemented |
+| STG-7 | Third parties carry the traffic (platform, Cloudflare) | Constitution VII | **Synthetic data only, mandatory** |
+
+The [health-only gate](#deployment-scope-health-only) enforces the route part of STG-4 and STG-6;
+migrations and jobs rely on the interim rule. STG-1, STG-3, and STG-7 rely on people following the
+rules; the software cannot tell synthetic data from real data.
+
+**Approved staging hostname for STG-1** (project owner, 2026-11-29), exact match only, with no
+wildcard, subdomain, or sibling host:
+
+```text
+ogk-server-527cb4e6.fastapicloud.dev
+```
+
+The staging agent build keeps normal certificate-chain and hostname validation. A different
+hostname, for example after recreating the app, needs a new approval. Production pinning
+requirements are unchanged. No agent can use staging yet, because no agent endpoint is served.
+
+## For the Windows Agent developer
+
+1. Pinning cannot work against FastAPI Cloud (shared wildcard certificate, short validity). Skip
+   it **only** in a dedicated staging build, **only** for the exact hostname
+   `ogk-server-527cb4e6.fastapicloud.dev`.
+2. Keep standard certificate-chain and hostname validation enabled, with TLS 1.2 or higher.
+3. Production builds must be unable to enable this (build-time separation, not a runtime setting),
+   and must still fail closed on a pin mismatch.
+4. Use only a test VM with synthetic data, never a real child's computer.
+5. Staging data can vanish: expect to re-enroll.
+
+Contract Pack v1 is unchanged. Recording STG-1 in the agent protocol needs a new pack version and
+has not been done.
+
+## Other notes
+
+- `fastapi[standard]` puts the FastAPI Cloud CLI and `sentry-sdk` in the runtime. The application
+  does not initialise Sentry, and the `fastapi` command does not either (CLI 0.28.1).
+- A refused WebSocket may be logged by uvicorn with the peer address.
+- Startup refusals under an external server exit with uvicorn's status, not 78.
+
+## Sources
+
+[How it works](https://fastapicloud.com/docs/builds-and-deployments/how-it-works/) ·
+[Deployments](https://fastapicloud.com/docs/builds-and-deployments/deployments/) ·
+[Database migrations](https://fastapicloud.com/docs/builds-and-deployments/database-migrations/) ·
+[Environment variables](https://fastapicloud.com/docs/builds-and-deployments/environment-variables/) ·
+[Autoscaling](https://fastapicloud.com/docs/advanced-features/autoscaling/) ·
+[Custom domains](https://fastapicloud.com/docs/advanced-features/custom-domains/) ·
+[Upload filter](https://fastapicloud.com/docs/builds-and-deployments/fastapicloudignore/)

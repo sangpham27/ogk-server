@@ -1,0 +1,40 @@
+# ADR-0021: FastAPI Cloud staging environment
+
+- **Status**: **Accepted, for staging only**, with the conditions below
+- **Date**: 2026-11-29 (approved by the project owner)
+- **Decision record**: [research.md § R-38](../../specs/001-backend-management-system/research.md)
+- **Profile, operations, and exception conditions**:
+  [docs/deployment/fastapi-cloud.md](../deployment/fastapi-cloud.md#approved-exceptions)
+
+## Decision
+
+FastAPI Cloud hosts a staging environment with managed TLS and disposable SQLite storage. Only the
+M0 health endpoints are deployed. Exceptions STG-1 – STG-7 are approved for staging only.
+
+## Reassessment is required before
+
+- deploying any stateful business feature (STG-4);
+- deploying authentication: trusted proxy handling must be verified, or an alternative explicitly
+  approved and implemented (STG-6);
+- building a staging agent: the approved hostname must be recorded (STG-1).
+
+## Not changed
+
+Production architecture (ADR-0002, ADR-0006, and the pinning design in R-13), the constitution,
+the spec requirements, and the agent contracts. This decision does not make any part of the system
+production ready.
+
+## Later decisions (project owner, 2026-11-29)
+
+- The deployment is **conditionally accepted** as health-only staging, subject to the open items.
+  This is not production readiness.
+- **STG-1** applies only to `ogk-server-527cb4e6.fastapicloud.dev`, in a dedicated staging agent
+  build. Certificate-chain and hostname validation stay on. Production pinning is unchanged.
+- **Option A** is the preferred way to keep staging health-only once business features exist,
+  subject to a separate implementation review:
+  [plan](../deployment/option-a-staging-composition.md). Not implemented.
+- **Known limit of the current enforcement:** the gate covers routes only, not migrations or jobs.
+  Until Option A is implemented, only builds without Phase 3 changes may be deployed.
+- Authentication, IP-based rate limiting, and business audit operations stay unavailable on cloud
+  staging until the client-IP trust boundary is verified.
+

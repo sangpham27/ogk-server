@@ -25,3 +25,4 @@ the referenced research.md section, which is the single source of truth (finding
 | [ADR-0018](0018-progressive-quality-gates-fixes-q1.md) | Progressive quality gates (fixes Q1) | research.md § R-34 |
 | [ADR-0019](0019-contract-pack-v1-in-week-1-fixes-i1-g3.md) | Contract Pack v1 in week 1 (fixes I1, G3) | research.md § R-35 |
 | [ADR-0020](0020-key-management-cli-fixes-g1.md) | Key management CLI (fixes G1) | research.md § R-36 |
+| [ADR-0021](0021-fastapi-cloud-staging.md) | FastAPI Cloud staging environment (Accepted, staging only) | research.md § R-38 |
