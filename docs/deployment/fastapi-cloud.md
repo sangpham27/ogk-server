@@ -81,8 +81,9 @@ The criteria are the `Checkpoint (M0)` line in `tasks.md`.
 | `ogk keys generate` works | Automated tests | Yes |
 | Milestone-mode gates are green | Pass locally, including a local simulation of the corrected CI job on 3.11 and 3.12. **No GitHub Actions run exists for this work** | **Not yet** |
 
-**M0 closure requires:** the five commits are pushed and an actual GitHub Actions run of that
-revision passes. A local simulation does not count.
+**M0 closure requires:** the [commits](#commit-plan) are pushed, and an actual GitHub Actions run
+of that revision passes both `quality` jobs (3.11 and 3.12) and the `docker` job. A local
+simulation does not count.
 
 ### Findings
 
@@ -132,9 +133,12 @@ failure from the application also has the body `{"status":"unavailable"}` and lo
 `health_not_ready`. A 503 with none of these probably came from the platform. The original
 response was not supplied, so this is not concluded.
 
-**F-5. The scheduled nightly CI job would fail. Open, outside the approved fixes.** It runs
-`pytest -m perf`, no performance test exists yet, and pytest exits 5. It runs only on the schedule,
-not on pushes or pull requests.
+**F-5. The scheduled nightly CI job would have failed. Fixed, not yet run on GitHub.** It ran
+`pytest -m perf` with no performance test, so pytest exited 5. The job now runs
+`scripts/check_performance.py`: `NOT_APPLICABLE` until a milestone requires a test
+(`tests/traceability/performance_gate.yml`: story `done` or task ticked); after that, a missing
+test fails. Tests that exist must execute and pass: skips, expected failures, and pytest errors
+fail. The nightly job runs only on the schedule, from the default branch.
 
 ## Staging profile
 
@@ -165,10 +169,9 @@ So **no business route can be served on staging** (STG-4, STG-6). One placeholde
 startup refuse and 20 staging tests fail.
 
 **The gate does not cover migrations or jobs.** In a scratch copy with a new migration and a new
-job but no new route, staging started, applied the migration, and ran the job. **Interim rule:
-deploy only builds that contain no Phase 3 change**, until
-[Option A](option-a-staging-composition.md) is reviewed and implemented. No code enforces this
-rule. At M0 the application registers no background jobs, and the only migration is `0001`.
+job but no new route, staging started, applied the migration, and ran the job. **Deploy only
+M0-based builds** until [Option A](option-a-staging-composition.md) (task T257) is implemented and
+reviewed. No code enforces this rule. At M0 the application registers no background jobs, and the only migration is `0001`.
 `ogk serve` and local development are not affected.
 
 ## Configuration
@@ -335,7 +338,7 @@ Run only after approval. Do **not** regenerate or re-upload secrets, and do not 
 1. **Maximum replicas:** dashboard → Autoscaling shows **1**. Record it. If it does not, fix that
    first and do not deploy.
 2. The [commits](#commit-plan) are pushed and the GitHub Actions run of that revision **passed**.
-3. The revision contains **no Phase 3 change** (interim rule).
+3. The revision is **M0-based**: no Phase 3 change (until T257 is implemented and reviewed).
 4. `git status --short` shows no change under `src/`, `migrations/`, `pyproject.toml`, or
    `uv.lock`. Record `git rev-parse HEAD`.
 5. The preflight passes. Save the current `deployments list`.
@@ -456,72 +459,46 @@ Platform rollback is **not available** (**Documented** as coming soon).
 
 ## Commit plan
 
-Five ordered commits. Each needs approval; push only after all five. The
-`.agents/skills` deletions and the root file `ruff.exe check .` are not part of this work.
+The M0 work is on the local branch `staging/fastapi-cloud-m0`. On 2026-11-29 the project owner
+approved local commits only. **Pushing needs separate approval**, and nothing is merged
+automatically.
 
-Commit 5 changes two files that commit 2 also contains. Commit 2 therefore removes the Alembic
-change **from the index only**, using a patch kept at `.git/ogk-m0/alembic-logging.patch`. The
-working files are not touched.
+| Hash | Commit |
+|---|---|
+| `c07ad95` | `test(contract-pack): regenerate TLS fixtures` |
+| `1a4e905` | `feat(platform): complete M0 foundations and add health-only managed-TLS staging` |
+| `74429a2` | `docs: record FastAPI Cloud staging profile and approved exceptions` |
+| `4289fc7` | `ci: run the matrix interpreter and audit dependencies without the project` |
+| `9fb5133` | `fix(logging): format Alembic migration messages` |
+| `ffb7c99` | `ci: make nightly performance gate milestone-aware` |
 
-Rehearsed on 2026-11-29 with a throwaway index. Stages 2 – 5 each passed Ruff, Mypy, the import
-contracts, and tests on Windows with Python 3.12. **Commit 1 on its own fails Ruff (99 findings)
-and Mypy (1 error)**: the previous `HEAD` already did, and commit 2 fixes them. CI runs on the
-pushed tip, not on each commit.
+Commit `c07ad95` on its own fails Ruff and Mypy, as the previous `HEAD` did; the next commit fixes
+both. The `.agents/skills` deletions and the root file `ruff.exe check .` are not part of this work.
+The documentation commit that records this section follows them.
 
-```powershell
-git switch -c staging/fastapi-cloud-m0
-$TRAILER = "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+### Pull request #1: on hold
 
-# Before EVERY commit: review the file list, then scan the staged file contents.
-$SECRET_PATTERNS = @(
-    '^-----BEGIN [A-Z ]*PRIVATE KEY-----\s*$',
-    '-----BEGIN [A-Z ]*PRIVATE KEY-----\\n[A-Za-z0-9+/]{20}',
-    'OGK_(INDEX_KEY|DATA_KEYS|POLICY_SIGNING_KEY)\s*=\s*[^<\s]*[A-Za-z0-9+/]{40}',
-    'fcp_[A-Za-z0-9]{20}'
-)
-function Show-Staged {
-    git diff --cached --name-status
-    "--- staged files matching a secret pattern:"
-    foreach ($f in git diff --cached --name-only --diff-filter=AMR) {
-        if (git show ":$f" | Select-String -Pattern $SECRET_PATTERNS -Quiet) { "    MATCH $f" }
-    }
-    "--- end of matches"
-}
+**Decision (project owner, 2026-11-29):** do not merge, close, modify, or delete pull request #1
+or its branch, and do not cherry-pick from it. Its open or closed state has not been verified.
 
-# 1
-git add -- docs/contract-pack/v1/README.md docs/contract-pack/v1/tls scripts/contract_pack/make_tls.py tests/contract_pack/test_tls_handshake.py
-Show-Staged   # expected: only the two public TEST keys, server-backup.key and server-current.key
-git commit -m "test(contract-pack): regenerate TLS fixtures" -m $TRAILER
+- Branch `copilot/fix-quality-job-failure` at `bf85a99`: four commits on top of `b795474`, changing
+  24 files. It targets lint, type, and dependency audit failures of the `quality` job.
+- A trial merge with `ffb7c99`, made without changing the repository, **conflicts in 16 files**:
+  `.github/workflows/ci.yml`, `pyproject.toml`, `scripts/check_traceability.py`,
+  `tests/conftest.py`; under `src/ogk/`: `modules/audit/infrastructure/store.py` and, in
+  `platform/`, `db/types.py`, `db/uow.py`, `health.py`, `instance.py`, `jobs.py`,
+  `security/cipher.py`, `security/keys_cli.py`, `web/middleware.py`; and, under
+  `tests/integration/`: `audit/test_atomic_audit.py`, `platform/test_db_uow.py`,
+  `platform/test_instance_guard.py`. Of its other eight files, six are also changed by this branch
+  without conflict, and two only by pull request #1.
+- **Audit weakness:** its audit step is
+  `uvx pip-audit --strict --requirement <(uv export --frozen --no-dev --no-hashes --no-emit-project)`.
+  With process substitution, a failed export is not detected: in a test of that form, the export
+  failed, pip-audit reported no known vulnerabilities, and the step **passed**. This branch's
+  workflow writes the export to a file instead.
+- Its workflow change does not set `UV_PYTHON`, so its 3.11 job would still run Python 3.12.
 
-# 2
-git add -- .env.example .env.staging.example .fastapicloudignore .gitignore .python-version Dockerfile docker-compose.yml pyproject.toml uv.lock scripts/check_traceability.py scripts/set_staging_env.py specs/001-backend-management-system/tasks.md src tests
-git restore --staged -- tests/unit/test_ci_workflow.py
-git apply --cached --reverse .git/ogk-m0/alembic-logging.patch
-Show-Staged
-git commit -m "feat(platform): complete M0 foundations and add health-only managed-TLS staging" -m $TRAILER
-
-# 3
-git add -- README.md docs/adr docs/deployment specs/001-backend-management-system/research.md
-Show-Staged
-git commit -m "docs: record FastAPI Cloud staging profile and approved exceptions" -m $TRAILER
-
-# 4
-git add -- .github/workflows/ci.yml tests/unit/test_ci_workflow.py
-Show-Staged
-git commit -m "ci: run the matrix interpreter and audit dependencies without the project" -m $TRAILER
-
-# 5
-git add -- src/ogk/platform/logging.py tests/unit/platform/test_logging_redaction.py
-Show-Staged
-git commit -m "fix(logging): format Alembic migration messages" -m $TRAILER
-
-git status --short   # expect only the .agents/skills deletions and "ruff.exe check ."
-git push -u origin staging/fastapi-cloud-m0     # separate approval
-```
-
-Commits 2 – 5 should show **no** match. If anything is unexpected, stop;
-`git restore --staged .` clears the index without
-changing files. Do not use `git add -A` or `git add .`.
+If pull request #1 were merged, it could bring back the weaker audit while conflicts are resolved.
 
 ## Transport
 
@@ -572,7 +549,7 @@ any deploy, restart, or scale-to-zero erases all data.
 Staging acceptance removes none of these.
 
 - M0 is not closed: no GitHub Actions run of this work has passed.
-- Authentication and every business feature are unbuilt (202 of 256 tasks open). Separately, the
+- Authentication and every business feature are unbuilt (203 of 257 tasks open). Separately, the
   final release checklist has 9 open items, and release-mode traceability has not passed.
 - **Certificate pinning** is unresolved for any managed platform. FastAPI Cloud cannot meet it;
   production must run where the application terminates TLS (R-13).
@@ -592,7 +569,7 @@ requirements, and agent contracts are unchanged.
 | STG-1 | No certificate pinning | R-13; agent-sync-protocol §2; NFR-002 | Only in a **dedicated staging agent build** for the **explicitly approved staging hostname**; standard certificate and hostname validation stay enabled |
 | STG-2 | TLS ends at the platform | Constitution IX; NFR-001 | The unverified internal transport limits are documented ([Transport](#transport)) |
 | STG-3 | Disposable SQLite | Constitution V, XI, XII; FR-061, FR-076a, FR-082 | No real user or children's data |
-| STG-4 | Overlapping instances | R-02; Constitution XIV | **M0 health testing only.** Reassess before deploying stateful business features |
+| STG-4 | Overlapping instances | R-02; Constitution XIV | **M0 health testing only.** Reassess before deploying stateful business features. Shipping inactive Phase 3 code and unapplied migrations is acceptable **only after** T257's tests prove staging cannot run business migrations, services, or jobs |
 | STG-5 | Scale to zero | Constitution VII, XI, XIV | No claim that production availability or retention requirements are met |
 | STG-6 | Unverified client IPs | Constitution VI, XII | **M0 health endpoints only.** Authentication deployment is blocked until trusted proxy handling is verified or an explicitly approved alternative is implemented |
 | STG-7 | Third parties carry the traffic (platform, Cloudflare) | Constitution VII | **Synthetic data only, mandatory** |

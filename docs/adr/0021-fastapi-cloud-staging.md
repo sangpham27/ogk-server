@@ -31,10 +31,17 @@ production ready.
 - **STG-1** applies only to `ogk-server-527cb4e6.fastapicloud.dev`, in a dedicated staging agent
   build. Certificate-chain and hostname validation stay on. Production pinning is unchanged.
 - **Option A** is the preferred way to keep staging health-only once business features exist,
-  subject to a separate implementation review:
+  subject to a separate implementation review (architecture approval below):
   [plan](../deployment/option-a-staging-composition.md). Not implemented.
 - **Known limit of the current enforcement:** the gate covers routes only, not migrations or jobs.
   Until Option A is implemented, only builds without Phase 3 changes may be deployed.
 - Authentication, IP-based rate limiting, and business audit operations stay unavailable on cloud
   staging until the client-IP trust boundary is verified.
-
+- **Option A's architecture is approved** (2026-11-29), with mandatory protections including an
+  approved staging database revision (initially `0001`) and no automatic upgrade past it or
+  downgrade. Tracked as **T257**; not implemented.
+- **STG-4:** shipping inactive Phase 3 code and unapplied migrations is conditionally acceptable
+  only after T257's tests prove staging cannot execute business migrations, initialize business
+  services, or start business jobs. Until T257 is implemented and reviewed, only M0-based builds
+  are deployed. Stateful business features are not authorized.
+- **STG-6** remains blocking.

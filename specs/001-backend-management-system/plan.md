@@ -79,9 +79,10 @@ on Windows and macOS through uv.
 **Scale/Scope**: academic deployment of ≤ 100 households, ≤ 300 devices, and ≤ 50 k events per
 device per 90 days. The 90 functional requirements (FR-001 – FR-088, plus FR-053a and FR-076a) and
 16 non-functional requirements are delivered by **one backend developer**. The
-estimate is 662 h of mandatory effort at 35 h/week. The project owner approved **option A**
-(research P-4): keep the full scope, deliver an interim academic increment at week 7 (M1a plus most
-of US2), and complete the full backend at about week 19. Details are in [tasks.md](./tasks.md)
+estimate is 668 h of mandatory effort at 35 h/week (662 h approved, plus the 6 h staging
+safeguard task T257 added on 2026-11-29). The project owner approved **option A**
+(research P-4): keep the full scope, deliver an interim academic increment at week 7 (M1a plus
+about 55 % of US2), and complete the full backend at about week 19. Details are in [tasks.md](./tasks.md)
 under "Workload, Capacity, and Milestones".
 
 All earlier unknowns, such as async versus sync database access, HMAC versus signatures, the
@@ -794,14 +795,15 @@ because the backend has a single developer. Summary:
 |---|---|---|
 | C0 | Contract Pack v1 to external teams (week 1) | about 40 h (Setup) |
 | M0 | Foundations, progressive gates | 146 h |
-| M1a / M1 | US1 / US2 | 207 h / 264 h |
-| M-S | Integrated skeleton (login → child → enroll → heartbeat → signed policy) | 323 h |
-| M2 (MVP) | US3 complete, including WebSocket push | 349 h |
-| M3 – M5 | US4 – US12 | up to 601 h |
-| M6 | Final phase; external validations PENDING | 662 h |
+| Post-M0 gate | Cloud staging safeguards (T257, Option A) | 152 h |
+| M1a / M1 | US1 / US2 | 213 h / 270 h |
+| M-S | Integrated skeleton (login → child → enroll → heartbeat → signed policy) | 329 h |
+| M2 (MVP) | US3 complete, including WebSocket push | 355 h |
+| M3 – M5 | US4 – US12 | up to 607 h |
+| M6 | Final phase; external validations PENDING | 668 h |
 
-At 35 h/week, 7 weeks = 245 h reaches M1a plus about ⅔ of US2. That is the **approved academic
-delivery** (P-4 option A). Full implementation lands at about week 19.
+At 35 h/week, 7 weeks = 245 h reaches M1a plus about 55 % of US2. That is the **approved academic
+delivery** (P-4 option A). Full implementation lands at about week 19; final readiness at about week 20.
 
 ### Major risks
 

@@ -1034,6 +1034,9 @@ mandatory.
   - Foundational (M0);
   - US1 complete (M1a);
   - US2 in progress, about 65 %, completing in early week 8.
+  - **Update accepted 2026-11-29:** adding the 6 h staging safeguard task T257 (R-38) makes the
+    estimate 668 h. The week-7 increment now reaches **T089** (about 55 % of US2), after T257.
+    Final release readiness is about week 20.
 - No mandatory requirement is removed or deferred beyond the extended date.
 
 ---
@@ -1052,8 +1055,11 @@ mandatory.
   key labels, wildcard CORS origins, and wildcard trusted proxies.
 - **Approved scope**: the M0 health endpoints (and API docs only if explicitly enabled; off by
   default). Any other route refuses startup and is not served. The gate does not cover
-  migrations or jobs; until Option A (docs/deployment/option-a-staging-composition.md, preferred,
-  pending implementation review) is implemented, only builds without Phase 3 changes are deployed.
+  migrations or jobs. Option A (docs/deployment/option-a-staging-composition.md; architecture
+  approved 2026-11-29, task T257, not implemented) adds an approved staging revision, initially
+  `0001`, and health-only composition. Until it is implemented and reviewed, only M0-based builds
+  are deployed. STG-4 conditionally allows shipping inactive Phase 3 code only after its tests
+  prove no business migration, service, or job can run there. STG-6 remains blocking.
 - **Approved STG-1 hostname**: `ogk-server-527cb4e6.fastapicloud.dev`, exact match only.
 - **Approved exceptions** (2026-11-29, staging only, conditions in
   docs/deployment/fastapi-cloud.md): STG-1 no pinning, in a dedicated staging agent build for the
