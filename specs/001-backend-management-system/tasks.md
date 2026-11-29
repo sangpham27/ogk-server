@@ -216,7 +216,7 @@ ADR-0021). **Start only after M0 is closed** (an actual GitHub Actions run passe
 have it reviewed before T066.** Until then, only M0-based builds may be deployed to cloud staging.
 This is not a user story and enables no business feature.
 
-- [ ] T257 Make cloud health-only staging fail closed, following docs/deployment/option-a-staging-composition.md. Write the regression tests first and confirm they fail for the intended reason, then implement inside the existing application factory:
+- [X] T257 Make cloud health-only staging fail closed, following docs/deployment/option-a-staging-composition.md. Write the regression tests first and confirm they fail for the intended reason, then implement inside the existing application factory:
   - staging composes only the approved health routes: no business services, authentication handlers (principal resolvers), or background jobs; the request-level health-only allowlist stays;
   - startup refuses unexpected routes, services, resolvers, jobs, or database revisions;
   - staging uses an explicitly approved database revision, initially `0001`, and never migrates to the latest schema: an empty database is initialized to that revision only, an existing database at any other revision is refused, nothing is ever downgraded, and readiness checks the approved revision;

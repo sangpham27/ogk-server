@@ -1,7 +1,10 @@
 # Option A: environment-aware composition for health-only staging
 
-- **Status:** **Architecture approved** by the project owner on 2026-11-29. **Not implemented.**
-  Tracked as **T257** in `tasks.md`: after M0 closure, finished and reviewed before T066.
+- **Status:** **Architecture approved** by the project owner on 2026-11-29. **Implemented and
+  accepted** (T257, 2026-11-29) on local quality gates, Docker checks, and review.
+  **Not deployed or verified on cloud staging.** Required before T066.
+  The sections below are the approved design; see
+  [what was implemented](#as-implemented) for the decisions added at implementation.
 - **Date:** 2026-11-29
 - **Related:** [ADR-0021](../adr/0021-fastapi-cloud-staging.md),
   [FastAPI Cloud staging](fastapi-cloud.md)
@@ -21,8 +24,8 @@ created the table, and started the job**; `ready` returned 200.
 Phase 3 reaches that state before it adds a route: T066 (migration `0002_households`) precedes
 T070 (routers). So T066 now depends on T257.
 
-**Until T257 is implemented and reviewed, deploy only M0-based builds to cloud staging.** This rule
-is procedural; no code enforces it.
+Until T257 was accepted, only M0-based builds could be deployed to cloud staging (a procedural
+rule). See [as implemented](#as-implemented) for what now enforces it.
 
 ## Mandatory protections (approved)
 
@@ -101,6 +104,66 @@ path and refuses all WebSockets. `ManagedEdgeMiddleware` stays unchanged.
 They cannot detect work started outside the job runner, import-time side effects, or code inside a
 health endpoint. Review remains necessary for `main.py`, `bootstrap.py`, `asgi.py`, and
 `platform/health.py`.
+
+## As implemented
+
+Decisions approved on 2026-11-29, in addition to the design above:
+
+- **A. Audit recorder.** It is a business service. All business and authentication services
+  (field cipher, blind index, tokens, policy signer, password hasher, pagination cursors, audit
+  recorder) live in `Container.business`, which is `None` on health-only staging. Constructing the
+  password hasher computes a hash, so building it was authentication initialization. Migration
+  `0001`, operational logging, and the transport diagnostics are unchanged, and no authentication
+  code was changed. Other environments build every service, as before.
+- **B. LOG-4.** A refused `OGK_DATA_KEYS` entry is named by its position, never by its name.
+- **C. Structure.** Revision and structure are both pinned
+  (`platform/db/schema_pin.py`). Definitions are compared as SQL tokens: only whitespace,
+  comments, ASCII letter case, and optional identifier quotes are ignored. Order is kept: of
+  columns, constraints, key columns, and index columns. String literals, non-ASCII names, types,
+  `NOT NULL`, defaults, `CHECK` constraints, foreign keys and their actions, partial-index
+  conditions, and trigger conditions and bodies must match. Unexpected tables, indexes, views, and
+  triggers are refused. Row contents are not inspected.
+
+The database is read over a read-only connection **before** anything else opens it. A refusal
+leaves the database file byte for byte unchanged. Side effects that are not changes to schema or
+data: SQLite may create `-wal` and `-shm` files beside a database in WAL mode, and startup creates
+the data directory and lock files.
+
+**Startup guard.** The same check runs before the database is touched and again immediately
+before jobs start. It covers routes (HTTP, WebSocket, and mounted applications, whenever they were
+added), services, login handlers, and jobs. `ogk.asgi` also checks routes when it builds the
+application, and `ApprovedRoutesMiddleware` checks every request: a route added after startup
+returns 404 and a WebSocket is closed with 1008.
+
+**Rule for later stories.** Business services, routes, login handlers, and jobs are registered only
+in the composition root (`build_business_services` and the `register_business_*` functions in
+`bootstrap.py`). A test fails if any other file under `src/ogk` registers a router, route, mount,
+job, or login handler.
+
+**Migration integrity.** Three separate checks are involved:
+
+| Check | Where |
+|---|---|
+| The `0001` file is the reviewed one | CI: a test compares what `0001` creates with the pinned structure, so an edit fails the build |
+| An existing database is compatible | Before any migration, read-only; refused databases are never repaired, upgraded, downgraded, stamped, or deleted |
+| An initialized database is correct | After applying `0001` to an empty database; a mismatch refuses startup |
+
+No hash of the migration file is checked at run time. The file is shipped with the application
+code that would perform such a check, so it would detect accidents CI already detects, not
+tampering. An altered `0001` therefore runs once on an **empty** database before startup is
+refused; no existing data is affected.
+
+**Not covered** (T257 is not isolation against arbitrary application code):
+
+- import-time side effects: Alembic imports every revision file, including future business
+  revisions that are not applied, and `migrations/env.py` imports every module's ORM models;
+- work started outside the approved job runner, such as threads or tasks a module starts itself;
+- business logic placed inside a health endpoint;
+- a database crafted to deceive the comparison, and row contents;
+- single-instance enforcement.
+
+A migration that fails part-way leaves a database that is refused: use a new `OGK_DATA_DIR`.
+Code review of `main.py`, `bootstrap.py`, `asgi.py`, and `platform/health.py` remains necessary.
 
 ## Tests, written first
 

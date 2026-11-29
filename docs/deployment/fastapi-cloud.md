@@ -223,14 +223,24 @@ Staging serves `GET /api/v1/health/live` and `GET /api/v1/health/ready`. This is
    whenever the route was registered.
 2. **At startup:** if the application defines any other route, startup is refused.
 
-So **no business route can be served on staging** (STG-4, STG-6). One placeholder route makes
-startup refuse and 20 staging tests fail.
+So **no business route can be served on staging** (STG-4, STG-6).
 
-**The gate does not cover migrations or jobs.** In a scratch copy with a new migration and a new
-job but no new route, staging started, applied the migration, and ran the job. **Deploy only
-M0-based builds** until [Option A](option-a-staging-composition.md) (task T257) is implemented and
-reviewed. No code enforces this rule. At M0 the application registers no background jobs, and the only migration is `0001`.
-`ogk serve` and local development are not affected.
+**The route gate alone does not cover migrations or jobs.** On M0 builds, a scratch copy with a
+new migration and a new job but no new route started, applied the migration, and ran the job.
+[Option A](option-a-staging-composition.md#as-implemented) (task T257) closes that gap.
+**Accepted locally; not deployed or verified on cloud staging.** Every deployment needs the project owner's explicit approval. The deployed build (`28cad086`, M0) does not contain it:
+
+- staging constructs no business or authentication service and registers no business route, login
+  handler, or job, and startup is refused otherwise;
+- the database must be at revision `0001` **with that revision's structure**. Only an empty
+  database is initialized. Any other state refuses startup with a message naming what differs;
+  nothing is upgraded, downgraded, repaired, or deleted. To recover, use a new, empty
+  `OGK_DATA_DIR` (staging data is disposable, STG-3).
+
+The M0-only deployment rule ended with T257's acceptance. STG-4's condition for shipping inactive
+Phase 3 code is met by **local** tests only. Recommended order: deploy and verify a T257 build
+before any build that contains Phase 3 code. Stateful business features stay unauthorized, and
+STG-6 still blocks authentication. `ogk serve` and local development keep their migration rules.
 
 ## Configuration
 
@@ -414,7 +424,7 @@ Run only after approval. Do **not** regenerate or re-upload secrets, and do not 
 1. **Maximum replicas:** dashboard → Autoscaling shows **1**. Record it. If it does not, fix that
    first and do not deploy.
 2. The [commits](#commit-plan) are pushed and the GitHub Actions run of that revision **passed**.
-3. The revision is **M0-based**: no Phase 3 change (until T257 is implemented and reviewed).
+3. The revision contains T257 (or is M0-based). A build with Phase 3 code needs a separate approval.
 4. `git status --short` shows no change under `src/`, `migrations/`, `pyproject.toml`, or
    `uv.lock`. Record `git rev-parse HEAD`.
 5. The preflight passes. Save the current `deployments list`.
@@ -633,7 +643,7 @@ Staging acceptance removes none of these.
 
 - M0 is closed for **health-only staging only**. The `nightly` and `release-gate` CI jobs are not
   verified.
-- Authentication and every business feature are unbuilt (203 of 257 tasks open). Separately, the
+- Authentication and every business feature are unbuilt (202 of 257 tasks open). Separately, the
   final release checklist has 9 open items, and release-mode traceability has not passed.
 - **Certificate pinning** is unresolved for any managed platform. FastAPI Cloud cannot meet it;
   production must run where the application terminates TLS (R-13).

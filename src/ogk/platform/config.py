@@ -29,6 +29,8 @@ from pydantic_settings import (
 )
 
 Environment = Literal["development", "testing", "staging", "production"]
+# What a process may compose: everything, or the health endpoints and nothing else (T257).
+ExposureProfile = Literal["health_only", "full"]
 DeploymentMode = Literal["local", "self_hosted", "cloud"]
 TlsMode = Literal["direct", "managed"]
 KEY_BYTES = 32  # AES-256 and HMAC-SHA256 key length
@@ -220,6 +222,11 @@ class Settings(BaseSettings):
             raise ValueError("the public Contract Pack test signing key is refused here")
 
     @property
+    def exposure_profile(self) -> ExposureProfile:
+        """Derived from the validated environment only: no setting selects or widens it."""
+        return "health_only" if self.env == "staging" else "full"
+
+    @property
     def uses_managed_tls(self) -> bool:
         """TLS terminates at the platform edge. True only for validated staging settings."""
         return self.env == "staging" and self.tls_mode == "managed"
@@ -235,7 +242,12 @@ class Settings(BaseSettings):
             raise ValueError("OGK_DATA_KEYS must be a JSON object") from None
         if not isinstance(parsed, dict) or not parsed:
             raise ValueError("OGK_DATA_KEYS must be a non-empty JSON object")
-        return {str(k): _b64_key(str(v), f"OGK_DATA_KEYS[{k}]") for k, v in parsed.items()}
+        # Errors name an entry by its position: key material pasted as the name must not be
+        # printed by a refused startup.
+        return {
+            str(name): _b64_key(str(value), f"OGK_DATA_KEYS entry {position}")
+            for position, (name, value) in enumerate(parsed.items(), start=1)
+        }
 
     def index_key_bytes(self) -> bytes:
         return _b64_key(self.index_key.get_secret_value(), "OGK_INDEX_KEY")

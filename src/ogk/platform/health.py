@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, text
 
-from ogk.platform.db.migrate import find_migrations_dir
+from ogk.platform.db.migrate import find_migrations_dir, required_revision
 
 log = logging.getLogger("ogk.health")
 
@@ -23,16 +23,19 @@ def _expected_head() -> str | None:
     return ScriptDirectory.from_config(cfg).get_current_head()
 
 
-def database_ready(engine: Engine) -> bool:
+def database_ready(engine: Engine, required: str | None = None) -> bool:
+    """Reachable, and at the migration head, or at exactly the ``required`` pinned revision."""
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
-            current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+            recorded = list(conn.execute(text("SELECT version_num FROM alembic_version")).scalars())
+        if required is not None:
+            return recorded == [required]  # one row, and never the head (health-only staging)
         expected = _expected_head()  # raises if the migration scripts cannot be located
     except Exception:  # noqa: BLE001 - any failure means "not ready"; details are logged, never returned
         log.warning("readiness check failed", extra={"event": "health_not_ready"})
         return False
-    return current is not None and current == expected
+    return bool(recorded) and recorded[0] == expected
 
 
 @router.get("/live", summary="Liveness probe")
@@ -45,5 +48,7 @@ def live() -> dict[str, str]:
 )
 def ready(request: Request) -> JSONResponse:
     container = getattr(request.app.state, "container", None)
-    ok = container is not None and database_ready(container.engine)
+    ok = container is not None and database_ready(
+        container.engine, required_revision(container.settings)
+    )
     return JSONResponse({"status": "ok" if ok else "unavailable"}, status_code=200 if ok else 503)

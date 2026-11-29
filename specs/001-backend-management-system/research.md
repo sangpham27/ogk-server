@@ -1090,12 +1090,20 @@ mandatory.
   keeps all its rules and now also refuses the public Contract Pack signing key, non-production
   key labels, wildcard CORS origins, and wildcard trusted proxies.
 - **Approved scope**: the M0 health endpoints (and API docs only if explicitly enabled; off by
-  default). Any other route refuses startup and is not served. The gate does not cover
-  migrations or jobs. Option A (docs/deployment/option-a-staging-composition.md; architecture
-  approved 2026-11-29, task T257, not implemented) adds an approved staging revision, initially
-  `0001`, and health-only composition. Until it is implemented and reviewed, only M0-based builds
-  are deployed. STG-4 conditionally allows shipping inactive Phase 3 code only after its tests
-  prove no business migration, service, or job can run there. STG-6 remains blocking.
+  default). Any other route refuses startup and is not served. The route gate alone does not
+  cover migrations or jobs.
+- **Option A** (docs/deployment/option-a-staging-composition.md; architecture approved
+  2026-11-29, task T257; **accepted 2026-11-29, not yet deployed to cloud staging**): the exposure
+  profile is derived
+  from the environment alone. Health-only staging constructs no business or authentication
+  service (including the audit recorder), registers no login handler, business route, or job,
+  and refuses startup otherwise, before the database is touched and again before jobs start.
+  Its database is pinned to revision `0001` **and** to that revision's structure: tables,
+  columns, constraints, foreign keys, indexes, and triggers, compared as SQL tokens. Only an
+  empty database is initialized; every other state is refused and left unchanged. Other
+  environments are unchanged. Cloud verification is pending; every deployment needs approval. STG-4
+  conditionally allows shipping inactive Phase 3 code only after its tests prove no business
+  migration, service, or job can run there. STG-6 remains blocking.
 - **Approved STG-1 hostname**: `ogk-server-527cb4e6.fastapicloud.dev`, exact match only.
 - **Approved exceptions** (2026-11-29, staging only, conditions in
   docs/deployment/fastapi-cloud.md): STG-1 no pinning, in a dedicated staging agent build for the
