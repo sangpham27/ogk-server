@@ -45,3 +45,8 @@ production ready.
   services, or start business jobs. Until T257 is implemented and reviewed, only M0-based builds
   are deployed. Stateful business features are not authorized.
 - **STG-6** remains blocking.
+- **M0 Foundation is closed — health-only staging** (2026-11-29), with synthetic data only
+  ([closure record](../acceptance/m0-closure.md)). This supersedes the conditional acceptance
+  above. It does not authorize production use, cloud authentication, business endpoints, or real
+  child data. The conditions in this decision still apply, T257 is not implemented, and several
+  findings remain unresolved.
