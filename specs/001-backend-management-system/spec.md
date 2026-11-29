@@ -824,7 +824,10 @@ each heading for traceability.
 - **NFR-004**: Error responses MUST NOT reveal internal details, stored data of other households, or
   whether a resource belonging to another household exists.
 - **NFR-005**: Operational logs MUST NOT contain passwords, tokens, session identifiers, keys, or
-  prohibited surveillance data.
+  prohibited surveillance data. Operational logs MUST NOT contain public, private-network, or
+  link-local client IP addresses; loopback and unspecified server bind addresses MAY appear. This
+  does not apply to authorized security audit records, which keep their encrypted source IP under
+  their own access controls.
 
 #### Privacy
 
