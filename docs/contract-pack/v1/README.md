@@ -33,3 +33,11 @@ uv run pytest tests/contract_pack
 
 A contract change requires deliberately publishing a new pack version. The drift test enforces
 this.
+
+## Revision notes
+
+- **2026-11-29**: the TLS fixtures were regenerated, so **both SPKI pins changed**. The previous
+  certificates lacked the Authority Key Identifier, Subject Key Identifier, and Key Usage
+  extensions, so clients with strict X.509 verification (the Python 3.13+ default) rejected them.
+  Take the current values from `tls/pins.json`. The contracts, examples, and golden vectors did not
+  change.

@@ -12,14 +12,14 @@
     {
       "role": "current",
       "certificate": "server-current.crt",
-      "spki_sha256_b64": "Oi63WlwHCbd1DBJRv75giis4jlWjzXqHWAkS+LOFTAw=",
-      "not_after": "2029-03-02T18:46:52+00:00"
+      "spki_sha256_b64": "oAj3qsMs6rb0aLYmo3FigqoPkaDS2EyTUCdoTvDChpI=",
+      "not_after": "2029-03-03T03:20:38+00:00"
     },
     {
       "role": "backup",
       "certificate": "server-backup.crt",
-      "spki_sha256_b64": "Y3clSjyCa+SJnu0VHqwaw96cWTRyOGBfemEnlrt9D48=",
-      "not_after": "2029-03-02T18:46:52+00:00"
+      "spki_sha256_b64": "SCDCE7jm4gpecbXLtZj6Of3ZUBhpPSF2D4DJnIhWUH0=",
+      "not_after": "2029-03-03T03:20:38+00:00"
     }
   ]
 }
