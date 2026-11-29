@@ -9,6 +9,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi[standard]>=0.115",
     "uvicorn[standard]>=0.30",
+    "anyio>=4.11",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
     "sqlalchemy>=2.0.30",
@@ -23,7 +24,11 @@ dependencies = [
 ogk = "ogk.cli:main"
 
 [dependency-groups]
+deploy = [
+    "fastapi[standard]>=0.115",
+]
 dev = [
+    "fastapi[standard]>=0.115",
     "pytest>=8.2",
     "pytest-cov>=5.0",
     "hypothesis>=6.100",
@@ -50,16 +55,23 @@ module-name = "ogk"
 line-length = 100
 target-version = "py311"
 src = ["src", "tests", "scripts"]
+# Spec Kit's own tooling is vendored, not project code.
+extend-exclude = [".specify"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "S", "BLE", "A", "C4", "SIM", "PT", "RET", "ARG", "PL", "RUF", "TID"]
 ignore = [
     "PLR0913",  # use cases legitimately take several collaborators
     "S101",     # assert is fine in tests (scoped below)
+    "N818",     # domain errors are named for the condition (NotFound, Conflict, RateLimited)
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "PLR2004", "ARG001", "ARG002"]
+"tests/**" = ["S101", "S105", "S106", "PLR2004", "ARG001", "ARG002", "ARG005"]
+# SQLAlchemy's TypeDecorator fixes these method signatures.
+"src/ogk/platform/db/types.py" = ["ARG002"]
+# SQL trigger and CHECK text is kept on one line so it can be compared with data-model.md.
+"migrations/versions/*" = ["E501"]
 "scripts/**" = ["T201"]
 
 [tool.ruff.lint.flake8-tidy-imports]
@@ -100,4 +112,4 @@ show_missing = true
 skip_covered = true
 
 [tool.fastapi]
-entrypoint = "ogk.main:app"
+entrypoint = "ogk.asgi:app"

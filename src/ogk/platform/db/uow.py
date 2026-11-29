@@ -19,6 +19,8 @@ from collections.abc import Callable, Sequence
 from types import TracebackType
 from typing import Protocol, TypeVar
 
+import anyio
+import anyio.from_thread
 from sqlalchemy import Connection, Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -42,10 +44,22 @@ class CommitDispatcher(Protocol):
     def dispatch(self, callbacks: Sequence[Callable[[], None]]) -> None: ...
 
 
-class InlineDispatcher:
-    """Runs callbacks in the committing thread. Event-loop dispatch is added with the gateway."""
+class EventLoopDispatcher:
+    """Runs callbacks on the event loop when committing from an anyio worker thread.
+
+    REST handlers and WebSocket use cases commit in the thread pool, while the WebSocket registry
+    belongs to the event loop (research R-06). Outside a worker thread (CLI, tests, jobs started
+    synchronously) callbacks run inline. Callbacks must not block.
+    """
 
     def dispatch(self, callbacks: Sequence[Callable[[], None]]) -> None:
+        try:
+            anyio.from_thread.run_sync(self._run, callbacks)
+        except anyio.NoEventLoopError:
+            self._run(callbacks)
+
+    @staticmethod
+    def _run(callbacks: Sequence[Callable[[], None]]) -> None:
         for callback in callbacks:
             try:
                 callback()
@@ -101,7 +115,8 @@ class UnitOfWork:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        assert self._connection is not None and self._session is not None  # noqa: S101 - invariant
+        if self._connection is None or self._session is None:
+            raise RuntimeError("unit of work is not active")
         committed = False
         try:
             if exc_type is None:
@@ -133,7 +148,7 @@ class UnitOfWorkFactory:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.engine = engine
-        self.dispatcher: CommitDispatcher = dispatcher or InlineDispatcher()
+        self.dispatcher: CommitDispatcher = dispatcher or EventLoopDispatcher()
         self._delays = tuple(retry_delays)
         self._sleep = sleep
 

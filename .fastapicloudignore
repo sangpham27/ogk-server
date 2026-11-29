@@ -1,0 +1,27 @@
+# FastAPI Cloud upload filter: DENY BY DEFAULT. Only what the application needs at runtime is
+# uploaded, so a new local folder is excluded unless it is added here on purpose.
+# Verified by tests/unit/test_cloud_upload_filter.py using the CLI's own file walker.
+/*
+!/pyproject.toml
+!/uv.lock
+!/README.md
+!/.python-version
+!/alembic.ini
+!/migrations/
+!/src/
+
+# Never upload secrets, keys, or local data, even from inside an allowed folder.
+# (The CLI itself also always skips `.env`, `.env.*`, `.venv`, and `__pycache__`.)
+.env
+.env.*
+*.env
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.sqlite3
+*.sqlite3-*
+*.db
+*.log
+__pycache__/

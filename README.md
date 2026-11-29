@@ -47,11 +47,30 @@ uv run python scripts/check_traceability.py --mode milestone
 - **Traceability**: each test declares the requirements it verifies with `@pytest.mark.req("FR-001")`.
 - **Coverage**: ≥ 80 % applies to implemented packages and to all of `src/ogk` at release.
 
+## Environments and entrypoints
+
+| `OGK_ENV` | Entrypoint | Transport | Use |
+|---|---|---|---|
+| `development` | `ogk serve`, or `ogk.asgi:app` (`fastapi dev`) | loopback plaintext, or TLS | local work |
+| `testing` | tests only | n/a | automated tests |
+| `staging` | `ogk.asgi:app` on FastAPI Cloud | TLS ends at the platform | integration and demos, **synthetic data only** |
+| `production` | **`ogk serve` only** (Docker `ENTRYPOINT`) | TLS 1.2+ in the application, pinned | real deployment |
+
+`ogk.asgi:app` accepts only an explicit `development` or `staging`. Staging also needs
+`OGK_DEPLOYMENT_MODE=cloud`, `OGK_TLS_MODE=managed`, `OGK_ALLOWED_HOSTS`, and `stg-` labelled
+keys; those settings are rejected everywhere else. Copy `.env.staging.example` for staging and
+`.env.example` for development.
+
+**FastAPI Cloud staging** serves **only the health endpoints** and is not production. Variables,
+secrets, deployment, verification, rollback, and the approved staging-only exceptions are in
+[docs/deployment/fastapi-cloud.md](docs/deployment/fastapi-cloud.md).
+
 ## Dependencies and their purpose
 
 | Package | Purpose |
 |---|---|
 | fastapi, uvicorn[standard] | HTTP and WebSocket API server |
+| anyio | Hands post-commit callbacks from worker threads to the event loop (research R-06) |
 | pydantic, pydantic-settings | Request and response schemas; configuration validated at startup |
 | sqlalchemy, alembic | Persistence (SQLite WAL) and schema migrations |
 | argon2-cffi | Argon2id password hashing |

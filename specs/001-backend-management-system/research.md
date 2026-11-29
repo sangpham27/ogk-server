@@ -272,7 +272,7 @@ items that need *team confirmation* (not blockers) are collected in §9.
     - `children.display_name`;
     - `source_ip` in audit and security records.
 
-    The ciphertext format is `version(1B) | key_id(1B) | nonce(12B) | ciphertext+tag`. The column
+    The ciphertext format is `version(1B) | key_id_len(1B) | key_id | nonce(12B) | ciphertext+tag`. The column
     name is used as associated data (AAD), which prevents swapping ciphertexts between columns.
   - **Blind index** for login lookup: `users.email_index = HMAC-SHA256(index_key, lower(email))`,
     unique.
@@ -892,6 +892,16 @@ responses would mean storing plaintext secrets.
     tagged test, which may be red. `pending` requirements are listed as pending.
   - `--mode release` (T256): 100 % of mandatory requirements are done and verified. Only the
     `external` items may remain `pending`, and they are listed in the release checklist.
+- `scripts/check_performance.py` has the same two modes, over the requirements listed in
+  `tests/traceability/performance_gate.yml`:
+  - `milestone` (nightly): a performance test is mandatory once its story is `done` or its task is
+    ticked. Before that, having none is `NOT_APPLICABLE`.
+  - `--mode release` (release tags): every listed test is mandatory and its task must be ticked;
+    `NOT_APPLICABLE` is impossible.
+
+  In both modes, performance tests that exist must execute and pass: failures, errors, skips,
+  expected failures, and unmarked tests under `tests/perf` fail the gate. A passing gate shows that
+  the tests ran and passed, not that they assert the right targets.
 - **Coverage**: the ≥ 80 % threshold applies to the packages of `done` stories plus `platform` and
   `shared`, starting at M1. At release it applies to all of `src/ogk`.
 - **Checkpoints**: a story checkpoint passes when its manifest entry is `done`, it has zero `red`
@@ -1034,7 +1044,44 @@ mandatory.
   - Foundational (M0);
   - US1 complete (M1a);
   - US2 in progress, about 65 %, completing in early week 8.
+  - **Update accepted 2026-11-29:** adding the 6 h staging safeguard task T257 (R-38) makes the
+    estimate 668 h. The week-7 increment now reaches **T089** (about 55 % of US2), after T257.
+    Final release readiness is about week 20.
 - No mandatory requirement is removed or deferred beyond the extended date.
+
+---
+
+## 6c. Managed-Cloud Staging (ACCEPTED for staging only, 2026-11-29)
+
+### R-38 (ADR-0021) FastAPI Cloud staging environment. ACCEPTED with staging-only limitations
+
+- **Project-owner decision**: FastAPI Cloud hosts staging, for integration testing and
+  demonstrations with synthetic data. SQLite remains.
+- **Design**: an additional environment, `staging`, valid only with `OGK_DEPLOYMENT_MODE=cloud`
+  and `OGK_TLS_MODE=managed`, served by `ogk.asgi:app` through the shared `create_app`. It adds a
+  managed-edge transport policy (named hosts, refusal of reported plaintext, HSTS), a health-only
+  route gate, startup migration (no pre-start step is documented), and `stg-` key ids. Production
+  keeps all its rules and now also refuses the public Contract Pack signing key, non-production
+  key labels, wildcard CORS origins, and wildcard trusted proxies.
+- **Approved scope**: the M0 health endpoints (and API docs only if explicitly enabled; off by
+  default). Any other route refuses startup and is not served. The gate does not cover
+  migrations or jobs. Option A (docs/deployment/option-a-staging-composition.md; architecture
+  approved 2026-11-29, task T257, not implemented) adds an approved staging revision, initially
+  `0001`, and health-only composition. Until it is implemented and reviewed, only M0-based builds
+  are deployed. STG-4 conditionally allows shipping inactive Phase 3 code only after its tests
+  prove no business migration, service, or job can run there. STG-6 remains blocking.
+- **Approved STG-1 hostname**: `ogk-server-527cb4e6.fastapicloud.dev`, exact match only.
+- **Approved exceptions** (2026-11-29, staging only, conditions in
+  docs/deployment/fastapi-cloud.md): STG-1 no pinning, in a dedicated staging agent build for the
+  approved hostname only; STG-2 managed TLS; STG-3 disposable SQLite; STG-4 overlapping
+  instances, M0 health testing only, to be reassessed before stateful features; STG-5 scale to
+  zero; STG-6 unverified client IPs, M0 health only, authentication blocked until trusted proxy
+  handling is verified or an approved alternative exists; STG-7 synthetic data only. They are
+  exceptions to R-02, R-13, NFR-001, NFR-002, and Constitution V, VI, VII, IX, XI, XII, and XIV.
+- **Not changed**: the constitution, spec requirements, and agent contracts. This acceptance is not
+  evidence of production readiness.
+- **Alternatives considered**: another hosting provider (excluded by the project owner);
+  accepting forwarded headers as proof of HTTPS (rejected: unverifiable).
 
 ---
 

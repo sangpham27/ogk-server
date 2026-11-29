@@ -18,6 +18,8 @@ FORMAT_VERSION = 1
 NONCE_BYTES = 12
 KEY_BYTES = 32
 MAX_KEY_ID_LEN = 255
+HEADER_BYTES = 2  # version byte + key-id length byte
+TAG_BYTES = 16
 
 
 class CipherError(Exception):
@@ -65,11 +67,11 @@ class FieldCipher:
 
     @staticmethod
     def _split(blob: bytes) -> tuple[str, bytes, bytes]:
-        if len(blob) < 2 or blob[0] != FORMAT_VERSION:
+        if len(blob) < HEADER_BYTES or blob[0] != FORMAT_VERSION:
             raise CipherError("unsupported ciphertext format")
         id_len = blob[1]
-        start = 2 + id_len
-        if len(blob) < start + NONCE_BYTES + 16:
+        start = HEADER_BYTES + id_len
+        if len(blob) < start + NONCE_BYTES + TAG_BYTES:
             raise CipherError("truncated ciphertext")
-        key_id = blob[2:start].decode("ascii", errors="strict")
+        key_id = blob[HEADER_BYTES:start].decode("ascii", errors="strict")
         return key_id, blob[start : start + NONCE_BYTES], blob[start + NONCE_BYTES :]

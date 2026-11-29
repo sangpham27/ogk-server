@@ -15,6 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
+    env:
+      # `uv run` follows .python-version unless told otherwise, so pin every uv command to the leg.
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
@@ -22,6 +25,14 @@ jobs:
           enable-cache: true
       - name: Install
         run: uv sync --frozen --python ${{ matrix.python-version }}
+      - name: Verify interpreter
+        run: |
+          uv run python - <<'PY'
+          import os, platform, sys
+          want, got = os.environ["UV_PYTHON"], platform.python_version()
+          print(f"CI interpreter: expected Python {want}, running {got} ({sys.executable})")
+          sys.exit(0 if got.startswith(f"{want}.") else 1)
+          PY
       - name: Ruff
         run: |
           uv run ruff check .
@@ -46,7 +57,12 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
       - name: Dependency vulnerability audit
-        run: uvx pip-audit --strict --requirement <(uv export --frozen --no-dev --no-hashes)
+        # Resolved runtime dependencies, with hashes, without the project itself. A file rather
+        # than process substitution: a failed export would otherwise audit nothing and pass.
+        run: |
+          uv export --frozen --no-dev --no-emit-project --quiet \
+            --output-file "$RUNNER_TEMP/requirements-audit.txt"
+          uvx pip-audit --strict --requirement "$RUNNER_TEMP/requirements-audit.txt"
 
   release-gate:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -62,6 +78,9 @@ jobs:
         run: uv run pytest -m "not perf and not e2e_agent"
       - name: Traceability (release mode, 100 % mandatory)
         run: uv run python scripts/check_traceability.py --mode release
+      # Every listed performance requirement must be delivered, completed, executed, and passing.
+      - name: Performance gate (release mode)
+        run: uv run python scripts/check_performance.py --mode release
 
   docker:
     runs-on: ubuntu-latest
@@ -77,7 +96,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --frozen
-      - name: Performance suite (records measurements; targets are acceptance targets)
-        run: uv run pytest -m perf
+      # NOT_APPLICABLE until a milestone requires performance tests; afterwards missing tests
+      # fail. Tests that exist must always run and pass (tests/traceability/performance_gate.yml).
+      - name: Performance gate (milestone-aware; targets are acceptance targets)
+        run: uv run python scripts/check_performance.py
       - name: Full suite (random order via pytest-randomly; seed printed in the log)
         run: uv run pytest -m "not e2e_agent and not perf"

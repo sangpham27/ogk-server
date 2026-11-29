@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 import pytest
 from fastapi import Depends, FastAPI, Header, Request
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -67,8 +68,6 @@ def make_app(trusted: list[str] | None = None) -> FastAPI:
         if key in STORE:
             stored_hash, resource = STORE[key]
             check_replay(stored_hash, digest)
-            from fastapi.responses import JSONResponse
-
             return JSONResponse(resource, status_code=200, headers={REPLAY_HEADER: "true"})
         STORE[key] = (digest, {"id": str(uuid.uuid4()), **body})
         return STORE[key][1]

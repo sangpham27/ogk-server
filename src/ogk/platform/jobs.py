@@ -137,9 +137,7 @@ class JobRunner:
             job.token.cancel()
         for task in self._tasks:
             task.cancel()
-        for task in self._tasks:
-            try:
-                await task
-            except (asyncio.CancelledError, Exception):  # noqa: PERF203 - shutdown path
-                pass
+        # return_exceptions: a cancelled or already-failed loop must not abort shutdown
+        # (job failures are logged where they happen).
+        await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks = []

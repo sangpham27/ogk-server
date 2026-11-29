@@ -50,7 +50,9 @@ def test_second_instance_cannot_acquire_the_lock(tmp_path: Path) -> None:
             "    sys.exit(e.exit_code)\n"
             "sys.exit(0)\n"
         )
-        result = subprocess.run([sys.executable, "-c", probe], check=False, timeout=60)
+        result = subprocess.run(  # noqa: S603 - fixed interpreter and generated probe
+            [sys.executable, "-c", probe], check=False, timeout=60
+        )
         assert result.returncode == 78
 
 

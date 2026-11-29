@@ -102,8 +102,8 @@ checkpoint passes.
 
 ### Tests (RED)
 
-- [ ] T018 [P] Write Settings validation tests: missing or malformed keys, `OGK_ENV` values, production without TLS material, worker settings. Target: tests/unit/platform/test_config.py. Deps: T002. ~2h
-- [ ] T019 [P] Write security primitive tests:
+- [X] T018 [P] Write Settings validation tests: missing or malformed keys, `OGK_ENV` values, production without TLS material, worker settings. Target: tests/unit/platform/test_config.py. Deps: T002. ~2h
+- [X] T019 [P] Write security primitive tests:
   - AES-GCM: AAD binding, key-id rotation, tamper detection;
   - HMAC blind index;
   - 256-bit token generation;
@@ -111,15 +111,15 @@ checkpoint passes.
   - Argon2id parameters and rehash.
 
   Target: tests/unit/platform/test_security_primitives.py. Deps: T002. ~3h
-- [ ] T020 [P] Write JSON log and redaction tests: password, token, cookie, authorization, csrf, subject, key, and fingerprint values are never emitted, and bodies and query strings are never logged. Target: tests/unit/platform/test_logging_redaction.py. Deps: T002. ~2h
-- [ ] T021 [P] Write DB and UoW tests:
+- [X] T020 [P] Write JSON log and redaction tests: password, token, cookie, authorization, csrf, subject, key, and fingerprint values are never emitted, and bodies and query strings are never logged. Target: tests/unit/platform/test_logging_redaction.py. Deps: T002. ~2h
+- [X] T021 [P] Write DB and UoW tests:
   - pragmas (WAL, `foreign_keys`, `synchronous=FULL`, `busy_timeout`) and the startup FK self-check;
   - `BEGIN IMMEDIATE` commit and rollback;
   - `on_commit` runs only after commit;
   - bounded `SQLITE_BUSY` retry ending in 503 `DATABASE_BUSY`.
 
   Target: tests/integration/platform/test_db_uow.py. Deps: T002. ~3h
-- [ ] T022 [P] Write single-instance guard tests (research R-02, R-32):
+- [X] T022 [P] Write single-instance guard tests (research R-02, R-32):
   - `WEB_CONCURRENCY=2` and `OGK_WORKERS=2` exit with code 78 in `production` and `development`;
   - a second process failing to acquire `ogk.instance.lock` exits with code 78;
   - the lock is released after shutdown;
@@ -127,7 +127,7 @@ checkpoint passes.
   - an existing `restore-pending` marker refuses startup.
 
   Target: tests/integration/platform/test_instance_guard.py. Deps: T002. ~3h
-- [ ] T023 [P] Write web primitive tests:
+- [X] T023 [P] Write web primitive tests:
   - `ErrorResponse` carries `request_id` and never echoes values;
   - 422 responses carry field paths;
   - a 1 MiB body produces 413;
@@ -136,36 +136,36 @@ checkpoint passes.
   - the idempotency helper: replay returns 200 with `Idempotent-Replayed`, and a body mismatch returns 422 `IDEMPOTENCY_KEY_REUSED` (R-31).
 
   Target: tests/unit/platform/test_web_primitives.py. Deps: T002. ~3h
-- [ ] T024 [P] Write shared value object tests: the `OwnerScope` variants, IANA `TimeZone` validation, `UtcInstant`, `LocalDate`. Target: tests/unit/shared/test_value_objects.py. Deps: T002. ~2h
-- [ ] T025 [P] Write auth guard tests: each route family accepts exactly one principal kind, access is denied by default, the role guard works, and CSRF comparison is constant-time. Target: tests/unit/platform/test_auth_guards.py. Deps: T002. ~2h
-- [ ] T026 [P] Write tests for the sliding-window rate limiter (trusted-proxy handling) and the job runner (an overlapping run is a no-op, lease expiry, safe-point cancellation). Target: tests/unit/platform/test_ratelimit_jobs.py. Deps: T002. ~2h
-- [ ] T027 [P] Write audit foundation tests:
+- [X] T024 [P] Write shared value object tests: the `OwnerScope` variants, IANA `TimeZone` validation, `UtcInstant`, `LocalDate`. Target: tests/unit/shared/test_value_objects.py. Deps: T002. ~2h
+- [X] T025 [P] Write auth guard tests: each route family accepts exactly one principal kind, access is denied by default, the role guard works, and CSRF comparison is constant-time. Target: tests/unit/platform/test_auth_guards.py. Deps: T002. ~2h
+- [X] T026 [P] Write tests for the sliding-window rate limiter (trusted-proxy handling) and the job runner (an overlapping run is a no-op, lease expiry, safe-point cancellation). Target: tests/unit/platform/test_ratelimit_jobs.py. Deps: T002. ~2h
+- [X] T027 [P] Write audit foundation tests:
   - a per-household hash chain;
   - `record_*` participates in the caller's UoW (a rollback removes both the business write and the audit row);
   - the hash covers plaintext values, and a non-`SYSTEM` record without a source IP is rejected (C1);
   - triggers abort UPDATE and DELETE on audit tables, except a delete while the owner is `PURGING`.
 
   Target: tests/integration/audit/test_atomic_audit.py. Deps: T002. ~3h
-- [ ] T028 [P] Write TLS context tests: minimum `TLSv1_2`, and `production` without a certificate or key refuses to start (NFR-001). Target: tests/security/test_tls_config.py. Deps: T002. ~1h
-- [ ] T029 [P] Write `ogk keys generate` tests: refuses `OGK_ENV=production`, never overwrites existing values without `--force`, and emits valid key material with key ids (research R-36). Target: tests/unit/platform/test_keys_cli.py. Deps: T002. ~1h
+- [X] T028 [P] Write TLS context tests: minimum `TLSv1_2`, and `production` without a certificate or key refuses to start (NFR-001). Target: tests/security/test_tls_config.py. Deps: T002. ~1h
+- [X] T029 [P] Write `ogk keys generate` tests: refuses `OGK_ENV=production`, never overwrites existing values without `--force`, and emits valid key material with key ids (research R-36). Target: tests/unit/platform/test_keys_cli.py. Deps: T002. ~1h
 
 ### Implementation (GREEN)
 
-- [ ] T030 Implement Settings with pydantic-settings, validated at startup, to pass T018. Target: src/ogk/platform/config.py. Deps: T004, T018. ~3h
-- [ ] T031 [P] Implement the `Clock` and `IdGenerator` ports with system and fake implementations, used by every later test. Target: src/ogk/platform/clock.py and src/ogk/platform/ids.py. Deps: T004. ~1h
-- [ ] T032 [P] Implement the security primitives: AES-GCM cipher, HMAC index, token generator, Ed25519 signer, Argon2id hasher. Must pass T019. Target: src/ogk/platform/security/. Deps: T004, T019. ~6h
-- [ ] T033 [P] Implement the JSON formatter and redaction filter to pass T020. Target: src/ogk/platform/logging.py. Deps: T004, T020. ~3h
-- [ ] T034 [P] Implement the shared value objects and the `DomainError` hierarchy to pass T024. Target: src/ogk/shared/domain/. Deps: T004, T024. ~3h
-- [ ] T035 Implement the engine and session factory, the pragmas and startup FK self-check, the `UtcInstant`, `Uuid`, and `LocalDate` TypeDecorators, and a declarative base with naming conventions (part of T021). Target: src/ogk/platform/db/. Deps: T021, T030. ~4h
-- [ ] T036 Implement the UnitOfWork (ADR-0005): `BEGIN IMMEDIATE`, `on_commit` callbacks dispatched to the event loop through anyio, and a bounded busy retry. Must pass T021. Target: src/ogk/platform/db/uow.py. Deps: T035. ~4h
-- [ ] T037 Configure the Alembic environment: batch mode for SQLite, naming conventions, and a migration lock. Target: migrations/env.py and alembic.ini. Deps: T035. ~2h
-- [ ] T038 Implement the web primitives to pass T023: error handlers, request-id and logging middleware (replacing Uvicorn's access log), the body limit, cursor pagination, the idempotency key and request-hash helper, and the `RequestContext` (request id, trusted client IP, principal) from which use cases build an `AuditContext` (C1). Target: src/ogk/platform/web/. Deps: T023, T033, T034. ~5h
-- [ ] T039 Implement authorization infrastructure to pass T025: principal types, the `PrincipalResolver` port (session, device, and child-view resolvers are registered later), route-family and role guards, and the CSRF verifier. Target: src/ogk/platform/web/auth_guards.py and src/ogk/platform/web/csrf.py. Deps: T025, T038. ~4h
-- [ ] T040 [P] Implement the in-memory sliding-window rate limiter keyed by trusted client IP, to pass T026. Target: src/ogk/platform/ratelimit.py. Deps: T026, T030. ~2h
-- [ ] T041 Implement the periodic job runner (asyncio tasks, execution in the thread pool, `job_leases`) to pass T026. Target: src/ogk/platform/jobs.py. Deps: T026, T036. ~3h
-- [ ] T042 [P] Implement the single-instance guard to pass T022: worker-count check, exclusive `fcntl`/`msvcrt` lock on `<data dir>/ogk.instance.lock`, exit code 78, the testing exemption, and the `restore-pending` marker check. Target: src/ogk/platform/instance.py. Deps: T022, T030. ~3h
-- [ ] T043 [P] Implement the TLS `SSLContext` builder (minimum TLS 1.2, modern ciphers) used by `ogk serve`, to pass T028. Target: src/ogk/platform/security/tls.py. Deps: T028, T032. ~2h
-- [ ] T044 Write migration `0001_identity_audit`. Target: migrations/versions/0001_identity_audit.py. Deps: T037, T027. ~5h
+- [X] T030 Implement Settings with pydantic-settings, validated at startup, to pass T018. Target: src/ogk/platform/config.py. Deps: T004, T018. ~3h
+- [X] T031 [P] Implement the `Clock` and `IdGenerator` ports with system and fake implementations, used by every later test. Target: src/ogk/platform/clock.py and src/ogk/platform/ids.py. Deps: T004. ~1h
+- [X] T032 [P] Implement the security primitives: AES-GCM cipher, HMAC index, token generator, Ed25519 signer, Argon2id hasher. Must pass T019. Target: src/ogk/platform/security/. Deps: T004, T019. ~6h
+- [X] T033 [P] Implement the JSON formatter and redaction filter to pass T020. Target: src/ogk/platform/logging.py. Deps: T004, T020. ~3h
+- [X] T034 [P] Implement the shared value objects and the `DomainError` hierarchy to pass T024. Target: src/ogk/shared/domain/. Deps: T004, T024. ~3h
+- [X] T035 Implement the engine and session factory, the pragmas and startup FK self-check, the `UtcInstant`, `Uuid`, and `LocalDate` TypeDecorators, and a declarative base with naming conventions (part of T021). Target: src/ogk/platform/db/. Deps: T021, T030. ~4h
+- [X] T036 Implement the UnitOfWork (ADR-0005): `BEGIN IMMEDIATE`, `on_commit` callbacks dispatched to the event loop through anyio, and a bounded busy retry. Must pass T021. Target: src/ogk/platform/db/uow.py. Deps: T035. ~4h
+- [X] T037 Configure the Alembic environment: batch mode for SQLite, naming conventions, and a migration lock. Target: migrations/env.py and alembic.ini. Deps: T035. ~2h
+- [X] T038 Implement the web primitives to pass T023: error handlers, request-id and logging middleware (replacing Uvicorn's access log), the body limit, cursor pagination, the idempotency key and request-hash helper, and the `RequestContext` (request id, trusted client IP, principal) from which use cases build an `AuditContext` (C1). Target: src/ogk/platform/web/. Deps: T023, T033, T034. ~5h
+- [X] T039 Implement authorization infrastructure to pass T025: principal types, the `PrincipalResolver` port (session, device, and child-view resolvers are registered later), route-family and role guards, and the CSRF verifier. Target: src/ogk/platform/web/auth_guards.py and src/ogk/platform/web/csrf.py. Deps: T025, T038. ~4h
+- [X] T040 [P] Implement the in-memory sliding-window rate limiter keyed by trusted client IP, to pass T026. Target: src/ogk/platform/ratelimit.py. Deps: T026, T030. ~2h
+- [X] T041 Implement the periodic job runner (asyncio tasks, execution in the thread pool, `job_leases`) to pass T026. Target: src/ogk/platform/jobs.py. Deps: T026, T036. ~3h
+- [X] T042 [P] Implement the single-instance guard to pass T022: worker-count check, exclusive `fcntl`/`msvcrt` lock on `<data dir>/ogk.instance.lock`, exit code 78, the testing exemption, and the `restore-pending` marker check. Target: src/ogk/platform/instance.py. Deps: T022, T030. ~3h
+- [X] T043 [P] Implement the TLS `SSLContext` builder (minimum TLS 1.2, modern ciphers) used by `ogk serve`, to pass T028. Target: src/ogk/platform/security/tls.py. Deps: T028, T032. ~2h
+- [X] T044 Write migration `0001_identity_audit`. Target: migrations/versions/0001_identity_audit.py. Deps: T037, T027. ~5h
   - **Fields** (data-model.md):
     - `users.id`, `users.role`, `users.email_index`, `users.email_enc`, `users.display_name_enc`, `users.password_hash`, `users.must_change_password`, `users.temp_password_expires_at`, `users.status`, `users.failed_login_count`, `users.locked_until`, `users.password_changed_at`, `users.created_by_user_id`, `users.version`;
     - `sessions.user_id`, `sessions.token_hash`, `sessions.csrf_token_hash`, `sessions.expires_at`, `sessions.revoked_at`, `sessions.password_change_only`;
@@ -175,17 +175,17 @@ checkpoint passes.
     - `job_leases.name`, `job_leases.owner`, `job_leases.lease_until`.
   - **Triggers**: UPDATE aborts on all three audit tables; DELETE on `policy_audit_records` requires the owner to be `PURGING`; deletes on admin audit and security events are limited to the retention window; security events may only have `user_id` or `device_id` set to NULL.
   - **Narrowed for this revision**: the `security_events.device_id` FK is added in T088, which must re-create these triggers (M2).
-- [ ] T045 Implement the audit foundation to pass T027 (ADR-0005):
+- [X] T045 Implement the audit foundation to pass T027 (ADR-0005):
   - domain: `PolicyAuditRecord`, `AdminAuditRecord`, `SecurityEvent`, `HashChain`;
   - SQLAlchemy models and repositories;
   - the transactional `public.py` API: `record_policy_change`, `record_admin_action`, `record_security_event`. Each takes an `AuditContext` (actor, role, trusted source IP), and the hash covers plaintext values (R-14).
 
   Target: src/ogk/modules/audit/. Deps: T044, T036, T032. ~5h
-- [ ] T046 [P] Write health endpoint tests (FR-086): `live` and `ready` work, the response is only `{status}`, and an unreachable DB or a migration head mismatch produces 503. Target: tests/api/platform/test_health.py. Deps: T002. ~1h
-- [ ] T047 Implement the app factory and lifespan (instance guard, engine, job runner, connection-registry slot, graceful shutdown, the docs-exposure flag), the composition-root skeleton, and the CLI commands `serve` (TLS through T043, `--workers 1`) and `maintenance run <job>`. Target: src/ogk/main.py, src/ogk/bootstrap.py, src/ogk/cli.py. Deps: T036, T038, T039, T041, T042, T043. ~5h
-- [ ] T048 Implement `ogk keys generate` to pass T029. Target: src/ogk/platform/security/keys_cli.py and src/ogk/cli.py. Deps: T029, T047, T032. ~2h
-- [ ] T049 Implement the health endpoints to pass T046. Target: src/ogk/platform/health.py. Deps: T046, T047. ~2h
-- [ ] T050 Implement the test infrastructure:
+- [X] T046 [P] Write health endpoint tests (FR-086): `live` and `ready` work, the response is only `{status}`, and an unreachable DB or a migration head mismatch produces 503. Target: tests/api/platform/test_health.py. Deps: T002. ~1h
+- [X] T047 Implement the app factory and lifespan (instance guard, engine, job runner, connection-registry slot, graceful shutdown, the docs-exposure flag), the composition-root skeleton, and the CLI commands `serve` (TLS through T043, `--workers 1`) and `maintenance run <job>`. Target: src/ogk/main.py, src/ogk/bootstrap.py, src/ogk/cli.py. Deps: T036, T038, T039, T041, T042, T043. ~5h
+- [X] T048 Implement `ogk keys generate` to pass T029. Target: src/ogk/platform/security/keys_cli.py and src/ogk/cli.py. Deps: T029, T047, T032. ~2h
+- [X] T049 Implement the health endpoints to pass T046. Target: src/ogk/platform/health.py. Deps: T046, T047. ~2h
+- [X] T050 Implement the test infrastructure:
   - a temporary SQLite file per module, migrated once and copied for each test;
   - FakeClock and id fixtures;
   - app and client factories (`OGK_ENV=testing`) using an `https://testserver` base URL, so `Secure` cookies are sent (L3);
@@ -194,10 +194,10 @@ checkpoint passes.
   - `req` marker enforcement.
 
   Target: tests/conftest.py. Deps: T037, T047. ~4h
-- [ ] T051 Implement the contract-test harness: load contracts/openapi.yaml, validate response bodies against component schemas with `jsonschema`, and provide `assert_error(code)`. Target: tests/api/conftest.py. Deps: T050. ~3h
-- [ ] T052 [P] Write the schema-at-head test: at migration head, every trigger, CHECK, UNIQUE, and FK listed in data-model.md exists. It is extended whenever a migration task lands (T066, T088, T107, T135, T146, T161). Target: tests/integration/platform/test_schema_at_head.py. Deps: T050. ~2h
-- [ ] T053 [P] Write the bootstrap wiring test: every port declared in a module's `application/ports.py` is bound exactly once in `bootstrap.py` (R-33). Target: tests/integration/test_bootstrap_wiring.py. Deps: T050. ~1h
-- [ ] T054 [P] Implement the progressive traceability checker and its manifest (research R-34):
+- [X] T051 Implement the contract-test harness: load contracts/openapi.yaml, validate response bodies against component schemas with `jsonschema`, and provide `assert_error(code)`. Target: tests/api/conftest.py. Deps: T050. ~3h
+- [X] T052 [P] Write the schema-at-head test: at migration head, every trigger, CHECK, UNIQUE, and FK listed in data-model.md exists. It is extended whenever a migration task lands (T066, T088, T107, T135, T146, T161). Target: tests/integration/platform/test_schema_at_head.py. Deps: T050. ~2h
+- [X] T053 [P] Write the bootstrap wiring test: every port declared in a module's `application/ports.py` is bound exactly once in `bootstrap.py` (R-33). Target: tests/integration/test_bootstrap_wiring.py. Deps: T050. ~1h
+- [X] T054 [P] Implement the progressive traceability checker and its manifest (research R-34):
   - `--mode milestone`: every requirement of a `done` story needs a passing, non-`red` test tagged `req(...)`; `in_progress` stories may use tagged `red` tests; `pending` requirements are listed;
   - `--mode release`: 100 % of mandatory requirements; only `external` items may stay pending;
   - the manifest starts with every story `pending`.
@@ -205,6 +205,29 @@ checkpoint passes.
   Target: scripts/check_traceability.py and tests/traceability/manifest.yml. Deps: T002. ~4h
 
 **Checkpoint (M0)**: the app boots, the guard refuses more than one worker, the audit foundation is atomic, `ogk keys generate` works, and the milestone-mode gates are green. RED tests may exist only for the active story.
+
+---
+
+## Post-M0 gate: Cloud staging safeguards (Option A, approved 2026-11-29)
+
+**Goal**: cloud health-only staging cannot execute business migrations, initialize business
+services, or start business jobs, even when Phase 3 code is part of the build (research R-38,
+ADR-0021). **Start only after M0 is closed** (an actual GitHub Actions run passes). **Finish and
+have it reviewed before T066.** Until then, only M0-based builds may be deployed to cloud staging.
+This is not a user story and enables no business feature.
+
+- [ ] T257 Make cloud health-only staging fail closed, following docs/deployment/option-a-staging-composition.md. Write the regression tests first and confirm they fail for the intended reason, then implement inside the existing application factory:
+  - staging composes only the approved health routes: no business services, authentication handlers (principal resolvers), or background jobs; the request-level health-only allowlist stays;
+  - startup refuses unexpected routes, services, resolvers, jobs, or database revisions;
+  - staging uses an explicitly approved database revision, initially `0001`, and never migrates to the latest schema: an empty database is initialized to that revision only, an existing database at any other revision is refused, nothing is ever downgraded, and readiness checks the approved revision;
+  - local development, testing, and production keep full composition and the schema-at-head requirement;
+  - the tests show that, with a later revision, a business service, and a business job present, staging runs none of them (the STG-4 condition).
+
+  Target: tests/integration/platform/test_staging_composition.py, src/ogk/platform/config.py, src/ogk/platform/db/migrate.py, src/ogk/platform/health.py, src/ogk/main.py, src/ogk/bootstrap.py, and src/ogk/asgi.py. Deps: T044, T047, T049, T054. ~6h
+
+**Checkpoint (staging safeguards)**: T257 passes every quality gate and has been reviewed. It does
+not authorize deploying stateful business features (STG-4), and STG-6 still blocks authentication,
+IP-based rate limiting, and business audit operations on cloud staging.
 
 ---
 
@@ -262,7 +285,7 @@ US1.1 – US1.10.
 
 ### Implementation (GREEN)
 
-- [ ] T066 [US1] Write migration `0002_households` for data-model.md children.parent_id, children.display_name_enc, children.age_band, children.time_zone, children.idempotency_key, children.request_hash, children.version, plus UQ `(id, parent_id)`. Target: migrations/versions/0002_households.py. Deps: T044. ~2h
+- [ ] T066 [US1] Write migration `0002_households` for data-model.md children.parent_id, children.display_name_enc, children.age_band, children.time_zone, children.idempotency_key, children.request_hash, children.version, plus UQ `(id, parent_id)`. Target: migrations/versions/0002_households.py. Deps: T044, T257. ~2h
 - [ ] T067 [P] [US1] Implement the identity domain to pass T060: the User aggregate and the `EmailAddress`, `Password`, and `Role` value objects, lockout rules, and errors. Target: src/ogk/modules/identity/domain/. Deps: T060, T034. ~4h
 - [ ] T068 [US1] Implement identity infrastructure: user and session models and repositories, encrypted `users.email_enc` and `users.display_name_enc`, and the `users.email_index` blind index (data-model.md). Must pass T065. Target: src/ogk/modules/identity/infrastructure/. Deps: T067, T044, T032. ~4h
 - [ ] T069 [US1] Implement identity use cases to pass T057, T058, T062, T063:
@@ -902,7 +925,7 @@ days; and no admin access to household data.
 ```mermaid
 flowchart LR
   P1[Setup] --> P2[Foundational]
-  P2 --> US1 --> US2 --> US3
+  P2 --> SG[Staging safeguards T257] --> US1 --> US2 --> US3
   US3 --> US4 --> US5
   US3 --> US6
   US4 --> US6
@@ -922,8 +945,10 @@ flowchart LR
   US11 --> F
 ```
 
-The ID order is a valid execution order. Every `Deps:` entry points to a lower ID, so there are no
-cycles.
+The ID order is a valid execution order with **one exception**. T257 was added after the plan was
+approved: it runs after M0 closure and before T066. `T066 → T257` is the only dependency on a higher
+ID. The graph was checked on 2026-11-29: no unknown dependency and no cycle. The T055 – T065 RED
+tests do not depend on T257.
 
 ### Early foundations pulled ahead of their stories (dependency-ordering rule)
 
@@ -943,11 +968,11 @@ cycles.
 
 ### Critical path
 
-- **Technical dependency chain** (the longest effort-weighted chain of explicit `Deps:`): T001 → T002 → T018 → T030 → T035 → T037 → T044 → T066 → T088 → T107 → T109 → T110 → T148 → T150 → T216 → T217 → T240 → T248 → T249 → T253 → T256. That is **74 h**.
-- **For one developer, elapsed time is bound by total effort (662 h), not by this chain.** The
+- **Technical dependency chain** (the longest effort-weighted chain of explicit `Deps:`): T001 → T002 → T018 → T030 → T035 → T036 → T041 → T047 → T049 → T257 → T066 → T088 → T107 → T109 → T110 → T148 → T150 → T216 → T217 → T240 → T248 → T249 → T253 → T256. That is **87 h**. It was 74 h before T257, which builds on the app factory and health endpoints.
+- **For one developer, elapsed time is bound by total effort (668 h), not by this chain.** The
   chain matters only for ordering and for the external hand-offs.
 - **The migration chain is linear**: T044 (0001) → T066 (0002) → T088 (0003) → T107 (0004) →
-  T135 (0005) → T146 (0006) → T161 (0007). There are no later revisions: the P-1 and P-2 values are in 0001 and 0007, so no table rebuild is needed (M1, M2).
+  T135 (0005) → T146 (0006) → T161 (0007). There are no later revisions: the P-1 and P-2 values are in 0001 and 0007, so no table rebuild is needed (M1, M2). Cloud health-only staging stays at the approved revision, initially 0001 (T257).
 - **Integration-critical hand-offs**: T017 (Contract Pack, week 1) → T117 (M-S) → T127 (WebSocket
   and push measured) → T170 (commands measured) → T255 (real agent, PENDING).
 
@@ -977,7 +1002,7 @@ Task: "T105 daily usage tests in tests/integration/devices/test_daily_usage.py"
 
 ### MVP first (US1 + US2 + US3)
 
-1. Setup, then Foundational (M0).
+1. Setup, then Foundational (M0). Close M0, then complete the staging safeguards (T257) before T066.
 2. US1 accounts and isolation (M1a).
 3. US2 enrollment and identity (M1).
 4. US3: first the integrated skeleton **M-S** (REST heartbeat and signed policy), then the WebSocket path and push (M2, **MVP**).
@@ -1017,36 +1042,38 @@ developer's effort.
 | Removed duplication (U2) | −21 |
 | Added remediation (Contract Pack, ports, progressive gates, keys, schema and wiring tests, WebSocket and REST split, removed-device purge) | +47 |
 | Approved proposals: P-1 dataset-change audit (+6), P-2 request expiry (+4; no migration, M1), P-3 metadata lint (+1) | +11 |
-| **Mandatory total** | **662** (of which about 6 h is external real-agent execution in T255) |
+| Approved addition (2026-11-29): Option A staging safeguards, T257 (estimate) | +6 |
+| **Mandatory total** | **668** (of which about 6 h is external real-agent execution in T255) |
 
 | Phase | Tasks | Effort (h) | Cumulative (h) | Cumulative weeks at 35 h | Milestone |
 |---|---|---|---|---|---|
 | Setup + Contract Pack v1 | T001–T017 | 40 | 40 | 1.1 | C0: Contract Pack v1 (week 1) |
 | Foundational | T018–T054 | 106 | 146 | 4.2 | **M0** |
-| US1 | T055–T077 | 61 | 207 | 5.9 | **M1a** |
-| US2 | T078–T097 | 57 | 264 | 7.5 | **M1** |
-| US3 | T098–T127 | 85 | 349 | 10.0 | **M-S** at T117, **M2 (MVP)** at end |
-| US4 | T128–T139 | 29 | 378 | 10.8 | — |
-| US5 | T140–T153 | 36 | 414 | 11.8 | — |
-| US6 | T154–T170 | 41 | 455 | 13.0 | **M3** |
-| US7 | T171–T176 | 12 | 467 | 13.3 | — |
-| US8 | T177–T196 | 48 | 515 | 14.7 | **M4** |
-| US9 | T197–T200 | 11 | 526 | 15.0 | — |
-| US10 | T201–T211 | 21 | 547 | 15.6 | — |
-| US11 | T212–T218 | 18 | 565 | 16.1 | — |
-| US12 | T219–T234 | 36 | 601 | 17.2 | **M5** |
-| Final | T235–T256 | 61 | 662 | 18.9 | **M6** (external items PENDING) |
+| Staging safeguards (post-M0) | T257 | 6 | 152 | 4.3 | — |
+| US1 | T055–T077 | 61 | 213 | 6.1 | **M1a** |
+| US2 | T078–T097 | 57 | 270 | 7.7 | **M1** |
+| US3 | T098–T127 | 85 | 355 | 10.1 | **M-S** at T117, **M2 (MVP)** at end |
+| US4 | T128–T139 | 29 | 384 | 11.0 | — |
+| US5 | T140–T153 | 36 | 420 | 12.0 | — |
+| US6 | T154–T170 | 41 | 461 | 13.2 | **M3** |
+| US7 | T171–T176 | 12 | 473 | 13.5 | — |
+| US8 | T177–T196 | 48 | 521 | 14.9 | **M4** |
+| US9 | T197–T200 | 11 | 532 | 15.2 | — |
+| US10 | T201–T211 | 21 | 553 | 15.8 | — |
+| US11 | T212–T218 | 18 | 571 | 16.3 | — |
+| US12 | T219–T234 | 36 | 607 | 17.3 | **M5** |
+| Final | T235–T256 | 61 | 668 | 19.1 | **M6** (external items PENDING) |
 
 ### Milestones under option A
 
 | Milestone | Definition | Cumulative effort | Week at 35 h |
 |---|---|---|---|
-| **Academic delivery** | The interim increment shown at the course deadline: Contract Pack v1 (C0), Foundational (M0), **US1 complete (M1a)**, and US2 in progress through T091 (enrollment use cases; about 65 % of US2) | 245 h | **7** |
-| M1 | US2 complete (enrollment, tokens, revocation, simulated-agent REST) | 264 h | 7.5 |
-| M-S | Integrated skeleton | 323 h | 9.2 |
-| M2 (MVP) | US3 complete, including WebSocket push | 349 h | 10.0 |
-| **Full backend implementation** | All mandatory tasks except the external execution in T255 | 656 h | **18.7** |
-| **Final release readiness** | The above, plus `--mode release` green and the external validations (T017 sign-off, T250 frontend compatibility, T255 real agent) executed | 662 h plus external availability | **18.9 or later** (≈ week 19) |
+| **Academic delivery** | The interim increment shown at the course deadline: Contract Pack v1 (C0), Foundational (M0), staging safeguards (T257), **US1 complete (M1a)**, and US2 in progress through T089 (devices domain; about 55 % of US2). Adding T257 moved T090 – T091 (devices infrastructure and enrollment use cases) past this point (**accepted by the project owner on 2026-11-29**) | 245 h | **7** |
+| M1 | US2 complete (enrollment, tokens, revocation, simulated-agent REST) | 270 h | 7.7 |
+| M-S | Integrated skeleton | 329 h | 9.4 |
+| M2 (MVP) | US3 complete, including WebSocket push | 355 h | 10.1 |
+| **Full backend implementation** | All mandatory tasks except the external execution in T255 | 662 h | **18.9** |
+| **Final release readiness** | The above, plus `--mode release` green and the external validations (T017 sign-off, T250 frontend compatibility, T255 real agent) executed | 668 h plus external availability | **19.1 or later** (≈ week 20) |
 
 ### Week-by-week (35 h/week)
 
@@ -1054,12 +1081,12 @@ developer's effort.
 |---|---|
 | 1 | Setup and Contract Pack v1 (T001 – T017) |
 | 2 – 4 | Foundational (T018 – T054), reaching M0 at about week 4.2 |
-| 5 – 6 | US1 (T055 – T077), reaching M1a at about week 5.9 |
-| 7 | US2 through about T091: **academic delivery** |
+| 5 – 6 | T257, then US1 (T055 – T077), reaching M1a at about week 6.1 |
+| 7 | US2 through about T089: **academic delivery** |
 | 8 | US2 finished (M1); US3 starts |
-| 9 – 10 | US3: M-S at about week 9.2, M2 (MVP) at about week 10 |
-| 11 – 17 | US4 – US12 (M3 at about week 13.0, M4 at about week 14.7, M5 at about week 17.2) |
-| 18 – 19 | Final phase and release readiness (external items PENDING until available) |
+| 9 – 10 | US3: M-S at about week 9.4, M2 (MVP) at about week 10.1 |
+| 11 – 17 | US4 – US12 (M3 at about week 13.2, M4 at about week 14.9, M5 at about week 17.3) |
+| 18 – 20 | Final phase and release readiness (external items PENDING until available) |
 
 ### Remaining schedule risks
 
@@ -1247,6 +1274,7 @@ Format: requirement → implementation tasks / verification tasks.
 | R-35 Contract Pack v1 (I1, G3) | T014, T015, T016, T017 / T013, T103 |
 | R-36 key management (G1) | T048, T238 / T029, T237 |
 | R-37 JIT and integrated skeleton M-S | T055, T087, T121, T122 (placement) / T098 |
+| R-38 / ADR-0021 Option A staging safeguards (STG-4, STG-6) | T257 / T257 (its tests are written first) |
 | C1 audit actor and IP | T038, T044, T045, T113 / T023, T027, T106 |
 | G2 removed-device purge | T236 / T235 |
 | P-1 (approved) dataset-change household audit | T234 / T233 |
