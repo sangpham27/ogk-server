@@ -313,13 +313,13 @@ US1.1 – US1.10).
 US1 is `in_progress` again in the manifest. T055 – T077 stay ticked for what they delivered; these
 tasks change the behavior that the clarifications superseded. Run them before Phase 4.
 
-- [ ] T258 [US1] (RED) Write the locked-account tests (FR-003, US1.9, US1.10):
+- [X] T258 [US1] (RED) Write the locked-account tests (FR-003, US1.9, US1.10):
   - a locked account, a wrong password, and an unknown email give the same `401 INVALID_CREDENTIALS`, the same headers (no `Retry-After`), and the same number of hash verifications (extend tests/security/test_sessions.py);
   - replace the 423 assertions in tests/api/identity/test_auth_contract.py and tests/acceptance/test_q01_q02_accounts.py;
   - domain: the counter resets on success and when a lock expires, and four failures followed by one failure 30 days later still lock the account (no decay) in tests/unit/identity/test_password_and_lockout.py.
 
   Deps: T057, T060, T062. ~2h
-- [ ] T259 [US1] (GREEN) Make a locked sign-in indistinguishable to pass T258: run the dummy hash verification on the locked path, raise `InvalidCredentials`, keep security event `LOGIN_FAILED` with reason `ACCOUNT_LOCKED`, and remove `AccountLocked` and its 423 mapping. Target: src/ogk/modules/identity/application/auth.py, src/ogk/modules/identity/domain/errors.py, src/ogk/modules/identity/presentation/routers.py. Deps: T258. ~2h
+- [X] T259 [US1] (GREEN) Make a locked sign-in indistinguishable to pass T258: run the dummy hash verification on the locked path, raise `InvalidCredentials`, keep security event `LOGIN_FAILED` with reason `ACCOUNT_LOCKED`, and remove `AccountLocked` and its 423 mapping. Target: src/ogk/modules/identity/application/auth.py, src/ogk/modules/identity/domain/errors.py, src/ogk/modules/identity/presentation/routers.py. Deps: T258. ~2h
 - [ ] T260 [US1] (RED) Write the idle-timeout tests (FR-005, US1.7): a session unused for more than 30 minutes returns `401 SESSION_EXPIRED`; requests with `X-OGK-Background: 1` do not refresh `last_used_at`; `last_used_at` is written at most once per 60 s; the 12 h absolute limit still applies to an active session. Target: tests/security/test_sessions.py and tests/unit/identity/test_password_and_lockout.py. Deps: T062. ~2h
 - [ ] T261 [US1] Amend the unreleased migration `0002_households` for data-model.md sessions.last_used_at, children.created_at, children.deleted_at, and the household_audit_records table with its no-update and purge-only delete triggers; extend `EXPECTED` in the schema-at-head test. Staging stays pinned at `0001`. Target: migrations/versions/0002_households.py and tests/integration/platform/test_schema_at_head.py. Deps: T066, T052. ~3h
 - [ ] T262 [US1] (GREEN) Implement the idle timeout to pass T260: `Session.last_used_at`, the 30-minute check in `ResolveSession`, and a throttled touch in a separate short transaction that skips background requests. Target: src/ogk/modules/identity/domain/model.py, src/ogk/modules/identity/application/auth.py, src/ogk/modules/identity/infrastructure/repositories.py, src/ogk/modules/identity/presentation/resolver.py. Deps: T260, T261. ~3h

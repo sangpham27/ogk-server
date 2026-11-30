@@ -6,7 +6,7 @@
 
 stories:
   US1:
-    status: pending
+    status: in_progress
     requirements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-009, FR-010, FR-012, FR-013, FR-073a]
   US2:
     status: pending

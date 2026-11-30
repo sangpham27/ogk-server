@@ -52,6 +52,13 @@ EXPECTED: dict[str, dict[str, Any]] = {
         "triggers": {"policy_audit_records_no_update", "policy_audit_records_no_delete"},
     },
     "job_leases": {"checks": set(), "unique": [], "fks": set(), "triggers": set()},
+    # 0002 (T066)
+    "children": {
+        "checks": {"ck_children_age_band"},
+        "unique": [{"id", "parent_id"}, {"parent_id", "idempotency_key"}],
+        "fks": {("parent_id", "users", "CASCADE")},
+        "triggers": set(),
+    },
 }
 
 

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from ogk.platform.config import ConfigError, load_settings
@@ -106,6 +107,40 @@ def cmd_maintenance_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_admin_create(
+    args: argparse.Namespace, prompt: Callable[[str], str] = getpass.getpass
+) -> int:
+    """Create an administrator account (data-model.md §3.1; tasks T071).
+
+    The password is read from the terminal without echo and never accepted as an argument, so it
+    cannot leak into shell history or process listings.
+    """
+    from ogk.bootstrap import build_container  # noqa: PLC0415
+    from ogk.shared.domain.errors import DomainError  # noqa: PLC0415
+
+    container = build_container(load_settings())
+    try:
+        if container.business is None:
+            print("administrators cannot be created in this environment", file=sys.stderr)
+            return EXIT_CONFIG
+        password = prompt("Password (at least 10 characters): ")
+        if prompt("Repeat the password: ") != password:
+            print("the passwords do not match", file=sys.stderr)
+            return 2
+        try:
+            container.business.identity.bootstrap_admin.execute(
+                email=args.email, display_name=args.display_name, password=password
+            )
+        except DomainError as exc:
+            issues = ", ".join(str(d.get("issue")) for d in exc.details) or exc.code
+            print(f"administrator not created: {issues}", file=sys.stderr)
+            return 2
+    finally:
+        container.engine.dispose()
+    print("administrator created")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ogk", description="OpenGuard Kids backend")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -122,6 +157,14 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--env-file", default=".env")
     gen.add_argument("--force", action="store_true")
     gen.set_defaults(func=cmd_keys_generate)
+
+    admin = sub.add_parser("admin", help="administrator accounts").add_subparsers(
+        dest="admin_command", required=True
+    )
+    create = admin.add_parser("create", help="create an administrator (prompts for a password)")
+    create.add_argument("--email", required=True)
+    create.add_argument("--display-name", required=True)
+    create.set_defaults(func=cmd_admin_create)
 
     maint = sub.add_parser("maintenance", help="background jobs").add_subparsers(
         dest="m", required=True

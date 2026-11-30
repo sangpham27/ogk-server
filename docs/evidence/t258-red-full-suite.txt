@@ -1,0 +1,20 @@
+........................................................................ [  8%]
+........................................................................ [ 16%]
+...........x............................................................ [ 24%]
+........................................................................ [ 32%]
+.................x...................................................... [ 40%]
+........................................................................ [ 49%]
+........................................................................ [ 57%]
+........................................................................ [ 65%]
+.............................................................xx........x [ 73%]
+........................................................................ [ 81%]
+........................................................................ [ 89%]
+........................................................................ [ 98%]
+.................                                                        [100%]
+=========================== short test summary info ===========================
+XFAIL tests/security/test_sessions.py::test_locked_unknown_and_wrong_password_logins_cost_the_same_hash_verification - RED test for US1
+XFAIL tests/acceptance/test_q01_q02_accounts.py::test_q2_lockout_after_five_failures - RED test for US1
+XFAIL tests/api/identity/test_auth_contract.py::test_locked_wrong_password_and_unknown_email_look_identical - RED test for US1
+XFAIL tests/api/identity/test_auth_contract.py::test_the_sixth_attempt_after_five_failures_is_refused_as_invalid_credentials - RED test for US1
+XFAIL tests/api/identity/test_auth_contract.py::test_the_lock_ends_after_fifteen_minutes - RED test for US1
+876 passed, 5 xfailed in 70.52s (0:01:10)

@@ -1,0 +1,140 @@
+....FFF......................F....F..................................    [100%]
+================================== FAILURES ===================================
+_ test_the_sixth_attempt_after_five_failures_is_refused_as_invalid_credentials _
+
+bclient = <starlette.testclient.TestClient object at 0x000001F6FAADCC80>
+parent = Session(user_id=UUID('41358df6-1d2e-4704-996a-99986860552d'), token='5cqG8d6WQ5MNvFgr1z7DzwtCuHCry38kZD2tpO1Oues', csrf_token='Bc2MVNTayRVprx8O4p5vrjUog_Ie4cIz3r6xCkpE1_8')
+contract = <class 'tests.api.conftest.Contract'>
+
+    @pytest.mark.req("FR-003")
+    def test_the_sixth_attempt_after_five_failures_is_refused_as_invalid_credentials(
+        bclient: TestClient, parent: Session, contract: Any
+    ) -> None:
+        # T258 (Session 2026-11-30): a locked account has no distinct response; 423 is gone.
+        for _ in range(5):
+            contract.assert_error(
+                login_http(bclient, EMAIL, "Wrong-Password-1"), 401, "INVALID_CREDENTIALS"
+            )
+        r = login_http(bclient, EMAIL, PASSWORD)
+>       error = contract.assert_error(r, 401, "INVALID_CREDENTIALS")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\api\identity\test_auth_contract.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+response = <Response [423 Locked]>, status = 401, code = 'INVALID_CREDENTIALS'
+
+    @staticmethod
+    def assert_error(response: httpx.Response, status: int, code: str) -> dict[str, Any]:
+>       assert response.status_code == status, response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCKED","message":"Too many failed sign-in attempts. Try again later.","request_id":"3bda3699-1698-46a8-adac-9b0afb2f2ef1"}}
+E       assert 423 == 401
+E        +  where 423 = <Response [423 Locked]>.status_code
+
+tests\api\conftest.py:60: AssertionError
+__________________ test_the_lock_ends_after_fifteen_minutes ___________________
+
+bclient = <starlette.testclient.TestClient object at 0x000001F6FAB55880>
+parent = Session(user_id=UUID('0b729d3b-d85a-4b53-9566-a6b44c6bb4f8'), token='cNacqi4d4RIJ-C0Te78NSRJcxQJORftsQDLJzsgkCjM', csrf_token='l49IMqpwLroEKTOSviwOmztw1pdtQDo4JF3DS6cKTNo')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x000001F6FAB55E80>
+
+    @pytest.mark.req("FR-003")
+    def test_the_lock_ends_after_fifteen_minutes(
+        bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        for _ in range(5):
+            login_http(bclient, EMAIL, "Wrong-Password-1")
+        fake_clock.advance(minutes=14, seconds=59)
+>       assert login_http(bclient, EMAIL, PASSWORD).status_code == 401
+E       AssertionError: assert 423 == 401
+E        +  where 423 = <Response [423 Locked]>.status_code
+E        +    where <Response [423 Locked]> = login_http(<starlette.testclient.TestClient object at 0x000001F6FAB55880>, 'parent@example.com', 'Correct-Horse-9-Battery')
+
+tests\api\identity\test_auth_contract.py:105: AssertionError
+_________ test_locked_wrong_password_and_unknown_email_look_identical _________
+
+bclient = <starlette.testclient.TestClient object at 0x000001F6FABFBFB0>
+parent = Session(user_id=UUID('40000a59-c434-4968-8068-24416a244f24'), token='w73_Vcn3WzoMbl4vHjonsgiHtigqCyOhocao7m1MpDI', csrf_token='BAz0IxnukTiUmu-aq8KGOAnf2T5Apkgb_PHZ7a7O4Cg')
+admin = Session(user_id=UUID('272da12b-ca03-4d83-9190-65cfffb60ea3'), token='dCm1d0cH3S2MDVfT6JuqA6FQZN0c1ePsS5x5ArIFJxg', csrf_token='g4WhqO9IpL-5LHKvQq5f1Yyz-XWE15BD-ZVKSDvvAi4')
+
+    @pytest.mark.req("FR-003")
+    def test_locked_wrong_password_and_unknown_email_look_identical(
+        bclient: TestClient, parent: Session, admin: Session
+    ) -> None:
+        """US1.10: an observer cannot tell a locked account from one that does not exist."""
+        wrong = login_http(bclient, "admin@example.com", "Wrong-Password-1")
+        unknown = login_http(bclient, "nobody@example.com", "Wrong-Password-1")
+        for _ in range(5):
+            login_http(bclient, EMAIL, "Wrong-Password-1")
+        locked = login_http(bclient, EMAIL, PASSWORD)
+>       assert _observable(locked) == _observable(wrong) == _observable(unknown)
+E       AssertionError: assert (423, {'error...cation/json'}) == (401, {'error...cation/json'})
+E         
+E         At index 0 diff: 423 != 401
+E         Use -v to get more diff
+
+tests\api\identity\test_auth_contract.py:135: AssertionError
+_ test_locked_unknown_and_wrong_password_logins_cost_the_same_hash_verification _
+
+bclient = <starlette.testclient.TestClient object at 0x000001F6FAC17BC0>
+parent = Session(user_id=UUID('e3431755-e840-4ea4-a79c-4e8ccfa76824'), token='-2eDkQUDnlOUCywL-L9ExshwKbNv4X8Yw_jQCtC78PA', csrf_token='XGDd0BmdEmSZUYl3j3Wh719kE8sorCsDvDH3UGMi3As')
+fast_hasher = <tests.security.test_sessions.CountingHasher object at 0x000001F6FAAA0E60>
+
+    @pytest.mark.req("FR-001", "FR-003")
+    def test_locked_unknown_and_wrong_password_logins_cost_the_same_hash_verification(
+        bclient: TestClient, parent: Session, fast_hasher: CountingHasher
+    ) -> None:
+        """US1.8, US1.10 (T258): every refused sign-in pays for exactly one password hash check."""
+        hasher = fast_hasher
+    
+        def cost(email: str, password: str) -> int:
+            before = hasher.verifications
+            login_http(bclient, email, password)
+            return hasher.verifications - before
+    
+        wrong = cost(EMAIL, "Wrong-Password-1")
+        unknown = cost("nobody@example.com", "Wrong-Password-1")
+        for _ in range(4):
+            login_http(bclient, EMAIL, "Wrong-Password-1")  # the fifth failure locks the account
+        locked = cost(EMAIL, PASSWORD)
+>       assert (wrong, unknown, locked) == (1, 1, 1)
+E       assert (1, 1, 0) == (1, 1, 1)
+E         
+E         At index 2 diff: 0 != 1
+E         Use -v to get more diff
+
+tests\security\test_sessions.py:131: AssertionError
+_____________________ test_q2_lockout_after_five_failures _____________________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001F6FC849C10>
+bclient = <starlette.testclient.TestClient object at 0x000001F6FC90B9B0>
+fake_clock = <ogk.platform.clock.FakeClock object at 0x000001F6FC849B50>
+
+    def test_q2_lockout_after_five_failures(
+        business_app: Any, bclient: TestClient, fake_clock: FakeClock
+    ) -> None:
+        admin_account = bootstrap_admin(business_app)
+        admin = sign_in_over_http(bclient, admin_account.email, admin_account.password)
+        _, temporary = provision_parent(bclient, admin, "alex@example.com", "Alex")
+        first = sign_in_over_http(bclient, "alex@example.com", temporary)
+        assert change_password(bclient, first, temporary, PASSWORD).status_code == 204
+    
+        for _ in range(5):
+            assert login_http(bclient, "alex@example.com", "Not-The-Password-1").status_code == 401
+        # US1.9, US1.10: the sixth attempt is refused even with the correct password, for 15
+        # minutes, with the same response as a wrong password (T258).
+        sixth = login_http(bclient, "alex@example.com", PASSWORD)
+>       assert (sixth.status_code, sixth.json()["error"]["code"]) == (401, "INVALID_CREDENTIALS")
+E       AssertionError: assert (423, 'ACCOUNT_LOCKED') == (401, 'INVALID_CREDENTIALS')
+E         
+E         At index 0 diff: 423 != 401
+E         Use -v to get more diff
+
+tests\acceptance\test_q01_q02_accounts.py:136: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/api/identity/test_auth_contract.py::test_the_sixth_attempt_after_five_failures_is_refused_as_invalid_credentials
+FAILED tests/api/identity/test_auth_contract.py::test_the_lock_ends_after_fifteen_minutes
+FAILED tests/api/identity/test_auth_contract.py::test_locked_wrong_password_and_unknown_email_look_identical
+FAILED tests/security/test_sessions.py::test_locked_unknown_and_wrong_password_logins_cost_the_same_hash_verification
+FAILED tests/acceptance/test_q01_q02_accounts.py::test_q2_lockout_after_five_failures
+5 failed, 64 passed in 5.44s
