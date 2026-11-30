@@ -763,6 +763,7 @@ backup restore that replays deletions.
   - `DELETE /children/{id}` returns 202; afterwards every route returns 404 for that child, as for another household's child;
   - the deletion instruction carries `scope: CHILD`; a `DELETION_PENDING` device gets 403 `DEVICE_DELETION_PENDING` on policy fetch, event batches, command acknowledgements and results, and child-view tokens, while refresh, heartbeats (usage ignored), and instruction delivery still work;
   - the simulated agent stops enforcing policy and stops recording events when it receives the `CHILD` instruction, then confirms;
+  - fail-safe: the simulated agent given an instruction with an unknown `scope` value (for example `"FUTURE"`) behaves exactly as for `CHILD` and does not reject the message;
   - a simulated agent offline for more than 30 days gets 403 `DEVICE_REVOKED` (or close `4403`) on reconnection and wipes its local cache (events, usage, request drafts, policy cache, credentials);
   - the display name is erased at once; a tombstone and one deletion instruction per device are written in the same transaction; the `CHILD_DELETED` audit record holds identifiers only;
   - the child's policies, events, usage, requests, and commands are deleted;

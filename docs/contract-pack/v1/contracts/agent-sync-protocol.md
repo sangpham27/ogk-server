@@ -269,7 +269,10 @@ and `reason`.
    `[range_start or −∞, range_end]`.
 3. Record a local tombstone for the range.
 4. If `scope` is `CHILD` (the child was deleted, FR-079a): stop enforcing policy for that child,
-   stop recording events, and delete the policy cache, before confirming.
+   stop recording events, and delete the policy cache, before confirming. **Fail-safe**: a `scope`
+   value the agent does not recognize (for example one added by a later server version) is treated
+   as `CHILD`, never as `ACTIVITY` and never as a protocol error. Agents must not reject the
+   instruction because of an unknown `scope` value.
 5. Confirm with `deletion.confirm` or the REST confirmation.
 6. Repeat confirmations are harmless.
 

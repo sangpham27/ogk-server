@@ -192,7 +192,8 @@ The agent deletes every locally cached event, usage record, and request draft fo
 falls in the range, adds a local tombstone so cached events in that range are never uploaded, then
 sends `deletion.confirm`. The instruction is re-sent until confirmed. With `scope: "CHILD"` (the
 child was deleted, FR-079a) the agent also stops enforcing policy and stops recording events
-before it confirms (agent-sync-protocol §8).
+before it confirms (agent-sync-protocol §8). An unrecognized `scope` value is handled as `CHILD`
+(fail-safe), not rejected.
 
 ### 6.7 `auth.expiring`, `auth.ok`, `error`
 

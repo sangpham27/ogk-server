@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.1.0
+# OpenGuard Kids Contract Pack v1.1.1
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -36,6 +36,10 @@ this.
 
 ## Revision notes
 
+- **v1.1.1 (2026-11-30)**: **Agent**: a `deletion.instruction` with a `scope` value the agent does
+  not recognize must be handled as `CHILD` (fail-safe), not rejected (agent-sync-protocol §8). The
+  WebSocket schema still lists only the values the v1 server sends; validate `scope` leniently.
+  No other change.
 - **v1.1.0 (2026-11-30)**: contract changes from the 2026-11-30 spec clarifications. The contracts
   describe the target behavior; **the server implementation lands with tasks T258 – T264** (US1),
   and child deletion with T266 – T267 (US8). Until then the running backend still behaves as v1.0.0.

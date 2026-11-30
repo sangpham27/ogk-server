@@ -1642,7 +1642,7 @@ components:
         scope:
           type: string
           enum: [ACTIVITY, CHILD]
-          description: ACTIVITY = delete cached data in the range. CHILD = the child was deleted (FR-079a); also stop enforcing policy and recording events.
+          description: ACTIVITY = delete cached data in the range. CHILD = the child was deleted (FR-079a); also stop enforcing policy and recording events. Agents treat any value they do not recognize as CHILD (fail-safe).
         range_start: { type: [string, 'null'], format: date-time }
         range_end: { $ref: '#/components/schemas/Timestamp' }
     ActivityEvent:

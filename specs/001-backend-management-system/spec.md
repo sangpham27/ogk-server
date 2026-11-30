@@ -121,6 +121,9 @@ Windows agent and the client applications and is out of scope here.
 - Q: Which child-profile values may an audit record keep? → A: None. Display name, age band, and
   time zone are all recorded only as "changed", so no child data survives deletion in audit
   records (FR-073a).
+- Q: What does an agent do with a deletion instruction whose scope it does not recognize? → A: It
+  treats it as a child deletion (fail-safe): it stops enforcing, stops recording, deletes its
+  cache for the child, and confirms (FR-079a).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -908,7 +911,8 @@ each heading for traceability.
   instruction, and MUST be revoked when it confirms or 30 days after the deletion, whichever comes
   first (FR-022 then applies in full). The child-deletion instruction MUST tell the agent that the
   whole child is deleted, so that the agent stops enforcing policy and stops recording events on
-  receiving it. An agent that receives a revoked response (including a device that stayed offline
+  receiving it. An agent that receives a deletion scope it does not recognize MUST treat it as a
+  child deletion (fail-safe). An agent that receives a revoked response (including a device that stayed offline
   for more than 30 days) MUST wipe its local cache; the agent-sync protocol defines both
   obligations. Deletion MUST keep tombstones so that no data for the deleted child is accepted or
   restored afterwards (FR-082).
