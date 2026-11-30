@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.0.0
+# OpenGuard Kids Contract Pack v1.1.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -35,6 +35,27 @@ A contract change requires deliberately publishing a new pack version. The drift
 this.
 
 ## Revision notes
+
+- **v1.1.0 (2026-11-30)**: contract changes from the 2026-11-30 spec clarifications. The contracts
+  describe the target behavior; **the server implementation lands with tasks T258 – T264** (US1),
+  and child deletion with T266 – T267 (US8). Until then the running backend still behaves as v1.0.0.
+  - **Dashboard**:
+    - send `X-OGK-Background: 1` on every automatic (polling) request, so polling does not keep an
+      idle session alive;
+    - drop the "account locked" message: `POST /auth/login` no longer returns 423. A locked account
+      gets the same `401 INVALID_CREDENTIALS` as a wrong password;
+    - treat `401 SESSION_EXPIRED` (30 minutes idle, or 12 h after sign-in) as "sign in again";
+    - new `DELETE /children/{child_id}` (202), which deletes the child and all of the child's data.
+  - **Agent**:
+    - `deletion.instruction` (WS and heartbeat) carries a required `scope`: `ACTIVITY` or `CHILD`.
+      On `CHILD`, stop enforcing policy and recording events for that child, delete the policy
+      cache, then confirm (agent-sync-protocol §8);
+    - new `403 DEVICE_DELETION_PENDING` for a deleted child's device: only token refresh,
+      heartbeats, and deletion instructions are served;
+    - on `403 DEVICE_REVOKED` or close `4403`, wipe the whole local cache, including the policy
+      cache (§9). This covers a device that stayed offline for more than 30 days after its child
+      was deleted.
+  - The TLS fixtures and golden vectors did not change.
 
 - **2026-11-29**: the TLS fixtures were regenerated, so **both SPKI pins changed**. The previous
   certificates lacked the Authority Key Identifier, Subject Key Identifier, and Key Usage

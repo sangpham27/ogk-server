@@ -280,6 +280,7 @@ def examples() -> dict[str, tuple[str, dict[str, str], Any]]:
                     "instruction_id": INSTR,
                     "deletion_request_id": DELREQ,
                     "child_id": CHILD,
+                    "scope": "ACTIVITY",
                     "range_start": None,
                     "range_end": "2026-11-29T08:00:00.000Z",
                 },

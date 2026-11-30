@@ -32,6 +32,10 @@ info:
     different body returns `422 IDEMPOTENCY_KEY_REUSED`. `/device/tokens/refresh` uses a 60 s grace re-issue
     instead (agent-sync-protocol §4).
 
+    **Sessions** (research R-08, FR-005): a session ends 30 minutes after its last request, and in any case 12 h after
+    sign-in. A request carrying `X-OGK-Background: 1` (automatic refresh by the dashboard) is served normally but does
+    not count as activity. Any other value of the header is ignored.
+
     WebSocket protocol: see `websocket-protocol.md`. Agent behavior: see `agent-sync-protocol.md`.
 servers:
   - url: https://ogk.example.test/api/v1
@@ -84,9 +88,10 @@ paths:
       operationId: login
       x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
       description: |
-        Sets `ogk_session` cookie (HttpOnly, Secure, SameSite=Lax, 12 h absolute). Returns CSRF token.
-        IP rate limit 20/15 min. Five consecutive failures lock the account for 15 min (FR-003/004).
-        Unknown e-mail and wrong password are indistinguishable.
+        Sets `ogk_session` cookie (HttpOnly, Secure, SameSite=Lax; 30 min idle, 12 h absolute). Returns CSRF token.
+        IP rate limit: 20 attempts (successful or not) per 15 min (FR-004). Five consecutive failures lock the account
+        for 15 min (FR-003). Unknown e-mail, wrong password, and locked account all return the same
+        `401 INVALID_CREDENTIALS` in comparable time; there is no distinct locked response.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/LoginRequest' } } }
@@ -97,7 +102,6 @@ paths:
             Set-Cookie: { schema: { type: string }, description: 'ogk_session=…; HttpOnly; Secure; SameSite=Lax; Path=/api' }
           content: { application/json: { schema: { $ref: '#/components/schemas/SessionInfo' } } }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
-        '423': { $ref: '#/components/responses/AccountLocked' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /auth/logout:
@@ -407,6 +411,22 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [children]
+      summary: Delete a child and all of the child's data (FR-079a, US8.9)
+      operationId: deleteChild
+      x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
+      description: |
+        The child disappears from every view at once (later requests return 404). In the same transaction the
+        server erases the display name, writes a tombstone for all of the child's data, moves the child's active
+        devices to deletion-only mode, issues one deletion instruction per device, and records a `CHILD_DELETED`
+        audit entry with identifiers only (FR-073a). Server data is then deleted in chunks; devices are revoked
+        when they confirm, or after 30 days. Repeating the call returns 404, so it is safe to retry.
+      security: [ { sessionCookie: [], csrfToken: [] } ]
+      parameters: [ { $ref: '#/components/parameters/ChildId' } ]
+      responses:
+        '202': { description: Accepted; server deletion in progress, device instructions issued, content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /children/{child_id}/devices:
     get:
       tags: [children, devices]
@@ -1044,7 +1064,7 @@ components:
       type: apiKey
       in: cookie
       name: ogk_session
-      description: Parent or admin server-side session (12 h absolute).
+      description: Parent or admin server-side session (30 min idle, 12 h absolute; see `X-OGK-Background`).
     csrfToken:
       type: apiKey
       in: header
@@ -1078,9 +1098,9 @@ components:
     ValidationError: { description: VALIDATION_FAILED (field paths only, values not echoed), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     Unauthenticated: { description: 'UNAUTHENTICATED / TOKEN_EXPIRED / TOKEN_INVALID / SESSION_EXPIRED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     InvalidCredentials: { description: INVALID_CREDENTIALS, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-    AccountLocked: { description: ACCOUNT_LOCKED (Retry-After set), headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     Forbidden: { description: 'FORBIDDEN / PASSWORD_CHANGE_REQUIRED / ROLE_NOT_PERMITTED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     CsrfFailed: { description: CSRF_FAILED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    DeviceDeletionPending: { description: 'DEVICE_DELETION_PENDING: the child was deleted; only token refresh, heartbeats, and deletion instructions are served', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     DeviceRevoked: { description: DEVICE_REVOKED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     NotFound: { description: NOT_FOUND (also for other households' resources), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     Conflict: { description: 'CONFLICT (version mismatch, state transition not allowed, duplicate)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -1614,11 +1634,15 @@ components:
         expires_at: { $ref: '#/components/schemas/Timestamp' }
     DeletionInstruction:
       type: object
-      required: [instruction_id, deletion_request_id, child_id, range_end]
+      required: [instruction_id, deletion_request_id, child_id, scope, range_end]
       properties:
         instruction_id: { $ref: '#/components/schemas/Uuid' }
         deletion_request_id: { $ref: '#/components/schemas/Uuid' }
         child_id: { $ref: '#/components/schemas/Uuid' }
+        scope:
+          type: string
+          enum: [ACTIVITY, CHILD]
+          description: ACTIVITY = delete cached data in the range. CHILD = the child was deleted (FR-079a); also stop enforcing policy and recording events.
         range_start: { type: [string, 'null'], format: date-time }
         range_end: { $ref: '#/components/schemas/Timestamp' }
     ActivityEvent:

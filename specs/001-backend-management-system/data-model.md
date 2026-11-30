@@ -43,7 +43,7 @@ unless noted.
 | Device status | Persisted latest state | `device_status` |
 | RemoteCommand | Persisted | `remote_commands` |
 | ChildRequest | Persisted | `child_requests` |
-| AuditRecord | **Split**: policy audit vs admin audit | `policy_audit_records`, `admin_audit_records` |
+| AuditRecord | **Split**: policy audit, household audit (FR-073a), admin audit | `policy_audit_records`, `household_audit_records`, `admin_audit_records` |
 | SecurityEvent | Persisted, separate | `security_events` |
 | DataDeletionRequest | Persisted | `data_deletion_requests` |
 | Deletion tombstone | Persisted (prevents restoration) | `deletion_tombstones` |
@@ -138,6 +138,7 @@ Admins are bootstrapped through the CLI (`ogk admin create`).
 | expires_at | TS | ✔ | CK `expires_at <= created_at + 12h` (enforced in the domain; DB CK `expires_at > created_at`) |
 | revoked_at | TS | | |
 | password_change_only | BOOL | ✔ | true while `must_change_password` |
+| last_used_at | TS | ✔ | set at sign-in; updated at most once per 60 s by requests without `X-OGK-Background: 1`; the session is idle-expired when `now − last_used_at > 30 min` (FR-005, R-08) |
 
 IX `(user_id, revoked_at)`. Retention: deleted 24 h after expiry or revocation (`cleanup_auth`).
 
@@ -155,9 +156,12 @@ IX `(user_id, revoked_at)`. Retention: deleted 24 h after expiry or revocation (
 | idempotency_key | TEXT | | UQ `(parent_id, idempotency_key)` (R-31) |
 | request_hash | HASH | | SHA-256 of the canonical request body |
 | version | INT | ✔ | |
+| created_at | TS | ✔ | returned by the API; pagination key `(created_at, id)` |
 | updated_at | TS | ✔ | |
+| deleted_at | TS | | soft delete (FR-079a, R-26). Every `OwnerScope` query adds `deleted_at IS NULL`; at deletion `display_name_enc` is overwritten with the encryption of an empty string |
 
-UQ `(id, parent_id)` (target of the composite FK). IX `(parent_id)`. No birth date, photo, school,
+UQ `(id, parent_id)` (target of the composite FK). IX `(parent_id)`. A deleted child's row is removed
+by the `purge_deleted_children` job once all of its devices are `REVOKED` or `REMOVED`. No birth date, photo, school,
 or contact data (FR-013).
 
 ### 3.3 Devices
@@ -191,7 +195,7 @@ Retention: deleted 24 h after expiry or consumption.
 | name | TEXT | ✔ | 1–64 characters |
 | agent_version | TEXT | ✔ | |
 | os_version | TEXT | ✔ | |
-| status | TEXT | ✔ | CK `IN ('ACTIVE','REVOKED','REMOVED')` |
+| status | TEXT | ✔ | CK `IN ('ACTIVE','DELETION_PENDING','REVOKED','REMOVED')` |
 | consent_by_user_id | UUID | ✔ | FK users CASCADE |
 | consent_at | TS | ✔ | |
 | consent_text_version | TEXT | ✔ | |
@@ -202,7 +206,11 @@ Retention: deleted 24 h after expiry or consumption.
 
 UQ partial `(fingerprint_hmac) WHERE status = 'ACTIVE'` (no double enrollment).
 IX `(child_id, status)` and `(parent_id)`.
-Lifecycle: `ACTIVE → REVOKED → REMOVED`, or `ACTIVE → REMOVED`.
+Lifecycle: `ACTIVE → REVOKED → REMOVED`, or `ACTIVE → REMOVED`, or, when the child is deleted,
+`ACTIVE → DELETION_PENDING → REVOKED` (on confirmation of the deletion instruction or after 30 days).
+A `DELETION_PENDING` device's credentials are accepted only for token refresh, WebSocket,
+heartbeats (usage ignored), and deletion instructions; other device routes return 403
+`DEVICE_DELETION_PENDING` (FR-079a, R-26).
 
 - **Why removed rows are kept**: for event attribution and deletion tracking.
 - **Purge rule**: the devices job `purge_removed_devices` deletes a row when `removed_at + 90 d <
@@ -441,7 +449,7 @@ rejects the event anyway).
 |---|---|---|---|
 | id | UUID | ✔ | PK |
 | deletion_request_id | UUID | | FK data_deletion_requests **SET NULL** (tombstone outlives request metadata, R-26); UQ |
-| child_id | UUID | ✔ | FK children CASCADE |
+| child_id | UUID | ✔ | **no FK**: the tombstone outlives a purged child (FR-079a, R-26) |
 | range_start | TS | | NULL = from the beginning |
 | range_end | TS | ✔ | an "all data" request uses the request time |
 
@@ -584,6 +592,30 @@ Excluded from activity deletion requests.
   original key id permanently (R-36).
 - **Child view** (P-1, G-4): `source_ip` is redacted, and for `ADMIN` actors `actor_user_id` is returned as null.
 
+#### `household_audit_records` (append-only; trigger-protected; hash-chained per household)
+
+Account and child-profile changes made by the parent (FR-073a, R-14).
+
+| Column | Type | NN | Notes |
+|---|---|---|---|
+| id | UUID | ✔ | PK |
+| parent_id | UUID | ✔ | FK users CASCADE (purge only; trigger requires `status='PURGING'`) |
+| seq | INT | ✔ | UQ `(parent_id, seq)` (chain order) |
+| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED')` |
+| target_type | TEXT | ✔ | CK `IN ('PARENT_ACCOUNT','CHILD')` |
+| target_id | UUID | ✔ | no FK (survives child deletion) |
+| actor_user_id | UUID | ✔ | the requesting parent |
+| occurred_at | TS | ✔ | |
+| source_ip_enc | ENC | ✔ | the trusted request IP |
+| previous_value | TEXT | | canonical JSON; NULL for creation. Personal fields (email, display names), every child-profile field (display name, age band, time zone), and secrets appear only as `"[changed]"` |
+| new_value | TEXT | | same rule; NULL for `CHILD_DELETED`, which holds identifiers only |
+| prev_hash | HASH | ✔ | |
+| record_hash | HASH | ✔ | |
+
+IX `(parent_id, occurred_at)`. Retention: for the lifetime of the parent account, deleted by the
+account purge like policy audit records. Triggers: no UPDATE; DELETE only while the owner is
+`PURGING`.
+
 #### `admin_audit_records` (append-only)
 
 Columns: `id`, `actor_user_id`, `action` (`PARENT_PROVISIONED`, `PARENT_DISABLED`,
@@ -615,7 +647,7 @@ Retention: 365 days (FR-076a). The `BEFORE UPDATE` trigger allows only setting `
 |---|---|---|---|
 | id | UUID | ✔ | PK |
 | parent_id | UUID | ✔ | **Owner** |
-| child_id | UUID | ✔ | composite FK → children CASCADE |
+| child_id | UUID | ✔ | **no FK**: the request metadata outlives a purged child and follows its own retention (FR-079a) |
 | range_start / range_end | TS | | NULL / NULL = all data |
 | requested_by_user_id | UUID | | FK users SET NULL |
 | idempotency_key | TEXT | | UQ `(parent_id, idempotency_key)` (R-31) |
@@ -647,7 +679,7 @@ stateDiagram-v2
     DELIVERED --> DELIVERED : re-sent until confirmed
     DELIVERED --> CONFIRMED : agent deletion.confirm
     PENDING --> CONFIRMED : confirm via heartbeat path
-    PENDING --> UNCONFIRMABLE : device revoked/removed before confirming
+    PENDING --> UNCONFIRMABLE : device revoked/removed before confirming (incl. 30 days in DELETION_PENDING)
     DELIVERED --> UNCONFIRMABLE : device revoked/removed before confirming
     CONFIRMED --> [*]
     UNCONFIRMABLE --> [*]
@@ -673,7 +705,7 @@ stateDiagram-v2
 | Event deduplication | PK `(device_id, event_id)` in `event_sync_records`, with `INSERT … ON CONFLICT DO NOTHING` |
 | Report performance | Composite indexes on `(child_id, ts)`, `(child_id, type, ts)`, `device_daily_usage(child_id, local_date)` |
 | Retention | Chunked deletes by indexed timestamp (R-07) |
-| Immutability | Triggers on `policy_versions`, `policy_audit_records`, `admin_audit_records`, `security_events` |
+| Immutability | Triggers on `policy_versions`, `policy_audit_records`, `household_audit_records`, `admin_audit_records`, `security_events` |
 | Restoration prevention | Kept sync records, independent tombstones (events and usage), the 90-day timestamp floor (R-26), and the deletion journal replayed on backup restore (R-32) |
 | API idempotency | Idempotency key + request hash columns with unique constraints, the refresh `rotation_key` (R-31) |
 | Single instance | Exclusive OS file lock `<data dir>/ogk.instance.lock` at startup (R-02) |
@@ -688,11 +720,13 @@ stateDiagram-v2
 | Deletion tombstones | Until `range_end` + 90 days (independent of request metadata) | `retention_activity` | System only |
 | Deletion journal (file, outside the DB) | 30 days | `retention_operational` | Operator only (ids and ranges, no content) |
 | Policy versions and policy audit | Life of parent account | Account purge | Parent; the child (source IP redacted, G-4) |
+| Household audit (account and child-profile changes) | Life of parent account | Account purge | Parent |
 | Admin audit | 365 days | `retention_security` | Admin |
 | Security events | 365 days | `retention_security` | Admin (operational); parent sees own sign-in events (optional) |
 | Remote commands | 90 days after terminal | `retention_operational` | Parent |
 | Child requests | Pending: expire after 30 days. Resolved or expired: deleted 90 days later | `retention_operational` and the expiry job | Parent, the child |
 | Deletion requests and instructions | All instructions terminal + 90 days | `retention_operational` | Parent |
+| Deleted child profile (row with erased name) | Until all its devices are revoked or removed (at most 30 days) | `purge_deleted_children` | — |
 | Sessions, credentials, enrollment codes | Expiry + 24 h | `cleanup_auth` | — |
 | Backups | 7 daily copies | Rotation | Operator only |
 
@@ -705,11 +739,11 @@ are unchanged.
 | Revision | Content | First needed by |
 |---|---|---|
 | `0001_identity_audit` | users, sessions, security_events (FK to devices added in 0003), admin_audit_records, policy_audit_records, job_leases, audit immutability triggers | Foundational / US1 |
-| `0002_households` | children | US1 |
-| `0003_devices` | enrollment_codes, devices, device_credentials, device_status, device_daily_usage. Adds the `security_events.device_id` FK with a batch alter. SQLite rebuilds the table, which drops its triggers, so the migration **re-creates** the `security_events` immutability and retention-window triggers in the same revision | US2 |
+| `0002_households` | children (with `created_at`, `deleted_at`), household_audit_records and its triggers, `sessions.last_used_at` (added with a batch alter; `sessions` has no triggers). Not yet released: staging stays pinned at `0001` | US1 |
+| `0003_devices` | enrollment_codes, devices (status includes `DELETION_PENDING`), device_credentials, device_status, device_daily_usage. Adds the `security_events.device_id` FK with a batch alter. SQLite rebuilds the table, which drops its triggers, so the migration **re-creates** the `security_events` immutability and retention-window triggers in the same revision | US2 |
 | `0004_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers | US3 |
 | `0005_seed_classification` | ≥ 200 neutral classification rows (data migration) | US4 |
-| `0006_activity_privacy` | activity_events, event_sync_records, data_deletion_requests, deletion_tombstones, device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
+| `0006_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
 | `0007_commands_requests` | remote_commands, child_requests (mutual FK via `child_request_id`) | US6 |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.

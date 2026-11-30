@@ -193,7 +193,8 @@ The common transaction rule is that one write use case equals one `UnitOfWork` (
   - `User` aggregate (role, status, lockout state);
   - value objects `EmailAddress`, `Password` (strength rules), `SessionToken`, `Role`,
     `Principal` (`ParentPrincipal`, `AdminPrincipal`, `DevicePrincipal`, `ChildViewPrincipal`);
-  - errors `InvalidCredentials`, `AccountLocked`, `PasswordChangeRequired`.
+  - errors `InvalidCredentials` (also returned while an account is locked, R-09),
+    `PasswordChangeRequired`.
 - **Use cases**:
   - `Login`, `Logout`, `GetSession`, `ChangePassword`;
   - `ProvisionParent`, `DisableParent`, `EnableParent`, `ResetTemporaryPassword`, `PurgeParent`;
@@ -225,7 +226,8 @@ The common transaction rule is that one write use case equals one `UnitOfWork` (
 - **Tests**:
   - unit: password and lockout rules;
   - use case: `Login` with a fake clock;
-  - API: cookie flags, CSRF, 423 and 429 responses;
+  - API: cookie flags, CSRF, 429 responses, identical 401 for locked, wrong-password, and
+    unknown-email sign-ins, and the 30-minute idle timeout;
   - security: the `PASSWORD_CHANGE_REQUIRED` gate.
 
 #### 2. `households`: child profiles

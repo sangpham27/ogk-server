@@ -85,47 +85,148 @@ Windows agent and the client applications and is out of scope here.
 - Q: Should authorization rules in the API contract be machine-readable? → A: Yes, as structured
   metadata on every operation (P-3).
 
+### Session 2026-11-30
+
+- Q: Which age bands can a child profile use, and which default filtering profile does each band
+  start with? → A: Four bands (under 6, 6–11, 12–14, 15–17); every band starts from the 6–11
+  default filtering profile, which the parent can relax.
+- Q: What does a sign-in attempt on a locked account return, given that it must not reveal whether
+  the account exists? → A: The same generic invalid-credentials response, in comparable time, as a
+  wrong password or unknown email; the lock stays in force and is recorded as a security event. No
+  distinct "account locked" response exists.
+- Q: When does the failed sign-in counter reset? → A: On a successful sign-in and when a lock
+  expires, so a new lock needs five new consecutive failures; failures do not otherwise age out.
+- Q: Which story covers deleting a child profile, and what does it remove? → A: User Story 8
+  (FR-079a). Deleting a child revokes the child's devices, deletes the profile and all of the
+  child's server-side data, sends deletion instructions to the agents, and keeps tombstones so
+  nothing is restored.
+- Q: Should a parent session also end after a period of inactivity? → A: Yes. A session ends
+  after 30 minutes without a request, and in any case no later than 12 hours after sign-in.
+- Q: How are account and child-profile changes audited without keeping the child's personal data
+  after deletion? → A: FR-073a. Each change records actor, time, source address, and old and new
+  values (course brief F4); personal fields (email, display names) are recorded only as
+  "changed", never their values; a child deletion record stores identifiers only.
+- Q: Does a dashboard's automatic background request count as session activity? → A: No.
+  Requests the client marks as background do not extend the idle timeout (FR-005).
+- Q: Does the per-address sign-in limit count failed attempts only? → A: No. It counts every
+  sign-in attempt from the address, successful or not.
+- Q: Must the password hash and field encryption algorithms be named? → A: Yes (course brief F5):
+  Argon2id or scrypt for passwords, AES-GCM for encrypted fields (NFR-003).
+- Q: How can a deleted child's devices receive their deletion instruction if deletion revokes
+  them? → A: They enter a deletion-only state: every request except receiving and confirming the
+  instruction is refused, and they are revoked on confirmation or after 30 days (FR-079a).
+- Q: What does the agent of a deleted child's device do? → A: On the child-deletion instruction it
+  stops enforcing policy and stops recording events. Any agent that receives a "revoked" response
+  wipes its local cache, which also covers a device that stayed offline for more than 30 days.
+- Q: Which child-profile values may an audit record keep? → A: None. Display name, age band, and
+  time zone are all recorded only as "changed", so no child data survives deletion in audit
+  records (FR-073a).
+
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Parent account, child profiles, and household isolation (Priority: P1)
+### User Story 1 - Parent accounts, authentication, child profiles, and household isolation (Priority: P1)
 
-A parent signs in, creates profiles for each of their children, views and updates them, and is
-signed out automatically after at most 12 hours or immediately on logout. No parent can ever see
-or change another household's data.
+An administrator provisions a parent account. The parent signs in with a one-time temporary
+password, must replace it, then creates, views, and updates profiles for each of their children.
+Sessions end automatically after 30 minutes of inactivity or at most 12 hours after sign-in,
+or immediately on logout. No parent can ever see or change another household's data, and every
+change is recorded in the audit log.
 
-**Why this priority**: Every other capability depends on authenticated parents owning children.
-Household isolation is the most fundamental safety property of the system.
+**Why this priority**: Every other capability (policies, devices, reports) depends on
+authenticated parents owning children. Household isolation is the most fundamental safety
+property of the system, and parent authentication is the basis for recording parental consent
+(Decree 13/2023) at device enrollment.
 
-**Independent Test**: Create two parent accounts, create children under each, then verify each
-parent can manage only their own children and that lockout, expiry, and logout behave as
-specified. Delivers a usable, secure account-and-profile foundation.
+**Independent Test**: An admin provisions two parents (A and B). Each changes the temporary
+password and creates children. Verify that each parent can manage only their own children; that
+lockout, rate limiting, expiry, logout, and CSRF behave as specified; that the audit log records
+every change; and that the raw database file contains no readable email or display name.
 
 **Acceptance Scenarios**:
 
-1. **Given** a registered parent with valid credentials, **When** the parent authenticates,
-   **Then** an authorized session is established that lasts at most 12 hours.
-2. **Given** five consecutive failed authentication attempts on an account, **When** another
-   attempt (even with correct credentials) occurs within the following 15 minutes, **Then**
-   authentication is rejected.
-3. **Given** many failed attempts from one network address across different accounts, **When** the
-   address-based limit is exceeded, **Then** further attempts from that address are temporarily
-   refused.
-4. **Given** a parent who has logged out or whose session has expired, **When** that session is used
-   to request a protected resource, **Then** access is denied.
-5. **Given** an authenticated parent, **When** the parent creates a child profile, **Then** the
-   profile belongs to that parent and is listed among that parent's children.
-6. **Given** a child profile belonging to Parent A, **When** Parent B attempts to view, modify, or
-   list it, **Then** access is denied and no information about its existence is revealed.
-7. **Given** a password shorter than 10 characters, **When** it is submitted for an account,
-   **Then** it is rejected.
-8. **Given** an authenticated parent session, **When** a state-changing request arrives without the
-   session's anti-forgery token, **Then** it is rejected and nothing changes.
-9. **Given** a parent signing in with an administrator-issued initial credential, **When** they
-   attempt any action other than setting their own password, **Then** the action is refused until
-   the password is changed.
-10. **Given** a child profile submission containing personal data beyond display name, age range, and
-    time zone (e.g., birth date or school), **When** it is submitted, **Then** it is rejected.
+*Provisioning and first sign-in*
 
+1. **Given** an authenticated admin, **When** the admin provisions a parent with a new email,
+   **Then** the account is created and a temporary password is shown once, valid for 72 hours.
+2. **Given** an existing parent email, **When** an admin provisions it again, **Then** the request
+   is rejected and no second account is created.
+3. **Given** a parent signed in with a temporary password, **When** they attempt any action other
+   than changing their own password, **Then** the action is refused until the password is changed.
+4. **Given** a temporary password older than 72 hours, **When** it is used to sign in, **Then**
+   authentication is rejected and an admin must issue a new one.
+
+*Passwords and sign-in*
+
+5. **Given** a new password shorter than 10 or longer than 128 characters, or equal to the
+   account email, **When** it is submitted, **Then** it is rejected.
+6. **Given** any stored password, **When** the database is inspected, **Then** only an Argon2id
+   (or scrypt) hash is present.
+7. **Given** a parent with valid credentials, **When** the parent signs in, **Then** a
+   server-side session is created with a cookie marked HttpOnly, Secure, and SameSite=Lax, and
+   it expires after 30 minutes without a request, and no later than 12 hours after sign-in
+   regardless of activity.
+8. **Given** an unknown email or a wrong password, **When** sign-in is attempted, **Then** both
+   cases return the same response in comparable time, revealing nothing about which accounts exist.
+
+*Lockout and rate limiting*
+
+9. **Given** five consecutive failed sign-ins on one account, **When** any further attempt
+   (even with the correct password) occurs within 15 minutes, **Then** it is rejected; when the
+   lock expires, or on any successful sign-in, the counter resets to zero, so five new
+   consecutive failures are needed to lock the account again.
+10. **Given** a locked account, **When** sign-in is attempted, **Then** the response does not
+    allow an observer to tell a locked existing account from a non-existent one.
+11. **Given** 20 sign-in attempts (successful or not) from one IP address within 15 minutes,
+    across any accounts, **When** another attempt arrives from that address, **Then** it is
+    refused until the window passes.
+
+*Session termination and CSRF*
+
+12. **Given** a parent who has logged out or whose session has expired, **When** that session is
+    used, **Then** access is denied because the session was revoked on the server.
+13. **Given** a parent with several active sessions, **When** the parent changes their password,
+    **Then** every other session is revoked.
+14. **Given** an authenticated session, **When** any state-changing request (including logout
+    and password change) arrives with a missing or wrong anti-forgery token, **Then** it is
+    rejected and nothing changes.
+
+*Child profiles*
+
+15. **Given** an authenticated parent, **When** the parent creates a child profile with a display
+    name, an age band, and an IANA time zone, **Then** the profile belongs to that parent and
+    appears in that parent's paginated list of children.
+16. **Given** a child profile submission with any other personal field (e.g. birth date, school,
+    photo), or an unknown age band or time zone, **When** it is submitted, **Then** it is
+    rejected and nothing is stored (NT2).
+17. **Given** a create request retried with the same idempotency key, **When** it is replayed,
+    **Then** no duplicate child is created; reusing the key with a different body is rejected.
+18. **Given** a parent updating a child profile based on an outdated version, **When** the update
+    is submitted, **Then** it is rejected as a conflict and the stored profile is unchanged.
+
+*Isolation and roles*
+
+19. **Given** a child profile belonging to Parent A, **When** Parent B tries to view, update, or
+    find it in a list, **Then** the response is identical to the one for a non-existent child,
+    and Parent A's data never appears in Parent B's results.
+20. **Given** an admin, **When** the admin requests any child profile or list of children,
+    **Then** access is refused; admin listings of parents show account metadata only.
+
+*Audit and data protection*
+
+21. **Given** any change to an account or child profile (provisioning, password change, create,
+    update), **When** it completes, **Then** an audit entry records who made it, when, from
+    which IP address, and the old and new values (FR-073a). Personal fields (email, display
+    name) appear only as "changed", and no password, token, or other secret is recorded.
+22. **Given** the raw database file, **When** it is inspected, **Then** no email address or
+    display name is readable; these fields are encrypted with AES-GCM using a key that is not
+    stored in the code or the database.
+
+**Out of scope for US1** (covered by later stories):
+- Deleting a child and all of their data on the server and in the agent cache (F3; User Story 8,
+  FR-079a).
+- Child-view access to reports and the audit log (NT5).
+- Device enrollment and the 1 parent : n children : m devices link (F4).
+- TOTP two-factor sign-in (optional bonus in F5).
 ---
 
 ### User Story 2 - Secure device enrollment and device identity (Priority: P1)
@@ -230,8 +331,8 @@ that exempted resources survive conflicting block rules.
 3. **Given** a domain rule marked to include subdomains, **When** the policy is distributed,
    **Then** the rule unambiguously covers the domain and all of its subdomains and carries its
    human-readable reason.
-4. **Given** a new child aged 6–11 with no custom filtering, **When** their policy is created,
-   **Then** the default filtering profile for that age range applies (blocking the age-inappropriate
+4. **Given** a new child in any age band with no custom filtering, **When** their policy is
+   created, **Then** the default filtering profile (FR-034) applies (blocking the age-inappropriate
    category at minimum).
 5. **Given** a block rule that matches a permanently exempted educational or emergency resource,
    **When** the policy is validated, **Then** the exemption is preserved and the parent is told the
@@ -379,6 +480,13 @@ one device online and one offline, then replay old events and verify nothing is 
 8. **Given** a backup taken before a deletion request, **When** the system is restored from that
    backup, **Then** the deletion is re-applied before the system resumes service, so deleted data
    is not restored.
+9. **Given** a child with enrolled devices, policies, activity data, requests, and commands, **When**
+   the owning parent deletes the child, **Then** the child no longer appears anywhere, the
+   profile and all of the child's server-side data are deleted, each device can do nothing except
+   receive and confirm its deletion instruction (now or on reconnection), stops enforcing policy and
+   recording events once it receives it, and is revoked once it confirms or after 30 days (an agent
+   that is told it is revoked wipes its local cache), and later-arriving data for the child is
+   discarded; another household's parent receives the same response as for a non-existent child.
 
 ---
 
@@ -555,10 +663,15 @@ each heading for traceability.
 - **FR-001**: System MUST authenticate parents using their registered credentials.
 - **FR-002**: System MUST reject passwords shorter than 10 characters.
 - **FR-003**: System MUST lock authentication for an account for 15 minutes after five consecutive
-  failed attempts.
+  failed attempts. While locked, every attempt (even with the correct password) MUST receive the
+  same response, in comparable time, as a wrong password or an unknown email; the lock MUST be
+  recorded as a security event. The failure counter MUST reset to zero on a successful sign-in and
+  when a lock expires; failures MUST NOT otherwise age out.
 - **FR-004**: System MUST limit repeated authentication and enrollment attempts per source network
   address.
-- **FR-005**: System MUST expire parent sessions no later than 12 hours after they are established.
+- **FR-005**: System MUST expire parent sessions after 30 minutes without a request, and in any
+  case no later than 12 hours after they are established, regardless of activity. Requests that the
+  client marks as automatic background requests MUST NOT count as activity for the idle timeout.
 - **FR-006**: System MUST invalidate the session on the server immediately upon logout.
 - **FR-007**: System MUST protect every state-changing request made within a parent session against
   cross-site request forgery.
@@ -582,8 +695,8 @@ each heading for traceability.
   to exactly one parent account, and a household consists of exactly one parent account. Sharing a
   child between parent accounts MUST NOT be possible.
 - **FR-013**: Child profiles MUST contain only information needed for the service: a display name
-  (nickname permitted), an age or age range used to select default filtering, and the household time
-  zone. Full legal names, birth dates, photos, school, and contact details MUST NOT be required.
+  (nickname permitted), an age band used to select default filtering, and the household time
+  zone. The age band MUST be exactly one of: under 6, 6–11, 12–14, 15–17. Full legal names, birth dates, photos, school, and contact details MUST NOT be required.
 - **FR-014**: Parents MUST be able to view all devices associated with each of their children.
 - **FR-015**: Parents MUST be able to assign a policy to a child (applying to all of the child's
   devices) and optionally a device-specific policy to an individual device.
@@ -635,7 +748,8 @@ each heading for traceability.
   networking, Gaming, Age-inappropriate, and Unclassified; parents MUST be able to allow or block by
   category.
 - **FR-034**: System MUST provide a default filtering profile for children aged 6–11 that blocks at
-  least the Age-inappropriate category and enables SafeSearch.
+  least the Age-inappropriate category and enables SafeSearch. Every new child, whatever their age
+  band, MUST start from this default profile; the parent can then relax or tighten it.
 - **FR-035**: System MUST maintain a domain classification dataset of at least 200 entries.
 - **FR-036**: Parents MUST be able to enable or disable SafeSearch enforcement per policy.
 - **FR-037**: Each website restriction MUST carry a human-readable reason (rule or category) that can
@@ -759,6 +873,13 @@ each heading for traceability.
   produce exactly one history record per affected household. The record carries the administrator
   as actor, the source network address, the time, the affected policy revisions, and the change
   details. It is saved together with the change.
+- **FR-073a**: Every change to a parent account (provisioning, temporary-password reset, password
+  change, profile update) and every creation, update, and deletion of a child profile MUST produce
+  an audit record with actor, timestamp, source network address, previous value, and new value,
+  saved together with the change. Personal fields (email address, display names) and every
+  child-profile field (display name, age band, time zone) MUST be recorded only as "changed", never
+  with their values, so that no child data survives a child deletion in audit records; secrets MUST
+  never be recorded (FR-077). The record of a child deletion MUST contain identifiers only.
 - **FR-074**: Audit records MUST NOT be modifiable or deletable through any system function.
 - **FR-075**: Parents MUST be able to review the policy history of their children; children MUST be
   able to review the history of policies that apply to them, with source network addresses redacted
@@ -779,6 +900,21 @@ each heading for traceability.
   deleted 90 days after reaching a terminal state, and administrative audit records after 365 days.
 - **FR-079**: Parents MUST be able to request deletion of a child's activity data (all, or a date
   range); only the owning parent may do so.
+- **FR-079a**: Parents MUST be able to delete a child profile they own. Deletion MUST delete the
+  profile and all of the child's server-side data (policies, activity events, daily usage, child
+  requests, remote commands) and create a deletion instruction for each of the child's devices
+  (tracked and confirmed as in FR-080 and FR-081). From the moment of deletion, each of the
+  child's devices MUST be refused every request except receiving and confirming its deletion
+  instruction, and MUST be revoked when it confirms or 30 days after the deletion, whichever comes
+  first (FR-022 then applies in full). The child-deletion instruction MUST tell the agent that the
+  whole child is deleted, so that the agent stops enforcing policy and stops recording events on
+  receiving it. An agent that receives a revoked response (including a device that stayed offline
+  for more than 30 days) MUST wipe its local cache; the agent-sync protocol defines both
+  obligations. Deletion MUST keep tombstones so that no data for the deleted child is accepted or
+  restored afterwards (FR-082).
+  The child MUST disappear from every parent and child view as soon as the deletion is accepted.
+  The deletion is audited under FR-073a. Policy audit records for the deleted child follow FR-076a
+  retention.
 - **FR-080**: On a deletion request, System MUST delete the applicable server-side activity events and
   daily usage history and create a deletion instruction for each associated device, delivered immediately to connected
   devices and on reconnection to offline ones.
@@ -819,8 +955,11 @@ each heading for traceability.
 - **NFR-001**: All communication between agents, clients, and the backend MUST be encrypted in
   transit using TLS 1.2 or higher.
 - **NFR-002**: The agent-server protocol MUST document certificate pinning requirements for agents.
-- **NFR-003**: Passwords and device secrets MUST be stored only as salted, slow, memory-hard hashes;
-  sensitive stored fields MUST be encrypted at rest with keys kept outside the source code.
+- **NFR-003**: Passwords MUST be stored only as Argon2id (or scrypt) hashes. Session and device
+  tokens MUST be random, high-entropy values stored only as cryptographic hashes. Sensitive stored
+  fields (email addresses, display names, source network addresses) MUST be encrypted at rest with
+  AES-GCM, using keys supplied by the deployment environment and never stored in the source code or
+  the database.
 - **NFR-004**: Error responses MUST NOT reveal internal details, stored data of other households, or
   whether a resource belonging to another household exists.
 - **NFR-005**: Operational logs MUST NOT contain passwords, tokens, session identifiers, keys, or
@@ -866,17 +1005,18 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 
 | Requirements | Acceptance scenarios |
 |---|---|
-| FR-001, FR-005, FR-006 | US1.1, US1.4 |
-| FR-002 | US1.7 |
-| FR-003 | US1.2 |
-| FR-004 | US1.3, US2.4 |
-| FR-007 | US1.8 |
-| FR-008 | US10.7, US12.3 |
-| FR-009 | US1.6, US10.5 |
-| FR-010 | US1.9, US12.1 |
+| FR-001 | US1.7, US1.8 |
+| FR-005, FR-006 | US1.7, US1.12, US1.13 |
+| FR-002 | US1.5 |
+| FR-003 | US1.9, US1.10 |
+| FR-004 | US1.11, US2.4 |
+| FR-007 | US1.14 |
+| FR-008 | US1.20, US10.7, US12.3 |
+| FR-009 | US1.19, US10.5 |
+| FR-010 | US1.1, US1.2, US1.3, US1.4, US12.1 |
 | FR-011 | US10.7 |
-| FR-012 | US1.5, US1.6 |
-| FR-013 | US1.10 |
+| FR-012 | US1.15, US1.17, US1.18, US1.19 |
+| FR-013 | US1.15, US1.16 |
 | FR-014 | US2.6 |
 | FR-015, FR-042 | US3.8 |
 | FR-016, FR-019 | US2.1, US2.4 |
@@ -922,12 +1062,14 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-071 | US11.3 |
 | FR-072 | US11.2 |
 | FR-073 | US7.1, US3.10, US7.7 |
+| FR-073a | US1.21, US8.9 |
 | FR-074 | US7.2 |
 | FR-075 | US7.3, US7.4, US7.7 |
 | FR-076, FR-077 | US7.6 |
 | FR-076a | US7.5 |
 | FR-078 | US8.1 |
 | FR-079 | US8.2, US8.5 |
+| FR-079a | US8.9 |
 | FR-080, FR-081 | US8.2, US8.3 |
 | FR-082 | US8.4, US8.6, US8.8 |
 | FR-083 | US8.7 |
@@ -943,7 +1085,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   or `admin`).
 - **Parent**: A User who owns a household; owns zero or more Children, their Devices, Policies, and
   Data Deletion Requests; issues Remote Commands and decides Child Requests.
-- **Child**: A minimal profile (display name, age range, time zone) owned by one Parent; has zero or
+- **Child**: A minimal profile (display name, age band, time zone) owned by one Parent; has zero or
   more Devices, one child-level Policy, Activity Events, and Child Requests; the child reaches the
   child view through any of their enrolled Devices.
 - **Device**: A Windows computer enrolled for exactly one Child; has an identity and fingerprint,
@@ -951,7 +1093,8 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   version, and optionally a device-level Policy.
 - **Enrollment Code**: An eight-character, single-use pairing code bound to one Parent and one
   Child, valid for 10 minutes; consumed by exactly one Device enrollment.
-- **Session**: A parent's authenticated session; expires within 12 hours; can be invalidated.
+- **Session**: A parent's authenticated session; expires after 30 minutes idle or 12 hours after
+  sign-in, whichever comes first; can be invalidated.
   (Child-view access is authenticated by the enrolled Device's credentials, not by a Session.)
 - **Device Credential**: Short-lived (15-minute) access credential plus refresh credential bound to
   one Device; revocable.

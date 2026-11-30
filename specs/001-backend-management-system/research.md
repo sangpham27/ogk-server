@@ -173,8 +173,14 @@ items that need *team confirmation* (not blockers) are collected in §9.
 - **Decision**:
   - Use opaque, random 256-bit session tokens in cookie `ogk_session`, flagged `HttpOnly; Secure;
     SameSite=Lax; Path=/api`. The DB stores only `SHA-256(token)`.
-  - Sessions have an absolute lifetime of 12 h with no sliding extension. Logout sets `revoked_at`.
-    A password change revokes all other sessions of that user.
+  - Sessions have an absolute lifetime of 12 h that is never extended, and an idle timeout of
+    30 min (FR-005, Session 2026-11-30). `sessions.last_used_at` records the last activity; the
+    session resolver rejects a session whose `last_used_at` is more than 30 min old, as
+    `401 SESSION_EXPIRED`. To limit SQLite writes, `last_used_at` is written at most once per 60 s
+    per session, in its own short transaction after authentication succeeds. Requests carrying
+    `X-OGK-Background: 1` (the dashboard's automatic refresh) are authenticated but never update
+    `last_used_at`. Logout sets `revoked_at`. A password change revokes all other sessions of that
+    user.
   - **CSRF**: use a synchronizer token. On login the server creates a random CSRF token, stores
     its hash on the session, and returns it in the JSON body (and from `GET /auth/session`).
     Clients send it in `X-CSRF-Token` on every POST/PUT/PATCH/DELETE. The comparison runs in
@@ -197,11 +203,15 @@ items that need *team confirmation* (not blockers) are collected in §9.
   - Passwords must be 10–128 characters (the upper bound blocks hash-DoS) and are rejected if
     they equal the email.
   - **Lockout**: persistent `failed_login_count` / `locked_until` on the user. The fifth
-    consecutive failure sets `locked_until = now + 15 min`. While locked, even a correct password
-    returns 423 `ACCOUNT_LOCKED`, and success resets the counter.
+    consecutive failure sets `locked_until = now + 15 min`. While locked, every attempt, even with
+    a correct password, returns the same 401 `INVALID_CREDENTIALS` as a wrong password or an
+    unknown email, after the same dummy hash verification, so a lock reveals nothing about whether
+    the account exists (Session 2026-11-30). The lock is recorded as security event
+    `LOGIN_FAILED` with reason `ACCOUNT_LOCKED` (internal only). The counter resets to zero on a
+    successful sign-in and when a lock expires; failures do not otherwise age out.
   - **IP rate limiting**: an in-memory sliding window keyed by client IP (from the TLS peer, or from
     `X-Forwarded-For` only when `OGK_TRUSTED_PROXIES` is configured):
-    - login: 20 attempts per 15 min per IP;
+    - login: 20 attempts per 15 min per IP, counting every attempt, successful or not;
     - enrollment: 10 attempts per 10 min per IP;
     - device token refresh: 30 per 10 min per device.
 
@@ -312,8 +322,16 @@ items that need *team confirmation* (not blockers) are collected in §9.
 ### R-14 Audit immutability and tamper evidence
 
 - **Decision**:
-  - Three separate append-only tables: `policy_audit_records`, `admin_audit_records`, and
-    `security_events`.
+  - Four separate append-only tables: `policy_audit_records`, `household_audit_records`,
+    `admin_audit_records`, and `security_events`.
+  - **Account and child-profile audit (FR-073a)**: changes made by an administrator to a parent
+    account (provisioning, temporary-password reset) go to `admin_audit_records`. Changes made by
+    the parent (password change, profile update, child create, update, and delete) go to
+    `household_audit_records`, chained per household like policy audit records and kept for the
+    life of the parent account. Values are canonical JSON. Personal fields (email, display names)
+    and every child-profile field (display name, age band, time zone) are written only as the
+    marker `"[changed]"`, never their values; passwords and tokens appear as `"[changed]"` too. A `CHILD_DELETED` record holds identifiers only, so deleting a child
+    leaves none of the child's personal data in an audit record that cannot be modified.
   - **Immutability**: SQLite triggers `BEFORE UPDATE` → `RAISE(ABORT)` on all three. A
     `BEFORE DELETE` trigger on `policy_audit_records` aborts unless the owning parent user has
     `status = 'PURGING'` (account deletion). The retention purge for admin audit and security
@@ -685,8 +703,32 @@ items that need *team confirmation* (not blockers) are collected in §9.
   - Sync records are kept until `event_ts + 90 d`.
   - Deletion-request metadata and instructions are deleted **90 days** after all instructions
     reach a terminal state (G-3).
+- **Child deletion (FR-079a, Session 2026-11-30)**:
+  1. **Tx 1**: set `children.deleted_at` and overwrite `display_name_enc` with the encryption of
+     an empty string (soft delete; every `OwnerScope` query adds `deleted_at IS NULL`, so the child
+     returns 404 immediately). In the same transaction, write a `data_deletion_request` covering all
+     data and a tombstone with no range start, move every `ACTIVE` device of the child to
+     `DELETION_PENDING`, create one deletion instruction per device, and write the `CHILD_DELETED`
+     household audit record (identifiers only).
+  2. **Chunked deletes** of the child's activity events, daily usage, policies, child requests,
+     and remote commands, as in step 2 above.
+  3. **Devices**: a `DELETION_PENDING` device may refresh its tokens, connect over WebSocket,
+     send heartbeats (usage is ignored), and receive and confirm deletion instructions. Every other
+     device route (policy fetch, event batches, command acknowledgements and results, child-view
+     tokens) returns 403 `DEVICE_DELETION_PENDING`. The instruction carries `scope: CHILD`, and the
+     agent stops enforcing policy and stops recording events when it receives it
+     (agent-sync-protocol §8). On confirmation, or 30 days after the request, the device becomes
+     `REVOKED` (an unconfirmed instruction becomes `UNCONFIRMABLE`). An agent that receives a
+     revoked response wipes its local cache, which covers devices offline for more than 30 days
+     (agent-sync-protocol §9).
+  4. **Purge**: the `purge_deleted_children` job deletes the child row (cascading to devices and
+     credentials) once all of its devices are `REVOKED` or `REMOVED`.
+  5. **Survivors**: `deletion_tombstones.child_id` and `data_deletion_requests.child_id` have no
+     cascading FK, so the tombstone and the request metadata outlive the child row and follow their
+     own retention.
 - **Alternatives considered**: Soft-delete flags on events (rejected: the data would still be
-  stored).
+  stored). For child deletion, revoking devices immediately (rejected: a revoked device cannot
+  receive its deletion instruction, FR-022, so the agent cache would never be cleared).
 
 ---
 

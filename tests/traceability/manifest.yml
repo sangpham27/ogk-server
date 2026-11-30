@@ -7,7 +7,7 @@
 stories:
   US1:
     status: pending
-    requirements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-009, FR-010, FR-012, FR-013]
+    requirements: [FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-009, FR-010, FR-012, FR-013, FR-073a]
   US2:
     status: pending
     requirements: [FR-014, FR-016, FR-017, FR-018, FR-019, FR-020, FR-021, FR-022]
@@ -28,7 +28,7 @@ stories:
     requirements: [FR-073, FR-074, FR-075, FR-076, FR-076a, FR-077]
   US8:
     status: pending
-    requirements: [FR-078, FR-079, FR-080, FR-081, FR-082, FR-083]
+    requirements: [FR-078, FR-079, FR-079a, FR-080, FR-081, FR-082, FR-083]
   US9:
     status: pending
     requirements: [FR-028, FR-045, FR-046, FR-047]
