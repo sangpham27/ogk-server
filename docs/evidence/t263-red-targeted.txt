@@ -1,0 +1,515 @@
+F.FFFFFFFFFFFF..F                                                        [100%]
+================================== FAILURES ===================================
+___________ test_a_password_change_is_audited_without_the_password ____________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAE9FA750>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAEA67B30>
+account = Account(user_id=UUID('ce5ad885-00ea-4a1e-90b4-f991b657ce92'), email='pat@example.com', password='Correct-Horse-9-Battery')
+parent = Session(user_id=UUID('ce5ad885-00ea-4a1e-90b4-f991b657ce92'), token='rrbleUyl4W0fWZHspV6GK-EFvPOmrybmXTPJ7-wp7uc', csrf_token='GZTdWqB7imWEKPmU2s5NGQ2Q7TfkLGjiLmdqpCX96W8')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x000001BBAE7E4F80>
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_a_password_change_is_audited_without_the_password(
+        business_app: Any, bclient: TestClient, account: Account, parent: Session, fake_clock: FakeClock
+    ) -> None:
+>       [first] = records(business_app, parent.user_id)  # the temporary password was replaced
+        ^^^^^^^
+E       ValueError: not enough values to unpack (expected 1, got 0)
+
+tests\integration\audit\test_household_audit.py:100: ValueError
+___________ test_a_profile_update_records_the_name_only_as_changed ____________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAEC419A0>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAECE1520>
+parent = Session(user_id=UUID('636e0941-6d49-412b-839e-68c39f81fc0c'), token='X04tvlGUpeO8yLNRNVrEF0PjZiSdih3f6wTXSUHEQf8', csrf_token='c5Se2ZH_ApVqJAhSAGnX6Q6p7S31_cULdv3ZiTeim_E')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x000001BBAEA88080>
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_a_profile_update_records_the_name_only_as_changed(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        before = len(records(business_app, parent.user_id))
+        fake_clock.advance(minutes=1)
+        r = bclient.patch(
+            f"{API}/parents/me", json={"display_name": "Patricia"}, headers=parent.headers()
+        )
+        assert r.status_code == 200
+        rows = records(business_app, parent.user_id)
+>       assert len(rows) == before + 1
+E       assert 0 == (0 + 1)
+E        +  where 0 = len([])
+
+tests\integration\audit\test_household_audit.py:136: AssertionError
+___________ test_creating_a_child_is_audited_without_any_child_data ___________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAECE32C0>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAED82C00>
+parent = Session(user_id=UUID('146672bc-1e8f-4287-825a-6b8776720cad'), token='6-jT-y99LonElpJ01-0eKq3spsA9ubhINmbjdU0HhSo', csrf_token='eqycCk1wv2at6eGYTHhbti_LN_Pz-lKuPXS28JeMMZ4')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x000001BBAECE2BD0>
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_creating_a_child_is_audited_without_any_child_data(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        before = len(records(business_app, parent.user_id))
+        fake_clock.advance(minutes=1)
+        key = str(uuid.uuid4())
+        created = create_child(bclient, parent, display_name="Kiddo", key=key)
+        assert created.status_code == 201
+        # An idempotent replay changes nothing and is not audited again.
+        assert create_child(bclient, parent, display_name="Kiddo", key=key).status_code == 200
+        rows = records(business_app, parent.user_id)
+>       assert len(rows) == before + 1
+E       assert 0 == (0 + 1)
+E        +  where 0 = len([])
+
+tests\integration\audit\test_household_audit.py:163: AssertionError
+___________ test_updating_a_child_records_only_which_fields_changed ___________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAECE21B0>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAEE702F0>
+parent = Session(user_id=UUID('e7902769-c18c-490a-bcfc-8db35ea2e54c'), token='O-Bf-qT5JdOo80Nf16vCXBdoWZ9q4jY2Nvy6gQaRYhs', csrf_token='9F7Xsq19qX_VcKE_d3ijdurIQaluOJa0KvyBZaJiwKs')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x000001BBAEDB98E0>
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_updating_a_child_records_only_which_fields_changed(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        child = create_child(bclient, parent, display_name="Kiddo").json()
+        before = len(records(business_app, parent.user_id))
+        fake_clock.advance(minutes=1)
+        r = bclient.patch(
+            f"{API}/children/{child['id']}",
+            json={"age_band": "AGE_12_14", "time_zone": "Europe/Paris", "version": 1},
+            headers=parent.headers(),
+        )
+        assert r.status_code == 200
+        rows = records(business_app, parent.user_id)
+>       assert len(rows) == before + 1
+E       assert 0 == (0 + 1)
+E        +  where 0 = len([])
+
+tests\integration\audit\test_household_audit.py:191: AssertionError
+_______ test_no_household_audit_record_contains_personal_or_child_data ________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAEE706E0>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAEF86BD0>
+parent = Session(user_id=UUID('7dc7ffd7-fb4c-434b-a202-a72bf5fe6b82'), token='ORYwXZkkbBVRTIbf8ON-EJMlqsoQ1R-EBBUne4tPVio', csrf_token='2rJZzpWCCVCr0M90qYLU3rYEGYhBTc2LLUhmIkzVkzE')
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_no_household_audit_record_contains_personal_or_child_data(
+        business_app: Any, bclient: TestClient, parent: Session
+    ) -> None:
+        child = create_child(bclient, parent, display_name="Kiddo").json()
+        bclient.patch(
+            f"{API}/children/{child['id']}",
+            json={"display_name": "Kiddy", "age_band": "AGE_12_14", "version": 1},
+            headers=parent.headers(),
+        )
+        bclient.patch(f"{API}/parents/me", json={"display_name": "Patricia"}, headers=parent.headers())
+        change_password(bclient, parent, PASSWORD, NEW_PASSWORD)
+        rows = records(business_app, parent.user_id)
+>       assert {r.action for r in rows} >= {
+            "PASSWORD_CHANGED",
+            "PROFILE_UPDATED",
+            "CHILD_CREATED",
+            "CHILD_UPDATED",
+        }
+E       AssertionError: assert set() >= {'CHILD_CREAT...FILE_UPDATED'}
+E         
+E         Extra items in the right set:
+E         'PASSWORD_CHANGED'
+E         'PROFILE_UPDATED'
+E         'CHILD_UPDATED'
+E         'CHILD_CREATED'
+
+tests\integration\audit\test_household_audit.py:229: AssertionError
+____________ test_the_change_and_its_audit_record_commit_together _____________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAEF78800>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAF09CB30>
+parent = Session(user_id=UUID('9690ec39-7e36-49b3-97aa-9e20236eec17'), token='2g6ZQKJAheF4Phm9_UAnFxHB4bQFjT1CVkVOmKVDDwk', csrf_token='eAG_mL2pag6Z6wpDbN10NElqniFxxo4LRPmYK0zOD_w')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001BBAEF13A10>
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_the_change_and_its_audit_record_commit_together(
+        business_app: Any, bclient: TestClient, parent: Session, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from ogk.modules.audit.application.recorder import AuditRecorderService  # noqa: PLC0415
+    
+        def fail(*_args: Any, **_kwargs: Any) -> None:
+            raise RuntimeError("audit store unavailable")
+    
+>       monkeypatch.setattr(AuditRecorderService, "record_household_change", fail)
+E       AttributeError: <class 'ogk.modules.audit.application.recorder.AuditRecorderService'> has no attribute 'record_household_change'
+
+tests\integration\audit\test_household_audit.py:252: AttributeError
+___________ test_household_records_form_a_hash_chain_per_household ____________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAEE9C7D0>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAEEF16D0>
+parent = Session(user_id=UUID('5133b8bf-ed72-43be-bead-d2d682f86bf2'), token='Xsc1tHYdcnDXuKMyauK8GaLXYv7GY8QkZmam9HCC2ew', csrf_token='fAIPFmEYoJ8Kd1yOOIsyn0VvvcLsSEOyWUf8oJa3H8k')
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_household_records_form_a_hash_chain_per_household(
+        business_app: Any, bclient: TestClient, parent: Session
+    ) -> None:
+>       from ogk.modules.audit.public import verify_household_audit_chain  # noqa: PLC0415
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       ImportError: cannot import name 'verify_household_audit_chain' from 'ogk.modules.audit.public' (D:\openGuardKids\ogk-server\src\ogk\modules\audit\public.py)
+
+tests\integration\audit\test_household_audit.py:266: ImportError
+_____________ test_a_child_deletion_record_keeps_identifiers_only _____________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAEDA37D0>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAECCC3E0>
+parent = Session(user_id=UUID('a918f697-0ac7-4dc6-b3ce-de2a33cb838f'), token='fFOCFcmTbFyYFyJLhKgksnvMg1u_zMipwQgf1B5Cx9k', csrf_token='gJNrm0Xnc-fmu1zuUarwNca9vH1HRmLpfqe_CGwerr8')
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_a_child_deletion_record_keeps_identifiers_only(
+        business_app: Any, bclient: TestClient, parent: Session
+    ) -> None:
+        child_id = uuid.UUID(create_child(bclient, parent, display_name="Kiddo").json()["id"])
+        recorder, uow = recorder_context(business_app)
+        ctx = AuditContext(actor_user_id=parent.user_id, actor_role="PARENT", source_ip=CLIENT_IP)
+>       uow.run(
+            lambda u: recorder.record_household_change(
+                u,
+                ctx,
+                parent_id=parent.user_id,
+                action="CHILD_DELETED",
+                target_type="CHILD",
+                target_id=child_id,
+                previous_value=None,
+                new_value=None,
+            )
+        )
+
+tests\integration\audit\test_household_audit.py:287: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\ogk\platform\db\uow.py:167: in run
+    return fn(uow)
+           ^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+u = <ogk.platform.db.uow.UnitOfWork object at 0x000001BBAEF13E90>
+
+>       lambda u: recorder.record_household_change(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            u,
+            ctx,
+            parent_id=parent.user_id,
+            action="CHILD_DELETED",
+            target_type="CHILD",
+            target_id=child_id,
+            previous_value=None,
+            new_value=None,
+        )
+    )
+E   AttributeError: 'AuditRecorder' object has no attribute 'record_household_change'
+
+tests\integration\audit\test_household_audit.py:288: AttributeError
+_____ test_the_recorder_refuses_a_real_value_for_a_protected_field[email] _____
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAECCE030>
+parent = Session(user_id=UUID('ef2e9db1-ef27-47c5-8584-ec5ca15519f1'), token='pxofSL1oN6sJpV_Q-RlWLRa8fNODYRDvTocApJHtoMo', csrf_token='xytTXAXrePm2veZNMxl6RI_Cr5GUvInZi7SDQHaHccU')
+field = 'email'
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    @pytest.mark.parametrize("field", ["email", "display_name", "age_band", "time_zone", "password"])
+    def test_the_recorder_refuses_a_real_value_for_a_protected_field(
+        business_app: Any, parent: Session, field: str
+    ) -> None:
+        recorder, uow = recorder_context(business_app)
+        ctx = AuditContext(actor_user_id=parent.user_id, actor_role="PARENT", source_ip=CLIENT_IP)
+        with pytest.raises(ValueError, match=r"\[changed\]"):
+>           uow.run(
+                lambda u: recorder.record_household_change(
+                    u,
+                    ctx,
+                    parent_id=parent.user_id,
+                    action="CHILD_UPDATED",
+                    target_type="CHILD",
+                    target_id=uuid.uuid4(),
+                    previous_value={field: "real value"},
+                    new_value={field: CHANGED},
+                )
+            )
+
+tests\integration\audit\test_household_audit.py:330: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\ogk\platform\db\uow.py:167: in run
+    return fn(uow)
+           ^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+u = <ogk.platform.db.uow.UnitOfWork object at 0x000001BBADCBAB40>
+
+>       lambda u: recorder.record_household_change(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            u,
+            ctx,
+            parent_id=parent.user_id,
+            action="CHILD_UPDATED",
+            target_type="CHILD",
+            target_id=uuid.uuid4(),
+            previous_value={field: "real value"},
+            new_value={field: CHANGED},
+        )
+    )
+E   AttributeError: 'AuditRecorder' object has no attribute 'record_household_change'
+
+tests\integration\audit\test_household_audit.py:331: AttributeError
+_ test_the_recorder_refuses_a_real_value_for_a_protected_field[display_name] __
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAEEF1FA0>
+parent = Session(user_id=UUID('feaedf51-bb91-41b0-9edb-159130806018'), token='bGKucD6Jr8HHampBaBtutnqIb1DvbQf0LBll1pmJe2U', csrf_token='wUefPDiVR3e_KCUSMC47F9dBf0NdyoIMACVHBfrQ5Y0')
+field = 'display_name'
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    @pytest.mark.parametrize("field", ["email", "display_name", "age_band", "time_zone", "password"])
+    def test_the_recorder_refuses_a_real_value_for_a_protected_field(
+        business_app: Any, parent: Session, field: str
+    ) -> None:
+        recorder, uow = recorder_context(business_app)
+        ctx = AuditContext(actor_user_id=parent.user_id, actor_role="PARENT", source_ip=CLIENT_IP)
+        with pytest.raises(ValueError, match=r"\[changed\]"):
+>           uow.run(
+                lambda u: recorder.record_household_change(
+                    u,
+                    ctx,
+                    parent_id=parent.user_id,
+                    action="CHILD_UPDATED",
+                    target_type="CHILD",
+                    target_id=uuid.uuid4(),
+                    previous_value={field: "real value"},
+                    new_value={field: CHANGED},
+                )
+            )
+
+tests\integration\audit\test_household_audit.py:330: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\ogk\platform\db\uow.py:167: in run
+    return fn(uow)
+           ^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+u = <ogk.platform.db.uow.UnitOfWork object at 0x000001BBAF0D6B40>
+
+>       lambda u: recorder.record_household_change(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            u,
+            ctx,
+            parent_id=parent.user_id,
+            action="CHILD_UPDATED",
+            target_type="CHILD",
+            target_id=uuid.uuid4(),
+            previous_value={field: "real value"},
+            new_value={field: CHANGED},
+        )
+    )
+E   AttributeError: 'AuditRecorder' object has no attribute 'record_household_change'
+
+tests\integration\audit\test_household_audit.py:331: AttributeError
+___ test_the_recorder_refuses_a_real_value_for_a_protected_field[age_band] ____
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAF09E780>
+parent = Session(user_id=UUID('d6aea952-0a65-454d-af60-86f9a3dfa80a'), token='e2EM5IpCCkHb8cOs7Hbvp1-A3fkbcPtBJXOfiF_EB2E', csrf_token='GiMEXfwSokZ6E2DBFGUss9_HKR9VEYEFPu2P5B5aaZA')
+field = 'age_band'
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    @pytest.mark.parametrize("field", ["email", "display_name", "age_band", "time_zone", "password"])
+    def test_the_recorder_refuses_a_real_value_for_a_protected_field(
+        business_app: Any, parent: Session, field: str
+    ) -> None:
+        recorder, uow = recorder_context(business_app)
+        ctx = AuditContext(actor_user_id=parent.user_id, actor_role="PARENT", source_ip=CLIENT_IP)
+        with pytest.raises(ValueError, match=r"\[changed\]"):
+>           uow.run(
+                lambda u: recorder.record_household_change(
+                    u,
+                    ctx,
+                    parent_id=parent.user_id,
+                    action="CHILD_UPDATED",
+                    target_type="CHILD",
+                    target_id=uuid.uuid4(),
+                    previous_value={field: "real value"},
+                    new_value={field: CHANGED},
+                )
+            )
+
+tests\integration\audit\test_household_audit.py:330: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\ogk\platform\db\uow.py:167: in run
+    return fn(uow)
+           ^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+u = <ogk.platform.db.uow.UnitOfWork object at 0x000001BBAF214590>
+
+>       lambda u: recorder.record_household_change(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            u,
+            ctx,
+            parent_id=parent.user_id,
+            action="CHILD_UPDATED",
+            target_type="CHILD",
+            target_id=uuid.uuid4(),
+            previous_value={field: "real value"},
+            new_value={field: CHANGED},
+        )
+    )
+E   AttributeError: 'AuditRecorder' object has no attribute 'record_household_change'
+
+tests\integration\audit\test_household_audit.py:331: AttributeError
+___ test_the_recorder_refuses_a_real_value_for_a_protected_field[time_zone] ___
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAF282690>
+parent = Session(user_id=UUID('f49b8cc0-0a51-4d10-9a60-b99dd72eb31f'), token='kkXpBwwnlZuUDjqx0cAdKeOhJTAgp8fJn2RtYAAAKOM', csrf_token='lioUoVyY85zRYKByfYsRqtUDmhxEf5k-ZTr8y1z9VXs')
+field = 'time_zone'
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    @pytest.mark.parametrize("field", ["email", "display_name", "age_band", "time_zone", "password"])
+    def test_the_recorder_refuses_a_real_value_for_a_protected_field(
+        business_app: Any, parent: Session, field: str
+    ) -> None:
+        recorder, uow = recorder_context(business_app)
+        ctx = AuditContext(actor_user_id=parent.user_id, actor_role="PARENT", source_ip=CLIENT_IP)
+        with pytest.raises(ValueError, match=r"\[changed\]"):
+>           uow.run(
+                lambda u: recorder.record_household_change(
+                    u,
+                    ctx,
+                    parent_id=parent.user_id,
+                    action="CHILD_UPDATED",
+                    target_type="CHILD",
+                    target_id=uuid.uuid4(),
+                    previous_value={field: "real value"},
+                    new_value={field: CHANGED},
+                )
+            )
+
+tests\integration\audit\test_household_audit.py:330: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\ogk\platform\db\uow.py:167: in run
+    return fn(uow)
+           ^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+u = <ogk.platform.db.uow.UnitOfWork object at 0x000001BBAF34FDA0>
+
+>       lambda u: recorder.record_household_change(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            u,
+            ctx,
+            parent_id=parent.user_id,
+            action="CHILD_UPDATED",
+            target_type="CHILD",
+            target_id=uuid.uuid4(),
+            previous_value={field: "real value"},
+            new_value={field: CHANGED},
+        )
+    )
+E   AttributeError: 'AuditRecorder' object has no attribute 'record_household_change'
+
+tests\integration\audit\test_household_audit.py:331: AttributeError
+___ test_the_recorder_refuses_a_real_value_for_a_protected_field[password] ____
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAF357200>
+parent = Session(user_id=UUID('5f5d92aa-d230-4316-88d1-6daaa2d557b6'), token='_ibNK0qeXjf0E72vA4NLrQWQoTI4PxJrNJSRZSqvzNA', csrf_token='C73D7Hyz_23y4Z2j37nJ-4kcC5vRwLmGMojA5a62y2s')
+field = 'password'
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    @pytest.mark.parametrize("field", ["email", "display_name", "age_band", "time_zone", "password"])
+    def test_the_recorder_refuses_a_real_value_for_a_protected_field(
+        business_app: Any, parent: Session, field: str
+    ) -> None:
+        recorder, uow = recorder_context(business_app)
+        ctx = AuditContext(actor_user_id=parent.user_id, actor_role="PARENT", source_ip=CLIENT_IP)
+        with pytest.raises(ValueError, match=r"\[changed\]"):
+>           uow.run(
+                lambda u: recorder.record_household_change(
+                    u,
+                    ctx,
+                    parent_id=parent.user_id,
+                    action="CHILD_UPDATED",
+                    target_type="CHILD",
+                    target_id=uuid.uuid4(),
+                    previous_value={field: "real value"},
+                    new_value={field: CHANGED},
+                )
+            )
+
+tests\integration\audit\test_household_audit.py:330: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\ogk\platform\db\uow.py:167: in run
+    return fn(uow)
+           ^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+u = <ogk.platform.db.uow.UnitOfWork object at 0x000001BBAF39DE50>
+
+>       lambda u: recorder.record_household_change(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            u,
+            ctx,
+            parent_id=parent.user_id,
+            action="CHILD_UPDATED",
+            target_type="CHILD",
+            target_id=uuid.uuid4(),
+            previous_value={field: "real value"},
+            new_value={field: CHANGED},
+        )
+    )
+E   AttributeError: 'AuditRecorder' object has no attribute 'record_household_change'
+
+tests\integration\audit\test_household_audit.py:331: AttributeError
+___________ test_admin_audit_values_mark_personal_fields_as_changed ___________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001BBAF521730>
+bclient = <starlette.testclient.TestClient object at 0x000001BBAF5C5AC0>
+admin = Session(user_id=UUID('2c645f33-8664-4023-a175-c16a12a8227c'), token='W7C3bO2Za6C9GXsSvWPLH00GzBvuNMCiXKbBhxuMyJU', csrf_token='1-UAW1kM3N50MACl5bToa2yq0Mc4LSP-Qz_8tDTfn04')
+account = Account(user_id=UUID('c4bf6693-8c2b-4a0b-baa6-57fab68c8966'), email='pat@example.com', password='Correct-Horse-9-Battery')
+
+    @pytest.mark.red(story="US1")  # T263; T264 makes it pass
+    def test_admin_audit_values_mark_personal_fields_as_changed(
+        business_app: Any, bclient: TestClient, admin: Session, account: Account
+    ) -> None:
+        bclient.post(
+            f"{API}/admin/parents/{account.user_id}/temporary-password", headers=admin.headers()
+        )
+        with business_app.state.container.engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT action, previous_value, new_value FROM admin_audit_records "
+                    "WHERE target_id = :t ORDER BY occurred_at, action"
+                ),
+                {"t": str(account.user_id)},
+            ).all()
+        by_action = {r.action: r for r in rows}
+        provisioned = json.loads(by_action["PARENT_PROVISIONED"].new_value)
+>       assert {k: provisioned[k] for k in ("email", "display_name", "password")} == {
+                   ^^^^^^^^^^^^^^
+            "email": CHANGED,
+            "display_name": CHANGED,
+            "password": CHANGED,
+        }
+E       KeyError: 'email'
+
+tests\integration\audit\test_household_audit.py:404: KeyError
+=========================== short test summary info ===========================
+FAILED tests/integration/audit/test_household_audit.py::test_a_password_change_is_audited_without_the_password
+FAILED tests/integration/audit/test_household_audit.py::test_a_profile_update_records_the_name_only_as_changed
+FAILED tests/integration/audit/test_household_audit.py::test_creating_a_child_is_audited_without_any_child_data
+FAILED tests/integration/audit/test_household_audit.py::test_updating_a_child_records_only_which_fields_changed
+FAILED tests/integration/audit/test_household_audit.py::test_no_household_audit_record_contains_personal_or_child_data
+FAILED tests/integration/audit/test_household_audit.py::test_the_change_and_its_audit_record_commit_together
+FAILED tests/integration/audit/test_household_audit.py::test_household_records_form_a_hash_chain_per_household
+FAILED tests/integration/audit/test_household_audit.py::test_a_child_deletion_record_keeps_identifiers_only
+FAILED tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[email]
+FAILED tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[display_name]
+FAILED tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[age_band]
+FAILED tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[time_zone]
+FAILED tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[password]
+FAILED tests/integration/audit/test_household_audit.py::test_admin_audit_values_mark_personal_fields_as_changed
+14 failed, 3 passed in 1.99s

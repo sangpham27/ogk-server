@@ -1,0 +1,29 @@
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 23%]
+........................................................................ [ 31%]
+.....xxxxxxxxxxxxx...x.................................................. [ 39%]
+........................................................................ [ 47%]
+........................................................................ [ 55%]
+........................................................................ [ 63%]
+........................................................................ [ 71%]
+........................................................................ [ 79%]
+........................................................................ [ 87%]
+........................................................................ [ 94%]
+..............................................                           [100%]
+=========================== short test summary info ===========================
+XFAIL tests/integration/audit/test_household_audit.py::test_the_change_and_its_audit_record_commit_together - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_a_profile_update_records_the_name_only_as_changed - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_admin_audit_values_mark_personal_fields_as_changed - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[time_zone] - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[display_name] - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_household_records_form_a_hash_chain_per_household - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_updating_a_child_records_only_which_fields_changed - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_no_household_audit_record_contains_personal_or_child_data - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_a_child_deletion_record_keeps_identifiers_only - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_creating_a_child_is_audited_without_any_child_data - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[age_band] - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_a_password_change_is_audited_without_the_password - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[email] - RED test for US1
+XFAIL tests/integration/audit/test_household_audit.py::test_the_recorder_refuses_a_real_value_for_a_protected_field[password] - RED test for US1
+896 passed, 14 xfailed in 109.54s (0:01:49)

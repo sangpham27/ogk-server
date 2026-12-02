@@ -9,3 +9,13 @@ run from the repository root with Python 3.12 and `-W error`.
 | `t258-red-full-suite.txt` | T258 | RED | `pytest -q -W error tests` (the five tests marked `red(story="US1")`) | 876 passed, 5 xfailed |
 | `t259-green-targeted.txt` | T259 | GREEN | same targeted command as the RED run | 69 passed |
 | `t259-green-full-suite.txt` | T259 | GREEN | `pytest -q -W error tests --randomly-seed=1 --cov=src/ogk` (no red markers left) | 881 passed, coverage 94 % |
+| `t260-red-targeted.txt` | T260 | RED | `pytest -p no:randomly -q -rxX --runxfail tests/security/test_sessions.py tests/unit/identity/test_password_and_lockout.py` (red markers disabled) | 11 failed (idle session still accepted; no `last_used_at` column; idle-timeout domain API missing), 41 passed |
+| `t260-red-full-suite.txt` | T260 | RED | `pytest -q -W error tests --randomly-seed=1` (the eleven tests marked `red(story="US1")`) | 881 passed, 11 xfailed |
+| `t261-red-targeted.txt` | T261 | RED | `pytest -p no:randomly -q -rf tests/integration/platform/test_schema_at_head.py` | 3 failed (no `sessions.last_used_at`, no `children.deleted_at`, no `household_audit_records`), 6 passed |
+| `t261-green-targeted.txt` | T261 | GREEN | same targeted command | 9 passed |
+| `t261-green-full-suite.txt` | T261 | GREEN | `pytest -q -W error tests --randomly-seed=1` (T260's eleven tests still marked red) | 882 passed, 11 xfailed. Also run: `alembic upgrade head`, `downgrade base`, `upgrade head`, `alembic check` (no drift); an existing 0001 session gets `last_used_at = created_at` |
+| `t262-red-targeted.txt` | T262 | RED | `pytest -p no:randomly -q -rf --runxfail tests/security/test_sessions.py tests/unit/identity/test_password_and_lockout.py` (red markers disabled) | 12 failed (T260's eleven, plus the 12 h test now expecting `SESSION_EXPIRED`, Contract Pack v1.1.2), 40 passed |
+| `t262-green-targeted.txt` | T262 | GREEN | same files plus `tests/unit/platform/test_auth_guards.py` | 59 passed |
+| `t262-green-full-suite.txt` | T262 | GREEN | `pytest -q -W error tests --randomly-seed=1 --cov=src/ogk` (no red markers left; also seeds 4242 and 90210) | 893 passed, coverage 94 % |
+| `t263-red-targeted.txt` | T263 | RED | `pytest -p no:randomly -q -rf --runxfail tests/integration/audit/test_household_audit.py` (red markers disabled) | 14 failed (no `record_household_change`, no `verify_household_audit_chain`, no household records written, admin values without `"[changed]"` markers), 3 passed (append-only triggers from T261; a wrong current password writes nothing) |
+| `t263-red-full-suite.txt` | T263 | RED | `pytest -q -W error tests --randomly-seed=1` (the fourteen tests marked `red(story="US1")`) | 896 passed, 14 xfailed; traceability (milestone) OK |
