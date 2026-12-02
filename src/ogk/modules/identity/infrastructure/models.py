@@ -61,3 +61,5 @@ class SessionRow(Base):
     revoked_at: Mapped[dt.datetime | None] = mapped_column(UtcDateTime())
     password_change_only: Mapped[bool] = mapped_column(Boolean())
     created_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
+    # Last activity, for the 30-minute idle timeout (FR-005, R-08; migration 0002).
+    last_used_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())

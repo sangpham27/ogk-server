@@ -43,3 +43,5 @@ class ChildRow(Base):
     version: Mapped[int] = mapped_column(Integer())
     created_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
     updated_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
+    # Soft delete (FR-079a, R-26): set when the parent deletes the child; the row is purged later.
+    deleted_at: Mapped[dt.datetime | None] = mapped_column(UtcDateTime())

@@ -16,6 +16,13 @@ class InvalidCredentials(Unauthenticated):
     message = "The e-mail address or password is incorrect."
 
 
+class SessionExpired(Unauthenticated):
+    """The session ended (30 minutes idle or 12 h after sign-in). Returned once, then revoked."""
+
+    code = "SESSION_EXPIRED"
+    message = "The session has expired. Sign in again."
+
+
 class EmailAlreadyExists(Conflict):
     def __init__(self) -> None:
         super().__init__(

@@ -119,6 +119,7 @@ class SqlSessionRepository:
             revoked_at=row.revoked_at,
             password_change_only=row.password_change_only,
             created_at=row.created_at,
+            last_used_at=row.last_used_at,
         )
 
     def add(self, session: Session, token_hash: bytes, csrf_token_hash: bytes) -> None:
@@ -132,6 +133,7 @@ class SqlSessionRepository:
                 revoked_at=session.revoked_at,
                 password_change_only=session.password_change_only,
                 created_at=session.created_at,
+                last_used_at=session.last_used_at,
             )
         )
         self._db.flush()
@@ -149,7 +151,9 @@ class SqlSessionRepository:
             update(SessionRow)
             .where(SessionRow.id == session.id)
             .values(
-                revoked_at=session.revoked_at, password_change_only=session.password_change_only
+                revoked_at=session.revoked_at,
+                password_change_only=session.password_change_only,
+                last_used_at=session.last_used_at,
             )
         )
 

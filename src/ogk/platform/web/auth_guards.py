@@ -24,6 +24,9 @@ from ogk.platform.web.csrf import CSRF_HEADER, UNSAFE_METHODS, csrf_matches
 from ogk.platform.web.errors import ApiError
 
 SESSION_COOKIE = "ogk_session"
+# Automatic requests (dashboard polling) send this header with the value "1": they are served but
+# do not count as session activity for the idle timeout (FR-005, R-08). Other values are ignored.
+BACKGROUND_HEADER = "X-OGK-Background"
 
 
 class PrincipalKind(enum.Enum):
@@ -56,7 +59,7 @@ class ChildViewPrincipal:
 
 
 class SessionResolver(Protocol):
-    def resolve(self, credential: str) -> SessionPrincipal | None: ...
+    def resolve(self, credential: str, *, activity: bool = True) -> SessionPrincipal | None: ...
 
 
 class DeviceResolver(Protocol):
@@ -98,7 +101,8 @@ def require_session(
     def dependency(request: Request) -> SessionPrincipal:
         resolver = _resolvers(request).session
         cookie = request.cookies.get(SESSION_COOKIE)
-        principal = resolver.resolve(cookie) if (resolver and cookie) else None
+        activity = request.headers.get(BACKGROUND_HEADER) != "1"
+        principal = resolver.resolve(cookie, activity=activity) if (resolver and cookie) else None
         if principal is None:
             raise unauthenticated()
         if principal.role not in allowed:

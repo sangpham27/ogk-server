@@ -289,7 +289,11 @@ def test_admins_have_no_parent_profile(bclient: TestClient, admin: Session, cont
 def test_expiry_is_absolute_even_for_an_active_user(
     bclient: TestClient, parent: Session, fake_clock: FakeClock
 ) -> None:
-    fake_clock.advance(minutes=11 * 60 + 59)
+    # Requests every 25 minutes keep the session clear of the idle timeout (T262).
+    for _ in range(28):  # 11 h 40 min
+        fake_clock.advance(minutes=25)
+        assert bclient.get(f"{API}/auth/session", headers=parent.headers()).status_code == 200
+    fake_clock.advance(minutes=19)
     assert bclient.get(f"{API}/auth/session", headers=parent.headers()).status_code == 200
     fake_clock.advance(minutes=1)
     assert bclient.get(f"{API}/auth/session", headers=parent.headers()).status_code == 401

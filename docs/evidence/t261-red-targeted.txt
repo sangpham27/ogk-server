@@ -1,0 +1,93 @@
+.FF...F..                                                                [100%]
+================================== FAILURES ===================================
+_____________ test_table_constraints_and_triggers_exist[children] _____________
+
+db = <sqlite3.Connection object at 0x000001BACCE20040>, table = 'children'
+
+    @pytest.mark.parametrize("table", sorted(EXPECTED))
+    def test_table_constraints_and_triggers_exist(db: sqlite3.Connection, table: str) -> None:
+        expected = EXPECTED[table]
+        sql = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone()
+        assert sql is not None, f"table {table} missing at head"
+        for check in expected["checks"]:
+            assert f"CONSTRAINT {check} CHECK" in sql[0], f"{table}: missing CHECK {check}"
+        uniques = []
+        for _, name, unique, *_ in db.execute(f"PRAGMA index_list('{table}')"):
+            if unique:
+                uniques.append({row[2] for row in db.execute(f"PRAGMA index_info('{name}')")})
+        for cols in expected["unique"]:
+            assert cols in uniques, f"{table}: missing UNIQUE {cols}"
+        fks = {(row[3], row[2], row[6]) for row in db.execute(f"PRAGMA foreign_key_list('{table}')")}
+        assert expected["fks"] <= fks, f"{table}: FKs {fks}"
+        triggers = {
+            r[0]
+            for r in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name=?", (table,)
+            )
+        }
+        assert expected["triggers"] <= triggers, f"{table}: triggers {triggers}"
+        columns = {row[1]: row for row in db.execute(f"PRAGMA table_info('{table}')")}
+        missing = expected.get("columns", set()) - set(columns)
+>       assert not missing, f"{table}: missing columns {missing}"
+E       AssertionError: children: missing columns {'deleted_at'}
+E       assert not {'deleted_at'}
+
+tests\integration\platform\test_schema_at_head.py:109: AssertionError
+_____ test_table_constraints_and_triggers_exist[household_audit_records] ______
+
+db = <sqlite3.Connection object at 0x000001BACCF18400>
+table = 'household_audit_records'
+
+    @pytest.mark.parametrize("table", sorted(EXPECTED))
+    def test_table_constraints_and_triggers_exist(db: sqlite3.Connection, table: str) -> None:
+        expected = EXPECTED[table]
+        sql = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone()
+>       assert sql is not None, f"table {table} missing at head"
+E       AssertionError: table household_audit_records missing at head
+E       assert None is not None
+
+tests\integration\platform\test_schema_at_head.py:89: AssertionError
+_____________ test_table_constraints_and_triggers_exist[sessions] _____________
+
+db = <sqlite3.Connection object at 0x000001BACCF188B0>, table = 'sessions'
+
+    @pytest.mark.parametrize("table", sorted(EXPECTED))
+    def test_table_constraints_and_triggers_exist(db: sqlite3.Connection, table: str) -> None:
+        expected = EXPECTED[table]
+        sql = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone()
+        assert sql is not None, f"table {table} missing at head"
+        for check in expected["checks"]:
+            assert f"CONSTRAINT {check} CHECK" in sql[0], f"{table}: missing CHECK {check}"
+        uniques = []
+        for _, name, unique, *_ in db.execute(f"PRAGMA index_list('{table}')"):
+            if unique:
+                uniques.append({row[2] for row in db.execute(f"PRAGMA index_info('{name}')")})
+        for cols in expected["unique"]:
+            assert cols in uniques, f"{table}: missing UNIQUE {cols}"
+        fks = {(row[3], row[2], row[6]) for row in db.execute(f"PRAGMA foreign_key_list('{table}')")}
+        assert expected["fks"] <= fks, f"{table}: FKs {fks}"
+        triggers = {
+            r[0]
+            for r in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name=?", (table,)
+            )
+        }
+        assert expected["triggers"] <= triggers, f"{table}: triggers {triggers}"
+        columns = {row[1]: row for row in db.execute(f"PRAGMA table_info('{table}')")}
+        missing = expected.get("columns", set()) - set(columns)
+>       assert not missing, f"{table}: missing columns {missing}"
+E       AssertionError: sessions: missing columns {'last_used_at'}
+E       assert not {'last_used_at'}
+
+tests\integration\platform\test_schema_at_head.py:109: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[children]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[household_audit_records]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[sessions]
+3 failed, 6 passed in 1.65s

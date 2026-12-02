@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 import pytest
@@ -42,18 +43,129 @@ def rows(app: Any, sql: str, **params: Any) -> list[Any]:
 
 
 @pytest.mark.req("FR-005")
-def test_sessions_expire_twelve_hours_after_sign_in_without_extension(
+def test_sessions_expire_twelve_hours_after_sign_in_even_when_active(
     bclient: TestClient, parent: Session, fake_clock: FakeClock
 ) -> None:
-    for _ in range(11):
-        fake_clock.advance(minutes=60)
+    # A request every 25 minutes keeps the session clear of the 30-minute idle timeout (T260),
+    # but never extends the 12-hour absolute limit.
+    for _ in range(28):  # 28 x 25 min = 11 h 40 min
+        fake_clock.advance(minutes=25)
         assert bclient.get(f"{API}/parents/me", headers=parent.headers()).status_code == 200
-    fake_clock.advance(minutes=59, seconds=59)
+    fake_clock.advance(minutes=19, seconds=59)
     assert bclient.get(f"{API}/parents/me", headers=parent.headers()).status_code == 200
     fake_clock.advance(seconds=1)
     r = bclient.get(f"{API}/parents/me", headers=parent.headers())
     assert r.status_code == 401
-    assert r.json()["error"]["code"] == "UNAUTHENTICATED"
+    assert r.json()["error"]["code"] == "SESSION_EXPIRED"
+    # The expired session was revoked; later use looks like any unknown session.
+    again = bclient.get(f"{API}/parents/me", headers=parent.headers())
+    assert (again.status_code, again.json()["error"]["code"]) == (401, "UNAUTHENTICATED")
+
+
+# --------------------------------------------------------------------- idle timeout (T260)
+BACKGROUND = {"X-OGK-Background": "1"}
+
+
+def me(client: TestClient, session: Session, **extra: str) -> Any:
+    return client.get(f"{API}/parents/me", headers={**session.headers(), **extra})
+
+
+def session_row(app: Any, session: Session) -> Any:
+    digest = TokenGenerator.hash_token(session.token)
+    [row] = rows(
+        app, "SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = :h", h=digest
+    )
+    return row
+
+
+def at(value: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+@pytest.mark.req("FR-005")
+def test_a_session_idle_for_more_than_thirty_minutes_is_refused(
+    bclient: TestClient, parent: Session, fake_clock: FakeClock
+) -> None:
+    """US1.7: 30 minutes without a request ends the session."""
+    fake_clock.advance(minutes=30)
+    assert me(bclient, parent).status_code == 200  # exactly 30 minutes idle is still allowed
+    fake_clock.advance(minutes=30, seconds=1)
+    r = me(bclient, parent)
+    assert r.status_code == 401
+    assert r.json()["error"]["code"] == "SESSION_EXPIRED"
+
+
+@pytest.mark.req("FR-005")
+def test_an_idle_expired_session_is_revoked_on_the_server(
+    business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+) -> None:
+    fake_clock.advance(minutes=31)
+    assert me(bclient, parent).status_code == 401
+    expired_at = fake_clock.now()
+    row = session_row(business_app, parent)
+    assert row.revoked_at is not None
+    assert at(row.revoked_at) == expired_at
+    # It stays dead: neither a later request nor the CSRF-protected logout revives it.
+    fake_clock.advance(seconds=1)
+    later = me(bclient, parent)
+    assert (later.status_code, later.json()["error"]["code"]) == (401, "UNAUTHENTICATED")
+    logout = bclient.post(f"{API}/auth/logout", headers=parent.headers())
+    assert logout.status_code == 401
+
+
+@pytest.mark.req("FR-005")
+def test_background_requests_do_not_keep_a_session_alive(
+    business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+) -> None:
+    """FR-005: requests marked X-OGK-Background: 1 are served but are not activity."""
+    signed_in = at(session_row(business_app, parent).last_used_at)
+    for _ in range(3):  # automatic polling every 10 minutes
+        fake_clock.advance(minutes=10)
+        assert me(bclient, parent, **BACKGROUND).status_code == 200
+        assert at(session_row(business_app, parent).last_used_at) == signed_in
+    fake_clock.advance(seconds=1)  # 30 min 1 s after the last real activity
+    r = me(bclient, parent, **BACKGROUND)
+    assert r.status_code == 401
+    assert r.json()["error"]["code"] == "SESSION_EXPIRED"
+
+
+@pytest.mark.req("FR-005")
+def test_other_header_values_count_as_activity(
+    business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+) -> None:
+    fake_clock.advance(minutes=10)
+    assert me(bclient, parent, **{"X-OGK-Background": "0"}).status_code == 200
+    assert at(session_row(business_app, parent).last_used_at) == fake_clock.now()
+
+
+@pytest.mark.req("FR-005")
+def test_last_used_at_is_written_at_most_once_a_minute(
+    business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+) -> None:
+    signed_in = at(session_row(business_app, parent).last_used_at)
+    assert signed_in == fake_clock.now()
+    for seconds in (10, 20, 29):  # 59 s after sign-in in total
+        fake_clock.advance(seconds=seconds)
+        assert me(bclient, parent).status_code == 200
+        assert at(session_row(business_app, parent).last_used_at) == signed_in
+    fake_clock.advance(seconds=1)  # 60 s after the last write
+    assert me(bclient, parent).status_code == 200
+    written = at(session_row(business_app, parent).last_used_at)
+    assert written == signed_in + dt.timedelta(seconds=60)
+    fake_clock.advance(seconds=59)
+    assert me(bclient, parent).status_code == 200
+    assert at(session_row(business_app, parent).last_used_at) == written
+
+
+@pytest.mark.req("FR-005")
+def test_regular_requests_keep_a_session_alive_past_thirty_minutes(
+    bclient: TestClient, parent: Session, fake_clock: FakeClock
+) -> None:
+    for _ in range(4):  # 80 minutes of activity, never 30 minutes idle
+        fake_clock.advance(minutes=20)
+        assert me(bclient, parent).status_code == 200
+    fake_clock.advance(minutes=30, seconds=1)
+    assert me(bclient, parent).status_code == 401
 
 
 @pytest.mark.req("FR-006")

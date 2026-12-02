@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import NoReturn
 
 from ogk.modules.identity.application.context import IdentityContext
-from ogk.modules.identity.domain.errors import InvalidCredentials
+from ogk.modules.identity.domain.errors import InvalidCredentials, SessionExpired
 from ogk.modules.identity.domain.model import (
     AccountStatus,
     EmailAddress,
@@ -226,21 +226,28 @@ class ResolveSession:
     def __init__(self, ctx: IdentityContext) -> None:
         self._ctx = ctx
 
-    def execute(self, token: str) -> ActiveSession | None:
+    def execute(self, token: str, *, activity: bool = True) -> ActiveSession | None:
+        """Return the active session, or None.
+
+        A session that has just ended (30 minutes idle or 12 h after sign-in) is revoked and
+        ``SessionExpired`` is raised; afterwards it is simply unknown. ``activity`` is False for
+        requests the client marks as background, which never move ``last_used_at`` (FR-005).
+        """
         ctx = self._ctx
         digest = ctx.tokens.hash_token(token)
+        now = ctx.clock.now()
 
-        def lookup(uow: UnitOfWork) -> ActiveSession | None:
+        def lookup(uow: UnitOfWork) -> tuple[Session, ActiveSession | None] | None:
             found = ctx.sessions(uow).by_token_hash(digest)
             if found is None:
                 return None
             session, csrf_hash = found
-            if not session.is_active(ctx.clock.now()):
-                return None
+            if not session.is_active(now):
+                return session, None
             user = ctx.users(uow).get(session.user_id)
             if user is None or user.status is not AccountStatus.ACTIVE:
-                return None
-            return ActiveSession(
+                return session, None
+            return session, ActiveSession(
                 session_id=session.id,
                 user_id=user.id,
                 role=user.role,
@@ -248,7 +255,28 @@ class ResolveSession:
                 must_change_password=user.must_change_password,
             )
 
-        return ctx.uow.run(lookup, write=False)
+        found = ctx.uow.run(lookup, write=False)
+        if found is None:
+            return None
+        session, active = found
+        if session.has_expired(now):
+            self._expire(session.id, now)
+            raise SessionExpired()
+        if active is not None and activity and session.record_use(now):
+            ctx.uow.run(lambda uow: ctx.sessions(uow).save(session))
+        return active
+
+    def _expire(self, session_id: uuid.UUID, now: dt.datetime) -> None:
+        ctx = self._ctx
+
+        def revoke(uow: UnitOfWork) -> None:
+            sessions = ctx.sessions(uow)
+            current = sessions.get(session_id)
+            if current is not None and current.revoked_at is None:
+                current.revoke(now)
+                sessions.save(current)
+
+        ctx.uow.run(revoke)
 
 
 class Logout:

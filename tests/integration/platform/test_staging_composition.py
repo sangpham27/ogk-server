@@ -467,7 +467,7 @@ def paths_of(app: FastAPI) -> set[str]:
 
 
 class _Resolver:
-    def resolve(self, credential: str) -> None:
+    def resolve(self, credential: str, *, activity: bool = True) -> None:
         return None
 
 

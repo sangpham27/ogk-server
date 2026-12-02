@@ -8,6 +8,8 @@ import uuid
 import pytest
 
 from ogk.modules.identity.domain.model import (
+    ACTIVITY_WRITE_INTERVAL,
+    IDLE_TIMEOUT,
     LOCKOUT,
     MAX_FAILED_LOGINS,
     SESSION_LIFETIME,
@@ -225,7 +227,53 @@ def test_sessions_last_at_most_twelve_hours() -> None:
     assert dt.timedelta(hours=12) == SESSION_LIFETIME
     session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
     assert session.expires_at == NOW + SESSION_LIFETIME
+    # Keep it clear of the idle timeout (T262), so only the 12 h limit is tested here.
+    session.record_use(NOW + SESSION_LIFETIME - dt.timedelta(minutes=1))
     assert session.is_active(NOW + SESSION_LIFETIME - dt.timedelta(microseconds=1))
+    assert not session.is_active(NOW + SESSION_LIFETIME)
+
+
+# --------------------------------------------------------------------- idle timeout (T260)
+@pytest.mark.req("FR-005")
+def test_the_idle_timeout_is_thirty_minutes_and_activity_is_written_at_most_once_a_minute() -> None:
+    assert dt.timedelta(minutes=30) == IDLE_TIMEOUT
+    assert dt.timedelta(seconds=60) == ACTIVITY_WRITE_INTERVAL
+
+
+@pytest.mark.req("FR-005")
+def test_a_new_session_was_last_used_at_sign_in() -> None:
+    session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+    assert session.last_used_at == NOW
+
+
+@pytest.mark.req("FR-005")
+def test_a_session_idle_for_more_than_thirty_minutes_is_inactive() -> None:
+    session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+    idle = dt.timedelta(minutes=30)
+    assert session.is_active(NOW + idle)
+    assert not session.is_active(NOW + idle + dt.timedelta(microseconds=1))
+
+
+@pytest.mark.req("FR-005")
+def test_use_is_recorded_at_most_once_a_minute() -> None:
+    session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+    record = session.record_use
+    assert record(NOW + dt.timedelta(seconds=59)) is False
+    assert session.last_used_at == NOW
+    assert record(NOW + dt.timedelta(seconds=60)) is True
+    assert session.last_used_at == NOW + dt.timedelta(seconds=60)
+    assert record(NOW + dt.timedelta(seconds=119)) is False
+
+
+@pytest.mark.req("FR-005")
+def test_recorded_use_never_extends_the_twelve_hour_limit() -> None:
+    session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+    step = dt.timedelta(minutes=25)
+    when = NOW
+    while when + step < NOW + SESSION_LIFETIME:
+        when += step
+        assert session.is_active(when)
+        session.record_use(when)
     assert not session.is_active(NOW + SESSION_LIFETIME)
 
 

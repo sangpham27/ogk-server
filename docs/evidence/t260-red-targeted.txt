@@ -1,0 +1,685 @@
+.FFFFFF.......................................FFFFF.                     [100%]
+================================== FAILURES ===================================
+_________ test_a_session_idle_for_more_than_thirty_minutes_is_refused _________
+
+bclient = <starlette.testclient.TestClient object at 0x0000020972ADFBF0>
+parent = Session(user_id=UUID('d1fb6381-063e-4adf-9ab2-8620730b4350'), token='2tgY-YZCFbbv_F3ybZE_wDnNpKV9DktG-7Q0rAT-lZU', csrf_token='IjbvfXPwQT5N-tZSvk_v2X0QOC653wo0SDPxwqmh6wE')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x0000020972ADFDA0>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_a_session_idle_for_more_than_thirty_minutes_is_refused(
+        bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        """US1.7: 30 minutes without a request ends the session."""
+        fake_clock.advance(minutes=30)
+        assert me(bclient, parent).status_code == 200  # exactly 30 minutes idle is still allowed
+        fake_clock.advance(minutes=30, seconds=1)
+        r = me(bclient, parent)
+>       assert r.status_code == 401
+E       assert 200 == 401
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests\security\test_sessions.py:92: AssertionError
+____________ test_an_idle_expired_session_is_revoked_on_the_server ____________
+
+business_app = <fastapi.applications.FastAPI object at 0x0000020972B4FF80>
+bclient = <starlette.testclient.TestClient object at 0x0000020972C7C7A0>
+parent = Session(user_id=UUID('b552f16a-85c9-4b3d-96d3-2bfbd7e53045'), token='tY8HKQaWRNiKsrAPu8Aqm4mwQgZRWA6zh0gbeOiYzz4', csrf_token='7Y7u025bMMBI961e1-aKdzhWkEWzvsB6G-qffEL5nWs')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x0000020972B37740>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_an_idle_expired_session_is_revoked_on_the_server(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        fake_clock.advance(minutes=31)
+>       assert me(bclient, parent).status_code == 401
+E       AssertionError: assert 200 == 401
+E        +  where 200 = <Response [200 OK]>.status_code
+E        +    where <Response [200 OK]> = me(<starlette.testclient.TestClient object at 0x0000020972C7C7A0>, Session(user_id=UUID('b552f16a-85c9-4b3d-96d3-2bfbd7e53045'), token='tY8HKQaWRNiKsrAPu8Aqm4mwQgZRWA6zh0gbeOiYzz4', csrf_token='7Y7u025bMMBI961e1-aKdzhWkEWzvsB6G-qffEL5nWs'))
+
+tests\security\test_sessions.py:102: AssertionError
+____________ test_background_requests_do_not_keep_a_session_alive _____________
+
+self = <sqlalchemy.engine.base.Connection object at 0x0000020972D49190>
+dialect = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972C7E3C0>
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020972BD8110>
+statement = <sqlalchemy.dialects.sqlite.base.SQLiteCompiler object at 0x0000020972D49580>
+parameters = [(b'\xb3\xb76%lh\xb23`Xbd}\xa4m\\\xe0\t\x0f\x98\xd9\x97\x91\x0eV\xa7\xcb6\x10S\xd8q',)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+    
+            if self._echo:
+                self._log_info(str_statement)
+    
+                stats = context._get_cache_stats()
+    
+                self._log_parameters(
+                    effective_parameters, stats, ismulti=context.executemany
+                )
+    
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1977: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972C7E3C0>
+cursor = <sqlite3.Cursor object at 0x0000020972D6F9C0>
+statement = 'SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?'
+parameters = (b'\xb3\xb76%lh\xb23`Xbd}\xa4m\\\xe0\t\x0f\x98\xd9\x97\x91\x0eV\xa7\xcb6\x10S\xd8q',)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020972BD8110>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlite3.OperationalError: no such column: last_used_at
+
+.venv312\Lib\site-packages\sqlalchemy\engine\default.py:1192: OperationalError
+
+The above exception was the direct cause of the following exception:
+
+business_app = <fastapi.applications.FastAPI object at 0x0000020972BDA7B0>
+bclient = <starlette.testclient.TestClient object at 0x0000020972D470E0>
+parent = Session(user_id=UUID('2878aa98-2191-457c-a7ff-7b4c3d6a88f6'), token='htGyP7aqKmGtnT_81KmBOVpsZe1HX9_UykiW0YyYZMU', csrf_token='8hazs354ptKCopLmGUDvVDUDyHs-W6T7rXdm3AldfGw')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x0000020972C7DFD0>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_background_requests_do_not_keep_a_session_alive(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        """FR-005: requests marked X-OGK-Background: 1 are served but are not activity."""
+>       signed_in = at(session_row(business_app, parent).last_used_at)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\security\test_sessions.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\security\test_sessions.py:72: in session_row
+    [row] = rows(
+tests\security\test_sessions.py:42: in rows
+    return list(conn.execute(text(sql), params).all())
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1494: in execute
+    return meth(
+.venv312\Lib\site-packages\sqlalchemy\sql\elements.py:534: in _execute_on_connection
+    return connection._execute_clauseelement(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1714: in _execute_clauseelement
+    ret = self._execute_context(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1868: in _execute_context
+    return self._exec_single_context(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1996: in _exec_single_context
+    self._handle_dbapi_exception(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:2351: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1977: in _exec_single_context
+    self.dialect.do_execute(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972C7E3C0>
+cursor = <sqlite3.Cursor object at 0x0000020972D6F9C0>
+statement = 'SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?'
+parameters = (b'\xb3\xb76%lh\xb23`Xbd}\xa4m\\\xe0\t\x0f\x98\xd9\x97\x91\x0eV\xa7\xcb6\x10S\xd8q',)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020972BD8110>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) no such column: last_used_at
+E       [SQL: SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?]
+E       [parameters: (b'\xb3\xb76%lh\xb23`Xbd}\xa4m\\\xe0\t\x0f\x98\xd9\x97\x91\x0eV\xa7\xcb6\x10S\xd8q',)]
+E       (Background on this error at: https://sqlalche.me/e/21/e3q8)
+
+.venv312\Lib\site-packages\sqlalchemy\engine\default.py:1192: OperationalError
+_________________ test_other_header_values_count_as_activity __________________
+
+self = <sqlalchemy.engine.base.Connection object at 0x0000020972E148C0>
+dialect = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972D47530>
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020972E2FC50>
+statement = <sqlalchemy.dialects.sqlite.base.SQLiteCompiler object at 0x0000020972E2E0C0>
+parameters = [(b'c\xf4\x9cc6\x0c\xf6x\xa3$\xc3\x18~\x01H\x0c`\xc3Sm\xb0\x13E\xdf>t\xec\x1b\xc5\xe8t\xe7',)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+    
+            if self._echo:
+                self._log_info(str_statement)
+    
+                stats = context._get_cache_stats()
+    
+                self._log_parameters(
+                    effective_parameters, stats, ismulti=context.executemany
+                )
+    
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1977: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972D47530>
+cursor = <sqlite3.Cursor object at 0x0000020974A156C0>
+statement = 'SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?'
+parameters = (b'c\xf4\x9cc6\x0c\xf6x\xa3$\xc3\x18~\x01H\x0c`\xc3Sm\xb0\x13E\xdf>t\xec\x1b\xc5\xe8t\xe7',)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020972E2FC50>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlite3.OperationalError: no such column: last_used_at
+
+.venv312\Lib\site-packages\sqlalchemy\engine\default.py:1192: OperationalError
+
+The above exception was the direct cause of the following exception:
+
+business_app = <fastapi.applications.FastAPI object at 0x0000020972D0C8F0>
+bclient = <starlette.testclient.TestClient object at 0x0000020972E22B10>
+parent = Session(user_id=UUID('6a94988e-4c11-4393-91a1-3fd56d6c6fb5'), token='FJoQr9XNa76CrlHkTtjl7sJPFQfq3O1ySVBuYAxMQmI', csrf_token='JDfvV128qB2b9hXQrHojXgm8j4TR8QZHYUjZFCjRZYE')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x0000020972D474D0>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_other_header_values_count_as_activity(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        fake_clock.advance(minutes=10)
+        assert me(bclient, parent, **{"X-OGK-Background": "0"}).status_code == 200
+>       assert at(session_row(business_app, parent).last_used_at) == fake_clock.now()
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\security\test_sessions.py:138: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\security\test_sessions.py:72: in session_row
+    [row] = rows(
+tests\security\test_sessions.py:42: in rows
+    return list(conn.execute(text(sql), params).all())
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1494: in execute
+    return meth(
+.venv312\Lib\site-packages\sqlalchemy\sql\elements.py:534: in _execute_on_connection
+    return connection._execute_clauseelement(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1714: in _execute_clauseelement
+    ret = self._execute_context(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1868: in _execute_context
+    return self._exec_single_context(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1996: in _exec_single_context
+    self._handle_dbapi_exception(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:2351: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1977: in _exec_single_context
+    self.dialect.do_execute(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972D47530>
+cursor = <sqlite3.Cursor object at 0x0000020974A156C0>
+statement = 'SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?'
+parameters = (b'c\xf4\x9cc6\x0c\xf6x\xa3$\xc3\x18~\x01H\x0c`\xc3Sm\xb0\x13E\xdf>t\xec\x1b\xc5\xe8t\xe7',)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020972E2FC50>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) no such column: last_used_at
+E       [SQL: SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?]
+E       [parameters: (b'c\xf4\x9cc6\x0c\xf6x\xa3$\xc3\x18~\x01H\x0c`\xc3Sm\xb0\x13E\xdf>t\xec\x1b\xc5\xe8t\xe7',)]
+E       (Background on this error at: https://sqlalche.me/e/21/e3q8)
+
+.venv312\Lib\site-packages\sqlalchemy\engine\default.py:1192: OperationalError
+_____________ test_last_used_at_is_written_at_most_once_a_minute ______________
+
+self = <sqlalchemy.engine.base.Connection object at 0x0000020974152240>
+dialect = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972E147A0>
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020974152EA0>
+statement = <sqlalchemy.dialects.sqlite.base.SQLiteCompiler object at 0x00000209741535C0>
+parameters = [(b'\x88-\x03R\xa8v\x08\xb3\x12DTE\n\xe6`\x12\xf3\x10\x84\x84\x87\xbe6\x1fg\xa1\xd0y\x92\xdc\xfe#',)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+    
+            if self._echo:
+                self._log_info(str_statement)
+    
+                stats = context._get_cache_stats()
+    
+                self._log_parameters(
+                    effective_parameters, stats, ismulti=context.executemany
+                )
+    
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1977: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972E147A0>
+cursor = <sqlite3.Cursor object at 0x0000020974B20540>
+statement = 'SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?'
+parameters = (b'\x88-\x03R\xa8v\x08\xb3\x12DTE\n\xe6`\x12\xf3\x10\x84\x84\x87\xbe6\x1fg\xa1\xd0y\x92\xdc\xfe#',)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020974152EA0>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlite3.OperationalError: no such column: last_used_at
+
+.venv312\Lib\site-packages\sqlalchemy\engine\default.py:1192: OperationalError
+
+The above exception was the direct cause of the following exception:
+
+business_app = <fastapi.applications.FastAPI object at 0x0000020972E23260>
+bclient = <starlette.testclient.TestClient object at 0x00000209740F9550>
+parent = Session(user_id=UUID('e919de95-bc88-452b-a24b-b9a3af47e447'), token='XW9BBySIVPnJhn1mNZ00-2ITTumJBhya4WVNWXrQ4Ow', csrf_token='sTUgcaxwb2inWadHVzGzJWEuIKEbhnX0NdFigyIOOhA')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x0000020972E2F170>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_last_used_at_is_written_at_most_once_a_minute(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+>       signed_in = at(session_row(business_app, parent).last_used_at)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\security\test_sessions.py:146: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\security\test_sessions.py:72: in session_row
+    [row] = rows(
+tests\security\test_sessions.py:42: in rows
+    return list(conn.execute(text(sql), params).all())
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1494: in execute
+    return meth(
+.venv312\Lib\site-packages\sqlalchemy\sql\elements.py:534: in _execute_on_connection
+    return connection._execute_clauseelement(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1714: in _execute_clauseelement
+    ret = self._execute_context(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1868: in _execute_context
+    return self._exec_single_context(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1996: in _exec_single_context
+    self._handle_dbapi_exception(
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:2351: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+.venv312\Lib\site-packages\sqlalchemy\engine\base.py:1977: in _exec_single_context
+    self.dialect.do_execute(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x0000020972E147A0>
+cursor = <sqlite3.Cursor object at 0x0000020974B20540>
+statement = 'SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?'
+parameters = (b'\x88-\x03R\xa8v\x08\xb3\x12DTE\n\xe6`\x12\xf3\x10\x84\x84\x87\xbe6\x1fg\xa1\xd0y\x92\xdc\xfe#',)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x0000020974152EA0>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) no such column: last_used_at
+E       [SQL: SELECT last_used_at, revoked_at FROM sessions WHERE token_hash = ?]
+E       [parameters: (b'\x88-\x03R\xa8v\x08\xb3\x12DTE\n\xe6`\x12\xf3\x10\x84\x84\x87\xbe6\x1fg\xa1\xd0y\x92\xdc\xfe#',)]
+E       (Background on this error at: https://sqlalche.me/e/21/e3q8)
+
+.venv312\Lib\site-packages\sqlalchemy\engine\default.py:1192: OperationalError
+_______ test_regular_requests_keep_a_session_alive_past_thirty_minutes ________
+
+bclient = <starlette.testclient.TestClient object at 0x00000209741508F0>
+parent = Session(user_id=UUID('30986921-6370-4956-8d3e-3a29145e96a9'), token='7AmB43n9rpMC6Jgtd2enfHa9yPBxqqnFhylxNOtvuAI', csrf_token='QDI_zgp9TgLF1c5u-Kt2b-pGm0xYyMGhmddcGK3mkls')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x00000209741517C0>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_regular_requests_keep_a_session_alive_past_thirty_minutes(
+        bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        for _ in range(4):  # 80 minutes of activity, never 30 minutes idle
+            fake_clock.advance(minutes=20)
+            assert me(bclient, parent).status_code == 200
+        fake_clock.advance(minutes=30, seconds=1)
+>       assert me(bclient, parent).status_code == 401
+E       AssertionError: assert 200 == 401
+E        +  where 200 = <Response [200 OK]>.status_code
+E        +    where <Response [200 OK]> = me(<starlette.testclient.TestClient object at 0x00000209741508F0>, Session(user_id=UUID('30986921-6370-4956-8d3e-3a29145e96a9'), token='7AmB43n9rpMC6Jgtd2enfHa9yPBxqqnFhylxNOtvuAI', csrf_token='QDI_zgp9TgLF1c5u-Kt2b-pGm0xYyMGhmddcGK3mkls'))
+
+tests\security\test_sessions.py:170: AssertionError
+_ test_the_idle_timeout_is_thirty_minutes_and_activity_is_written_at_most_once_a_minute _
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_the_idle_timeout_is_thirty_minutes_and_activity_is_written_at_most_once_a_minute() -> None:
+        from ogk.modules.identity.domain import model  # noqa: PLC0415
+    
+>       assert dt.timedelta(minutes=30) == model.IDLE_TIMEOUT
+                                           ^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'ogk.modules.identity.domain.model' has no attribute 'IDLE_TIMEOUT'
+
+tests\unit\identity\test_password_and_lockout.py:239: AttributeError
+_________________ test_a_new_session_was_last_used_at_sign_in _________________
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_a_new_session_was_last_used_at_sign_in() -> None:
+        session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+>       assert session.last_used_at == NOW  # type: ignore[attr-defined]
+               ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Session' object has no attribute 'last_used_at'
+
+tests\unit\identity\test_password_and_lockout.py:247: AttributeError
+________ test_a_session_idle_for_more_than_thirty_minutes_is_inactive _________
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_a_session_idle_for_more_than_thirty_minutes_is_inactive() -> None:
+        session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+        idle = dt.timedelta(minutes=30)
+        assert session.is_active(NOW + idle)
+>       assert not session.is_active(NOW + idle + dt.timedelta(microseconds=1))
+E       AssertionError: assert not True
+E        +  where True = is_active(((datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc) + datetime.timedelta(seconds=1800)) + datetime.timedelta(microseconds=1)))
+E        +    where is_active = Session(id=UUID('b6bc4539-0bb4-45db-af8e-a73a258d64c6'), user_id=UUID('125f4c75-c06b-4844-aca8-82de0f24cd0d'), expires...ed_at=None, password_change_only=False, created_at=datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc)).is_active
+E        +    and   datetime.timedelta(microseconds=1) = <class 'datetime.timedelta'>(microseconds=1)
+E        +      where <class 'datetime.timedelta'> = dt.timedelta
+
+tests\unit\identity\test_password_and_lockout.py:256: AssertionError
+_________________ test_use_is_recorded_at_most_once_a_minute __________________
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_use_is_recorded_at_most_once_a_minute() -> None:
+        session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+>       record = session.record_use  # type: ignore[attr-defined]
+                 ^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Session' object has no attribute 'record_use'
+
+tests\unit\identity\test_password_and_lockout.py:263: AttributeError
+____________ test_recorded_use_never_extends_the_twelve_hour_limit ____________
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_recorded_use_never_extends_the_twelve_hour_limit() -> None:
+        session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+        step = dt.timedelta(minutes=25)
+        when = NOW
+        while when + step < NOW + SESSION_LIFETIME:
+            when += step
+            assert session.is_active(when)
+>           session.record_use(when)  # type: ignore[attr-defined]
+            ^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'Session' object has no attribute 'record_use'
+
+tests\unit\identity\test_password_and_lockout.py:280: AttributeError
+11 failed, 41 passed in 2.55s

@@ -19,6 +19,8 @@ MAX_FAILED_LOGINS = 5
 LOCKOUT = dt.timedelta(minutes=15)
 TEMPORARY_PASSWORD_TTL = dt.timedelta(hours=72)
 SESSION_LIFETIME = dt.timedelta(hours=12)  # absolute, never extended (FR-005)
+IDLE_TIMEOUT = dt.timedelta(minutes=30)  # a session unused for longer has ended (FR-005)
+ACTIVITY_WRITE_INTERVAL = dt.timedelta(seconds=60)  # last_used_at precision; limits writes (R-08)
 MAX_EMAIL_LENGTH = 254
 MAX_EMAIL_LOCAL_LENGTH = 64
 MAX_DISPLAY_NAME_LENGTH = 64
@@ -221,6 +223,7 @@ class Session:
     revoked_at: dt.datetime | None
     password_change_only: bool
     created_at: dt.datetime
+    last_used_at: dt.datetime
 
     @classmethod
     def start(
@@ -238,10 +241,31 @@ class Session:
             revoked_at=None,
             password_change_only=password_change_only,
             created_at=now,
+            last_used_at=now,
         )
 
     def is_active(self, now: dt.datetime) -> bool:
-        return self.revoked_at is None and now < self.expires_at
+        """Not revoked, within 12 h of sign-in, and used within the last 30 minutes."""
+        return (
+            self.revoked_at is None
+            and now < self.expires_at
+            and now - self.last_used_at <= IDLE_TIMEOUT
+        )
+
+    def has_expired(self, now: dt.datetime) -> bool:
+        """Ended by the 12 h limit or the idle timeout, and not yet revoked."""
+        return self.revoked_at is None and not self.is_active(now)
+
+    def record_use(self, now: dt.datetime) -> bool:
+        """Note activity. Returns True when ``last_used_at`` moved and must be written.
+
+        It moves at most once per ``ACTIVITY_WRITE_INTERVAL``, so the idle timeout is measured to
+        within a minute while most requests cause no database write.
+        """
+        if now - self.last_used_at < ACTIVITY_WRITE_INTERVAL:
+            return False
+        self.last_used_at = now
+        return True
 
     def revoke(self, now: dt.datetime) -> None:
         if self.revoked_at is None:

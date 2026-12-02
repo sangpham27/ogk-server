@@ -174,12 +174,12 @@ def test_a_temporary_password_reset_replaces_the_password_and_revokes_sessions(
 ) -> None:
     parent = active_parent(business_app, bclient, admin, "sam@example.com")
     existing = sign_in(business_app, parent.email, parent.password)
-    fake_clock.advance(minutes=60)
+    fake_clock.advance(minutes=25)  # within the admin session's 30-minute idle window
     r = bclient.post(
         f"{API}/admin/parents/{parent.user_id}/temporary-password", headers=admin.headers()
     )
     body = contract.assert_matches(r, "TemporaryPassword", status=200)
-    assert body["expires_at"] == "2026-12-02T09:00:00.000Z"
+    assert body["expires_at"] == "2026-12-02T08:25:00.000Z"
     assert bclient.get(f"{API}/auth/session", headers=existing.headers()).status_code == 401
     assert login_http(bclient, parent.email, PASSWORD).status_code == 401
     fresh = session_from(login_http(bclient, parent.email, body["temporary_password"]))

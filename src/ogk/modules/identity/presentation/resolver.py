@@ -10,8 +10,8 @@ class SessionCookieResolver:
     def __init__(self, services: IdentityServices) -> None:
         self._services = services
 
-    def resolve(self, credential: str) -> SessionPrincipal | None:
-        active = self._services.resolve_session.execute(credential)
+    def resolve(self, credential: str, *, activity: bool = True) -> SessionPrincipal | None:
+        active = self._services.resolve_session.execute(credential, activity=activity)
         if active is None:
             return None
         return SessionPrincipal(
