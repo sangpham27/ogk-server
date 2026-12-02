@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.1.1
+# OpenGuard Kids Contract Pack v1.1.2
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -36,6 +36,11 @@ this.
 
 ## Revision notes
 
+- **v1.1.2 (2026-12-02)**: **Dashboard**: a session that has expired, whether 30 minutes idle or
+  12 h after sign-in, returns `401 SESSION_EXPIRED` on its first use after expiry and is revoked on
+  the server at that moment. Later use of it, like a missing, unknown, or logged-out session,
+  returns `401 UNAUTHENTICATED`. Treat both codes as "sign in again". The server implementation
+  lands with T262. No other change.
 - **v1.1.1 (2026-11-30)**: **Agent**: a `deletion.instruction` with a `scope` value the agent does
   not recognize must be handled as `CHILD` (fail-safe), not rejected (agent-sync-protocol §8). The
   WebSocket schema still lists only the values the v1 server sends; validate `scope` leniently.

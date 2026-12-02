@@ -34,7 +34,9 @@ info:
 
     **Sessions** (research R-08, FR-005): a session ends 30 minutes after its last request, and in any case 12 h after
     sign-in. A request carrying `X-OGK-Background: 1` (automatic refresh by the dashboard) is served normally but does
-    not count as activity. Any other value of the header is ignored.
+    not count as activity. Any other value of the header is ignored. A session that ended by either limit returns
+    `401 SESSION_EXPIRED` once; it is revoked on the server at that moment, so any later use, like a missing, unknown, or
+    logged-out session, returns `401 UNAUTHENTICATED`. Clients treat both as "sign in again".
 
     WebSocket protocol: see `websocket-protocol.md`. Agent behavior: see `agent-sync-protocol.md`.
 servers:
@@ -1096,7 +1098,7 @@ components:
 
   responses:
     ValidationError: { description: VALIDATION_FAILED (field paths only, values not echoed), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-    Unauthenticated: { description: 'UNAUTHENTICATED / TOKEN_EXPIRED / TOKEN_INVALID / SESSION_EXPIRED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    Unauthenticated: { description: 'UNAUTHENTICATED / TOKEN_EXPIRED / TOKEN_INVALID / SESSION_EXPIRED (session idle for 30 min or 12 h after sign-in; first use after expiry only)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     InvalidCredentials: { description: INVALID_CREDENTIALS, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     Forbidden: { description: 'FORBIDDEN / PASSWORD_CHANGE_REQUIRED / ROLE_NOT_PERMITTED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     CsrfFailed: { description: CSRF_FAILED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

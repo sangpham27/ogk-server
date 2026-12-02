@@ -175,8 +175,10 @@ items that need *team confirmation* (not blockers) are collected in §9.
     SameSite=Lax; Path=/api`. The DB stores only `SHA-256(token)`.
   - Sessions have an absolute lifetime of 12 h that is never extended, and an idle timeout of
     30 min (FR-005, Session 2026-11-30). `sessions.last_used_at` records the last activity; the
-    session resolver rejects a session whose `last_used_at` is more than 30 min old, as
-    `401 SESSION_EXPIRED`. To limit SQLite writes, `last_used_at` is written at most once per 60 s
+    session resolver rejects a session whose `last_used_at` is more than 30 min old, or that is
+    past its 12 h limit, as `401 SESSION_EXPIRED`, and revokes it in the same step; later use of
+    the revoked session gets `401 UNAUTHENTICATED`, like a logged-out one (Contract Pack v1.1.2).
+    To limit SQLite writes, `last_used_at` is written at most once per 60 s
     per session, in its own short transaction after authentication succeeds. Requests carrying
     `X-OGK-Background: 1` (the dashboard's automatic refresh) are authenticated but never update
     `last_used_at`. Logout sets `revoked_at`. A password change revokes all other sessions of that
