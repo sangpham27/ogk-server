@@ -1162,14 +1162,15 @@ Format: requirement → implementation tasks / verification tasks.
 |---|---|---|
 | FR-001 | T069, T070 | T056, T057 |
 | FR-002 | T067 | T060, T056 |
-| FR-003 | T067, T069 | T060, T056 |
-| FR-004 | T040, T069, T091, T092 | T063, T079, T083 |
-| FR-005 | T069 | T062 |
-| FR-006 | T069 | T062 |
+| FR-003 | T067, T069, T259 | T060, T056, T258 |
+| FR-004 | T040, T069, T091, T092 | T063, T079, T083, T271 |
+| FR-005 | T069, T261, T262 | T062, T260 |
+| FR-006 | T069, T270 | T062, T269 |
+| FR-006a | T262, T270 | T269, T062 |
 | FR-007 | T039, T070 | T063, T057 |
 | FR-008 | T039, T070, T094 | T055, T025 |
 | FR-009 | T073, T074, T090 | T064, T055 |
-| FR-010 | T069, T070, T071 | T058, T063, T056 |
+| FR-010 | T069, T070, T071, T272 | T058, T063, T056, T271, T272 |
 | FR-011 | T092, T091, T094 | T085, T205 |
 | FR-012 | T074, T075 | T059, T056 |
 | FR-013 | T072, T074 | T061, T059 |
@@ -1235,6 +1236,7 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-071 | T216 | T214 |
 | FR-072 | T217 | T215 |
 | FR-073 | T045, T110, T113, T234 | T027, T104, T106, T233 |
+| FR-073a | T261, T264, T272 | T263, T272 |
 | FR-074 | T044 | T027, T173 |
 | FR-075 | T174, T234 | T172, T233 |
 | FR-076 | T045, T069 | T062, T171 |
@@ -1258,7 +1260,7 @@ Format: requirement → implementation tasks / verification tasks.
 |---|---|---|
 | NFR-001 | T043, T047 | T028 |
 | NFR-002 | Documented in contracts/agent-sync-protocol.md §2 and T253 | T255 (**PENDING**) |
-| NFR-003 | T032, T068, T048, T238 | T019, T065, T029, T237 |
+| NFR-003 | T032, T068, T048, T238 | T019, T065, T029, T237, T271 |
 | NFR-004 | T038 | T023, T064 |
 | NFR-005 | T033 | T020, T246 |
 | NFR-006 | (no egress code) | T245 |
@@ -1363,8 +1365,8 @@ T277.
 - [X] T270 [US1] (GREEN) Replace the activity write with a conditional `UPDATE sessions SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL`, through a dedicated repository method; never re-save the whole session object read earlier. Must pass T269. Per FR-006, FR-006a (contradicts; finding F1). Target: src/ogk/modules/identity/infrastructure/repositories.py, src/ogk/modules/identity/application/auth.py, src/ogk/modules/identity/domain/repositories.py. Deps: T269. ~2h
 - [X] T271 [US1] Write tests that pin existing behaviour, and record that they pass at once: successful sign-ins count toward the 20-attempt per-address limit (US1.11); requests with no client IP share one rate-limit bucket (R-09); the raw database file contains no data, index, or signing key material (US1.22, NFR-003); a duplicate provisioning leaves exactly one account (US1.2). Per US1.2, US1.11, US1.22, R-09 (partial; findings F2, F4, F5, F6). Target: tests/api/identity/test_auth_contract.py, tests/integration/identity/test_no_plaintext_pii.py, tests/api/identity/test_admin_provisioning.py. Deps: T262. ~2h
 - [X] T272 [US1] Give the spec edge case "Account or child-profile change without a client address" its own error, 503 `CLIENT_ADDRESS_UNAVAILABLE`, instead of the generic 500 `INTERNAL_ERROR` (decision 2026-12-03). RED first: an end-to-end test where a parent password change, profile update, and child create and update with no resolvable client IP get 503 `CLIENT_ADDRESS_UNAVAILABLE`, and the account, the child, and the household audit chain are unchanged; confirm it fails because the response is 500. Then add the error to openapi.yaml, the R-14 text, and Contract Pack v1.1.3, in a separate docs commit. Then map the refusal to the new error. Per FR-073a and the spec edge case (partial; finding F3). Target: tests/integration/audit/test_household_audit.py, specs/001-backend-management-system/contracts/openapi.yaml, docs/contract-pack/v1/, src/ogk/platform/web/errors.py. Deps: T264. ~3h
-- [ ] T273 [US1] Update the tasks.md Requirement Traceability Matrix: add rows for FR-006a (T262, T270 / T269, T062) and FR-073a (T261, T264 / T263, T272), and add T258 – T262 and T269 – T271 to the FR-003, FR-004, FR-005, and FR-006 rows. Per tasks.md traceability (partial; finding F7). Target: specs/001-backend-management-system/tasks.md. Deps: T271, T272. ~0.5h
-- [ ] T274 [P] [US1] Update the SECURITY.md threat-table row for parent credential theft: 30-minute idle and 12 h absolute sessions, locked accounts answered like a wrong password, other sessions revoked on password change. Per FR-003, FR-005, FR-006a (partial; finding F8). Target: SECURITY.md. Deps: —. ~0.5h
-- [ ] T275 [P] [US1] Fix step 5 of docs/deployment/client-ip.md: replace "read it through the application" with a check that is possible today, or mark the check as available once the security-event listing (T231) exists. Per R-09, finding F-1 (partial; finding F9). Target: docs/deployment/client-ip.md. Deps: —. ~0.5h
-- [ ] T276 [P] [US1] Update the household_audit_records rows of PRIVACY.md: viewers are the parent of that household only (read access planned with User Story 7), never child-view or admin; the stored values are the changed field names with `"[changed]"`, the profile `version`, and `must_change_password`. Per FR-073a (partial; finding F10). Target: PRIVACY.md. Deps: —. ~0.5h
+- [X] T273 [US1] Update the tasks.md Requirement Traceability Matrix: add rows for FR-006a (T262, T270 / T269, T062) and FR-073a (T261, T264 / T263, T272), and add T258 – T262 and T269 – T271 to the FR-003, FR-004, FR-005, and FR-006 rows. Per tasks.md traceability (partial; finding F7). Target: specs/001-backend-management-system/tasks.md. Deps: T271, T272. ~0.5h
+- [X] T274 [P] [US1] Update the SECURITY.md threat-table row for parent credential theft: 30-minute idle and 12 h absolute sessions, locked accounts answered like a wrong password, other sessions revoked on password change. Per FR-003, FR-005, FR-006a (partial; finding F8). Target: SECURITY.md. Deps: —. ~0.5h
+- [X] T275 [P] [US1] Fix step 5 of docs/deployment/client-ip.md: replace "read it through the application" with a check that is possible today, or mark the check as available once the security-event listing (T231) exists. Per R-09, finding F-1 (partial; finding F9). Target: docs/deployment/client-ip.md. Deps: —. ~0.5h
+- [X] T276 [P] [US1] Update the household_audit_records rows of PRIVACY.md: viewers are the parent of that household only (read access planned with User Story 7), never child-view or admin; the stored values are the changed field names with `"[changed]"`, the profile `version`, and `must_change_password`. Per FR-073a (partial; finding F10). Target: PRIVACY.md. Deps: —. ~0.5h
 - [ ] T277 [US1] Mark US1 `done` again in the manifest once T269 – T276 pass and every milestone-mode gate is green (three seeds, coverage, traceability, ruff, mypy, import contracts, no red markers); save the evidence. Target: tests/traceability/manifest.yml and docs/evidence/. Deps: T269 – T276. ~0.5h

@@ -50,8 +50,16 @@ refuse to start when it is `*`.
    It must never pass a client-supplied value through as the only entry.
 4. Make sure the server can't be reached except through the proxy (firewall or a private bind
    address). A peer that isn't a listed proxy is still served, with its own address recorded.
-5. Check: sign in once through the proxy, then confirm that the latest `LOGIN_SUCCEEDED` security
-   event holds your client address, not the proxy's address. The address is stored encrypted, so
-   read it through the application, not the raw database.
+5. Check that clients are told apart, using the per-address sign-in limit (20 attempts in 15
+   minutes, research R-09). From one client machine, send 20 sign-in attempts through the proxy
+   with an e-mail address that has no account, so no real account is locked. The 21st attempt
+   from that machine gets `429 RATE_LIMITED`. Then sign in from a second machine with a different
+   address, also through the proxy: it must succeed. If it also gets `429`, the server sees every
+   request as coming from the proxy, so recheck steps 1 to 3. Each attempt is recorded as a
+   security event, and the first machine can sign in again after 15 minutes.
+
+   The addresses themselves are stored encrypted and are not written to the logs, so they can't
+   be read today. A direct check, reading the latest `LOGIN_SUCCEEDED` event's address, becomes
+   possible once the admin security-event listing exists (task T231).
 
 With no proxy, leave `OGK_TRUSTED_PROXIES` empty.
