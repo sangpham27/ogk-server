@@ -334,7 +334,6 @@ def _by_idle_expiry(app: Any, victim: uuid.UUID, other: uuid.UUID, clock: FakeCl
     identity(app).resolve_session._expire(victim, clock.now())
 
 
-@pytest.mark.red(story="US1")
 @pytest.mark.req("FR-006", "FR-006a")
 @pytest.mark.parametrize(
     "revoke",

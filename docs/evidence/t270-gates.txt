@@ -1,0 +1,13 @@
+$ python scripts/check_traceability.py --mode milestone --report <report of the seed-1 run>
+traceability (milestone): OK
+$ pytest -q -W error tests --randomly-seed=4242
+919 passed in 91.69s (0:01:31)
+$ pytest -q -W error tests --randomly-seed=90210
+919 passed in 91.76s (0:01:31)
+$ ruff check . / ruff format --check . / mypy / lint-imports
+All checks passed!
+274 files already formatted
+Success: no issues found in 141 source files
+Contracts: 15 kept, 0 broken.
+$ red markers left
+0

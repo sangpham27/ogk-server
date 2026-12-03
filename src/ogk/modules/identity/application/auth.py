@@ -265,7 +265,10 @@ class ResolveSession:
             self._expire(session.id, now)
             raise SessionExpired()
         if active is not None and activity and session.record_use(now):
-            ctx.uow.run(lambda uow: ctx.sessions(uow).save(session))
+            # Only last_used_at, only while not revoked: a logout, password change, or expiry
+            # that happened after the lookup above must stay in force (FR-006, FR-006a).
+            last_used_at = session.last_used_at
+            ctx.uow.run(lambda uow: ctx.sessions(uow).touch(session.id, last_used_at))
         return active
 
     def _expire(self, session_id: uuid.UUID, now: dt.datetime) -> None:

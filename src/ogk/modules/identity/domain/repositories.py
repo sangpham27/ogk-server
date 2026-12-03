@@ -28,6 +28,14 @@ class SessionRepository(Protocol):
 
     def get(self, session_id: uuid.UUID) -> Session | None: ...
     def save(self, session: Session) -> None: ...
+    def touch(self, session_id: uuid.UUID, last_used_at: dt.datetime) -> bool:
+        """Write ``last_used_at`` only, and only while the session is not revoked.
+
+        Never re-saves a session object read earlier, so a revocation made in between stays
+        (FR-006, FR-006a). Returns False when the session is gone or revoked.
+        """
+        ...
+
     def set_csrf_hash(self, session_id: uuid.UUID, csrf_token_hash: bytes) -> None: ...
     def revoke_all(
         self, user_id: uuid.UUID, now: dt.datetime, *, except_id: uuid.UUID | None = None

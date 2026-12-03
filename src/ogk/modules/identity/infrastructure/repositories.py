@@ -157,6 +157,14 @@ class SqlSessionRepository:
             )
         )
 
+    def touch(self, session_id: uuid.UUID, last_used_at: dt.datetime) -> bool:
+        result = self._db.execute(
+            update(SessionRow)
+            .where(SessionRow.id == session_id, SessionRow.revoked_at.is_(None))
+            .values(last_used_at=last_used_at)
+        )
+        return int(result.rowcount) == 1  # type: ignore[attr-defined]
+
     def set_csrf_hash(self, session_id: uuid.UUID, csrf_token_hash: bytes) -> None:
         self._db.execute(
             update(SessionRow)
