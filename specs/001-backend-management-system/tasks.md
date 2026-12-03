@@ -1370,3 +1370,12 @@ T277.
 - [X] T275 [P] [US1] Fix step 5 of docs/deployment/client-ip.md: replace "read it through the application" with a check that is possible today, or mark the check as available once the security-event listing (T231) exists. Per R-09, finding F-1 (partial; finding F9). Target: docs/deployment/client-ip.md. Deps: —. ~0.5h
 - [X] T276 [P] [US1] Update the household_audit_records rows of PRIVACY.md: viewers are the parent of that household only (read access planned with User Story 7), never child-view or admin; the stored values are the changed field names with `"[changed]"`, the profile `version`, and `must_change_password`. Per FR-073a (partial; finding F10). Target: PRIVACY.md. Deps: —. ~0.5h
 - [X] T277 [US1] Mark US1 `done` again in the manifest once T269 – T276 pass and every milestone-mode gate is green (three seeds, coverage, traceability, ruff, mypy, import contracts, no red markers); save the evidence. Target: tests/traceability/manifest.yml and docs/evidence/. Deps: T269 – T276. ~0.5h
+
+## Phase 16: Convergence
+
+Added 2026-12-03 by `/speckit-converge` (User Story 1 only, HEAD fe28b38; findings G1 – G3, all
+LOW). No behaviour changes, so US1 stays `done`.
+
+- [ ] T279 [US1] Write a lock-in test that the raw database file and its write-ahead log contain no readable client address (UTF-8 or UTF-16) after a sign-in, a password change, a child create, and an admin provisioning, and record that it passes at once. Per NFR-003 (partial; finding G1). Target: tests/integration/identity/test_no_plaintext_pii.py. Deps: —. ~0.5h
+- [ ] T280 [P] [US1] Update step 4 of docs/deployment/client-ip.md: every audited change, parent or admin, with no resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. Per the spec edge case "Account or child-profile change without a client address", R-14 (partial; finding G2). Target: docs/deployment/client-ip.md. Deps: —. ~0.25h
+- [ ] T281 [P] [US1] Note on the FR-010 rows of the spec.md traceability table and the tasks.md Requirement Traceability Matrix that disabling and re-enabling parent accounts is delivered by User Story 12 (FR-087; T226, T220). Do not change US12 tasks. Per FR-010 (partial; finding G3). Target: specs/001-backend-management-system/spec.md, specs/001-backend-management-system/tasks.md. Deps: —. ~0.25h
