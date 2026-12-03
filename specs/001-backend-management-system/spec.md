@@ -1032,7 +1032,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-007 | US1.14 |
 | FR-008 | US1.20, US10.7, US12.3 |
 | FR-009 | US1.19, US10.5 |
-| FR-010 | US1.1, US1.2, US1.3, US1.4, US12.1 |
+| FR-010 | US1.1, US1.2, US1.3, US1.4, US12.1; disabling and re-enabling accounts: US12.5 (FR-087) |
 | FR-011 | US10.7 |
 | FR-012 | US1.15, US1.17, US1.18, US1.19 |
 | FR-013 | US1.15, US1.16 |

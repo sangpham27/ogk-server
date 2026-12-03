@@ -1170,7 +1170,7 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-007 | T039, T070 | T063, T057 |
 | FR-008 | T039, T070, T094 | T055, T025 |
 | FR-009 | T073, T074, T090 | T064, T055 |
-| FR-010 | T069, T070, T071, T272 | T058, T063, T056, T271, T272 |
+| FR-010 | T069, T070, T071, T272; disable and re-enable with US12: T226 | T058, T063, T056, T271, T272; T220 |
 | FR-011 | T092, T091, T094 | T085, T205 |
 | FR-012 | T074, T075 | T059, T056 |
 | FR-013 | T072, T074 | T061, T059 |
@@ -1377,5 +1377,5 @@ Added 2026-12-03 by `/speckit-converge` (User Story 1 only, HEAD fe28b38; findin
 LOW). No behaviour changes, so US1 stays `done`.
 
 - [X] T279 [US1] Write a lock-in test that the raw database file and its write-ahead log contain no readable client address (UTF-8 or UTF-16) after a sign-in, a password change, a child create, and an admin provisioning, and record that it passes at once. Per NFR-003 (partial; finding G1). Target: tests/integration/identity/test_no_plaintext_pii.py. Deps: —. ~0.5h
-- [ ] T280 [P] [US1] Update step 4 of docs/deployment/client-ip.md: every audited change, parent or admin, with no resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. Per the spec edge case "Account or child-profile change without a client address", R-14 (partial; finding G2). Target: docs/deployment/client-ip.md. Deps: —. ~0.25h
-- [ ] T281 [P] [US1] Note on the FR-010 rows of the spec.md traceability table and the tasks.md Requirement Traceability Matrix that disabling and re-enabling parent accounts is delivered by User Story 12 (FR-087; T226, T220). Do not change US12 tasks. Per FR-010 (partial; finding G3). Target: specs/001-backend-management-system/spec.md, specs/001-backend-management-system/tasks.md. Deps: —. ~0.25h
+- [X] T280 [P] [US1] Update step 4 of docs/deployment/client-ip.md: every audited change, parent or admin, with no resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. Per the spec edge case "Account or child-profile change without a client address", R-14 (partial; finding G2). Target: docs/deployment/client-ip.md. Deps: —. ~0.25h
+- [X] T281 [P] [US1] Note on the FR-010 rows of the spec.md traceability table and the tasks.md Requirement Traceability Matrix that disabling and re-enabling parent accounts is delivered by User Story 12 (FR-087; T226, T220). Do not change US12 tasks. Per FR-010 (partial; finding G3). Target: specs/001-backend-management-system/spec.md, specs/001-backend-management-system/tasks.md. Deps: —. ~0.25h

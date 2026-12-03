@@ -12,8 +12,10 @@ explains where the address comes from and how to configure a proxy in front of t
    not itself a trusted proxy is the client. A caller can't choose its address by adding entries
    at the front.
 3. From any other peer, the forwarded header is **ignored** and the peer address is recorded.
-4. A malformed header falls back to the peer. No peer gives no address: one is never invented. A
-   parent change that needs an audit record is then refused rather than recorded without an IP.
+4. A malformed header falls back to the peer. No peer gives no address: one is never invented.
+   Every audited change, by a parent or an admin, is then refused with
+   `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes, rather than being recorded without an
+   IP (research R-14). An admin's own password change writes no audit record and still works.
 5. The `Forwarded` (RFC 7239), `X-Real-IP` and `CF-Connecting-IP` headers are never used.
 
 `OGK_TRUSTED_PROXIES` takes single IP addresses, comma-separated. Wildcards and ranges are refused
