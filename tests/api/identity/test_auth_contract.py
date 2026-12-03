@@ -241,7 +241,7 @@ def test_password_change_rules(bclient: TestClient, parent: Session, contract: A
     assert login_http(bclient, EMAIL, PASSWORD).status_code == 200
 
 
-@pytest.mark.req("FR-006")
+@pytest.mark.req("FR-006a")
 def test_password_change_keeps_this_session_and_revokes_the_others(
     business_app: Any, bclient: TestClient, parent: Session
 ) -> None:

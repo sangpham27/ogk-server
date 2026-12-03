@@ -203,7 +203,9 @@ items that need *team confirmation* (not blockers) are collected in §9.
   - Hash with **Argon2id** (`argon2-cffi`) using `time_cost=3, memory_cost=64 MiB, parallelism=2`,
     and rehash on login if the parameters change.
   - Passwords must be 10–128 characters (the upper bound blocks hash-DoS) and are rejected if
-    they equal the email.
+    they equal the email (FR-002). A new password must also differ from the current one.
+  - Email addresses are trimmed and compared case-insensitively, at sign-in and at provisioning
+    (the keyed blind index is computed over the normalized address).
   - **Lockout**: persistent `failed_login_count` / `locked_until` on the user. The fifth
     consecutive failure sets `locked_until = now + 15 min`. While locked, every attempt, even with
     a correct password, returns the same 401 `INVALID_CREDENTIALS` as a wrong password or an
@@ -220,6 +222,13 @@ items that need *team confirmation* (not blockers) are collected in §9.
     Exceeding a limit returns 429 `RATE_LIMITED` with `Retry-After`.
   - Unknown emails take the same time as wrong passwords (a dummy hash verification) and return the
     same `INVALID_CREDENTIALS` code.
+  - **Security events for a lock**: the failure that sets the lock records `ACCOUNT_LOCKED` once;
+    every attempt during the lock records `LOGIN_FAILED` with reason `ACCOUNT_LOCKED`.
+  - **Lockout recovery**: an administrator's temporary-password reset also clears
+    `failed_login_count` and `locked_until`. This is the recovery path when someone keeps a
+    victim's account locked by sending wrong passwords on purpose (a lockout attack).
+  - **Requests without a client IP** share one rate-limit bucket. This fails closed: having no
+    address never escapes the limit.
 - **Alternatives considered**: scrypt (allowed by the constitution; Argon2id is the OWASP first
   choice); DB-backed rate limits (rejected: write amplification on SQLite. In-memory is fine for a
   single process, and the counters reset on restart, which is acceptable because the lockout is
@@ -334,8 +343,9 @@ items that need *team confirmation* (not blockers) are collected in §9.
     and every child-profile field (display name, age band, time zone) are written only as the
     marker `"[changed]"`, never their values; passwords and tokens appear as `"[changed]"` too. A `CHILD_DELETED` record holds identifiers only, so deleting a child
     leaves none of the child's personal data in an audit record that cannot be modified.
-  - **Immutability**: SQLite triggers `BEFORE UPDATE` → `RAISE(ABORT)` on all three. A
-    `BEFORE DELETE` trigger on `policy_audit_records` aborts unless the owning parent user has
+  - **Immutability**: SQLite triggers `BEFORE UPDATE` → `RAISE(ABORT)` on all four. A
+    `BEFORE DELETE` trigger on `policy_audit_records` and `household_audit_records` aborts
+    unless the owning parent user has
     `status = 'PURGING'` (account deletion). The retention purge for admin audit and security
     events goes through a `retention_window` check in its trigger (it deletes only rows older than
     365 days).
@@ -353,6 +363,11 @@ items that need *team confirmation* (not blockers) are collected in §9.
       system-initiated**.
     - A CHECK constraint enforces this: `actor_role = 'SYSTEM' OR source_ip_enc IS NOT NULL`.
     - An IP is never fabricated.
+    - A parent change that needs a household audit record (FR-073a) is therefore **refused**
+      when its request has no resolvable client IP: building the `AuditContext` fails before
+      the use case runs, so nothing is written (spec edge case "Account or child-profile
+      change without a client address"). Today the response is the generic
+      `500 INTERNAL_ERROR`; no dedicated error code is defined.
   - **Remaining constitution ambiguity**: Constitution XII requires a source IP for *every* policy
     modification. If a future system-initiated policy change is introduced (for example an
     automated migration of policy schema v1 → v2), it would have no request IP. That case needs a

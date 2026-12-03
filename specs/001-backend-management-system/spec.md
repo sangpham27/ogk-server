@@ -651,7 +651,12 @@ attempt to access household data is denied.
   auto-approved.
 - **Deletion request while events are in flight**: Events for the deleted period that arrive later
   are discarded.
-- **Session used after password change**: Other sessions of that parent are invalidated.
+- **Session used after password change**: Other sessions of that parent are invalidated
+  (FR-006a).
+- **Account or child-profile change without a client address**: A parent's password change,
+  profile update, or child create, update, or delete whose request has no resolvable client IP
+  address is refused and nothing changes, because its audit record must carry the source
+  address (FR-073a); an address is never invented.
 - **Administrator account compromise**: Administrators still cannot read household data or issue
   commands without explicit permission.
 
@@ -665,7 +670,8 @@ each heading for traceability.
 #### Authentication, Sessions, and Roles (input FR-001)
 
 - **FR-001**: System MUST authenticate parents using their registered credentials.
-- **FR-002**: System MUST reject passwords shorter than 10 characters.
+- **FR-002**: System MUST reject passwords shorter than 10 or longer than 128 characters, and
+  passwords equal to the account email.
 - **FR-003**: System MUST lock authentication for an account for 15 minutes after five consecutive
   failed attempts. While locked, every attempt (even with the correct password) MUST receive the
   same response, in comparable time, as a wrong password or an unknown email; the lock MUST be
@@ -677,6 +683,8 @@ each heading for traceability.
   case no later than 12 hours after they are established, regardless of activity. Requests that the
   client marks as automatic background requests MUST NOT count as activity for the idle timeout.
 - **FR-006**: System MUST invalidate the session on the server immediately upon logout.
+- **FR-006a**: When a user changes their password, System MUST immediately revoke every other
+  session of that account on the server; the session used for the change stays valid.
 - **FR-007**: System MUST protect every state-changing request made within a parent session against
   cross-site request forgery.
 - **FR-008**: System MUST support the roles `parent`, `child-view`, and `admin`, and MUST deny any
@@ -884,6 +892,8 @@ each heading for traceability.
   child-profile field (display name, age band, time zone) MUST be recorded only as "changed", never
   with their values, so that no child data survives a child deletion in audit records; secrets MUST
   never be recorded (FR-077). The record of a child deletion MUST contain identifiers only.
+  Household audit records MUST be viewable only by the parent of that household (read access is
+  planned with User Story 7); child-view identities and administrators MUST NOT see them.
 - **FR-074**: Audit records MUST NOT be modifiable or deletable through any system function.
 - **FR-075**: Parents MUST be able to review the policy history of their children; children MUST be
   able to review the history of policies that apply to them, with source network addresses redacted
@@ -1011,7 +1021,9 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | Requirements | Acceptance scenarios |
 |---|---|
 | FR-001 | US1.7, US1.8 |
-| FR-005, FR-006 | US1.7, US1.12, US1.13 |
+| FR-005 | US1.7, US1.12 |
+| FR-006 | US1.12 |
+| FR-006a | US1.13 |
 | FR-002 | US1.5 |
 | FR-003 | US1.9, US1.10 |
 | FR-004 | US1.11, US2.4 |

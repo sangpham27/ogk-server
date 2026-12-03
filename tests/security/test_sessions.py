@@ -180,7 +180,7 @@ def test_logout_revokes_the_session_row(
         assert bclient.request(method, f"{API}{path}", headers=parent.headers()).status_code == 401
 
 
-@pytest.mark.req("FR-006")
+@pytest.mark.req("FR-006a")
 def test_a_password_change_revokes_every_other_session(
     business_app: Any, bclient: TestClient, parent: Session
 ) -> None:
