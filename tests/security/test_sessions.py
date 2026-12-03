@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import datetime as dt
+import uuid
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from ogk.modules.identity.domain.model import Session as StoredSession
 from ogk.platform.clock import FakeClock
 from ogk.platform.security.passwords import PasswordHasher
 from ogk.platform.security.tokens import TokenGenerator
@@ -20,6 +23,8 @@ from tests._support.accounts import (
     active_parent,
     bootstrap_admin,
     change_password,
+    documentation_ip,
+    identity,
     login_http,
     session_from,
     sign_in,
@@ -298,3 +303,78 @@ def test_a_disabled_account_loses_its_sessions_at_once(
 def test_a_login_over_http_yields_a_usable_session(bclient: TestClient, parent: Session) -> None:
     session = session_from(login_http(bclient, EMAIL, PASSWORD))
     assert bclient.get(f"{API}/parents/me", headers=session.headers()).status_code == 200
+
+
+# ------------------------------------------- revocation during the activity write (T269, F1)
+Revoke = Callable[[Any, uuid.UUID, uuid.UUID, FakeClock], None]
+
+
+def _session_id(app: Any, session: Session) -> uuid.UUID:
+    digest = TokenGenerator.hash_token(session.token)
+    [row] = rows(app, "SELECT id FROM sessions WHERE token_hash = :h", h=digest)
+    return uuid.UUID(str(row.id))
+
+
+def _by_logout(app: Any, victim: uuid.UUID, other: uuid.UUID, clock: FakeClock) -> None:
+    identity(app).logout.execute(session_id=victim, source_ip=documentation_ip())
+
+
+def _by_password_change(app: Any, victim: uuid.UUID, other: uuid.UUID, clock: FakeClock) -> None:
+    [owner] = rows(app, "SELECT user_id FROM sessions WHERE id = :i", i=str(other))
+    identity(app).change_password.execute(
+        user_id=uuid.UUID(str(owner.user_id)),
+        session_id=other,
+        current_password=PASSWORD,
+        new_password=NEW_PASSWORD,
+        source_ip=documentation_ip(),
+    )
+
+
+def _by_idle_expiry(app: Any, victim: uuid.UUID, other: uuid.UUID, clock: FakeClock) -> None:
+    identity(app).resolve_session._expire(victim, clock.now())
+
+
+@pytest.mark.red(story="US1")
+@pytest.mark.req("FR-006", "FR-006a")
+@pytest.mark.parametrize(
+    "revoke",
+    [_by_logout, _by_password_change, _by_idle_expiry],
+    ids=["logout", "password-change", "idle-expiry"],
+)
+def test_a_session_revoked_during_its_activity_write_stays_revoked(
+    business_app: Any,
+    bclient: TestClient,
+    parent: Session,
+    fake_clock: FakeClock,
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    revoke: Revoke,
+) -> None:
+    """F1: the activity write must never undo a revocation that happened after the lookup.
+
+    A request reads the session (still active), then a concurrent logout, password change in
+    another session, or idle expiry revokes it, and only then does the first request record its
+    activity. The session must stay revoked.
+    """
+    other = sign_in(business_app, EMAIL, PASSWORD)
+    victim_id = _session_id(business_app, parent)
+    other_id = _session_id(business_app, other)
+    record_use = StoredSession.record_use
+    raced: list[bool] = []
+
+    def racing_record_use(self: StoredSession, now: dt.datetime) -> bool:
+        if self.id == victim_id and not raced:
+            raced.append(True)  # the lookup is done; a concurrent request revokes the session now
+            revoke(business_app, victim_id, other_id, fake_clock)
+            assert session_row(business_app, parent).revoked_at is not None  # revoked here
+        return record_use(self, now)
+
+    monkeypatch.setattr(StoredSession, "record_use", racing_record_use)
+    fake_clock.advance(minutes=2)  # past the 60 s throttle, so this request writes its activity
+    me(bclient, parent)
+    assert raced == [True]
+
+    row = session_row(business_app, parent)
+    assert row.revoked_at is not None, "the activity write reset revoked_at to NULL"
+    later = me(bclient, parent)
+    assert later.status_code == 401

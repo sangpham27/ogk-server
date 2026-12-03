@@ -25,3 +25,5 @@ run from the repository root with Python 3.12 and `-W error`.
 | `t265-green-full-suite.txt` | T265 | GREEN | `pytest -q -W error tests --randomly-seed=1 --cov=src/ogk` with US1 `done` in the manifest | 916 passed, coverage 94 % |
 | `t265-traceability-milestone.txt` | T265 | GREEN | `python scripts/check_traceability.py --mode milestone --report <report of the run above>` | OK; US1 is `done` and no longer listed |
 | `t265-gates.txt` | T265 | GREEN | seeds 4242 and 90210, `ruff check`, `ruff format --check`, `mypy`, `lint-imports`, red-marker count | 916 passed twice; all clean; 15 contracts kept; 0 red markers |
+| `t269-red-targeted.txt` | T269 | RED | `pytest -p no:randomly -q -rf --tb=short --runxfail tests/security/test_sessions.py -k activity_write` (red marker disabled) | 3 failed (logout, password change, idle expiry): the revocation is visible inside the hook, then the activity write resets `revoked_at` to NULL while moving `last_used_at` (finding F1) |
+| `t269-red-full-suite.txt` | T269 | RED | `pytest -q -W error tests --randomly-seed=1`, then `check_traceability.py --mode milestone` | 916 passed, 3 xfailed; traceability (milestone) OK |
