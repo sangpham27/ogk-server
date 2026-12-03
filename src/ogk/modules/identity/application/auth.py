@@ -27,7 +27,12 @@ from ogk.modules.identity.domain.model import (
 from ogk.platform.db.uow import UnitOfWork
 from ogk.platform.ratelimit import SlidingWindowRateLimiter
 from ogk.shared.domain.audit_context import AuditContext
-from ogk.shared.domain.errors import InvalidValue, RateLimited, Unauthenticated
+from ogk.shared.domain.errors import (
+    ClientAddressUnavailable,
+    InvalidValue,
+    RateLimited,
+    Unauthenticated,
+)
 
 LOGIN_LIMIT = 20
 LOGIN_WINDOW_SECONDS = 15 * 60
@@ -349,6 +354,10 @@ class ChangePassword:
         user = ctx.uow.run(lambda uow: ctx.users(uow).get(user_id), write=False)
         if user is None:
             raise Unauthenticated()
+        if user.role is Role.PARENT and not source_ip:
+            # A parent's change is household-audited with its source address (FR-073a): refuse
+            # it before verifying or writing anything (R-14).
+            raise ClientAddressUnavailable()
         validate_new_password(new_password, email=user.email.value, current=current_password)
         verified_hash = user.password_hash
         if not ctx.hasher.verify(verified_hash, current_password):

@@ -436,7 +436,6 @@ def _audit_counts(app: Any) -> tuple[int, int]:
     )
 
 
-@pytest.mark.red(story="US1")
 @pytest.mark.req("FR-010")
 def test_a_change_without_a_client_address_is_refused_with_its_own_error(
     business_app: Any, bclient: TestClient, admin: Session, account: Account, parent: Session
@@ -486,3 +485,14 @@ def test_a_change_without_a_client_address_is_refused_with_its_own_error(
     # The password and the sessions are unchanged: the old password still signs in.
     assert bclient.get(f"{API}/auth/session", headers=parent.headers()).status_code == 200
     assert sign_in(business_app, account.email, account.password).user_id == parent.user_id
+
+
+@pytest.mark.req("FR-010")
+def test_an_admins_own_password_change_needs_no_client_address(
+    business_app: Any, admin: Session
+) -> None:
+    """R-14: an admin's own password change writes no audit record, so it is not refused."""
+    audit_before = _audit_counts(business_app)
+    no_ip = _without_client_address(business_app)
+    assert change_password(no_ip, admin, PASSWORD, NEW_PASSWORD).status_code == 204
+    assert _audit_counts(business_app) == audit_before

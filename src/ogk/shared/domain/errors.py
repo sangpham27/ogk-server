@@ -81,3 +81,14 @@ class RateLimited(DomainError):
     def __init__(self, retry_after_seconds: int) -> None:
         super().__init__()
         self.retry_after_seconds = max(1, int(retry_after_seconds))
+
+
+class ClientAddressUnavailable(DomainError):
+    """A change that must be audited with its source address arrived without one (R-14).
+
+    Raised before anything is written. It signals a server or proxy configuration problem, not a
+    client fault, and an address is never invented to get past it (FR-073a).
+    """
+
+    code = "CLIENT_ADDRESS_UNAVAILABLE"
+    message = "The client address could not be determined. Nothing was changed."
