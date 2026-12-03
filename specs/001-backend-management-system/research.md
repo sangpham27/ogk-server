@@ -372,6 +372,10 @@ items that need *team confirmation* (not blockers) are collected in §9.
       configuration problem, not a client fault, and retrying through the same path does not
       help (see `docs/deployment/client-ip.md`). An admin's own password change writes no
       audit record and is not refused.
+    - **Contract rule**: every write operation that records an audit entry with a source address
+      (household, admin, or policy audit) declares `'503': ClientAddressUnavailable` in
+      `contracts/openapi.yaml`. Later stories (US3 onward, including policy changes) add it to
+      each new audited operation in their own contract task.
   - **Remaining constitution ambiguity**: Constitution XII requires a source IP for *every* policy
     modification. If a future system-initiated policy change is introduced (for example an
     automated migration of policy schema v1 → v2), it would have no request IP. That case needs a

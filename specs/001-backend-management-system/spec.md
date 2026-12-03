@@ -653,10 +653,12 @@ attempt to access household data is denied.
   are discarded.
 - **Session used after password change**: Other sessions of that parent are invalidated
   (FR-006a).
-- **Account or child-profile change without a client address**: A parent's password change,
-  profile update, or child create, update, or delete whose request has no resolvable client IP
-  address is refused and nothing changes, because its audit record must carry the source
-  address (FR-073a); an address is never invented.
+- **Account or child-profile change without a client address**: Any audited change whose request
+  has no resolvable client IP address is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing
+  changes, because its audit record must carry the source address; an address is never invented.
+  This covers a parent's password change, profile update, and child create, update, or delete
+  (FR-073a), and every administrator change to a parent account. An administrator's own password
+  change writes no audit record and is not refused.
 - **Administrator account compromise**: Administrators still cannot read household data or issue
   commands without explicit permission.
 
