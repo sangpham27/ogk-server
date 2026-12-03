@@ -949,6 +949,7 @@ days; and no admin access to household data.
 
   Record the results separately from the backend results. Never use real children's devices. Target: tests/e2e_agent/test_real_agent.py and docs/acceptance/agent-e2e.md. Deps: T241, T254. ~4h preparation + ~6h execution
 - [ ] T256 Run the full quickstart validation (Q1 – Q21, all gates, traceability `--mode release`) and complete the release checklist, listing pending external validations explicitly. Target: docs/release-checklist.md. Deps: T248, T252, T253, T254. ~2h
+- [ ] T268 Production startup guard for forwarded headers (finding F-1, docs/deployment/client-ip.md; added 2026-12-03). RED first: write tests showing that in production a startup with `FORWARDED_ALLOW_IPS` set logs a warning naming the variable (never its value), and a startup with `FORWARDED_ALLOW_IPS=*` is refused with exit code 78 before serving; an unset variable starts normally. Confirm they fail for the intended reason, then implement the check in the startup checks of the application factory, so it covers `ogk serve` and every other launcher. Staging behavior (the `client_ip_unverified` warning) is unchanged. Target: tests/integration/platform/test_forwarded_allow_ips_guard.py, src/ogk/main.py, src/ogk/platform/instance.py. Deps: T257. ~2h
 
 ---
 

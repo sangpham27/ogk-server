@@ -1,0 +1,57 @@
+# Client IP addresses behind a reverse proxy
+
+The server records the client IP in security events, admin audit records and household audit
+records (FR-073a), and uses it for login rate limiting. A wrong address weakens all four. This page
+explains where the address comes from and how to configure a proxy in front of the server.
+
+## How the address is resolved
+
+1. **The direct peer** is the TCP address of whatever connected to the server.
+2. **`X-Forwarded-For` is honored only when that peer is listed in `OGK_TRUSTED_PROXIES`**
+   (`src/ogk/platform/web/request_context.py`, `resolve_client_ip`). The rightmost entry that is
+   not itself a trusted proxy is the client. A caller can't choose its address by adding entries
+   at the front.
+3. From any other peer, the forwarded header is **ignored** and the peer address is recorded.
+4. A malformed header falls back to the peer. No peer gives no address: one is never invented. A
+   parent change that needs an audit record is then refused rather than recorded without an IP.
+5. The `Forwarded` (RFC 7239), `X-Real-IP` and `CF-Connecting-IP` headers are never used.
+
+`OGK_TRUSTED_PROXIES` takes single IP addresses, comma-separated. Wildcards and ranges are refused
+at startup. The default is empty, which means no proxy is trusted.
+
+## uvicorn's own proxy handling
+
+uvicorn can rewrite the client address **before** the application sees it (`--proxy-headers`,
+`--forwarded-allow-ips`, or the `FORWARDED_ALLOW_IPS` environment variable). The application
+can't undo that rewrite.
+
+- **`ogk serve`** (production) turns uvicorn's proxy handling on only when `OGK_TRUSTED_PROXIES`
+  is set, and then trusts exactly that list (`src/ogk/cli.py`). With an empty list, uvicorn never
+  rewrites the client. Both cases are tested in
+  `tests/integration/platform/test_client_ip_proxy.py`.
+- **Any other launcher** (`uvicorn ogk.main:app`, `fastapi run`, a platform runtime) uses
+  uvicorn's defaults: proxy headers **on**, trusted for `127.0.0.1` and `::1`, or for whatever
+  `FORWARDED_ALLOW_IPS` says. With `FORWARDED_ALLOW_IPS=*`, any caller can choose its recorded
+  address. This is finding F-1 on cloud staging (see `fastapi-cloud.md`), where client addresses
+  are therefore treated as unverified. The staging policy logs `client_ip_unverified` when it
+  sees `*`.
+
+Don't pass `--proxy-headers` or `--forwarded-allow-ips` by hand, and don't set
+`FORWARDED_ALLOW_IPS`. Use `ogk serve` with `OGK_TRUSTED_PROXIES`.
+
+Planned (task T268): in production, startup will warn when `FORWARDED_ALLOW_IPS` is set and
+refuse to start when it is `*`.
+
+## Deploying behind a proxy
+
+1. Find the address the proxy connects **from**, as seen by the server (not its public address).
+2. Set `OGK_TRUSTED_PROXIES` to that address. List every hop of a proxy chain.
+3. Configure the proxy to **append** the client address to `X-Forwarded-For`, or to overwrite it.
+   It must never pass a client-supplied value through as the only entry.
+4. Make sure the server can't be reached except through the proxy (firewall or a private bind
+   address). A peer that isn't a listed proxy is still served, with its own address recorded.
+5. Check: sign in once through the proxy, then confirm that the latest `LOGIN_SUCCEEDED` security
+   event holds your client address, not the proxy's address. The address is stored encrypted, so
+   read it through the application, not the raw database.
+
+With no proxy, leave `OGK_TRUSTED_PROXIES` empty.

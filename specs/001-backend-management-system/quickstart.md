@@ -34,6 +34,12 @@ Required configuration is listed and validated at startup. See `.env.example`:
 - `OGK_TRUSTED_PROXIES`;
 - `OGK_CORS_ORIGINS`.
 
+**Behind a reverse proxy:** set `OGK_TRUSTED_PROXIES` to the proxy's own address, as the server
+sees it. `X-Forwarded-For` is honored only from those addresses; from anyone else it is ignored and
+the peer address is recorded in security and audit records. Start the server with `ogk serve`, and
+don't add `--proxy-headers`, `--forwarded-allow-ips` or `FORWARDED_ALLOW_IPS`. See
+`docs/deployment/client-ip.md`.
+
 ## 2a. Contract Pack v1 (for external teams)
 
 `docs/contract-pack/v1/` holds the frozen contracts, example payloads, the Ed25519 golden vectors
