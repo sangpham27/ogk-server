@@ -219,7 +219,8 @@ every change; and that the raw database file contains no readable email or displ
 21. **Given** any change to an account or child profile (provisioning, password change, create,
     update), **When** it completes, **Then** an audit entry records who made it, when, from
     which IP address, and the old and new values (FR-073a). Personal fields (email, display
-    name) appear only as "changed", and no password, token, or other secret is recorded.
+    name) and child-profile fields (display name, age band, time zone) appear only as "changed",
+    and no password, token, or other secret is recorded.
 22. **Given** the raw database file, **When** it is inspected, **Then** no email address or
     display name is readable; these fields are encrypted with AES-GCM using a key that is not
     stored in the code or the database.
@@ -1021,6 +1022,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-011 | US10.7 |
 | FR-012 | US1.15, US1.17, US1.18, US1.19 |
 | FR-013 | US1.15, US1.16 |
+| NFR-003 | US1.6, US1.22 |
 | FR-014 | US2.6 |
 | FR-015, FR-042 | US3.8 |
 | FR-016, FR-019 | US2.1, US2.4 |

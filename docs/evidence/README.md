@@ -21,3 +21,7 @@ run from the repository root with Python 3.12 and `-W error`.
 | `t263-red-full-suite.txt` | T263 | RED | `pytest -q -W error tests --randomly-seed=1` (the fourteen tests marked `red(story="US1")`) | 896 passed, 14 xfailed; traceability (milestone) OK |
 | `t264-green-targeted.txt` | T264 | GREEN | `pytest -p no:randomly -q -rf tests/integration/audit/test_household_audit.py` (no red markers) | 17 passed |
 | `t264-green-full-suite.txt` | T264 | GREEN | `pytest -q -W error tests --randomly-seed=1 --cov=src/ogk` (also seeds 4242 and 90210) | 910 passed, coverage 94 %; traceability (milestone) OK |
+| `t265-green-targeted.txt` | T265 | GREEN | `pytest -p no:randomly -q -W error tests/acceptance/test_q01_q02_accounts.py tests/integration/platform/test_client_ip_proxy.py` (renumbered US1 tags; client IP behind a proxy) | 9 passed |
+| `t265-green-full-suite.txt` | T265 | GREEN | `pytest -q -W error tests --randomly-seed=1 --cov=src/ogk` with US1 `done` in the manifest | 916 passed, coverage 94 % |
+| `t265-traceability-milestone.txt` | T265 | GREEN | `python scripts/check_traceability.py --mode milestone --report <report of the run above>` | OK; US1 is `done` and no longer listed |
+| `t265-gates.txt` | T265 | GREEN | seeds 4242 and 90210, `ruff check`, `ruff format --check`, `mypy`, `lint-imports`, red-marker count | 916 passed twice; all clean; 15 contracts kept; 0 red markers |

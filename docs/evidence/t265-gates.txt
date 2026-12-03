@@ -1,0 +1,15 @@
+$ pytest -q -W error tests --randomly-seed=4242
+916 passed in 95.13s (0:01:35)
+$ pytest -q -W error tests --randomly-seed=90210
+916 passed in 92.34s (0:01:32)
+$ ruff check .
+All checks passed!
+$ ruff format --check .
+274 files already formatted
+$ mypy
+Success: no issues found in 141 source files
+$ lint-imports
+
+Contracts: 15 kept, 0 broken.
+$ red markers left
+0

@@ -97,7 +97,7 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | # | Story | Steps | Expected |
 |---|---|---|---|
 | Q1 | US1 Accounts & isolation | Admin `POST /admin/parents` ×2 → each parent logs in with temp password → `POST /auth/password` → `POST /children` | 403 `PASSWORD_CHANGE_REQUIRED` before change; children visible only to owner; cross-parent `GET /children/{id}` → **404** |
-| Q2 | US1 Lockout | 5× wrong password → correct password; then an unknown e-mail | 6th attempt → **401** `INVALID_CREDENTIALS`, identical to the unknown e-mail (no `Retry-After`); succeeds after 15 min; security events recorded |
+| Q2 | US1 Lockout | 5× wrong password → correct password; then an unknown e-mail | 6th attempt → **401** `INVALID_CREDENTIALS`, identical to the unknown e-mail (no `Retry-After`); succeeds after 15 min; the counter is then reset (4 new failures do not lock); security events recorded (`LOGIN_FAILED`, one `ACCOUNT_LOCKED`). Evidence: `tests/acceptance/test_q01_q02_accounts.py`, `docs/evidence/t265-*.txt` |
 | Q3 | US2 Enrollment | Parent `POST /children/{id}/enrollment-codes` → sim agent `POST /device/enrollments` | 201 with tokens + signing key; second use of code → 400 `PAIRING_CODE_INVALID`; code after 10 min (clock advanced) → 400 |
 | Q4 | US2 Revocation | Sim agent connected on WS → parent `POST /devices/{id}/revoke` | WS closed `4403` immediately; any `/device/**` call → 403 `DEVICE_REVOKED` |
 | Q5 | US3 Policy publish & propagation | Parent `POST /children/{id}/policy/versions` (expected_version = current) | 201, version +1, `policy.updated` received by sim agent, signature verifies; **acceptance target**: applied within 60 s in each of 20 trials (record the measured values; design estimate ≈ 8 s) |
