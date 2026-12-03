@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ogk.modules.audit.public import AuditRecorder
 from ogk.modules.households.domain.repositories import ChildRepository
 from ogk.platform.clock import Clock
 from ogk.platform.db.uow import UnitOfWork, UnitOfWorkFactory
@@ -17,3 +18,4 @@ class HouseholdsContext:
     children: Callable[[UnitOfWork], ChildRepository]
     clock: Clock
     ids: IdGenerator
+    audit: AuditRecorder

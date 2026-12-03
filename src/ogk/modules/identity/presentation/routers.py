@@ -146,9 +146,13 @@ def build_auth_router(services: IdentityServices) -> APIRouter:
         return _profile(services.get_profile.execute(user_id=principal.user_id))
 
     @router.patch("/parents/me", tags=["parents"])
-    def update_me(body: ProfileUpdate, principal: ParentSession) -> dict[str, Any]:
+    def update_me(
+        body: ProfileUpdate, principal: ParentSession, context: Context
+    ) -> dict[str, Any]:
         user = services.update_profile.execute(
-            user_id=principal.user_id, display_name=body.display_name
+            context.audit_context(principal.user_id, "PARENT"),
+            user_id=principal.user_id,
+            display_name=body.display_name,
         )
         return _profile(user)
 

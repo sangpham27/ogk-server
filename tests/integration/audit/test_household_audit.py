@@ -93,7 +93,6 @@ def recorder_context(app: Any) -> tuple[Any, Any]:
 
 
 # --------------------------------------------------------------------- parent account
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_a_password_change_is_audited_without_the_password(
     business_app: Any, bclient: TestClient, account: Account, parent: Session, fake_clock: FakeClock
 ) -> None:
@@ -122,7 +121,6 @@ def test_a_wrong_current_password_writes_no_audit_record(
     assert len(records(business_app, parent.user_id)) == before
 
 
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_a_profile_update_records_the_name_only_as_changed(
     business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
 ) -> None:
@@ -148,7 +146,6 @@ def test_a_profile_update_records_the_name_only_as_changed(
 
 
 # --------------------------------------------------------------------- child profiles
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_creating_a_child_is_audited_without_any_child_data(
     business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
 ) -> None:
@@ -174,7 +171,6 @@ def test_creating_a_child_is_audited_without_any_child_data(
     assert_common(business_app, row, parent, fake_clock)
 
 
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_updating_a_child_records_only_which_fields_changed(
     business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
 ) -> None:
@@ -213,7 +209,6 @@ def test_updating_a_child_records_only_which_fields_changed(
     assert len(records(business_app, parent.user_id)) == before + 1
 
 
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_no_household_audit_record_contains_personal_or_child_data(
     business_app: Any, bclient: TestClient, parent: Session
 ) -> None:
@@ -240,7 +235,6 @@ def test_no_household_audit_record_contains_personal_or_child_data(
 
 
 # --------------------------------------------------------------------- atomicity and chain
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_the_change_and_its_audit_record_commit_together(
     business_app: Any, bclient: TestClient, parent: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -259,7 +253,6 @@ def test_the_change_and_its_audit_record_commit_together(
     assert profile["display_name"] == "Pat"  # rolled back with the failed audit write
 
 
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_household_records_form_a_hash_chain_per_household(
     business_app: Any, bclient: TestClient, parent: Session
 ) -> None:
@@ -277,7 +270,6 @@ def test_household_records_form_a_hash_chain_per_household(
 
 
 # --------------------------------------------------------------------- CHILD_DELETED and guards
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_a_child_deletion_record_keeps_identifiers_only(
     business_app: Any, bclient: TestClient, parent: Session
 ) -> None:
@@ -319,7 +311,6 @@ def test_a_child_deletion_record_keeps_identifiers_only(
         )
 
 
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 @pytest.mark.parametrize("field", ["email", "display_name", "age_band", "time_zone", "password"])
 def test_the_recorder_refuses_a_real_value_for_a_protected_field(
     business_app: Any, parent: Session, field: str
@@ -384,7 +375,6 @@ def test_household_audit_records_are_deleted_only_with_a_purged_account(
 
 
 # --------------------------------------------------------------------- admin audit marker rule
-@pytest.mark.red(story="US1")  # T263; T264 makes it pass
 def test_admin_audit_values_mark_personal_fields_as_changed(
     business_app: Any, bclient: TestClient, admin: Session, account: Account
 ) -> None:

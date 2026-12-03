@@ -16,8 +16,10 @@ from ogk.modules.audit.domain.records import (
     GENESIS_HASH,
     AdminAuditRecord,
     AuditStore,
+    HouseholdAuditRecord,
     PolicyAuditRecord,
     SecurityEvent,
+    protected_values_only_marked,
     to_json_text,
     verify_chain,
 )
@@ -29,7 +31,7 @@ from ogk.shared.domain.audit_context import AuditContext
 from ogk.shared.domain.value_objects import UtcInstant
 
 StoreFactory = Callable[[UnitOfWork, FieldCipher], AuditStore]
-R = TypeVar("R", PolicyAuditRecord, AdminAuditRecord)
+R = TypeVar("R", PolicyAuditRecord, AdminAuditRecord, HouseholdAuditRecord)
 
 
 class AuditRecorderService:
@@ -97,6 +99,8 @@ class AuditRecorderService:
     ) -> uuid.UUID:
         if ctx.actor_user_id is None:
             raise ValueError("administrative actions require an actor")
+        protected_values_only_marked(previous_value)
+        protected_values_only_marked(new_value)
         store = self._store(uow)
         record = AdminAuditRecord(
             id=self._ids.new_id(),
@@ -112,6 +116,50 @@ class AuditRecorderService:
         )
         record = _with_hash(record)
         store.add_admin_record(record)
+        return record.id
+
+    def record_household_change(
+        self,
+        uow: UnitOfWork,
+        ctx: AuditContext,
+        *,
+        parent_id: uuid.UUID,
+        action: str,
+        target_type: str,
+        target_id: uuid.UUID,
+        previous_value: Mapping[str, Any] | None,
+        new_value: Mapping[str, Any] | None,
+    ) -> uuid.UUID:
+        """Record a parent's change to their account or a child profile (FR-073a).
+
+        Protected fields may only carry the ``"[changed]"`` marker, and a ``CHILD_DELETED``
+        record holds identifiers only, so no child data survives the child in an audit record.
+        """
+        if ctx.actor_user_id is None or not ctx.source_ip:
+            raise ValueError("household changes require an actor and a source IP")
+        if action == "CHILD_DELETED" and (previous_value is not None or new_value is not None):
+            raise ValueError("CHILD_DELETED records hold identifiers only")
+        protected_values_only_marked(previous_value)
+        protected_values_only_marked(new_value)
+        store = self._store(uow)
+        last = store.last_household_record(parent_id)
+        seq, prev_hash = (1, GENESIS_HASH) if last is None else (last[0] + 1, last[1])
+        record = HouseholdAuditRecord(
+            id=self._ids.new_id(),
+            parent_id=parent_id,
+            seq=seq,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            actor_user_id=ctx.actor_user_id,
+            occurred_at=UtcInstant(self._clock.now()),
+            source_ip=ctx.source_ip,
+            previous_value=to_json_text(previous_value),
+            new_value=to_json_text(new_value),
+            prev_hash=prev_hash,
+        )
+        record = _with_hash(record)
+        store.add_household_record(record)
         return record.id
 
     def record_security_event(
@@ -138,6 +186,10 @@ class AuditRecorderService:
 
     def verify_policy_chain(self, uow: UnitOfWork, parent_id: uuid.UUID) -> bool:
         records = self._store_factory(uow, self._cipher).policy_records(parent_id)
+        return verify_chain(records)
+
+    def verify_household_chain(self, uow: UnitOfWork, parent_id: uuid.UUID) -> bool:
+        records = self._store_factory(uow, self._cipher).household_records(parent_id)
         return verify_chain(records)
 
 

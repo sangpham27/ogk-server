@@ -5,10 +5,12 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
+from ogk.modules.audit.public import CHANGED
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.domain.child import Child, ChildChanges
 from ogk.modules.households.domain.errors import VersionConflict
 from ogk.platform.db.uow import UnitOfWork
+from ogk.shared.domain.audit_context import AuditContext
 from ogk.shared.domain.errors import NotFound
 from ogk.shared.domain.value_objects import OwnerScope, ParentScope
 
@@ -46,7 +48,13 @@ class UpdateChild:
         self._ctx = ctx
 
     def execute(
-        self, scope: ParentScope, child_id: uuid.UUID, changes: ChildChanges, *, version: int
+        self,
+        scope: ParentScope,
+        audit: AuditContext,
+        child_id: uuid.UUID,
+        changes: ChildChanges,
+        *,
+        version: int,
     ) -> Child:
         ctx = self._ctx
 
@@ -57,10 +65,31 @@ class UpdateChild:
                 raise NotFound()
             if child.version != version:
                 raise VersionConflict(child.version)
-            if child.apply(changes, ctx.clock.now()) and not children.save(
-                scope, child, expected_version=version
-            ):
+            before = {
+                "display_name": child.display_name,
+                "age_band": child.age_band,
+                "time_zone": child.time_zone,
+            }
+            if not child.apply(changes, ctx.clock.now()):
+                return child  # nothing changed, nothing to audit
+            if not children.save(scope, child, expected_version=version):
                 raise VersionConflict(version + 1)  # pragma: no cover - serialized by the lock
+            after = {
+                "display_name": child.display_name,
+                "age_band": child.age_band,
+                "time_zone": child.time_zone,
+            }
+            changed = {field: CHANGED for field in before if before[field] != after[field]}
+            ctx.audit.record_household_change(
+                uow,
+                audit,
+                parent_id=scope.parent_id,
+                action="CHILD_UPDATED",
+                target_type="CHILD",
+                target_id=child.id,
+                previous_value={**changed, "version": version},
+                new_value={**changed, "version": child.version},
+            )
             return child
 
         return ctx.uow.run(update)

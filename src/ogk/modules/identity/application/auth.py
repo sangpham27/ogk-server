@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass
 from typing import NoReturn
 
+from ogk.modules.audit.public import CHANGED
 from ogk.modules.identity.application.context import IdentityContext
 from ogk.modules.identity.domain.errors import InvalidCredentials, SessionExpired
 from ogk.modules.identity.domain.model import (
@@ -25,6 +26,7 @@ from ogk.modules.identity.domain.model import (
 )
 from ogk.platform.db.uow import UnitOfWork
 from ogk.platform.ratelimit import SlidingWindowRateLimiter
+from ogk.shared.domain.audit_context import AuditContext
 from ogk.shared.domain.errors import InvalidValue, RateLimited, Unauthenticated
 
 LOGIN_LIMIT = 20
@@ -365,6 +367,7 @@ class ChangePassword:
             if current is None or current.password_hash != verified_hash:
                 raise InvalidCredentials()
             now = ctx.clock.now()
+            was_temporary = current.must_change_password
             current.change_password(new_hash, now)
             users.save(current)
             sessions.revoke_all(user_id, now, except_id=session_id)
@@ -373,5 +376,21 @@ class ChangePassword:
                 session.password_change_only = False
                 sessions.save(session)
             ctx.security_event(uow, "PASSWORD_CHANGED", user_id=user_id, source_ip=source_ip)
+            if current.role is Role.PARENT:
+                before: dict[str, object] = {"password": CHANGED}
+                after: dict[str, object] = {"password": CHANGED}
+                if was_temporary != current.must_change_password:
+                    before["must_change_password"] = was_temporary
+                    after["must_change_password"] = current.must_change_password
+                ctx.audit.record_household_change(
+                    uow,
+                    AuditContext(actor_user_id=user_id, actor_role="PARENT", source_ip=source_ip),
+                    parent_id=user_id,
+                    action="PASSWORD_CHANGED",
+                    target_type="PARENT_ACCOUNT",
+                    target_id=user_id,
+                    previous_value=before,
+                    new_value=after,
+                )
 
         ctx.uow.run(change)

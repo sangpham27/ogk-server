@@ -12,6 +12,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 
+from ogk.modules.audit.public import CHANGED
 from ogk.modules.identity.application.context import IdentityContext
 from ogk.modules.identity.domain.errors import EmailAlreadyExists
 from ogk.modules.identity.domain.model import (
@@ -50,7 +51,10 @@ class TemporaryPasswordIssued:
 
 
 def _account_state(user: User) -> dict[str, object]:
-    """Audit values: account state only, never the e-mail, name, or any password (R-14)."""
+    """Audit values: account state only, never the e-mail, name, or any password (R-14).
+
+    Callers add the fields that changed with the ``"[changed]"`` marker (FR-073a).
+    """
     return {
         "role": user.role.value,
         "status": user.status.value,
@@ -124,7 +128,12 @@ class ProvisionParent:
                 target_type=ACCOUNT_TARGET,
                 target_id=str(parent.id),
                 previous_value=None,
-                new_value=_account_state(parent),
+                new_value={
+                    **_account_state(parent),
+                    "email": CHANGED,
+                    "display_name": CHANGED,
+                    "password": CHANGED,
+                },
             )
             return parent
 
@@ -159,8 +168,8 @@ class ResetTemporaryPassword:
                 action="TEMP_PASSWORD_RESET",
                 target_type=ACCOUNT_TARGET,
                 target_id=str(parent.id),
-                previous_value=before,
-                new_value=_account_state(parent),
+                previous_value={**before, "password": CHANGED},
+                new_value={**_account_state(parent), "password": CHANGED},
             )
             return TemporaryPasswordIssued(temporary, now + TEMPORARY_PASSWORD_TTL)
 
@@ -197,7 +206,7 @@ class UpdateProfile:
     def __init__(self, ctx: IdentityContext) -> None:
         self._ctx = ctx
 
-    def execute(self, *, user_id: uuid.UUID, display_name: str) -> User:
+    def execute(self, audit: AuditContext, *, user_id: uuid.UUID, display_name: str) -> User:
         ctx = self._ctx
         name = validate_display_name(display_name)
 
@@ -206,8 +215,21 @@ class UpdateProfile:
             user = users.get(user_id)
             if user is None:
                 raise NotFound()
+            before = user.display_name
             user.rename(name, ctx.clock.now())
+            if user.display_name == before:
+                return user  # nothing changed, nothing to audit
             users.save(user)
+            ctx.audit.record_household_change(
+                uow,
+                audit,
+                parent_id=user.id,
+                action="PROFILE_UPDATED",
+                target_type="PARENT_ACCOUNT",
+                target_id=user.id,
+                previous_value={"display_name": CHANGED},
+                new_value={"display_name": CHANGED},
+            )
             return user
 
         return ctx.uow.run(rename)

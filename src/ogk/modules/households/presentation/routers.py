@@ -24,10 +24,12 @@ from ogk.platform.web.idempotency import (
     request_hash,
 )
 from ogk.platform.web.pagination import DEFAULT_LIMIT, Cursor, CursorCodec, InvalidCursor, Limit
+from ogk.platform.web.request_context import RequestContext, get_request_context
 from ogk.platform.web.timestamps import api_timestamp
 from ogk.shared.domain.value_objects import ParentScope
 
 ParentSession = Annotated[SessionPrincipal, Depends(require_session("PARENT"))]
+Context = Annotated[RequestContext, Depends(get_request_context)]
 
 
 class ChildCreate(BaseModel):
@@ -80,12 +82,14 @@ def build_children_router(services: HouseholdsServices, cursors: CursorCodec) ->
         body: ChildCreate,
         principal: ParentSession,
         response: Response,
+        context: Context,
         idempotency_key: Annotated[str | None, Header(alias=HEADER)] = None,
     ) -> dict[str, Any]:
         key = parse_key(idempotency_key)
         digest = request_hash(body.model_dump(mode="json"))
         created = services.create_child.execute(
             ParentScope(principal.user_id),
+            context.audit_context(principal.user_id, "PARENT"),
             display_name=body.display_name,
             age_band=body.age_band.value,
             time_zone=body.time_zone,
@@ -104,7 +108,7 @@ def build_children_router(services: HouseholdsServices, cursors: CursorCodec) ->
 
     @router.patch("/{child_id}")
     def update_child(
-        child_id: uuid.UUID, body: ChildUpdate, principal: ParentSession
+        child_id: uuid.UUID, body: ChildUpdate, principal: ParentSession, context: Context
     ) -> dict[str, Any]:
         changes = ChildChanges(
             display_name=body.display_name,
@@ -112,7 +116,11 @@ def build_children_router(services: HouseholdsServices, cursors: CursorCodec) ->
             time_zone=body.time_zone,
         )
         child = services.update_child.execute(
-            ParentScope(principal.user_id), child_id, changes, version=body.version
+            ParentScope(principal.user_id),
+            context.audit_context(principal.user_id, "PARENT"),
+            child_id,
+            changes,
+            version=body.version,
         )
         return child_view(child)
 

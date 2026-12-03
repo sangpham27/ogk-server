@@ -116,6 +116,7 @@ def build_business_services(
             children=lambda u: SqlChildRepository(u.session, cipher),
             clock=clock,
             ids=ids,
+            audit=audit,
         )
     )
     return BusinessServices(
