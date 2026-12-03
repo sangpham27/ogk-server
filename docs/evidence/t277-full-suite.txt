@@ -1,0 +1,59 @@
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 23%]
+........................................................................ [ 31%]
+........................................................................ [ 38%]
+........................................................................ [ 46%]
+........................................................................ [ 54%]
+........................................................................ [ 62%]
+........................................................................ [ 69%]
+........................................................................ [ 77%]
+........................................................................ [ 85%]
+........................................................................ [ 93%]
+..............................................................           [100%]
+=============================== tests coverage ================================
+______________ coverage: platform win32, python 3.12.15-final-0 _______________
+
+Name                                                        Stmts   Miss Branch BrPart  Cover   Missing
+-------------------------------------------------------------------------------------------------------
+src\ogk\bootstrap.py                                          117      1     18      1    99%   172
+src\ogk\cli.py                                                117     33     26      6    66%   30, 39-50, 71-74, 77->79, 83-92, 96-107, 124-125, 185-187, 191
+src\ogk\main.py                                                67      1     12      0    99%   131
+src\ogk\modules\audit\application\recorder.py                  68      3      8      3    92%   48, 101, 139
+src\ogk\modules\audit\domain\records.py                        98      1     10      1    98%   174
+src\ogk\modules\households\infrastructure\repositories.py      43      2      6      1    94%   34-35
+src\ogk\modules\households\presentation\routers.py             65      2      4      0    97%   136-137
+src\ogk\modules\households\public.py                           18     18      0      0     0%   7-41
+src\ogk\modules\identity\application\admin.py                 117      2     12      2    97%   201, 217
+src\ogk\modules\identity\application\auth.py                  218     15     58     10    90%   72-73, 119-135, 138-145, 199, 218, 285->exit, 303, 325, 356, 380, 387->390
+src\ogk\modules\identity\application\cleanup.py                20      0      4      1    96%   32->27
+src\ogk\modules\identity\domain\model.py                      152      5     28      3    96%   71, 77, 79, 152, 209
+src\ogk\modules\identity\infrastructure\repositories.py        96      1      8      1    98%   89
+src\ogk\modules\identity\presentation\routers.py               93      2      2      0    98%   215-216
+src\ogk\platform\clock.py                                      24      1      2      1    92%   26
+src\ogk\platform\config.py                                    193      1     56      1    99%   161
+src\ogk\platform\db\engine.py                                  27      1      4      1    94%   57
+src\ogk\platform\db\types.py                                   38      3      8      1    91%   25, 52, 55
+src\ogk\platform\db\uow.py                                    110      6     14      3    93%   89, 119, 128-130, 170
+src\ogk\platform\instance.py                                   76      5     18      3    91%   77-79, 90, 98-100
+src\ogk\platform\jobs.py                                       92      3     14      2    95%   75, 97-98, 122->exit
+src\ogk\platform\logging.py                                   191      3     66      1    98%   123-124, 263
+src\ogk\platform\ratelimit.py                                  30      1      6      1    94%   26
+src\ogk\platform\security\cipher.py                            55      4     14      3    90%   37, 43, 71, 75
+src\ogk\platform\security\hmac_index.py                        12      1      2      1    86%   12
+src\ogk\platform\security\signing.py                           21      1      2      1    91%   18
+src\ogk\platform\transport.py                                 112      7     32      3    93%   49, 52-53, 121, 124-125, 127
+src\ogk\platform\web\errors.py                                 58      2     12      1    96%   96, 130
+src\ogk\platform\web\middleware.py                             68      5     12      3    90%   56-57, 69->73, 72, 87-88
+src\ogk\platform\web\pagination.py                             43      5      4      1    87%   52-53, 59-60, 62
+src\ogk\platform\web\request_context.py                        38      1     12      1    96%   60
+src\ogk\platform\web\timestamps.py                              9      1      2      1    82%   13
+src\ogk\shared\domain\audit_context.py                         16      1      6      1    91%   27
+src\ogk\shared\domain\canonical_json.py                        39      8     24      6    75%   37, 40, 45, 48-50, 55, 57
+src\ogk\shared\domain\value_objects.py                         68      3      4      0    96%   54-55, 62
+-------------------------------------------------------------------------------------------------------
+TOTAL                                                        3534    149    602     65    94%
+
+106 files skipped due to complete coverage.
+Required test coverage of 80.0% reached. Total coverage: 94.49%
+926 passed in 143.64s (0:02:23)
