@@ -363,11 +363,15 @@ items that need *team confirmation* (not blockers) are collected in §9.
       system-initiated**.
     - A CHECK constraint enforces this: `actor_role = 'SYSTEM' OR source_ip_enc IS NOT NULL`.
     - An IP is never fabricated.
-    - A parent change that needs a household audit record (FR-073a) is therefore **refused**
-      when its request has no resolvable client IP: building the `AuditContext` fails before
-      the use case runs, so nothing is written (spec edge case "Account or child-profile
-      change without a client address"). Today the response is the generic
-      `500 INTERNAL_ERROR`; no dedicated error code is defined.
+    - A change that needs an audit record with its source address is therefore **refused**
+      when its request has no resolvable client IP: a parent's password change, profile
+      update, or child create, update, or delete (household audit, FR-073a; spec edge case
+      "Account or child-profile change without a client address"), and every admin change
+      (admin audit). The refusal comes before anything is written, so nothing changes. The
+      response is `503 CLIENT_ADDRESS_UNAVAILABLE` (Contract Pack v1.1.3): a server or proxy
+      configuration problem, not a client fault, and retrying through the same path does not
+      help (see `docs/deployment/client-ip.md`). An admin's own password change writes no
+      audit record and is not refused.
   - **Remaining constitution ambiguity**: Constitution XII requires a source IP for *every* policy
     modification. If a future system-initiated policy change is introduced (for example an
     automated migration of policy schema v1 → v2), it would have no request IP. That case needs a

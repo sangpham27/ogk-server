@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.1.2
+# OpenGuard Kids Contract Pack v1.1.3
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -36,6 +36,13 @@ this.
 
 ## Revision notes
 
+- **v1.1.3 (2026-12-03)**: **Dashboard**: a change whose request reaches the server with no
+  resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. This
+  covers a parent's password change, profile update, and child create, update, and delete, and
+  every admin change on parent accounts, because each is audited with its source address
+  (FR-073a, R-14). Before, the same refusal returned `500 INTERNAL`. It points to a server or
+  proxy configuration problem: show a "try again later" message; an automatic retry does not help.
+  The server implementation lands with T272. No other change.
 - **v1.1.2 (2026-12-02)**: **Dashboard**: a session that has expired, whether 30 minutes idle or
   12 h after sign-in, returns `401 SESSION_EXPIRED` on its first use after expiry and is revoked on
   the server at that moment. Later use of it, like a missing, unknown, or logged-out session,

@@ -133,7 +133,7 @@ paths:
       summary: Change own password (required after first login with temporary password)
       operationId: changePassword
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT, ADMIN], ownership: self_account, csrf: true }
-      description: Revokes all other sessions of the user. New password 10–128 chars, ≠ e-mail, ≠ current.
+      description: Revokes all other sessions of the user. New password 10–128 chars, ≠ e-mail, ≠ current. A parent's change with no resolvable client IP is refused with 503 CLIENT_ADDRESS_UNAVAILABLE (FR-073a).
       security: [ { sessionCookie: [], csrfToken: [] } ]
       requestBody:
         required: true
@@ -143,6 +143,7 @@ paths:
         '401': { $ref: '#/components/responses/InvalidCredentials' }
         '403': { $ref: '#/components/responses/CsrfFailed' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }  # parents only: their change is household-audited
 
   # ───────────────────────────── admin ─────────────────────────────
   /admin/parents:
@@ -164,6 +165,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     get:
       tags: [admin]
       summary: List parent accounts (account metadata only — no household data)
@@ -189,6 +191,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /admin/parents/{parent_id}/enable:
     post:
       tags: [admin]
@@ -201,6 +204,7 @@ paths:
         '200': { description: Enabled, content: { application/json: { schema: { $ref: '#/components/schemas/ParentAccount' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /admin/parents/{parent_id}/temporary-password:
     post:
       tags: [admin]
@@ -213,6 +217,7 @@ paths:
         '200': { description: New temporary password (shown once), content: { application/json: { schema: { $ref: '#/components/schemas/TemporaryPassword' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /admin/parents/{parent_id}:
     delete:
       tags: [admin]
@@ -230,6 +235,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '404': { $ref: '#/components/responses/NotFound' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /admin/domain-classifications:
     get:
       tags: [admin]
@@ -358,6 +364,7 @@ paths:
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/ParentProfile' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
 
   # ───────────────────────────── children ─────────────────────────────
   /children:
@@ -387,6 +394,7 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /children/{child_id}:
     get:
       tags: [children]
@@ -413,6 +421,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     delete:
       tags: [children]
       summary: Delete a child and all of the child's data (FR-079a, US8.9)
@@ -429,6 +438,7 @@ paths:
       responses:
         '202': { description: Accepted; server deletion in progress, device instructions issued, content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequest' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /children/{child_id}/devices:
     get:
       tags: [children, devices]
@@ -1108,6 +1118,7 @@ components:
     Conflict: { description: 'CONFLICT (version mismatch, state transition not allowed, duplicate)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     PolicyVersionConflict: { description: POLICY_VERSION_CONFLICT (details include current_version), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     RateLimited: { description: RATE_LIMITED, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    ClientAddressUnavailable: { description: 'CLIENT_ADDRESS_UNAVAILABLE: the request has no resolvable client IP, so the change cannot be audited with its source address (FR-073a, R-14); nothing was changed. Not a client fault and not retryable as is: check the proxy configuration (OGK_TRUSTED_PROXIES)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     DatabaseBusy: { description: DATABASE_BUSY (retryable), headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
 
   schemas:
