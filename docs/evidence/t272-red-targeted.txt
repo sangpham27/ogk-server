@@ -1,0 +1,75 @@
+$ pytest -p no:randomly -q -vv --runxfail --tb=short --show-capture=no -o truncation_limit_lines=0 -o truncation_limit_chars=0 tests/integration/audit/test_household_audit.py -k own_error
+============================= test session starts =============================
+hypothesis profile 'default'
+collecting ... collected 18 items / 17 deselected / 1 selected
+
+tests/integration/audit/test_household_audit.py::test_a_change_without_a_client_address_is_refused_with_its_own_error FAILED [100%]
+
+================================== FAILURES ===================================
+____ test_a_change_without_a_client_address_is_refused_with_its_own_error _____
+tests\integration\audit\test_household_audit.py:476: in test_a_change_without_a_client_address_is_refused_with_its_own_error
+    assert {name: _refusal(r) for name, r in refused.items()} == dict.fromkeys(refused, NO_ADDRESS)
+E   AssertionError: assert {'password ch...TERNAL'), ...} == {'password ch...ILABLE'), ...}
+E     
+E     Differing items:
+E     {'admin provisioning': (500, 'INTERNAL')} != {'admin provisioning': (503, 'CLIENT_ADDRESS_UNAVAILABLE')}
+E     {'password change': (500, 'INTERNAL')} != {'password change': (503, 'CLIENT_ADDRESS_UNAVAILABLE')}
+E     {'child update': (500, 'INTERNAL')} != {'child update': (503, 'CLIENT_ADDRESS_UNAVAILABLE')}
+E     {'profile update': (500, 'INTERNAL')} != {'profile update': (503, 'CLIENT_ADDRESS_UNAVAILABLE')}
+E     {'child create': (500, 'INTERNAL')} != {'child create': (503, 'CLIENT_ADDRESS_UNAVAILABLE')}
+E     {'admin reset': (500, 'INTERNAL')} != {'admin reset': (503, 'CLIENT_ADDRESS_UNAVAILABLE')}
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       {
+E           'password change': (
+E     -         503,
+E     ?           ^
+E     +         500,
+E     ?           ^
+E     -         'CLIENT_ADDRESS_UNAVAILABLE',
+E     +         'INTERNAL',
+E           ),
+E           'profile update': (
+E     -         503,
+E     ?           ^
+E     +         500,
+E     ?           ^
+E     -         'CLIENT_ADDRESS_UNAVAILABLE',
+E     +         'INTERNAL',
+E           ),
+E           'child create': (
+E     -         503,
+E     ?           ^
+E     +         500,
+E     ?           ^
+E     -         'CLIENT_ADDRESS_UNAVAILABLE',
+E     +         'INTERNAL',
+E           ),
+E           'child update': (
+E     -         503,
+E     ?           ^
+E     +         500,
+E     ?           ^
+E     -         'CLIENT_ADDRESS_UNAVAILABLE',
+E     +         'INTERNAL',
+E           ),
+E           'admin provisioning': (
+E     -         503,
+E     ?           ^
+E     +         500,
+E     ?           ^
+E     -         'CLIENT_ADDRESS_UNAVAILABLE',
+E     +         'INTERNAL',
+E           ),
+E           'admin reset': (
+E     -         503,
+E     ?           ^
+E     +         500,
+E     ?           ^
+E     -         'CLIENT_ADDRESS_UNAVAILABLE',
+E     +         'INTERNAL',
+E           ),
+E       }
+=========================== short test summary info ===========================
+FAILED tests/integration/audit/test_household_audit.py::test_a_change_without_a_client_address_is_refused_with_its_own_error
+====================== 1 failed, 17 deselected in 0.56s =======================

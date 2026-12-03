@@ -1,0 +1,8 @@
+$ pytest -q -W error tests --randomly-seed=1   (T272 test marked red: strict expected failure)
+924 passed, 1 xfailed in 91.69s (0:01:31)
+$ python scripts/check_traceability.py --mode milestone
+traceability (milestone): OK
+$ ruff check . / ruff format --check . / mypy
+All checks passed!
+274 files already formatted
+Success: no issues found in 141 source files

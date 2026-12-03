@@ -402,3 +402,87 @@ def test_admin_audit_values_mark_personal_fields_as_changed(
     stored = " ".join(f"{r.previous_value} {r.new_value}" for r in rows)
     assert EMAIL not in stored
     assert "Pat" not in stored
+
+
+# --------------------------------------------------------------------- no client address (T272)
+NO_ADDRESS = (503, "CLIENT_ADDRESS_UNAVAILABLE")
+
+
+def _without_client_address(app: Any) -> TestClient:
+    """A client whose requests reach the application with no peer address at all."""
+
+    async def asgi(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            scope = {**scope, "client": None}
+        await app(scope, receive, send)
+
+    return TestClient(asgi, base_url="https://testserver", raise_server_exceptions=False)
+
+
+def _refusal(response: Any) -> tuple[int, str]:
+    return response.status_code, response.json()["error"]["code"]
+
+
+def _row(app: Any, sql: str, **params: Any) -> tuple[Any, ...]:
+    with app.state.container.engine.connect() as conn:
+        return tuple(conn.execute(text(sql), params).one())
+
+
+def _audit_counts(app: Any) -> tuple[int, int]:
+    return _row(
+        app,
+        "SELECT (SELECT COUNT(*) FROM household_audit_records),"
+        " (SELECT COUNT(*) FROM admin_audit_records)",
+    )
+
+
+@pytest.mark.red(story="US1")
+@pytest.mark.req("FR-010")
+def test_a_change_without_a_client_address_is_refused_with_its_own_error(
+    business_app: Any, bclient: TestClient, admin: Session, account: Account, parent: Session
+) -> None:
+    """Spec edge case "Account or child-profile change without a client address" (T272, F3).
+
+    Every change that needs an audit record with the source address is refused with
+    503 CLIENT_ADDRESS_UNAVAILABLE, and nothing changes: no account, child, or audit record.
+    """
+    child = create_child(bclient, parent, display_name="Kiddo").json()
+    users_before = _row(business_app, "SELECT COUNT(*) FROM users")
+    child_before = _row(business_app, "SELECT version FROM children WHERE id = :id", id=child["id"])
+    profile_before = bclient.get(f"{API}/parents/me", headers=parent.headers()).json()
+    audit_before = _audit_counts(business_app)
+    no_ip = _without_client_address(business_app)
+
+    refused = {
+        "password change": change_password(no_ip, parent, PASSWORD, NEW_PASSWORD),
+        "profile update": no_ip.patch(
+            f"{API}/parents/me", json={"display_name": "Patricia"}, headers=parent.headers()
+        ),
+        "child create": create_child(no_ip, parent, display_name="Kiddy"),
+        "child update": no_ip.patch(
+            f"{API}/children/{child['id']}",
+            json={"display_name": "Kiddy", "version": child["version"]},
+            headers=parent.headers(),
+        ),
+        "admin provisioning": no_ip.post(
+            f"{API}/admin/parents",
+            json={"email": "new.parent@example.com", "display_name": "New"},
+            headers=admin.headers(),
+        ),
+        "admin reset": no_ip.post(
+            f"{API}/admin/parents/{account.user_id}/temporary-password", headers=admin.headers()
+        ),
+    }
+    assert {name: _refusal(r) for name, r in refused.items()} == dict.fromkeys(refused, NO_ADDRESS)
+
+    assert _audit_counts(business_app) == audit_before
+    assert _row(business_app, "SELECT COUNT(*) FROM users") == users_before
+    assert (
+        _row(business_app, "SELECT version FROM children WHERE id = :id", id=child["id"])
+        == child_before
+    )
+    assert len(bclient.get(f"{API}/children", headers=parent.headers()).json()["items"]) == 1
+    assert bclient.get(f"{API}/parents/me", headers=parent.headers()).json() == profile_before
+    # The password and the sessions are unchanged: the old password still signs in.
+    assert bclient.get(f"{API}/auth/session", headers=parent.headers()).status_code == 200
+    assert sign_in(business_app, account.email, account.password).user_id == parent.user_id
