@@ -1,0 +1,11 @@
+$ pytest -p no:randomly -q -rf --tb=short tests/api/identity/test_admin_provisioning.py -k ends_a_lock
+.                                                                        [100%]
+1 passed, 17 deselected in 0.79s
+$ pytest -q -W error tests --randomly-seed=1
+924 passed in 91.15s (0:01:31)
+$ python scripts/check_traceability.py --mode milestone
+traceability (milestone): OK
+$ ruff check . / ruff format --check . / mypy
+All checks passed!
+274 files already formatted
+Success: no issues found in 141 source files

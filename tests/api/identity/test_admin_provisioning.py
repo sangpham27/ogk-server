@@ -206,6 +206,29 @@ def test_a_temporary_password_reset_replaces_the_password_and_revokes_sessions(
     contract.assert_error(gated, 403, "PASSWORD_CHANGE_REQUIRED")
 
 
+@pytest.mark.req("FR-010")
+def test_a_temporary_password_reset_ends_a_lock_at_once(
+    business_app: Any, bclient: TestClient, admin: Session
+) -> None:
+    """R-09 lockout recovery: an admin reset clears the lock without the 15-minute wait (F4)."""
+    parent = active_parent(business_app, bclient, admin, "sam@example.com")
+    for _ in range(5):
+        assert login_http(bclient, parent.email, "Not-The-Password-1").status_code == 401
+    assert login_http(bclient, parent.email, PASSWORD).status_code == 401  # locked
+    r = bclient.post(
+        f"{API}/admin/parents/{parent.user_id}/temporary-password", headers=admin.headers()
+    )
+    assert r.status_code == 200
+    signed_in = login_http(bclient, parent.email, r.json()["temporary_password"])
+    assert signed_in.status_code == 200
+    with business_app.state.container.engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT failed_login_count, locked_until FROM users WHERE id = :id"),
+            {"id": str(parent.user_id)},
+        ).one()
+    assert tuple(row) == (0, None)
+
+
 def test_resetting_an_unknown_or_admin_account_is_not_found(
     bclient: TestClient, admin: Session, contract: Any
 ) -> None:
