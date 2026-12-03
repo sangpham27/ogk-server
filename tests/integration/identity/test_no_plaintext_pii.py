@@ -19,9 +19,15 @@ from sqlalchemy import text
 from ogk.platform.config import Settings
 from tests._support.accounts import (
     API,
+    NEW_PASSWORD,
+    PASSWORD,
     active_parent,
     bootstrap_admin,
+    change_password,
     create_child,
+    login_http,
+    provision_parent,
+    session_from,
     sign_in,
 )
 
@@ -97,3 +103,46 @@ def test_us1_22_no_key_material_is_stored_in_the_database(
     for name, value in material.items():
         assert len(value) >= 32, name
         assert value not in raw, name
+
+
+CLIENT_ADDRESS = "203.0.113.77"  # RFC 5737 documentation range
+
+
+@pytest.mark.req("NFR-003")
+def test_client_addresses_are_never_stored_readably(
+    settings: Settings, business_app: Any, bclient: TestClient
+) -> None:
+    """NFR-003: source addresses are encrypted at rest, never readable (T279, finding G1).
+
+    Every request comes from one known address, so each security event and audit record written
+    on the way holds it: sign-ins, provisioning, a password change, a child create.
+    """
+    client = TestClient(business_app, base_url="https://testserver", client=(CLIENT_ADDRESS, 40000))
+    admin_account = bootstrap_admin(business_app)
+    admin = session_from(login_http(client, admin_account.email, admin_account.password))
+    _, temporary = provision_parent(client, admin, EMAIL, PARENT_NAME)
+    first = session_from(login_http(client, EMAIL, temporary))
+    assert change_password(client, first, temporary, PASSWORD).status_code == 204
+    assert change_password(client, first, PASSWORD, NEW_PASSWORD).status_code == 204
+    assert create_child(client, first, display_name=CHILD_NAME).status_code == 201
+    assert login_http(client, EMAIL, "Not-The-Password-1").status_code == 401
+
+    with business_app.state.container.engine.connect() as conn:
+        written = conn.execute(
+            text(
+                "SELECT (SELECT COUNT(*) FROM security_events WHERE source_ip_enc IS NOT NULL),"
+                " (SELECT COUNT(*) FROM admin_audit_records),"
+                " (SELECT COUNT(*) FROM household_audit_records)"
+            )
+        ).one()
+    assert all(count >= 1 for count in written), written
+    with business_app.state.container.engine.connect() as conn:
+        stored = conn.execute(
+            text("SELECT source_ip_enc FROM household_audit_records LIMIT 1")
+        ).scalar_one()
+    cipher = business_app.state.container.business.cipher
+    aad = "household_audit_records.source_ip_enc"
+    assert cipher.decrypt_str(stored, aad=aad) == CLIENT_ADDRESS  # this address was recorded
+    raw = database_bytes(settings, business_app)
+    for encoded in (CLIENT_ADDRESS.encode("utf-8"), CLIENT_ADDRESS.encode("utf-16-le")):
+        assert encoded not in raw
