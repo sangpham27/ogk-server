@@ -150,6 +150,40 @@ def test_login_is_rate_limited_per_address(
     assert login_http(bclient, EMAIL, PASSWORD).status_code == 200
 
 
+@pytest.mark.req("FR-004")
+def test_us1_11_successful_sign_ins_count_toward_the_address_limit(
+    bclient: TestClient, parent: Session, contract: Any
+) -> None:
+    """US1.11: 20 attempts "successful or not" fill the per-address window (T271, F2)."""
+    for _ in range(20):
+        assert login_http(bclient, EMAIL, PASSWORD).status_code == 200
+    contract.assert_error(login_http(bclient, EMAIL, PASSWORD), 429, "RATE_LIMITED")
+
+
+def _without_client_address(app: Any) -> Any:
+    """The application as reached by a request whose peer address is unknown."""
+
+    async def asgi(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            scope = {**scope, "client": None}
+        await app(scope, receive, send)
+
+    return asgi
+
+
+@pytest.mark.req("FR-004")
+def test_requests_without_a_client_ip_share_one_rate_limit_bucket(
+    business_app: Any, bclient: TestClient, parent: Session, contract: Any
+) -> None:
+    """R-09: having no address never escapes the limit; all such requests share one counter."""
+    no_ip = TestClient(_without_client_address(business_app), base_url="https://testserver")
+    for n in range(20):
+        assert login_http(no_ip, f"user{n}@example.com", "Wrong-Password-1").status_code == 401
+    contract.assert_error(login_http(no_ip, EMAIL, PASSWORD), 429, "RATE_LIMITED")
+    # A request that has an address is counted separately.
+    assert login_http(bclient, EMAIL, PASSWORD).status_code == 200
+
+
 @pytest.mark.parametrize(
     "body",
     [

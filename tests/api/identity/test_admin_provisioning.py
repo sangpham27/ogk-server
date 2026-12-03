@@ -84,6 +84,25 @@ def test_a_duplicate_email_is_a_conflict(
 
 
 @pytest.mark.req("FR-010")
+def test_us1_2_a_refused_duplicate_leaves_exactly_one_account(
+    business_app: Any, bclient: TestClient, admin: Session
+) -> None:
+    """US1.2: provisioning an existing email again creates no second account (T271, F6)."""
+
+    def accounts() -> int:
+        with business_app.state.container.engine.connect() as conn:
+            return int(conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one())
+
+    assert provision(bclient, admin, "sam@example.com").status_code == 201
+    before = accounts()
+    for variant in ("sam@example.com", " SAM@example.com", "Sam@Example.COM "):
+        assert provision(bclient, admin, variant).status_code == 409
+    assert accounts() == before
+    listed = bclient.get(f"{API}/admin/parents", headers=admin.headers()).json()["items"]
+    assert [item["email"] for item in listed] == ["sam@example.com"]
+
+
+@pytest.mark.req("FR-010")
 def test_idempotency_key_is_not_honored(bclient: TestClient, admin: Session, contract: Any) -> None:
     key = str(uuid.uuid4())
     first = provision(bclient, admin, "sam@example.com", **{"Idempotency-Key": key})

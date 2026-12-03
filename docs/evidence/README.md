@@ -30,3 +30,6 @@ run from the repository root with Python 3.12 and `-W error`.
 | `t270-green-targeted.txt` | T270 | GREEN | `pytest -p no:randomly -q -rf --tb=short tests/security/test_sessions.py -k activity_write` (no red marker) | 3 passed: a revocation after the lookup stays in force |
 | `t270-green-full-suite.txt` | T270 | GREEN | `pytest -q -W error tests --randomly-seed=1 --cov=src/ogk` | 919 passed, coverage 94 % |
 | `t270-gates.txt` | T270 | GREEN | traceability (milestone), seeds 4242 and 90210, `ruff check`, `ruff format --check`, `mypy`, `lint-imports`, red-marker count | OK; 919 passed twice; all clean; 15 contracts kept; 0 red markers |
+| `t271-pinned-targeted.txt` | T271 | lock-in | `pytest -p no:randomly -q -rf --tb=short` on the four T271 tests | 4 passed at once: successful sign-ins count toward the address limit (US1.11, F2); no-IP requests share one bucket (R-09); no key material in the database (US1.22, F5); a refused duplicate leaves one account (US1.2, F6) |
+| `t271-full-suite.txt` | T271 | lock-in | `pytest -q -W error tests --randomly-seed=1 --cov=src/ogk` | 923 passed, coverage 94 % |
+| `t271-gates.txt` | T271 | lock-in | traceability (milestone), seeds 4242 and 90210, `ruff check`, `ruff format --check`, `mypy`, `lint-imports`, red-marker count | OK; 923 passed twice; all clean; 15 contracts kept; 0 red markers |
