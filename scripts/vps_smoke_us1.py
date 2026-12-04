@@ -9,7 +9,8 @@ Parts, run in this order (the waits are real time; the server's clock cannot be 
                  admin password (never echoed, never stored).
   part2          >= 31 min after part1: idle session -> 401; the lock has ended; the failure
                  counter was reset (4 failures do not lock).
-  part3          >= 15 min after part2: client-ip.md step 5 with forged X-Forwarded-For values.
+  part3          >= 15 min after part2: client-ip.md step 5 with forged X-Forwarded-For values,
+                 then nginx's own hashing-route limit (429 RATE_LIMITED, proxy message).
   second-client  Run on a second machine (the server itself works) within 15 min of part3:
                  one attempt from a different address is not rate limited.
 
@@ -47,6 +48,10 @@ NOT_FOUND = 404
 TOO_MANY = 429
 LOCK_FAILURES = 5
 RATE_LIMIT = 20
+PROXY_BURST = 40
+# Both limits answer 429 RATE_LIMITED; only the message tells them apart (vps.md, Memory budget).
+APP_LIMIT_MESSAGE = "Too many requests. Retry later."
+PROXY_LIMIT_MESSAGE = "Too many requests at the proxy. Retry later."
 IDLE_WAIT_S = 31 * 60
 RATE_WINDOW_WAIT_S = 15 * 60
 DEFAULT_STATE = Path.home() / ".ogk-vps-smoke.json"
@@ -64,12 +69,24 @@ class Response:
         except ValueError:
             return None
 
-    @property
-    def code(self) -> str | None:
+    def _error(self, key: str) -> str | None:
         body = self.json()
         if isinstance(body, dict) and isinstance(body.get("error"), dict):
-            return str(body["error"].get("code"))
+            value = body["error"].get(key)
+            return None if value is None else str(value)
         return None
+
+    @property
+    def code(self) -> str | None:
+        return self._error("code")
+
+    @property
+    def message(self) -> str | None:
+        return self._error("message")
+
+    @property
+    def request_id(self) -> str | None:
+        return self._error("request_id")
 
     def cookie(self, name: str) -> str | None:
         for header in self.headers.get_all("Set-Cookie") or []:
@@ -398,9 +415,36 @@ def part3(args: argparse.Namespace, report: Report) -> None:
     )
     last = client.login(nobody, "Not-The-Password-1", headers={"X-Forwarded-For": "192.0.2.99"})
     report.check(
-        f"attempt {RATE_LIMIT + 1}, with yet another forged address, is 429 RATE_LIMITED",
-        (last.status, last.code) == (TOO_MANY, "RATE_LIMITED"),
-        f"{last.status} {last.code}",
+        f"attempt {RATE_LIMIT + 1}, with yet another forged address, is the app's 429 RATE_LIMITED",
+        (last.status, last.code, last.message) == (TOO_MANY, "RATE_LIMITED", APP_LIMIT_MESSAGE),
+        f"{last.status} {last.code}, {'app' if last.message == APP_LIMIT_MESSAGE else 'other'}",
+    )
+
+    report.say(
+        f"Proxy limit: {PROXY_BURST} rapid attempts trip nginx's per-address rate "
+        "(30 a minute, burst 30)"
+    )
+    answers = [client.login(nobody, "Not-The-Password-1") for _ in range(PROXY_BURST)]
+    proxy = [r for r in answers if r.message == PROXY_LIMIT_MESSAGE]
+    report.check(
+        "every answer is 429 RATE_LIMITED, none is 503",
+        all((r.status, r.code) == (TOO_MANY, "RATE_LIMITED") for r in answers),
+        ",".join(sorted({f"{r.status} {r.code}" for r in answers})),
+    )
+    report.check(
+        "nginx answered some of them itself, with its own message",
+        bool(proxy),
+        f"{len(proxy)} from nginx, {len(answers) - len(proxy)} from the app",
+    )
+    report.check(
+        "nginx's answers carry Retry-After and a request_id equal to X-Request-ID",
+        bool(proxy)
+        and all(
+            r.headers.get("Retry-After")
+            and r.request_id
+            and r.request_id == r.headers.get("X-Request-ID")
+            for r in proxy
+        ),
     )
     report.say("Next: second-client on another machine (the server works) within 15 min")
 

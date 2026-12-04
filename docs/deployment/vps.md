@@ -76,7 +76,11 @@ Limits:
   - at most 3 hashing requests in flight for the whole server, so the worst case is about
     90 + 3 × 64 ≈ 282 MiB for the app;
   - 30 requests a minute per address on those routes, with a burst of 30;
-  - excess requests get `503` from nginx.
+  - excess requests get `429 RATE_LIMITED` from nginx, with `Retry-After: 60`, an
+    `X-Request-ID` header, and the contract's `ErrorResponse` body. The message is
+    `Too many requests at the proxy. Retry later.`, which differs from the app's own
+    `Too many requests. Retry later.`, so the two limits can be told apart. nginx never answers
+    these with `503`, because in the contract `503` means `CLIENT_ADDRESS_UNAVAILABLE`.
 - **systemd**: `MemoryHigh=320M` (throttle), `MemoryMax=420M` (hard limit), `MemorySwapMax=256M`,
   and `Restart=on-failure`. Memory pressure then lands on `ogk`, not on sshd or nginx.
 
@@ -338,7 +342,7 @@ The waits are real time, because the server's clock can't be faked:
 |---|---|---|
 | T | `python scripts/vps_smoke_us1.py part1 --base https://<host> --admin-email <admin-email> --evidence docs/evidence/vps-us1.txt` | Q1: temporary password gives 403 until changed; each parent sees only their own child; the other parent's child is 404. CSRF: a write without the token is 403 and creates nothing. Q2: 5 failures lock; the correct password then gets 401, identical to an unknown e-mail, with no `Retry-After` |
 | T + 31 min | `python scripts/vps_smoke_us1.py part2 --evidence docs/evidence/vps-us1.txt` | Idle session: `401 SESSION_EXPIRED`, then `401 UNAUTHENTICATED`. Q2: the lock has ended; 4 new failures don't lock |
-| T + 46 min | `python scripts/vps_smoke_us1.py part3 --evidence docs/evidence/vps-us1.txt` | client-ip.md step 5: 20 attempts, each with a different forged `X-Forwarded-For`, then the 21st is `429 RATE_LIMITED`, so forged headers are ignored |
+| T + 46 min | `python scripts/vps_smoke_us1.py part3 --evidence docs/evidence/vps-us1.txt` | client-ip.md step 5: 20 attempts, each with a different forged `X-Forwarded-For`, then the 21st is the **app's** `429 RATE_LIMITED`, so forged headers are ignored. Proxy limit: 40 rapid attempts trip nginx's per-address rate, and those answers are `429 RATE_LIMITED` with the proxy message, `Retry-After` and a body `request_id` equal to `X-Request-ID`; no answer is `503` |
 | within 15 min of part3 | *On the server:* `python3 /opt/ogk/current/scripts/vps_smoke_us1.py second-client --base https://<host>` | A second machine (the server's own public address, through nginx) is not rate limited. Paste its output into the evidence file |
 
 Afterwards, on the server, check the journal for errors and the service's memory peak:
