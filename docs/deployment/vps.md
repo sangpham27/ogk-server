@@ -310,6 +310,12 @@ sudo ls -l /var/lib/ogk                           # files owned by ogk, director
 
 ## Step 7 — the service
 
+The unit runs with `WorkingDirectory=/opt/ogk/current`, because the app finds `migrations/` in its
+working directory, and readiness compares the database with the newest migration there. From any
+other folder, `/api/v1/health/ready` answers `503 unavailable` even though the database is at the
+head. The folder is read-only to `ogk` and has no `.env`, and the app writes only under
+`OGK_DATA_DIR`. Task T282 will resolve the migrations from the installed package instead.
+
 ```sh
 sudo install -m 644 /opt/ogk/current/deploy/vps/ogk.service /etc/systemd/system/ogk.service
 sudo systemctl daemon-reload

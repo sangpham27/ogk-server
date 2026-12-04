@@ -18,8 +18,12 @@ EnvironmentFile=/etc/ogk/ogk.env
 # Uvicorn must never trust forwarded headers by itself: `ogk serve` passes OGK_TRUSTED_PROXIES
 # to it. Worker-count variables other than 1 are refused at startup (exit 78).
 UnsetEnvironment=FORWARDED_ALLOW_IPS WEB_CONCURRENCY
-# No .env file lives here, so only /etc/ogk/ogk.env configures the service.
-WorkingDirectory=/var/lib/ogk
+# The release folder: the app finds migrations/ relative to its working directory, and readiness
+# compares the database with the newest migration there (backlog: resolve it from the installed
+# package instead). The folder is root-owned and read-only to ogk, and holds no .env, so only
+# /etc/ogk/ogk.env configures the service. Nothing is written relative to it: the database and
+# locks live under the absolute OGK_DATA_DIR.
+WorkingDirectory=/opt/ogk/current
 ExecStart=/opt/ogk/current/venv/bin/ogk serve --workers 1
 
 Restart=on-failure
