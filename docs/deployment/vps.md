@@ -333,27 +333,46 @@ systemctl show ogk -p MemoryCurrent -p MemoryPeak
 The stock default site answers ACME challenges from `/var/www/html` for the first certificate.
 Our site then replaces it and serves the same folder for renewals.
 
+The Let's Encrypt account is registered without an e-mail address
+(`--register-unsafely-without-email`); Let's Encrypt no longer sends expiry e-mails anyway.
+
+**Renewal depends only on certbot's own systemd timer** (`certbot.timer`, enabled when the package
+is installed, runs twice a day). certbot renews a certificate within 30 days of expiry, and the
+`--deploy-hook` saved in `/etc/letsencrypt/renewal/<host>.conf` reloads nginx afterwards. Nobody
+is notified if renewal fails. Check the timer and run `certbot renew --dry-run` after any change to
+the site or the firewall.
+
 ```sh
-curl -sI http://<host>/ | head -1                  # the default site answers on port 80
-sudo certbot certonly --webroot -w /var/www/html -d <host> \
-  --agree-tos --no-eff-email -m <operator-email> \
-  --deploy-hook "systemctl reload nginx"
-HOST=...   # the real public name; the file in the repo keeps the literal placeholder <host>
-sed "s/<host>/$HOST/g" /opt/ogk/current/deploy/vps/nginx-ogk.conf \
-  | sudo tee /etc/nginx/sites-available/ogk >/dev/null
+HOST=...   # the real public name; the files in the repo keep the literal placeholder <host>
+curl -sI "http://$HOST/" | head -1                 # the default site answers on port 80
+sudo certbot certonly --webroot -w /var/www/html -d "$HOST"   --agree-tos --no-eff-email --register-unsafely-without-email --non-interactive   --deploy-hook "systemctl reload nginx"
+sed "s/<host>/$HOST/g" /opt/ogk/current/deploy/vps/nginx-ogk.conf   | sudo tee /etc/nginx/sites-available/ogk >/dev/null
 sudo rm /etc/nginx/sites-enabled/default
 sudo ln -s /etc/nginx/sites-available/ogk /etc/nginx/sites-enabled/ogk
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot renew --dry-run
+sudo nginx -t && sudo systemctl reload nginx        # never reload without a passing nginx -t
+```
+
+Checks on the server:
+
+```sh
+sudo certbot renew --dry-run --no-random-sleep-on-renew   # renewal works through our site's webroot
+systemctl list-timers certbot.timer --no-pager      # the timer that renews
+sudo grep -E '^(renew_hook|authenticator|webroot_path)' /etc/letsencrypt/renewal/$HOST.conf
 ```
 
 Checks from your workstation:
 
 ```sh
-curl -sI http://<host>/api/v1/health/live | head -3      # 301 to https://<host>/...
-curl -s https://<host>/api/v1/health/ready               # {"status":"ok"}
-curl -sI https://<host>/api/v1/health/ready | grep -i strict-transport
-curl -s -o /dev/null -w '%{http_code}\n' https://<host>/api/v1/docs   # 404 (docs off)
+curl -sI http://<host>/api/v1/health/live | head -3          # 301 to https://<host>/...
+curl -s https://<host>/api/v1/health/live                    # {"status":"ok"}
+curl -s https://<host>/api/v1/health/ready                   # {"status":"ok"}
+curl -s -D - -o /dev/null https://<host>/api/v1/health/ready | grep -i strict-transport   # GET: HEAD is 405
+curl -s -o /dev/null -w '%{http_code}
+' https://<host>/api/v1/docs   # 404 (docs off)
+# SECLEVEL=0 lets the local OpenSSL offer TLS 1.0/1.1 at all, so a refusal comes from the server
+for v in tls1 tls1_1; do openssl s_client -connect <host>:443 -servername <host> -$v -cipher 'DEFAULT:@SECLEVEL=0' </dev/null >/dev/null 2>&1   && echo "$v ACCEPTED (wrong)" || echo "$v refused"; done
+for v in tls1_2 tls1_3; do openssl s_client -connect <host>:443 -servername <host> -$v </dev/null >/dev/null 2>&1   && echo "$v accepted" || echo "$v REFUSED (wrong)"; done
+curl -s --max-time 5 -o /dev/null https://<host>:8443/ && echo "8443 REACHABLE (wrong)" || echo "8443 not reachable"
 ```
 
 ## Step 9 — the first administrator
