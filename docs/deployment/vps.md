@@ -226,7 +226,10 @@ After step 7, also record the running service:
 New keys are generated on this server. Local and staging keys are never reused, and no value is
 printed. The key ids are `vps-k1`; production refuses ids starting with `stg-` or `test-`. The
 values are single-quoted, so systemd passes them through unchanged. The signing key is one line
-with literal `\n`, which the settings accept.
+with literal `\n`, which the settings accept. The script refuses to write any value that spans
+lines. Never list this file with a command that prints whole lines: a multi-line key would be
+printed. If a secret is ever printed, replace the file before anything uses it (`shred -u`, then
+run this step again).
 
 ```sh
 sudo /opt/ogk/current/venv/bin/python - <<'EOF'
@@ -238,7 +241,7 @@ path = "/etc/ogk/ogk.env"
 kid = "vps-k1"
 pem = Ed25519PrivateKey.generate().private_bytes(
     Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()
-).decode().replace("\n", "\\n")
+).decode().replace(chr(10), chr(92) + "n")  # one line, with a literal backslash-n
 values = {
     "OGK_ENV": "production",
     "OGK_DEPLOYMENT_MODE": "self_hosted",
@@ -257,12 +260,18 @@ values = {
     "OGK_POLICY_SIGNING_KEY": pem,
     "OGK_POLICY_SIGNING_KEY_ID": kid,
 }
+for name, value in values.items():  # a multi-line value would leak in any line-based listing
+    if chr(10) in value or "'" in value:
+        raise SystemExit(f"{name} is not a single quoted line; nothing written")
 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)  # never overwrites
 with os.fdopen(fd, "w") as out:
     out.writelines(f"{k}='{v}'\n" for k, v in values.items())
 print("wrote", path, "with", len(values), "settings (values not shown)")
 EOF
 sudo chown root:ogk /etc/ogk/ogk.env
+# Shape check, printing names and ids only: every line must start with OGK_.
+sudo awk -F= '{print $1}' /etc/ogk/ogk.env | grep -vc '^OGK_' || true   # expect 0
+sudo grep -E '^OGK_(ACTIVE_DATA_KEY_ID|POLICY_SIGNING_KEY_ID)=' /etc/ogk/ogk.env
 
 sudo openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 825 \
   -subj "/CN=ogk-upstream" -addext "subjectAltName=DNS:ogk-upstream" \
