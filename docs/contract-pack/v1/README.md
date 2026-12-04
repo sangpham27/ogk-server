@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.0.0
+# OpenGuard Kids Contract Pack v1.1.3
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -35,6 +35,43 @@ A contract change requires deliberately publishing a new pack version. The drift
 this.
 
 ## Revision notes
+
+- **v1.1.3 (2026-12-03)**: **Dashboard**: a change whose request reaches the server with no
+  resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. This
+  covers a parent's password change, profile update, and child create, update, and delete, and
+  every admin change on parent accounts, because each is audited with its source address
+  (FR-073a, R-14). Before, the same refusal returned `500 INTERNAL`. It points to a server or
+  proxy configuration problem: show a "try again later" message; an automatic retry does not help.
+  The server implementation lands with T272. No other change.
+- **v1.1.2 (2026-12-02)**: **Dashboard**: a session that has expired, whether 30 minutes idle or
+  12 h after sign-in, returns `401 SESSION_EXPIRED` on its first use after expiry and is revoked on
+  the server at that moment. Later use of it, like a missing, unknown, or logged-out session,
+  returns `401 UNAUTHENTICATED`. Treat both codes as "sign in again". The server implementation
+  lands with T262. No other change.
+- **v1.1.1 (2026-11-30)**: **Agent**: a `deletion.instruction` with a `scope` value the agent does
+  not recognize must be handled as `CHILD` (fail-safe), not rejected (agent-sync-protocol §8). The
+  WebSocket schema still lists only the values the v1 server sends; validate `scope` leniently.
+  No other change.
+- **v1.1.0 (2026-11-30)**: contract changes from the 2026-11-30 spec clarifications. The contracts
+  describe the target behavior; **the server implementation lands with tasks T258 – T264** (US1),
+  and child deletion with T266 – T267 (US8). Until then the running backend still behaves as v1.0.0.
+  - **Dashboard**:
+    - send `X-OGK-Background: 1` on every automatic (polling) request, so polling does not keep an
+      idle session alive;
+    - drop the "account locked" message: `POST /auth/login` no longer returns 423. A locked account
+      gets the same `401 INVALID_CREDENTIALS` as a wrong password;
+    - treat `401 SESSION_EXPIRED` (30 minutes idle, or 12 h after sign-in) as "sign in again";
+    - new `DELETE /children/{child_id}` (202), which deletes the child and all of the child's data.
+  - **Agent**:
+    - `deletion.instruction` (WS and heartbeat) carries a required `scope`: `ACTIVITY` or `CHILD`.
+      On `CHILD`, stop enforcing policy and recording events for that child, delete the policy
+      cache, then confirm (agent-sync-protocol §8);
+    - new `403 DEVICE_DELETION_PENDING` for a deleted child's device: only token refresh,
+      heartbeats, and deletion instructions are served;
+    - on `403 DEVICE_REVOKED` or close `4403`, wipe the whole local cache, including the policy
+      cache (§9). This covers a device that stayed offline for more than 30 days after its child
+      was deleted.
+  - The TLS fixtures and golden vectors did not change.
 
 - **2026-11-29**: the TLS fixtures were regenerated, so **both SPKI pins changed**. The previous
   certificates lacked the Authority Key Identifier, Subject Key Identifier, and Key Usage

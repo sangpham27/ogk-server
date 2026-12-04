@@ -18,6 +18,7 @@ from typing import Literal
 
 from alembic import command
 from alembic.config import Config
+from alembic.script.revision import RevisionError
 from alembic.util.exc import CommandError
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
@@ -134,7 +135,9 @@ def prepare_staging_database(database: Path) -> None:
         return
     try:
         command.upgrade(alembic_config(database), STAGING_APPROVED_REVISION)
-    except CommandError as exc:
+    except (CommandError, RevisionError, KeyError) as exc:
+        # KeyError: a later revision names a parent that is missing, so the revision graph
+        # cannot even be built. Nothing has been written to the database at that point.
         raise MigrationsNotFound(
             f"the approved migration {STAGING_APPROVED_REVISION} cannot be applied"
         ) from exc

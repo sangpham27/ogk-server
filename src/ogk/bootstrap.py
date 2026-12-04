@@ -22,13 +22,26 @@ from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
 from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.households.application.context import HouseholdsContext
+from ogk.modules.households.application.services import HouseholdsServices
+from ogk.modules.households.infrastructure.repositories import SqlChildRepository
+from ogk.modules.households.presentation.routers import build_children_router
+from ogk.modules.identity.application import cleanup as identity_cleanup
+from ogk.modules.identity.application.context import IdentityContext
+from ogk.modules.identity.application.services import IdentityServices
+from ogk.modules.identity.infrastructure.repositories import (
+    SqlSessionRepository,
+    SqlUserRepository,
+)
+from ogk.modules.identity.presentation.resolver import SessionCookieResolver
+from ogk.modules.identity.presentation.routers import build_admin_router, build_auth_router
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
 from ogk.platform.db.engine import create_db_engine
 from ogk.platform.db.uow import UnitOfWorkFactory
 from ogk.platform.ids import IdGenerator, Uuid4Generator
 from ogk.platform.instance import StartupRefused
-from ogk.platform.jobs import JobRunner
+from ogk.platform.jobs import CancelToken, JobRunner
 from ogk.platform.security.cipher import FieldCipher
 from ogk.platform.security.hmac_index import BlindIndexer
 from ogk.platform.security.passwords import PasswordHasher
@@ -56,6 +69,8 @@ class BusinessServices:
     hasher: PasswordHasher
     cursors: CursorCodec
     audit: AuditRecorder
+    identity: IdentityServices
+    households: HouseholdsServices
 
 
 @dataclass
@@ -71,20 +86,51 @@ class Container:
 
 
 def build_business_services(
-    settings: Settings, clock: Clock, ids: IdGenerator, hasher: PasswordHasher | None = None
+    settings: Settings,
+    uow: UnitOfWorkFactory,
+    clock: Clock,
+    ids: IdGenerator,
+    hasher: PasswordHasher | None = None,
 ) -> BusinessServices:
     cipher = FieldCipher(settings.data_key_bytes(), settings.active_data_key_id)
     index_key = settings.index_key_bytes()
+    indexer = BlindIndexer(index_key)
+    tokens = TokenGenerator()
+    hasher = hasher or PasswordHasher()
+    audit = AuditRecorder(cipher, clock, ids)
+    identity = IdentityServices(
+        IdentityContext(
+            uow=uow,
+            users=lambda u: SqlUserRepository(u.session, cipher, indexer),
+            sessions=lambda u: SqlSessionRepository(u.session),
+            hasher=hasher,
+            tokens=tokens,
+            clock=clock,
+            ids=ids,
+            audit=audit,
+        )
+    )
+    households = HouseholdsServices(
+        HouseholdsContext(
+            uow=uow,
+            children=lambda u: SqlChildRepository(u.session, cipher),
+            clock=clock,
+            ids=ids,
+            audit=audit,
+        )
+    )
     return BusinessServices(
         cipher=cipher,
-        indexer=BlindIndexer(index_key),
-        tokens=TokenGenerator(),
+        indexer=indexer,
+        tokens=tokens,
         signer=PolicySigner(
             settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
         ),
-        hasher=hasher or PasswordHasher(),
-        cursors=CursorCodec(BlindIndexer(index_key).index("ogk.pagination.cursor")),
-        audit=AuditRecorder(cipher, clock, ids),
+        hasher=hasher,
+        cursors=CursorCodec(indexer.index("ogk.pagination.cursor")),
+        audit=audit,
+        identity=identity,
+        households=households,
     )
 
 
@@ -107,7 +153,7 @@ def build_container(
         clock=clock,
         ids=ids,
         jobs=JobRunner(uow, clock, owner=f"{socket.gethostname()}:{os.getpid()}"),
-        business=build_business_services(settings, clock, ids, hasher) if full else None,
+        business=build_business_services(settings, uow, clock, ids, hasher) if full else None,
     )
     register_platform_jobs(container)
     if full:
@@ -121,19 +167,35 @@ def register_platform_jobs(container: Container) -> None:
     del container
 
 
+def _business(container: Container) -> BusinessServices:
+    if container.business is None:
+        raise RuntimeError("business services are not composed for this profile")
+    return container.business
+
+
 def register_business_jobs(container: Container) -> None:
     """Business background jobs are registered here as modules provide them (research R-07)."""
-    del container
+    identity = _business(container).identity
+
+    def cleanup_auth(token: CancelToken) -> None:
+        identity.cleanup.run(token)
+
+    container.jobs.register(
+        identity_cleanup.JOB_NAME, identity_cleanup.INTERVAL_SECONDS, cleanup_auth
+    )
 
 
 def register_business_resolvers(container: Container) -> None:
     """Login handlers (principal resolvers) are registered here by identity and devices."""
-    del container
+    container.principal_resolvers.session = SessionCookieResolver(_business(container).identity)
 
 
 def register_business_routes(api: APIRouter, container: Container) -> None:
     """Each story adds its routers here and nowhere else."""
-    del api, container
+    business = _business(container)
+    api.include_router(build_auth_router(business.identity))
+    api.include_router(build_admin_router(business.identity, business.cursors))
+    api.include_router(build_children_router(business.households, business.cursors))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

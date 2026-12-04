@@ -643,8 +643,10 @@ Staging acceptance removes none of these.
 
 - M0 is closed for **health-only staging only**. The `nightly` and `release-gate` CI jobs are not
   verified.
-- Authentication and every business feature are unbuilt (202 of 257 tasks open). Separately, the
-  final release checklist has 9 open items, and release-mode traceability has not passed.
+- Parent accounts, authentication, and child profiles (US1) are built and tested **locally
+  only**; they are not deployed, and STG-6 keeps authentication off cloud staging. Every other
+  business feature is unbuilt (179 of 257 tasks open). Separately, the final release checklist
+  has 9 open items, and release-mode traceability has not passed.
 - **Certificate pinning** is unresolved for any managed platform. FastAPI Cloud cannot meet it;
   production must run where the application terminates TLS (R-13).
 - **Client IP trust** (F-1) is unresolved on this platform.

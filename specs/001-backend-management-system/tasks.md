@@ -237,19 +237,20 @@ IP-based rate limiting, and business audit operations on cloud staging.
 it, and then manages child profiles. No household can ever reach another household's data.
 
 **Independent test**: quickstart Q1 and Q2 using two provisioned parents; spec scenarios
-US1.1 – US1.10.
+US1.1 – US1.22 (renumbered by the 2026-11-30 spec revision; the original T056 covered the former
+US1.1 – US1.10).
 
 ### Tests (RED)
 
-- [ ] T055 [P] [US1] Write the authorization matrix harness. It enumerates every registered route against every principal kind (none, parent, other parent, admin, device, child-view), checks each against `x-authorization`, and grows automatically as routes are added (FR-008, FR-009). It reads the structured `x-authorization` objects in openapi.yaml (P-3). Target: tests/security/test_authz_matrix.py. Deps: T051. ~3h
-- [ ] T056 [P] [US1] Write journey-level acceptance tests (endpoint detail stays in the contract tests, U2) for Q1 (provisioning, the temporary-password gate, cross-household 404) and Q2 (lockout), covering US1.1 – US1.10. Target: tests/acceptance/test_q01_q02_accounts.py. Deps: T050. ~3h
-- [ ] T057 [P] [US1] Write auth contract tests:
+- [X] T055 [P] [US1] Write the authorization matrix harness. It enumerates every registered route against every principal kind (none, parent, other parent, admin, device, child-view), checks each against `x-authorization`, and grows automatically as routes are added (FR-008, FR-009). It reads the structured `x-authorization` objects in openapi.yaml (P-3). Target: tests/security/test_authz_matrix.py. Deps: T051. ~3h
+- [X] T056 [P] [US1] Write journey-level acceptance tests (endpoint detail stays in the contract tests, U2) for Q1 (provisioning, the temporary-password gate, cross-household 404) and Q2 (lockout), covering the former US1.1 – US1.10; tags renumbered by T265 to US1.1, US1.3, US1.5, US1.7, US1.9 – US1.12, US1.14 – US1.16, US1.19, US1.20 (finding I6). Target: tests/acceptance/test_q01_q02_accounts.py. Deps: T051 (uses the `contract` fixture; corrected 2026-11-30). ~3h
+- [X] T057 [P] [US1] Write auth contract tests:
   - login, logout, session, and password change;
   - cookie flags `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api`;
-  - 401 `INVALID_CREDENTIALS`, 423, 429, and 403 `CSRF_FAILED`.
+  - 401 `INVALID_CREDENTIALS`, 423, 429, and 403 `CSRF_FAILED`. (The 423 part is superseded by T258: a locked account now returns 401.)
 
   Target: tests/api/identity/test_auth_contract.py. Deps: T051. ~3h
-- [ ] T058 [P] [US1] Write admin provisioning contract tests:
+- [X] T058 [P] [US1] Write admin provisioning contract tests:
   - 201 returns the one-time temporary password;
   - 409 `EMAIL_ALREADY_EXISTS`;
   - `Idempotency-Key` is **not** honored on this endpoint (R-31);
@@ -257,21 +258,21 @@ US1.1 – US1.10.
   - temporary-password reset works.
 
   Target: tests/api/identity/test_admin_provisioning.py. Deps: T051. ~2h
-- [ ] T059 [P] [US1] Write children contract tests:
+- [X] T059 [P] [US1] Write children contract tests:
   - create with `Idempotency-Key`: a replay returns 200 with the header, a different body returns 422 `IDEMPOTENCY_KEY_REUSED`;
   - extra personal fields return 422 (FR-013);
   - a `version` mismatch returns 409;
   - the list is paginated.
 
   Target: tests/api/households/test_children.py. Deps: T051. ~3h
-- [ ] T060 [P] [US1] Write domain tests:
+- [X] T060 [P] [US1] Write domain tests:
   - password policy: 10–128 characters, not equal to the email;
   - lockout: 5 failures lock the account for 15 min, and a correct password is rejected while locked;
   - the temporary password expires after 72 h.
 
   Target: tests/unit/identity/test_password_and_lockout.py. Deps: T002. ~2h
-- [ ] T061 [P] [US1] Write child entity tests: minimization, age band, time zone. Target: tests/unit/households/test_child.py. Deps: T002. ~1h
-- [ ] T062 [P] [US1] Write session security tests:
+- [X] T061 [P] [US1] Write child entity tests: minimization, age band, time zone. Target: tests/unit/households/test_child.py. Deps: T002. ~1h
+- [X] T062 [P] [US1] Write session security tests:
   - 12 h absolute expiry;
   - logout revokes the session on the server;
   - a password change revokes other sessions;
@@ -279,33 +280,52 @@ US1.1 – US1.10.
   - security events contain no secrets.
 
   Target: tests/security/test_sessions.py. Deps: T050. ~3h
-- [ ] T063 [P] [US1] Write CSRF, IP rate-limit (20 per 15 min), and `PASSWORD_CHANGE_REQUIRED` gate tests. Target: tests/security/test_csrf_ratelimit_gate.py. Deps: T050. ~2h
-- [ ] T064 [P] [US1] Write household isolation tests: Parent B on every route for Parent A's child receives 404 with no existence leak (SC-001, SC-010). Target: tests/security/test_household_isolation.py. Deps: T050. ~2h
-- [ ] T065 [P] [US1] Write a no-plaintext-PII test: an inspection of the raw database file shows no readable email or display name (NFR-003). Target: tests/integration/identity/test_no_plaintext_pii.py. Deps: T050. ~1h
+- [X] T063 [P] [US1] Write CSRF, IP rate-limit (20 per 15 min), and `PASSWORD_CHANGE_REQUIRED` gate tests. Target: tests/security/test_csrf_ratelimit_gate.py and tests/security/conftest.py (re-exports the `contract` fixture). Deps: T051 (corrected 2026-11-30). ~2h
+- [X] T064 [P] [US1] Write household isolation tests: Parent B on every route for Parent A's child receives 404 with no existence leak (SC-001, SC-010). Target: tests/security/test_household_isolation.py. Deps: T050. ~2h
+- [X] T065 [P] [US1] Write a no-plaintext-PII test: an inspection of the raw database file shows no readable email or display name (NFR-003). Target: tests/integration/identity/test_no_plaintext_pii.py. Deps: T050. ~1h
 
 ### Implementation (GREEN)
 
-- [ ] T066 [US1] Write migration `0002_households` for data-model.md children.parent_id, children.display_name_enc, children.age_band, children.time_zone, children.idempotency_key, children.request_hash, children.version, plus UQ `(id, parent_id)`. Target: migrations/versions/0002_households.py. Deps: T044, T257. ~2h
-- [ ] T067 [P] [US1] Implement the identity domain to pass T060: the User aggregate and the `EmailAddress`, `Password`, and `Role` value objects, lockout rules, and errors. Target: src/ogk/modules/identity/domain/. Deps: T060, T034. ~4h
-- [ ] T068 [US1] Implement identity infrastructure: user and session models and repositories, encrypted `users.email_enc` and `users.display_name_enc`, and the `users.email_index` blind index (data-model.md). Must pass T065. Target: src/ogk/modules/identity/infrastructure/. Deps: T067, T044, T032. ~4h
-- [ ] T069 [US1] Implement identity use cases to pass T057, T058, T062, T063:
+- [X] T066 [US1] Write migration `0002_households` for data-model.md children.parent_id, children.display_name_enc, children.age_band, children.time_zone, children.idempotency_key, children.request_hash, children.version, plus UQ `(id, parent_id)`. Target: migrations/versions/0002_households.py. Deps: T044, T257. ~2h
+- [X] T067 [P] [US1] Implement the identity domain to pass T060: the User aggregate and the `EmailAddress`, `Password`, and `Role` value objects, lockout rules, and errors. Target: src/ogk/modules/identity/domain/. Deps: T060, T034. ~4h
+- [X] T068 [US1] Implement identity infrastructure: user and session models and repositories, encrypted `users.email_enc` and `users.display_name_enc`, and the `users.email_index` blind index (data-model.md). Must pass T065. Target: src/ogk/modules/identity/infrastructure/. Deps: T067, T044, T032. ~4h
+- [X] T069 [US1] Implement identity use cases to pass T057, T058, T062, T063:
   - `Login`, `Logout`, `GetSession`, `ChangePassword`;
   - `ProvisionParent`, `ResetTemporaryPassword`, `BootstrapAdmin`;
   - security events through `audit.public`, admin audit records for provisioning.
 
   Target: src/ogk/modules/identity/application/. Deps: T068, T045, T040. ~6h
-- [ ] T070 [US1] Implement identity routers and register the session `PrincipalResolver`:
+- [X] T070 [US1] Implement identity routers and register the session `PrincipalResolver`:
   - `/auth/*`, `/parents/me`;
   - `POST` and `GET /admin/parents`, `POST /admin/parents/{id}/temporary-password`.
 
   Target: src/ogk/modules/identity/presentation/. Deps: T069, T039. ~5h
-- [ ] T071 [US1] Implement the `ogk admin create` CLI command (password prompt, at least 10 characters). Target: src/ogk/cli.py. Deps: T069. ~1h
-- [ ] T072 [P] [US1] Implement the households domain to pass T061: the `Child` entity and an `OwnerScope`-aware `ChildRepository` Protocol. Target: src/ogk/modules/households/domain/. Deps: T061, T034. ~2h
-- [ ] T073 [US1] Implement households infrastructure: models and a scoped repository that adds a `parent_id` predicate to every query (R-28). Target: src/ogk/modules/households/infrastructure/. Deps: T072, T066. ~3h
-- [ ] T074 [US1] Implement households use cases to pass T059 and T064: `CreateChild` (idempotent), `UpdateChild` (versioned), `GetChild`, `ListChildren`. Add `public.py` exposing ownership and a time-zone reader. Target: src/ogk/modules/households/application/ and src/ogk/modules/households/public.py. Deps: T073, T038. ~3h
-- [ ] T075 [US1] Implement the households routers `/children` and `/children/{id}`. Target: src/ogk/modules/households/presentation/. Deps: T074, T070. ~2h
-- [ ] T076 [US1] Implement the `cleanup_auth` job for expired or revoked sessions (24 h after expiry). Target: src/ogk/modules/identity/application/cleanup.py. Deps: T069, T041. ~1h
-- [ ] T077 [US1] Wire identity and households in the composition root. Mark US1 `done` in the manifest: T055 and T056 – T065 pass, no `red` tests remain for US1, and the milestone-mode gates are green. Target: src/ogk/bootstrap.py. Deps: T070, T071, T075, T076. ~3h
+- [X] T071 [US1] Implement the `ogk admin create` CLI command (password prompt, at least 10 characters). Target: src/ogk/cli.py. Deps: T069. ~1h
+- [X] T072 [P] [US1] Implement the households domain to pass T061: the `Child` entity and an `OwnerScope`-aware `ChildRepository` Protocol. Target: src/ogk/modules/households/domain/. Deps: T061, T034. ~2h
+- [X] T073 [US1] Implement households infrastructure: models and a scoped repository that adds a `parent_id` predicate to every query (R-28). Target: src/ogk/modules/households/infrastructure/. Deps: T072, T066. ~3h
+- [X] T074 [US1] Implement households use cases to pass T059 and T064: `CreateChild` (idempotent), `UpdateChild` (versioned), `GetChild`, `ListChildren`. Add `public.py` exposing ownership and a time-zone reader. Target: src/ogk/modules/households/application/ and src/ogk/modules/households/public.py. Deps: T073, T038. ~3h
+- [X] T075 [US1] Implement the households routers `/children` and `/children/{id}`. Target: src/ogk/modules/households/presentation/. Deps: T074, T070. ~2h
+- [X] T076 [US1] Implement the `cleanup_auth` job for expired or revoked sessions (24 h after expiry). Target: src/ogk/modules/identity/application/cleanup.py. Deps: T069, T041. ~1h
+- [X] T077 [US1] Wire identity and households in the composition root. Mark US1 `done` in the manifest: T055 and T056 – T065 pass, no `red` tests remain for US1, and the milestone-mode gates are green. Target: src/ogk/bootstrap.py. Deps: T070, T071, T075, T076. ~3h
+
+### Follow-up: Session 2026-11-30 clarifications and analysis (US1 reopened)
+
+US1 is `in_progress` again in the manifest. T055 – T077 stay ticked for what they delivered; these
+tasks change the behavior that the clarifications superseded. Run them before Phase 4.
+
+- [X] T258 [US1] (RED) Write the locked-account tests (FR-003, US1.9, US1.10):
+  - a locked account, a wrong password, and an unknown email give the same `401 INVALID_CREDENTIALS`, the same headers (no `Retry-After`), and the same number of hash verifications (extend tests/security/test_sessions.py);
+  - replace the 423 assertions in tests/api/identity/test_auth_contract.py and tests/acceptance/test_q01_q02_accounts.py;
+  - domain: the counter resets on success and when a lock expires, and four failures followed by one failure 30 days later still lock the account (no decay) in tests/unit/identity/test_password_and_lockout.py.
+
+  Deps: T057, T060, T062. ~2h
+- [X] T259 [US1] (GREEN) Make a locked sign-in indistinguishable to pass T258: run the dummy hash verification on the locked path, raise `InvalidCredentials`, keep security event `LOGIN_FAILED` with reason `ACCOUNT_LOCKED`, and remove `AccountLocked` and its 423 mapping. Target: src/ogk/modules/identity/application/auth.py, src/ogk/modules/identity/domain/errors.py, src/ogk/modules/identity/presentation/routers.py. Deps: T258. ~2h
+- [X] T260 [US1] (RED) Write the idle-timeout tests (FR-005, US1.7): a session unused for more than 30 minutes returns `401 SESSION_EXPIRED`; requests with `X-OGK-Background: 1` do not refresh `last_used_at`; `last_used_at` is written at most once per 60 s; the 12 h absolute limit still applies to an active session. Target: tests/security/test_sessions.py and tests/unit/identity/test_password_and_lockout.py. Deps: T062. ~2h
+- [X] T261 [US1] Amend the unreleased migration `0002_households` for data-model.md sessions.last_used_at, children.created_at, children.deleted_at, and the household_audit_records table with its no-update and purge-only delete triggers; extend `EXPECTED` in the schema-at-head test. Staging stays pinned at `0001`. Target: migrations/versions/0002_households.py and tests/integration/platform/test_schema_at_head.py. Deps: T066, T052. ~3h
+- [X] T262 [US1] (GREEN) Implement the idle timeout to pass T260: `Session.last_used_at`, the 30-minute check in `ResolveSession` (idle or 12 h expiry returns `401 SESSION_EXPIRED` once and revokes the session; update the existing 12 h test from `UNAUTHENTICATED` first, as a RED step), and a throttled touch in a separate short transaction that skips background requests. Target: src/ogk/modules/identity/domain/model.py, src/ogk/modules/identity/application/auth.py, src/ogk/modules/identity/infrastructure/repositories.py, src/ogk/modules/identity/presentation/resolver.py. Deps: T260, T261. ~3h
+- [X] T263 [US1] (RED) Write the account and child-profile audit tests (FR-073a, US1.21): password change, profile update, child create and update each write one household audit record in the same transaction (actor, time, trusted IP, previous and new values); email, display names, age band, and time zone appear only as `"[changed]"`, so the records hold no child data; no secret appears; UPDATE is refused and DELETE is refused unless the owner is `PURGING`; the admin audit values for provisioning and temporary-password reset follow the same marker rule. Target: tests/integration/audit/test_household_audit.py. Deps: T051. ~3h
+- [X] T264 [US1] (GREEN) Implement the household audit writer in the audit module (exposed through `audit/public.py`, with the per-household hash chain) and call it from `ChangePassword`, `UpdateProfile`, `CreateChild`, and `UpdateChild`, to pass T263. Target: src/ogk/modules/audit/, src/ogk/modules/identity/application/, src/ogk/modules/households/application/. Deps: T263, T261. ~4h
+- [X] T265 [US1] Update quickstart Q2 evidence and the `req` tags of the US1 tests to the new scenario numbering, then mark US1 `done` again in the manifest once T258 – T264 pass and the milestone-mode gates are green. Target: tests/traceability/manifest.yml. Deps: T259, T262, T264. ~1h
 
 **Checkpoint (M1a)**: US1 is fully testable on its own.
 
@@ -416,7 +436,7 @@ audit record, pushed over WebSocket, and reconciled through heartbeats.
   Target: tests/unit/policies/test_effective_policy.py. Deps: T002, T015. ~3h
 - [ ] T104 [P] [US3] Write the publish race test: two threads produce one 201 and one 409, with exactly one audit record (FR-041, SC-007). Target: tests/concurrency/test_publish_conflict.py. Deps: T050. ~1h
 - [ ] T105 [P] [US3] Write heartbeat-usage persistence tests (FR-027, FR-028, R-25): max-merge, out-of-order reports, the date window today − 7 to today + 1, and independent values per device. Target: tests/integration/devices/test_daily_usage.py. Deps: T050. ~2h
-- [ ] T106 [P] [US3] Write the audit actor and IP test (C1, FR-073, US3.10): the default policy created by `CreateChild` is audited with the requesting parent as actor and the trusted request IP; `SYSTEM` is never used for a request-triggered change; the child, the policy, and the audit row commit or roll back together. Target: tests/integration/audit/test_audit_actor_ip.py. Deps: T050. ~1h
+- [ ] T106 [P] [US3] Write the audit actor and IP test (C1, FR-073, US3.10), parameterized over all four age bands, each of which must start from the FR-034 default profile: the default policy created by `CreateChild` is audited with the requesting parent as actor and the trusted request IP; `SYSTEM` is never used for a request-triggered change; the child, the policy, and the audit row commit or roll back together. Target: tests/integration/audit/test_audit_actor_ip.py. Deps: T050. ~1h
 ### Implementation (GREEN)
 
 - [ ] T107 [US3] Write migration `0004_policies`, seeding `exempted_resources` from the Contract Pack baseline (T016). Target: migrations/versions/0004_policies.py. Deps: T088, T016. ~5h
@@ -673,6 +693,7 @@ verification, and security-event retention of 365 days. Recording has been atomi
 - [ ] T174 [US7] Implement audit query use cases for the parent scope and the child-view scope (IP redacted), and the routers `/children/{id}/policy-history` and `/child-view/policy-history`, to pass T171 and T172. Target: src/ogk/modules/audit/application/ and src/ogk/modules/audit/presentation/. Deps: T172, T045, T094. ~3h
 - [ ] T175 [US7] Implement the `retention_security` job for security events older than 365 days, deleted inside the trigger's retention window. Must pass T173. Target: src/ogk/modules/audit/application/retention.py. Deps: T173, T041. ~1h
 - [ ] T176 [US7] Implement the `ogk audit verify` CLI command, which recomputes every household chain, to pass T173. Target: src/ogk/cli.py. Deps: T173, T045. ~2h
+- [ ] T278 [US7] Add the parent's read route for household audit records (FR-073a; added 2026-12-03 from US1 convergence finding F10). First define the parent-scoped, paginated route in openapi.yaml and the Contract Pack. Then write RED tests: the parent sees their own household's records with `source_ip`, and values exactly as stored (`"[changed]"`, `version`, `must_change_password`); another parent never sees them (isolation: the response is identical to a household with no records); child-view and admin are refused. Then implement the query use case and router. Target: tests/api/audit/test_household_audit_history.py, src/ogk/modules/audit/. Deps: T264, T174. ~3h
 
 ---
 
@@ -739,6 +760,20 @@ backup restore that replays deletions.
 - [ ] T194 [US8] Implement backup `create`, `verify`, and `restore`, to pass T183. `restore` writes the `restore-pending` marker, migrates, runs `replay-deletions --since`, runs retention, and then clears the marker. Target: src/ogk/platform/backup.py, src/ogk/modules/privacy/application/replay.py, src/ogk/cli.py. Deps: T183, T188, T190, T042. ~5h
 - [ ] T195 [US8] Extend the simulated agent's deletion handling (delete the cache in range, keep a local tombstone, keep today's counter, confirm), then write and pass an offline-device deletion test. Target: tests/agent_sim/client.py and tests/sim_agent/test_deletion_offline_device.py. Deps: T193, T168. ~2h
 - [ ] T196 [US8] Complete the PRIVACY.md field inventory from data-model.md §5, including the today-counter trade-off and backups held at rest for up to 7 days, to pass T185. Target: PRIVACY.md. Deps: T185, T010. ~2h
+- [ ] T266 [US8] (RED) Write child-deletion tests (FR-079a, FR-073a, US8.9):
+  - `DELETE /children/{id}` returns 202; afterwards every route returns 404 for that child, as for another household's child;
+  - the deletion instruction carries `scope: CHILD`; a `DELETION_PENDING` device gets 403 `DEVICE_DELETION_PENDING` on policy fetch, event batches, command acknowledgements and results, and child-view tokens, while refresh, heartbeats (usage ignored), and instruction delivery still work;
+  - the simulated agent stops enforcing policy and stops recording events when it receives the `CHILD` instruction, then confirms;
+  - fail-safe: the simulated agent given an instruction with an unknown `scope` value (for example `"FUTURE"`) behaves exactly as for `CHILD` and does not reject the message;
+  - a simulated agent offline for more than 30 days gets 403 `DEVICE_REVOKED` (or close `4403`) on reconnection and wipes its local cache (events, usage, request drafts, policy cache, credentials);
+  - the display name is erased at once; a tombstone and one deletion instruction per device are written in the same transaction; the `CHILD_DELETED` audit record holds identifiers only;
+  - the child's policies, events, usage, requests, and commands are deleted;
+  - a `DELETION_PENDING` device may only receive and confirm its instruction and is revoked on confirmation or after 30 days (the instruction then becomes `UNCONFIRMABLE`);
+  - `purge_deleted_children` removes the row only after every device is revoked or removed; the tombstone and request metadata survive;
+  - an offline simulated agent receives the instruction on reconnection; later data for the child is discarded.
+
+  Target: tests/acceptance/test_us8_child_deletion.py. Deps: T051, T195, T264. ~4h
+- [ ] T267 [US8] (GREEN) Implement child deletion to pass T266: the `DeleteChild` use case and router, the `DELETION_PENDING` device state and its credential restriction, the 30-day revocation sweep, and the `purge_deleted_children` job. Target: src/ogk/modules/households/, src/ogk/modules/privacy/application/, src/ogk/modules/devices/, src/ogk/bootstrap.py. Deps: T266, T188, T193. ~6h
 
 ---
 
@@ -915,6 +950,7 @@ days; and no admin access to household data.
 
   Record the results separately from the backend results. Never use real children's devices. Target: tests/e2e_agent/test_real_agent.py and docs/acceptance/agent-e2e.md. Deps: T241, T254. ~4h preparation + ~6h execution
 - [ ] T256 Run the full quickstart validation (Q1 – Q21, all gates, traceability `--mode release`) and complete the release checklist, listing pending external validations explicitly. Target: docs/release-checklist.md. Deps: T248, T252, T253, T254. ~2h
+- [ ] T268 Production startup guard for forwarded headers (finding F-1, docs/deployment/client-ip.md; added 2026-12-03). RED first: write tests showing that in production a startup with `FORWARDED_ALLOW_IPS` set logs a warning naming the variable (never its value), and a startup with `FORWARDED_ALLOW_IPS=*` is refused with exit code 78 before serving; an unset variable starts normally. Confirm they fail for the intended reason, then implement the check in the startup checks of the application factory, so it covers `ogk serve` and every other launcher. Staging behavior (the `client_ip_unverified` warning) is unchanged. Target: tests/integration/platform/test_forwarded_allow_ips_guard.py, src/ogk/main.py, src/ogk/platform/instance.py. Deps: T257. ~2h
 
 ---
 
@@ -945,9 +981,10 @@ flowchart LR
   US11 --> F
 ```
 
-The ID order is a valid execution order with **one exception**. T257 was added after the plan was
+The ID order is a valid execution order with **two exceptions**. T257 was added after the plan was
 approved: it runs after M0 closure and before T066. `T066 → T257` is the only dependency on a higher
-ID. The graph was checked on 2026-11-29: no unknown dependency and no cycle. The T055 – T065 RED
+ID. T258 – T265 (added 2026-11-30) reopen US1 and run after T077 and before Phase 4; T266 – T267
+run at the end of US8. The graph was checked on 2026-11-29: no unknown dependency and no cycle. The T055 – T065 RED
 tests do not depend on T257.
 
 ### Early foundations pulled ahead of their stories (dependency-ordering rule)
@@ -1125,14 +1162,15 @@ Format: requirement → implementation tasks / verification tasks.
 |---|---|---|
 | FR-001 | T069, T070 | T056, T057 |
 | FR-002 | T067 | T060, T056 |
-| FR-003 | T067, T069 | T060, T056 |
-| FR-004 | T040, T069, T091, T092 | T063, T079, T083 |
-| FR-005 | T069 | T062 |
-| FR-006 | T069 | T062 |
+| FR-003 | T067, T069, T259 | T060, T056, T258 |
+| FR-004 | T040, T069, T091, T092 | T063, T079, T083, T271 |
+| FR-005 | T069, T261, T262 | T062, T260 |
+| FR-006 | T069, T270 | T062, T269 |
+| FR-006a | T262, T270 | T269, T062 |
 | FR-007 | T039, T070 | T063, T057 |
 | FR-008 | T039, T070, T094 | T055, T025 |
 | FR-009 | T073, T074, T090 | T064, T055 |
-| FR-010 | T069, T070, T071 | T058, T063, T056 |
+| FR-010 | T069, T070, T071, T272; disable and re-enable with US12: T226 | T058, T063, T056, T271, T272; T220 |
 | FR-011 | T092, T091, T094 | T085, T205 |
 | FR-012 | T074, T075 | T059, T056 |
 | FR-013 | T072, T074 | T061, T059 |
@@ -1198,6 +1236,7 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-071 | T216 | T214 |
 | FR-072 | T217 | T215 |
 | FR-073 | T045, T110, T113, T234 | T027, T104, T106, T233 |
+| FR-073a | T261, T264, T272 | T263, T272 |
 | FR-074 | T044 | T027, T173 |
 | FR-075 | T174, T234 | T172, T233 |
 | FR-076 | T045, T069 | T062, T171 |
@@ -1221,7 +1260,7 @@ Format: requirement → implementation tasks / verification tasks.
 |---|---|---|
 | NFR-001 | T043, T047 | T028 |
 | NFR-002 | Documented in contracts/agent-sync-protocol.md §2 and T253 | T255 (**PENDING**) |
-| NFR-003 | T032, T068, T048, T238 | T019, T065, T029, T237 |
+| NFR-003 | T032, T068, T048, T238 | T019, T065, T029, T237, T271 |
 | NFR-004 | T038 | T023, T064 |
 | NFR-005 | T033 | T020, T246 |
 | NFR-006 | (no egress code) | T245 |
@@ -1315,3 +1354,28 @@ Format: requirement → implementation tasks / verification tasks.
   `src/ogk/modules/devices/application/revoke_remove.py`,
   `src/ogk/modules/devices/application/record_heartbeat.py`) are never marked [P] and run in ID
   order.
+
+## Phase 15: Convergence
+
+Added 2026-12-03 by `/speckit-converge` (User Story 1 only; findings F1 – F11). The F3, F4, and F11
+decisions are already in spec.md and research.md (commit b8ebad1). US1 is `in_progress` again until
+T277.
+
+- [X] T269 [US1] (RED) Write a test proving that a session revoked between the session lookup and the activity write stays revoked: revoke it by logout, by a password change of another session, and by idle expiry, between `ResolveSession`'s read and its `last_used_at` write; the revoked session must stay revoked and the next request must get 401. Confirm it fails because the activity write re-saves the stale session (`revoked_at` reset to NULL). Per FR-006, FR-006a, US1.12, US1.13 (contradicts; finding F1). Target: tests/security/test_sessions.py. Deps: T262. ~2h
+- [X] T270 [US1] (GREEN) Replace the activity write with a conditional `UPDATE sessions SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL`, through a dedicated repository method; never re-save the whole session object read earlier. Must pass T269. Per FR-006, FR-006a (contradicts; finding F1). Target: src/ogk/modules/identity/infrastructure/repositories.py, src/ogk/modules/identity/application/auth.py, src/ogk/modules/identity/domain/repositories.py. Deps: T269. ~2h
+- [X] T271 [US1] Write tests that pin existing behaviour, and record that they pass at once: successful sign-ins count toward the 20-attempt per-address limit (US1.11); requests with no client IP share one rate-limit bucket (R-09); the raw database file contains no data, index, or signing key material (US1.22, NFR-003); a duplicate provisioning leaves exactly one account (US1.2). Per US1.2, US1.11, US1.22, R-09 (partial; findings F2, F4, F5, F6). Target: tests/api/identity/test_auth_contract.py, tests/integration/identity/test_no_plaintext_pii.py, tests/api/identity/test_admin_provisioning.py. Deps: T262. ~2h
+- [X] T272 [US1] Give the spec edge case "Account or child-profile change without a client address" its own error, 503 `CLIENT_ADDRESS_UNAVAILABLE`, instead of the generic 500 `INTERNAL_ERROR` (decision 2026-12-03). RED first: an end-to-end test where a parent password change, profile update, and child create and update with no resolvable client IP get 503 `CLIENT_ADDRESS_UNAVAILABLE`, and the account, the child, and the household audit chain are unchanged; confirm it fails because the response is 500. Then add the error to openapi.yaml, the R-14 text, and Contract Pack v1.1.3, in a separate docs commit. Then map the refusal to the new error. Per FR-073a and the spec edge case (partial; finding F3). Target: tests/integration/audit/test_household_audit.py, specs/001-backend-management-system/contracts/openapi.yaml, docs/contract-pack/v1/, src/ogk/platform/web/errors.py. Deps: T264. ~3h
+- [X] T273 [US1] Update the tasks.md Requirement Traceability Matrix: add rows for FR-006a (T262, T270 / T269, T062) and FR-073a (T261, T264 / T263, T272), and add T258 – T262 and T269 – T271 to the FR-003, FR-004, FR-005, and FR-006 rows. Per tasks.md traceability (partial; finding F7). Target: specs/001-backend-management-system/tasks.md. Deps: T271, T272. ~0.5h
+- [X] T274 [P] [US1] Update the SECURITY.md threat-table row for parent credential theft: 30-minute idle and 12 h absolute sessions, locked accounts answered like a wrong password, other sessions revoked on password change. Per FR-003, FR-005, FR-006a (partial; finding F8). Target: SECURITY.md. Deps: —. ~0.5h
+- [X] T275 [P] [US1] Fix step 5 of docs/deployment/client-ip.md: replace "read it through the application" with a check that is possible today, or mark the check as available once the security-event listing (T231) exists. Per R-09, finding F-1 (partial; finding F9). Target: docs/deployment/client-ip.md. Deps: —. ~0.5h
+- [X] T276 [P] [US1] Update the household_audit_records rows of PRIVACY.md: viewers are the parent of that household only (read access planned with User Story 7), never child-view or admin; the stored values are the changed field names with `"[changed]"`, the profile `version`, and `must_change_password`. Per FR-073a (partial; finding F10). Target: PRIVACY.md. Deps: —. ~0.5h
+- [X] T277 [US1] Mark US1 `done` again in the manifest once T269 – T276 pass and every milestone-mode gate is green (three seeds, coverage, traceability, ruff, mypy, import contracts, no red markers); save the evidence. Target: tests/traceability/manifest.yml and docs/evidence/. Deps: T269 – T276. ~0.5h
+
+## Phase 16: Convergence
+
+Added 2026-12-03 by `/speckit-converge` (User Story 1 only, HEAD fe28b38; findings G1 – G3, all
+LOW). No behaviour changes, so US1 stays `done`.
+
+- [X] T279 [US1] Write a lock-in test that the raw database file and its write-ahead log contain no readable client address (UTF-8 or UTF-16) after a sign-in, a password change, a child create, and an admin provisioning, and record that it passes at once. Per NFR-003 (partial; finding G1). Target: tests/integration/identity/test_no_plaintext_pii.py. Deps: —. ~0.5h
+- [X] T280 [P] [US1] Update step 4 of docs/deployment/client-ip.md: every audited change, parent or admin, with no resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. Per the spec edge case "Account or child-profile change without a client address", R-14 (partial; finding G2). Target: docs/deployment/client-ip.md. Deps: —. ~0.25h
+- [X] T281 [P] [US1] Note on the FR-010 rows of the spec.md traceability table and the tasks.md Requirement Traceability Matrix that disabling and re-enabling parent accounts is delivered by User Story 12 (FR-087; T226, T220). Do not change US12 tasks. Per FR-010 (partial; finding G3). Target: specs/001-backend-management-system/spec.md, specs/001-backend-management-system/tasks.md. Deps: —. ~0.25h

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alembic.script import ScriptDirectory
 from fastapi import APIRouter, FastAPI, WebSocket
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
@@ -144,11 +145,21 @@ def downgrade() -> None:
     )
 
 
+# A simulated business revision after the real head (which moves on as stories add revisions).
+FUTURE = "9001"
+
+
+def real_head() -> str:
+    head = ScriptDirectory(str(ROOT / "migrations")).get_current_head()
+    assert head is not None
+    return head
+
+
 @pytest.fixture
 def future_migrations(data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The application sees revision 0002 after the approved 0001."""
+    """The application sees a future revision after the real head, beyond the approved 0001."""
     migrations = copy_migrations(tmp_path / "future" / "migrations")
-    add_revision(migrations, "0002", "0001")
+    add_revision(migrations, FUTURE, real_head())
     monkeypatch.setattr(migrate_module, "candidate_directories", lambda: [migrations])
     return migrations
 
@@ -212,7 +223,7 @@ def test_a_new_database_is_initialized_to_the_approved_revision_only(
 ) -> None:
     assert ready(staging_app()) == 200
     assert revisions(database(data_dir)) == ["0001"]
-    assert "future_business_0002" not in tables(database(data_dir))
+    assert {f"future_business_{FUTURE}", "children"}.isdisjoint(tables(database(data_dir)))
 
 
 @pytest.mark.parametrize("kind", ["zero-byte-file", "empty-sqlite-file", "downgraded-to-base"])
@@ -230,7 +241,7 @@ def test_a_genuinely_empty_database_is_initialized_to_the_approved_revision(
         downgrade(path)
     assert ready(staging_app()) == 200
     assert revisions(path) == ["0001"]
-    assert "future_business_0002" not in tables(path)
+    assert {f"future_business_{FUTURE}", "children"}.isdisjoint(tables(path))
 
 
 def test_an_approved_database_is_used_unchanged(data_dir: Path, future_migrations: Path) -> None:
@@ -456,7 +467,7 @@ def paths_of(app: FastAPI) -> set[str]:
 
 
 class _Resolver:
-    def resolve(self, credential: str) -> None:
+    def resolve(self, credential: str, *, activity: bool = True) -> None:
         return None
 
 
@@ -693,7 +704,7 @@ def test_other_environments_still_require_the_migration_head(
         create_app(settings, require_current_schema=True), base_url="https://testserver"
     ) as client:
         assert client.get("/api/v1/health/ready").status_code == 200
-    assert revisions(settings.database_file) == ["0002"]
+    assert revisions(settings.database_file) == [FUTURE]
 
 
 @pytest.mark.parametrize("env", ["development", "testing", "production"])
@@ -711,6 +722,7 @@ def test_other_environments_are_never_migrated_or_pinned_by_the_application(
 # --- Defensive paths ------------------------------------------------------------------------------
 
 
+@pytest.mark.filterwarnings("ignore:Revision 0001 referenced:UserWarning")
 def test_a_missing_approved_migration_refuses_startup(
     data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

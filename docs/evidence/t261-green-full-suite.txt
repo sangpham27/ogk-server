@@ -1,0 +1,26 @@
+........................................................................ [  8%]
+........................................................................ [ 16%]
+........................................................................ [ 24%]
+........................................x..x...x......x................. [ 32%]
+x....................................................................... [ 40%]
+.....................................xx.x..xx.....x..................... [ 48%]
+........................................................................ [ 56%]
+........................................................................ [ 64%]
+........................................................................ [ 72%]
+........................................................................ [ 80%]
+........................................................................ [ 88%]
+........................................................................ [ 96%]
+.............................                                            [100%]
+=========================== short test summary info ===========================
+XFAIL tests/unit/identity/test_password_and_lockout.py::test_a_new_session_was_last_used_at_sign_in - RED test for US1
+XFAIL tests/unit/identity/test_password_and_lockout.py::test_recorded_use_never_extends_the_twelve_hour_limit - RED test for US1
+XFAIL tests/unit/identity/test_password_and_lockout.py::test_use_is_recorded_at_most_once_a_minute - RED test for US1
+XFAIL tests/unit/identity/test_password_and_lockout.py::test_the_idle_timeout_is_thirty_minutes_and_activity_is_written_at_most_once_a_minute - RED test for US1
+XFAIL tests/unit/identity/test_password_and_lockout.py::test_a_session_idle_for_more_than_thirty_minutes_is_inactive - RED test for US1
+XFAIL tests/security/test_sessions.py::test_other_header_values_count_as_activity - RED test for US1
+XFAIL tests/security/test_sessions.py::test_regular_requests_keep_a_session_alive_past_thirty_minutes - RED test for US1
+XFAIL tests/security/test_sessions.py::test_last_used_at_is_written_at_most_once_a_minute - RED test for US1
+XFAIL tests/security/test_sessions.py::test_a_session_idle_for_more_than_thirty_minutes_is_refused - RED test for US1
+XFAIL tests/security/test_sessions.py::test_an_idle_expired_session_is_revoked_on_the_server - RED test for US1
+XFAIL tests/security/test_sessions.py::test_background_requests_do_not_keep_a_session_alive - RED test for US1
+882 passed, 11 xfailed in 96.80s (0:01:36)

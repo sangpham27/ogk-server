@@ -185,12 +185,15 @@ the queued command.
 ### 6.6 `deletion.instruction`
 
 ```json
-{ "instruction_id": "…", "deletion_request_id": "…", "child_id": "…", "range_start": null, "range_end": "2026-11-29T08:00:00Z" }
+{ "instruction_id": "…", "deletion_request_id": "…", "child_id": "…", "scope": "ACTIVITY", "range_start": null, "range_end": "2026-11-29T08:00:00Z" }
 ```
 
 The agent deletes every locally cached event, usage record, and request draft for the child that
 falls in the range, adds a local tombstone so cached events in that range are never uploaded, then
-sends `deletion.confirm`. The instruction is re-sent until confirmed.
+sends `deletion.confirm`. The instruction is re-sent until confirmed. With `scope: "CHILD"` (the
+child was deleted, FR-079a) the agent also stops enforcing policy and stops recording events
+before it confirms (agent-sync-protocol §8). An unrecognized `scope` value is handled as `CHILD`
+(fail-safe), not rejected.
 
 ### 6.7 `auth.expiring`, `auth.ok`, `error`
 

@@ -52,7 +52,26 @@ EXPECTED: dict[str, dict[str, Any]] = {
         "triggers": {"policy_audit_records_no_update", "policy_audit_records_no_delete"},
     },
     "job_leases": {"checks": set(), "unique": [], "fks": set(), "triggers": set()},
+    # 0002 (T066)
+    "children": {
+        "checks": {"ck_children_age_band"},
+        "unique": [{"id", "parent_id"}, {"parent_id", "idempotency_key"}],
+        "fks": {("parent_id", "users", "CASCADE")},
+        "triggers": set(),
+        "columns": {"created_at", "deleted_at"},  # soft delete (FR-079a, T261)
+    },
+    # 0002 amended (T261; FR-073a, R-14)
+    "household_audit_records": {
+        "checks": {"ck_household_audit_records_action", "ck_household_audit_records_target_type"},
+        "unique": [{"parent_id", "seq"}],
+        "fks": {("parent_id", "users", "CASCADE")},
+        "triggers": {"household_audit_records_no_update", "household_audit_records_no_delete"},
+    },
 }
+
+# Columns added to tables created by an earlier revision (T261).
+EXPECTED["sessions"]["columns"] = {"last_used_at"}
+EXPECTED["sessions"]["not_null"] = {"last_used_at"}
 
 
 @pytest.fixture
@@ -85,6 +104,11 @@ def test_table_constraints_and_triggers_exist(db: sqlite3.Connection, table: str
         )
     }
     assert expected["triggers"] <= triggers, f"{table}: triggers {triggers}"
+    columns = {row[1]: row for row in db.execute(f"PRAGMA table_info('{table}')")}
+    missing = expected.get("columns", set()) - set(columns)
+    assert not missing, f"{table}: missing columns {missing}"
+    nullable = {name for name in expected.get("not_null", set()) if not columns[name][3]}
+    assert not nullable, f"{table}: columns must be NOT NULL: {nullable}"
 
 
 def test_foreign_key_check_is_clean(db: sqlite3.Connection) -> None:

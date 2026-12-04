@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ogk.platform.db.uow import DatabaseBusy
 from ogk.shared.domain.errors import (
+    ClientAddressUnavailable,
     Conflict,
     DomainError,
     InvalidValue,
@@ -36,6 +37,7 @@ STATUS_BY_TYPE: tuple[tuple[type[DomainError], int], ...] = (
     (Unauthenticated, 401),
     (PermissionDenied, 403),
     (RateLimited, 429),
+    (ClientAddressUnavailable, 503),
 )
 HTTP_CODES = {
     400: "BAD_REQUEST",

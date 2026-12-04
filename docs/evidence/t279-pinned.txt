@@ -1,0 +1,19 @@
+$ pytest -p no:randomly -q -rf --tb=short tests/integration/identity/test_no_plaintext_pii.py -k addresses
+.                                                                        [100%]
+1 passed, 3 deselected in 0.80s
+$ pytest -q -W error tests --randomly-seed=1 --cov=src/ogk
+Required test coverage of 80.0% reached. Total coverage: 94.49%
+927 passed in 114.91s (0:01:54)
+$ python scripts/check_traceability.py --mode milestone
+traceability (milestone): OK
+$ pytest -q -W error tests --randomly-seed=4242
+927 passed in 97.30s (0:01:37)
+$ pytest -q -W error tests --randomly-seed=90210
+927 passed in 101.06s (0:01:41)
+$ ruff check . / ruff format --check . / mypy / lint-imports
+All checks passed!
+274 files already formatted
+Success: no issues found in 141 source files
+Contracts: 15 kept, 0 broken.
+$ red markers left (decorators only)
+0

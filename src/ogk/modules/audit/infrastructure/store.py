@@ -7,14 +7,25 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ogk.modules.audit.domain.records import AdminAuditRecord, PolicyAuditRecord, SecurityEvent
-from ogk.modules.audit.infrastructure.models import AdminAuditRow, PolicyAuditRow, SecurityEventRow
+from ogk.modules.audit.domain.records import (
+    AdminAuditRecord,
+    HouseholdAuditRecord,
+    PolicyAuditRecord,
+    SecurityEvent,
+)
+from ogk.modules.audit.infrastructure.models import (
+    AdminAuditRow,
+    HouseholdAuditRow,
+    PolicyAuditRow,
+    SecurityEventRow,
+)
 from ogk.platform.security.cipher import FieldCipher
 from ogk.shared.domain.value_objects import UtcInstant
 
 POLICY_IP_AAD = "policy_audit_records.source_ip_enc"
 ADMIN_IP_AAD = "admin_audit_records.source_ip_enc"
 SECURITY_IP_AAD = "security_events.source_ip_enc"
+HOUSEHOLD_IP_AAD = "household_audit_records.source_ip_enc"
 
 
 class SqlAuditStore:
@@ -99,6 +110,60 @@ class SqlAuditStore:
             .first()
         )
         return None if result is None else bytes(result[0])
+
+    def last_household_record(self, parent_id: uuid.UUID) -> tuple[int, bytes] | None:
+        row = self._s.execute(
+            select(HouseholdAuditRow.seq, HouseholdAuditRow.record_hash)
+            .where(HouseholdAuditRow.parent_id == parent_id)
+            .order_by(HouseholdAuditRow.seq.desc())
+            .limit(1)
+        ).first()
+        return None if row is None else (row.seq, row.record_hash)
+
+    def add_household_record(self, record: HouseholdAuditRecord) -> None:
+        self._s.add(
+            HouseholdAuditRow(
+                id=record.id,
+                parent_id=record.parent_id,
+                seq=record.seq,
+                action=record.action,
+                target_type=record.target_type,
+                target_id=record.target_id,
+                actor_user_id=record.actor_user_id,
+                occurred_at=record.occurred_at.value,
+                source_ip_enc=self._cipher.encrypt(record.source_ip, aad=HOUSEHOLD_IP_AAD),
+                previous_value=record.previous_value,
+                new_value=record.new_value,
+                prev_hash=record.prev_hash,
+                record_hash=record.record_hash,
+            )
+        )
+        self._s.flush()
+
+    def household_records(self, parent_id: uuid.UUID) -> list[HouseholdAuditRecord]:
+        rows = self._s.scalars(
+            select(HouseholdAuditRow)
+            .where(HouseholdAuditRow.parent_id == parent_id)
+            .order_by(HouseholdAuditRow.seq)
+        )
+        return [
+            HouseholdAuditRecord(
+                id=r.id,
+                parent_id=r.parent_id,
+                seq=r.seq,
+                action=r.action,
+                target_type=r.target_type,
+                target_id=r.target_id,
+                actor_user_id=r.actor_user_id,
+                occurred_at=UtcInstant(r.occurred_at),
+                source_ip=self._cipher.decrypt_str(r.source_ip_enc, aad=HOUSEHOLD_IP_AAD),
+                previous_value=r.previous_value,
+                new_value=r.new_value,
+                prev_hash=r.prev_hash,
+                record_hash=r.record_hash,
+            )
+            for r in rows
+        ]
 
     def add_admin_record(self, record: AdminAuditRecord) -> None:
         self._s.add(

@@ -1,0 +1,4 @@
+$ pytest -q -W error tests --randomly-seed=1   (T269 marked red(story="US1"))
+916 passed, 3 xfailed in 92.10s (0:01:32)
+$ python scripts/check_traceability.py --mode milestone --report <report of the run above>
+traceability (milestone): OK

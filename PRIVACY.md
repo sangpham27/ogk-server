@@ -18,7 +18,12 @@ can see, and the history of policies that apply to them.
 
 | Table.field | Purpose | Retention | Viewers |
 |---|---|---|---|
-| *(filled in as each table is implemented)* | | | |
+| household_audit_records.parent_id, seq, prev_hash, record_hash | Household and tamper-evident chain order (FR-074) | Lifetime of the parent account | System |
+| household_audit_records.action, target_type, target_id | What changed (password, parent profile, child created, updated, or deleted) and which record, by identifier only | Lifetime of the parent account | Parent of that household only (read access planned with User Story 7); never child-view or admin |
+| household_audit_records.actor_user_id, occurred_at | Who made the change and when (FR-073a) | Lifetime of the parent account | Parent of that household only (read access planned with User Story 7); never child-view or admin |
+| household_audit_records.source_ip_enc | Source address of the change, encrypted with AES-GCM | Lifetime of the parent account | Parent of that household only (read access planned with User Story 7); never child-view or admin |
+| household_audit_records.previous_value, new_value | Which fields changed: the changed field names, each with `"[changed]"` in place of its value (email, display names, age band, time zone, password), plus the child profile's `version` and the account's `must_change_password` flag as stored. No other value is kept, so no child data survives a child deletion; a `CHILD_DELETED` record holds identifiers only | Lifetime of the parent account | Parent of that household only (read access planned with User Story 7); never child-view or admin |
+| *(other tables are filled in as each is implemented)* | | | |
 
 ## Operational logs
 
@@ -45,6 +50,8 @@ events, and activity data.
 | Activity events | 90 days, or until parent-requested deletion |
 | Device daily usage | 90 days, or until parent-requested deletion |
 | Policy versions and policy audit | Lifetime of the parent account |
+| Household audit (account and child-profile changes, values recorded only as "changed") | Lifetime of the parent account |
+| Deleted child profile (name erased at once) | Until its devices are revoked or removed (at most 30 days) |
 | Administrative audit | 365 days |
 | Security events | 365 days |
 | Remote commands | 90 days after reaching a terminal state |

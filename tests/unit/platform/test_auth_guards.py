@@ -37,7 +37,7 @@ class FakeSessionResolver:
         self.role = role
         self.must_change = must_change
 
-    def resolve(self, credential: str) -> SessionPrincipal | None:
+    def resolve(self, credential: str, *, activity: bool = True) -> SessionPrincipal | None:
         if credential != "good-session":
             return None
         return session_principal(

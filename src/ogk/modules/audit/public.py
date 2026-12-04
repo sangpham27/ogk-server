@@ -9,13 +9,14 @@ from __future__ import annotations
 import uuid
 
 from ogk.modules.audit.application.recorder import AuditRecorderService
+from ogk.modules.audit.domain.records import CHANGED
 from ogk.modules.audit.infrastructure.store import SqlAuditStore
 from ogk.platform.clock import Clock
 from ogk.platform.db.uow import UnitOfWork
 from ogk.platform.ids import IdGenerator
 from ogk.platform.security.cipher import FieldCipher
 
-__all__ = ["AuditRecorder", "verify_policy_audit_chain"]
+__all__ = ["CHANGED", "AuditRecorder", "verify_household_audit_chain", "verify_policy_audit_chain"]
 
 
 def _sql_store(uow: UnitOfWork, cipher: FieldCipher) -> SqlAuditStore:
@@ -33,3 +34,9 @@ def verify_policy_audit_chain(
     uow: UnitOfWork, recorder: AuditRecorder, parent_id: uuid.UUID
 ) -> bool:
     return recorder.verify_policy_chain(uow, parent_id)
+
+
+def verify_household_audit_chain(
+    uow: UnitOfWork, recorder: AuditRecorder, parent_id: uuid.UUID
+) -> bool:
+    return recorder.verify_household_chain(uow, parent_id)

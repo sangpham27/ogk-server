@@ -1,4 +1,4 @@
-"""ORM models for the three append-only audit stores (data-model.md §3.9; research R-14)."""
+"""ORM models for the append-only audit stores (data-model.md §3.9; research R-14)."""
 
 from __future__ import annotations
 
@@ -37,6 +37,15 @@ ADMIN_AUDIT_ACTIONS = (
     "EXEMPTION_CHANGED",
 )
 
+HOUSEHOLD_AUDIT_ACTIONS = (
+    "PASSWORD_CHANGED",
+    "PROFILE_UPDATED",
+    "CHILD_CREATED",
+    "CHILD_UPDATED",
+    "CHILD_DELETED",
+)
+HOUSEHOLD_AUDIT_TARGETS = ("PARENT_ACCOUNT", "CHILD")
+
 
 def _in(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({','.join(repr(v) for v in values)})"
@@ -73,6 +82,34 @@ class PolicyAuditRow(Base):
     prev_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
     record_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
     created_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
+
+
+class HouseholdAuditRow(Base):
+    """Account and child-profile changes made by the parent (FR-073a). Values never hold PII."""
+
+    __tablename__ = "household_audit_records"
+    __table_args__ = (
+        CheckConstraint(_in("action", HOUSEHOLD_AUDIT_ACTIONS), name="action"),
+        CheckConstraint(_in("target_type", HOUSEHOLD_AUDIT_TARGETS), name="target_type"),
+        UniqueConstraint("parent_id", "seq"),
+        Index("ix_household_audit_records_parent_id_occurred_at", "parent_id", "occurred_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UuidText(), primary_key=True)
+    parent_id: Mapped[uuid.UUID] = mapped_column(
+        UuidText(), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    seq: Mapped[int] = mapped_column(Integer())
+    action: Mapped[str] = mapped_column(String(32))
+    target_type: Mapped[str] = mapped_column(String(32))
+    target_id: Mapped[uuid.UUID] = mapped_column(UuidText())  # no FK: survives child deletion
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(UuidText())
+    occurred_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
+    source_ip_enc: Mapped[bytes] = mapped_column(LargeBinary())
+    previous_value: Mapped[str | None] = mapped_column(Text())
+    new_value: Mapped[str | None] = mapped_column(Text())
+    prev_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
+    record_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
 
 
 class AdminAuditRow(Base):

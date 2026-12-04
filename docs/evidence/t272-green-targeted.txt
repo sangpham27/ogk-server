@@ -1,0 +1,3 @@
+$ pytest -p no:randomly -q -rf --tb=short tests/integration/audit/test_household_audit.py -k client_address   (no red marker)
+..                                                                       [100%]
+2 passed, 17 deselected in 0.66s

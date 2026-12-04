@@ -102,10 +102,10 @@
         "type": { "const": "deletion.instruction" },
         "payload": {
           "type": "object", "additionalProperties": false,
-          "required": ["instruction_id", "deletion_request_id", "child_id", "range_start", "range_end"],
+          "required": ["instruction_id", "deletion_request_id", "child_id", "scope", "range_start", "range_end"],
           "properties": {
             "instruction_id": { "$ref": "#/$defs/uuid" }, "deletion_request_id": { "$ref": "#/$defs/uuid" },
-            "child_id": { "$ref": "#/$defs/uuid" }, "range_start": { "anyOf": [{ "$ref": "#/$defs/ts" }, { "type": "null" }] },
+            "child_id": { "$ref": "#/$defs/uuid" }, "scope": { "enum": ["ACTIVITY", "CHILD"] }, "range_start": { "anyOf": [{ "$ref": "#/$defs/ts" }, { "type": "null" }] },
             "range_end": { "$ref": "#/$defs/ts" }
           }
         }

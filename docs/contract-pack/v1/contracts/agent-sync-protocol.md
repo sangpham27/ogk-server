@@ -95,7 +95,7 @@ Rules:
 
 | Operation | Request | Success | Failure |
 |---|---|---|---|
-| Use access token | `Authorization: Bearer` | — | 401 `TOKEN_EXPIRED` / `TOKEN_INVALID` → refresh; 403 `DEVICE_REVOKED` → stop |
+| Use access token | `Authorization: Bearer` | — | 401 `TOKEN_EXPIRED` / `TOKEN_INVALID` → refresh; 403 `DEVICE_REVOKED` → stop and wipe (§9); 403 `DEVICE_DELETION_PENDING` → the child was deleted: only refresh, heartbeats, and deletion instructions are served (§8) |
 | Refresh | `POST /device/tokens/refresh {device_id, refresh_token, device_fingerprint}` | 200: new access **and new refresh** token | 401 `REFRESH_INVALID` → re-enroll; 401 `REFRESH_REUSED` → family revoked, re-enroll |
 | Child-view token | `POST /device/child-view-tokens` (Bearer access) | 201 `{token, expires_at}` | — |
 
@@ -268,8 +268,16 @@ and `reason`.
 2. Delete local cached events and usage records for `child_id` with `ts` in
    `[range_start or −∞, range_end]`.
 3. Record a local tombstone for the range.
-4. Confirm with `deletion.confirm` or the REST confirmation.
-5. Repeat confirmations are harmless.
+4. If `scope` is `CHILD` (the child was deleted, FR-079a): stop enforcing policy for that child,
+   stop recording events, and delete the policy cache, before confirming. **Fail-safe**: a `scope`
+   value the agent does not recognize (for example one added by a later server version) is treated
+   as `CHILD`, never as `ACTIVITY` and never as a protocol error. Agents must not reject the
+   instruction because of an unknown `scope` value.
+5. Confirm with `deletion.confirm` or the REST confirmation.
+6. Repeat confirmations are harmless.
+
+After a `CHILD` instruction the server revokes the device on confirmation, or 30 days after the
+deletion if it never confirms; the agent then follows the revoked row in §9.
 
 The server reports device-side deletion as complete **only** after this confirmation.
 
@@ -280,7 +288,7 @@ The server reports device-side deletion as complete **only** after this confirma
 | Network down (any duration) | Enforce the cached policy **including exemptions** (§5 rule 6); queue events and usage; keep executed-command and tombstone state | Device shown offline after 180 s; commands stay pending until they expire |
 | Reconnect | Refresh token if needed → WS connect → heartbeat with `usage_backfill` → fetch policy if `sync_required` → upload event queue → process commands and instructions | Re-send pending commands (seq order) and instructions; dedupe events |
 | Offline > 90 days (refresh expired) | Keep enforcing; show "re-pairing required"; old events past retention are discarded on upload | Refresh rejected; the parent re-enrolls (the old device record can be removed) |
-| Device revoked, removed, or household purged (online or offline) | On close `4403` or 403 `DEVICE_REVOKED`: stop syncing; **delete all cached activity events, usage history, and request drafts** and the credentials; show "device removed by parent" | Open and new instructions for the device are `UNCONFIRMABLE`; device-side deletion is never reported as confirmed |
+| Device revoked, removed, or household purged (online or offline, including a deleted child's device that stayed offline for more than 30 days) | On close `4403` or 403 `DEVICE_REVOKED`: stop syncing and stop enforcing; **wipe the local cache**: activity events, usage history, request drafts, the policy cache, and the credentials; show "device removed by parent" | Open and new instructions for the device are `UNCONFIRMABLE`; device-side deletion is never reported as confirmed |
 
 ## 10. Clock Handling
 

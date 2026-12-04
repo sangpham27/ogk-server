@@ -127,3 +127,29 @@ def app(settings: Settings, migrated_db: Path) -> Any:
 def client(app: Any) -> Iterator[TestClient]:
     with TestClient(app, base_url="https://testserver") as c:
         yield c
+
+
+# --------------------------------------------------------------------- business application (US1+)
+@pytest.fixture
+def fast_hasher() -> Any:
+    """Argon2id with minimal cost, so tests can sign in many times. Production uses R-09 values."""
+    from ogk.platform.security.passwords import PasswordHasher  # noqa: PLC0415
+
+    return PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
+
+
+@pytest.fixture
+def business_app(
+    settings: Settings, migrated_db: Path, fake_clock: FakeClock, fast_hasher: Any
+) -> Any:
+    """The full application with a controllable clock and a fast password hasher."""
+    from ogk.bootstrap import build_container  # noqa: PLC0415
+    from ogk.main import create_app  # noqa: PLC0415
+
+    return create_app(settings, build_container(settings, clock=fake_clock, hasher=fast_hasher))
+
+
+@pytest.fixture
+def bclient(business_app: Any) -> Iterator[TestClient]:
+    with TestClient(business_app, base_url="https://testserver") as c:
+        yield c

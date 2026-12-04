@@ -1,0 +1,26 @@
+$ pytest -p no:randomly -q -rf --tb=short --runxfail tests/security/test_sessions.py -k activity_write   (red marker disabled)
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+___ test_a_session_revoked_during_its_activity_write_stays_revoked[logout] ____
+tests\security\test_sessions.py:378: in test_a_session_revoked_during_its_activity_write_stays_revoked
+    assert row.revoked_at is not None, "the activity write reset revoked_at to NULL"
+E   AssertionError: the activity write reset revoked_at to NULL
+E   assert None is not None
+E    +  where None = ('2026-11-29T08:02:00.000000Z', None).revoked_at
+_ test_a_session_revoked_during_its_activity_write_stays_revoked[password-change] _
+tests\security\test_sessions.py:378: in test_a_session_revoked_during_its_activity_write_stays_revoked
+    assert row.revoked_at is not None, "the activity write reset revoked_at to NULL"
+E   AssertionError: the activity write reset revoked_at to NULL
+E   assert None is not None
+E    +  where None = ('2026-11-29T08:02:00.000000Z', None).revoked_at
+_ test_a_session_revoked_during_its_activity_write_stays_revoked[idle-expiry] _
+tests\security\test_sessions.py:378: in test_a_session_revoked_during_its_activity_write_stays_revoked
+    assert row.revoked_at is not None, "the activity write reset revoked_at to NULL"
+E   AssertionError: the activity write reset revoked_at to NULL
+E   assert None is not None
+E    +  where None = ('2026-11-29T08:02:00.000000Z', None).revoked_at
+=========================== short test summary info ===========================
+FAILED tests/security/test_sessions.py::test_a_session_revoked_during_its_activity_write_stays_revoked[logout]
+FAILED tests/security/test_sessions.py::test_a_session_revoked_during_its_activity_write_stays_revoked[password-change]
+FAILED tests/security/test_sessions.py::test_a_session_revoked_during_its_activity_write_stays_revoked[idle-expiry]
+3 failed, 14 deselected in 0.71s

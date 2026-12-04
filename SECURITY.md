@@ -12,7 +12,7 @@ Never test against real children's devices or unauthorized computers.
 | Threat | Primary controls |
 |---|---|
 | Cross-household access | Deny by default; three-layer enforcement (route family, use case, repository `OwnerScope`); existence hiding (404) |
-| Credential theft (parent) | Argon2id; lockout after 5 failures (15 min); IP rate limiting; HttpOnly, Secure, SameSite=Lax cookies; 12 h sessions; CSRF tokens |
+| Credential theft (parent) | Argon2id; lockout after 5 failures (15 min), and a locked account is answered exactly like a wrong password; IP rate limiting (20 attempts per 15 min, successful or not); HttpOnly, Secure, SameSite=Lax cookies; sessions end after 30 minutes unused or 12 h after sign-in, whichever comes first; a password change revokes every other session at once; CSRF tokens |
 | Credential theft (device) | 15-minute opaque access tokens; rotating refresh tokens with reuse detection; fingerprint binding; immediate revocation, including on open WebSockets |
 | Policy tampering by the child | Ed25519 signatures (no signing secret on the device); anti-rollback `effective_revision` |
 | Surveillance creep | Strict 7-field activity schema; prohibited-field rejection; log redaction |

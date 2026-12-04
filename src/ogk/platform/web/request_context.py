@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from ogk.shared.domain.audit_context import ActorRole, AuditContext
+from ogk.shared.domain.errors import ClientAddressUnavailable
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +20,10 @@ class RequestContext:
     def audit_context(self, actor_user_id: object, actor_role: ActorRole) -> AuditContext:
         import uuid  # noqa: PLC0415 - avoids a module-level import used only here
 
+        if actor_role != "SYSTEM" and not self.client_ip:
+            # The change would be audited without its source address: refuse it before the
+            # use case runs, so nothing is written (R-14; an address is never invented).
+            raise ClientAddressUnavailable()
         user = (
             actor_user_id if isinstance(actor_user_id, uuid.UUID) or actor_user_id is None else None
         )

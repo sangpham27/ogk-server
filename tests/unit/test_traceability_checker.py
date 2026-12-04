@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from scripts.check_traceability import check, load_manifest, spec_requirements
+from scripts.check_traceability import (
+    _manifest_problems,
+    check,
+    load_manifest,
+    spec_requirements,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("NFR-014")]
 
@@ -80,6 +85,7 @@ def test_committed_manifest_matches_spec() -> None:
     manifest, external = load_manifest(
         Path(__file__).resolve().parents[2] / "tests/traceability/manifest.yml"
     )
-    problems, _ = check("milestone", manifest, external, _report(), spec_requirements())
-    assert problems == []
+    # Structure only: valid statuses and every spec requirement listed exactly once. Coverage of
+    # `done` stories needs a real test report and is checked by scripts/check_traceability.py.
+    assert _manifest_problems(manifest, spec_requirements()) == []
     assert external <= spec_requirements()

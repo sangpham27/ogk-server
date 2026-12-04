@@ -1,0 +1,246 @@
+FFFFFFF.......................................FFFFF.                     [100%]
+================================== FAILURES ===================================
+______ test_sessions_expire_twelve_hours_after_sign_in_even_when_active _______
+
+bclient = <starlette.testclient.TestClient object at 0x00000112DC9B85F0>
+parent = Session(user_id=UUID('c1981c81-1859-4eff-a6f2-efa4c361aab6'), token='cV5b2Gfpug9fLLeDslB_CZr7XyjFlN2MyZm2c3tMwVg', csrf_token='KXUm-RaTYSjG7iy58JMnO-NoMyN8b1ygSrFpwkpgork')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x00000112DC9BB4A0>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T262 (Contract Pack v1.1.2): first use after expiry is SESSION_EXPIRED
+    def test_sessions_expire_twelve_hours_after_sign_in_even_when_active(
+        bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        # A request every 25 minutes keeps the session clear of the 30-minute idle timeout (T260),
+        # but never extends the 12-hour absolute limit.
+        for _ in range(28):  # 28 x 25 min = 11 h 40 min
+            fake_clock.advance(minutes=25)
+            assert bclient.get(f"{API}/parents/me", headers=parent.headers()).status_code == 200
+        fake_clock.advance(minutes=19, seconds=59)
+        assert bclient.get(f"{API}/parents/me", headers=parent.headers()).status_code == 200
+        fake_clock.advance(seconds=1)
+        r = bclient.get(f"{API}/parents/me", headers=parent.headers())
+        assert r.status_code == 401
+>       assert r.json()["error"]["code"] == "SESSION_EXPIRED"
+E       AssertionError: assert 'UNAUTHENTICATED' == 'SESSION_EXPIRED'
+E         
+E         - SESSION_EXPIRED
+E         + UNAUTHENTICATED
+
+tests\security\test_sessions.py:60: AssertionError
+_________ test_a_session_idle_for_more_than_thirty_minutes_is_refused _________
+
+bclient = <starlette.testclient.TestClient object at 0x00000112DD432BA0>
+parent = Session(user_id=UUID('1b4b8a54-bc55-42dc-b99c-b3e5a67c64ba'), token='PJ-wu9HHb15LAaixkRvswbh5WiIaS23TcXD7dq-k83E', csrf_token='2GPebqE1Jgi4MPcPWtuvix9Bk8oaD0KruWUMIgrZWLg')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x00000112DD432C30>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_a_session_idle_for_more_than_thirty_minutes_is_refused(
+        bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        """US1.7: 30 minutes without a request ends the session."""
+        fake_clock.advance(minutes=30)
+        assert me(bclient, parent).status_code == 200  # exactly 30 minutes idle is still allowed
+        fake_clock.advance(minutes=30, seconds=1)
+        r = me(bclient, parent)
+>       assert r.status_code == 401
+E       assert 200 == 401
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests\security\test_sessions.py:96: AssertionError
+____________ test_an_idle_expired_session_is_revoked_on_the_server ____________
+
+business_app = <fastapi.applications.FastAPI object at 0x00000112DD697440>
+bclient = <starlette.testclient.TestClient object at 0x00000112DD486C30>
+parent = Session(user_id=UUID('ed2cea76-7b3f-4704-9cd6-16a35e838f2f'), token='s4pZ53Ts9bjy7vykn9jSc9z44tqq_xt5qRjzVnbqs5k', csrf_token='PYiVh_b7nJxYutwk6h9_7UpcpSVvybD2FHFLvZCNgT4')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x00000112DD6A2ED0>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_an_idle_expired_session_is_revoked_on_the_server(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        fake_clock.advance(minutes=31)
+>       assert me(bclient, parent).status_code == 401
+E       AssertionError: assert 200 == 401
+E        +  where 200 = <Response [200 OK]>.status_code
+E        +    where <Response [200 OK]> = me(<starlette.testclient.TestClient object at 0x00000112DD486C30>, Session(user_id=UUID('ed2cea76-7b3f-4704-9cd6-16a35e838f2f'), token='s4pZ53Ts9bjy7vykn9jSc9z44tqq_xt5qRjzVnbqs5k', csrf_token='PYiVh_b7nJxYutwk6h9_7UpcpSVvybD2FHFLvZCNgT4'))
+
+tests\security\test_sessions.py:106: AssertionError
+____________ test_background_requests_do_not_keep_a_session_alive _____________
+
+business_app = <fastapi.applications.FastAPI object at 0x00000112DD4A6DB0>
+bclient = <starlette.testclient.TestClient object at 0x00000112DD7039E0>
+parent = Session(user_id=UUID('b949cd02-9490-4fd4-99cc-7e4522602d6c'), token='t07mnPRYbLfUvAdwtiVpJosNjLAXwvdjg6epTUnr-C8', csrf_token='ZmdqZWPPyqEpUY54Gppoc9Lh4kXTBVYxNkRU4pPZQEc')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x00000112DD486BA0>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_background_requests_do_not_keep_a_session_alive(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        """FR-005: requests marked X-OGK-Background: 1 are served but are not activity."""
+        signed_in = at(session_row(business_app, parent).last_used_at)
+        for _ in range(3):  # automatic polling every 10 minutes
+            fake_clock.advance(minutes=10)
+            assert me(bclient, parent, **BACKGROUND).status_code == 200
+            assert at(session_row(business_app, parent).last_used_at) == signed_in
+        fake_clock.advance(seconds=1)  # 30 min 1 s after the last real activity
+        r = me(bclient, parent, **BACKGROUND)
+>       assert r.status_code == 401
+E       assert 200 == 401
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests\security\test_sessions.py:132: AssertionError
+_________________ test_other_header_values_count_as_activity __________________
+
+business_app = <fastapi.applications.FastAPI object at 0x00000112DD78EC90>
+bclient = <starlette.testclient.TestClient object at 0x00000112DD7D2270>
+parent = Session(user_id=UUID('c8f40cdf-6881-4356-94a6-c4e0337f8dda'), token='uipFVtDST-UwXGrZt-AIX-iQvAsdFdEJfyBd-vcy-1M', csrf_token='H6EIW52bex1DJQGmpqcS4zy_i7Ke3PJTbtoKb5ifZ-4')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x00000112DD703D10>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_other_header_values_count_as_activity(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        fake_clock.advance(minutes=10)
+        assert me(bclient, parent, **{"X-OGK-Background": "0"}).status_code == 200
+>       assert at(session_row(business_app, parent).last_used_at) == fake_clock.now()
+E       AssertionError: assert datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc) == datetime.datetime(2026, 11, 29, 8, 10, tzinfo=datetime.timezone.utc)
+E        +  where datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc) = at('2026-11-29T08:00:00.000000Z')
+E        +    where '2026-11-29T08:00:00.000000Z' = ('2026-11-29T08:00:00.000000Z', None).last_used_at
+E        +      where ('2026-11-29T08:00:00.000000Z', None) = session_row(<fastapi.applications.FastAPI object at 0x00000112DD78EC90>, Session(user_id=UUID('c8f40cdf-6881-4356-94a6-c4e0337f8dda'), token='uipFVtDST-UwXGrZt-AIX-iQvAsdFdEJfyBd-vcy-1M', csrf_token='H6EIW52bex1DJQGmpqcS4zy_i7Ke3PJTbtoKb5ifZ-4'))
+E        +  and   datetime.datetime(2026, 11, 29, 8, 10, tzinfo=datetime.timezone.utc) = now()
+E        +    where now = <ogk.platform.clock.FakeClock object at 0x00000112DD703D10>.now
+
+tests\security\test_sessions.py:143: AssertionError
+_____________ test_last_used_at_is_written_at_most_once_a_minute ______________
+
+business_app = <fastapi.applications.FastAPI object at 0x00000112DD7D36E0>
+bclient = <starlette.testclient.TestClient object at 0x00000112DD8BC080>
+parent = Session(user_id=UUID('dc818e1b-6a7e-402b-a815-f1a0fdda15cd'), token='iw9q4CLI-PLVDiL8cJxpQTeo1lmRdoSip8vC0ASNxxA', csrf_token='T8HVXazZne5EUF-YO512GAqyqLcvwfHMK9ZEvUKrbvA')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x00000112DD7D2B70>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_last_used_at_is_written_at_most_once_a_minute(
+        business_app: Any, bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        signed_in = at(session_row(business_app, parent).last_used_at)
+        assert signed_in == fake_clock.now()
+        for seconds in (10, 20, 29):  # 59 s after sign-in in total
+            fake_clock.advance(seconds=seconds)
+            assert me(bclient, parent).status_code == 200
+            assert at(session_row(business_app, parent).last_used_at) == signed_in
+        fake_clock.advance(seconds=1)  # 60 s after the last write
+        assert me(bclient, parent).status_code == 200
+        written = at(session_row(business_app, parent).last_used_at)
+>       assert written == signed_in + dt.timedelta(seconds=60)
+E       AssertionError: assert datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc) == (datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc) + datetime.timedelta(seconds=60))
+E        +  where datetime.timedelta(seconds=60) = <class 'datetime.timedelta'>(seconds=60)
+E        +    where <class 'datetime.timedelta'> = dt.timedelta
+
+tests\security\test_sessions.py:160: AssertionError
+_______ test_regular_requests_keep_a_session_alive_past_thirty_minutes ________
+
+bclient = <starlette.testclient.TestClient object at 0x00000112DE8D6870>
+parent = Session(user_id=UUID('d856e4dd-295b-439c-b29d-d4604e4d6439'), token='PQpaRNYDp04iSiZ3BQpnM_A71Z1tWuAdIw5V0Fk-mak', csrf_token='VT5Y_kczrl4sSLUXu_lvBG_thYvHHGOs_JIBWQn_cCU')
+fake_clock = <ogk.platform.clock.FakeClock object at 0x00000112DE8D7680>
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_regular_requests_keep_a_session_alive_past_thirty_minutes(
+        bclient: TestClient, parent: Session, fake_clock: FakeClock
+    ) -> None:
+        for _ in range(4):  # 80 minutes of activity, never 30 minutes idle
+            fake_clock.advance(minutes=20)
+            assert me(bclient, parent).status_code == 200
+        fake_clock.advance(minutes=30, seconds=1)
+>       assert me(bclient, parent).status_code == 401
+E       AssertionError: assert 200 == 401
+E        +  where 200 = <Response [200 OK]>.status_code
+E        +    where <Response [200 OK]> = me(<starlette.testclient.TestClient object at 0x00000112DE8D6870>, Session(user_id=UUID('d856e4dd-295b-439c-b29d-d4604e4d6439'), token='PQpaRNYDp04iSiZ3BQpnM_A71Z1tWuAdIw5V0Fk-mak', csrf_token='VT5Y_kczrl4sSLUXu_lvBG_thYvHHGOs_JIBWQn_cCU'))
+
+tests\security\test_sessions.py:175: AssertionError
+_ test_the_idle_timeout_is_thirty_minutes_and_activity_is_written_at_most_once_a_minute _
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_the_idle_timeout_is_thirty_minutes_and_activity_is_written_at_most_once_a_minute() -> None:
+        from ogk.modules.identity.domain import model  # noqa: PLC0415
+    
+>       assert dt.timedelta(minutes=30) == model.IDLE_TIMEOUT
+                                           ^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'ogk.modules.identity.domain.model' has no attribute 'IDLE_TIMEOUT'
+
+tests\unit\identity\test_password_and_lockout.py:239: AttributeError
+_________________ test_a_new_session_was_last_used_at_sign_in _________________
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_a_new_session_was_last_used_at_sign_in() -> None:
+        session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+>       assert session.last_used_at == NOW  # type: ignore[attr-defined]
+               ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Session' object has no attribute 'last_used_at'
+
+tests\unit\identity\test_password_and_lockout.py:247: AttributeError
+________ test_a_session_idle_for_more_than_thirty_minutes_is_inactive _________
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_a_session_idle_for_more_than_thirty_minutes_is_inactive() -> None:
+        session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+        idle = dt.timedelta(minutes=30)
+        assert session.is_active(NOW + idle)
+>       assert not session.is_active(NOW + idle + dt.timedelta(microseconds=1))
+E       AssertionError: assert not True
+E        +  where True = is_active(((datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc) + datetime.timedelta(seconds=1800)) + datetime.timedelta(microseconds=1)))
+E        +    where is_active = Session(id=UUID('b1d25b3c-e692-4f23-9e74-6e8608f65b74'), user_id=UUID('20e17a33-7973-44aa-b979-0742c5496eb8'), expires...ed_at=None, password_change_only=False, created_at=datetime.datetime(2026, 11, 29, 8, 0, tzinfo=datetime.timezone.utc)).is_active
+E        +    and   datetime.timedelta(microseconds=1) = <class 'datetime.timedelta'>(microseconds=1)
+E        +      where <class 'datetime.timedelta'> = dt.timedelta
+
+tests\unit\identity\test_password_and_lockout.py:256: AssertionError
+_________________ test_use_is_recorded_at_most_once_a_minute __________________
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_use_is_recorded_at_most_once_a_minute() -> None:
+        session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+>       record = session.record_use  # type: ignore[attr-defined]
+                 ^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Session' object has no attribute 'record_use'
+
+tests\unit\identity\test_password_and_lockout.py:263: AttributeError
+____________ test_recorded_use_never_extends_the_twelve_hour_limit ____________
+
+    @pytest.mark.req("FR-005")
+    @pytest.mark.red(story="US1")  # T260; T262 makes it pass
+    def test_recorded_use_never_extends_the_twelve_hour_limit() -> None:
+        session = Session.start(uuid.uuid4(), uuid.uuid4(), NOW, password_change_only=False)
+        step = dt.timedelta(minutes=25)
+        when = NOW
+        while when + step < NOW + SESSION_LIFETIME:
+            when += step
+            assert session.is_active(when)
+>           session.record_use(when)  # type: ignore[attr-defined]
+            ^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'Session' object has no attribute 'record_use'
+
+tests\unit\identity\test_password_and_lockout.py:280: AttributeError
+=========================== short test summary info ===========================
+FAILED tests/security/test_sessions.py::test_sessions_expire_twelve_hours_after_sign_in_even_when_active
+FAILED tests/security/test_sessions.py::test_a_session_idle_for_more_than_thirty_minutes_is_refused
+FAILED tests/security/test_sessions.py::test_an_idle_expired_session_is_revoked_on_the_server
+FAILED tests/security/test_sessions.py::test_background_requests_do_not_keep_a_session_alive
+FAILED tests/security/test_sessions.py::test_other_header_values_count_as_activity
+FAILED tests/security/test_sessions.py::test_last_used_at_is_written_at_most_once_a_minute
+FAILED tests/security/test_sessions.py::test_regular_requests_keep_a_session_alive_past_thirty_minutes
+FAILED tests/unit/identity/test_password_and_lockout.py::test_the_idle_timeout_is_thirty_minutes_and_activity_is_written_at_most_once_a_minute
+FAILED tests/unit/identity/test_password_and_lockout.py::test_a_new_session_was_last_used_at_sign_in
+FAILED tests/unit/identity/test_password_and_lockout.py::test_a_session_idle_for_more_than_thirty_minutes_is_inactive
+FAILED tests/unit/identity/test_password_and_lockout.py::test_use_is_recorded_at_most_once_a_minute
+FAILED tests/unit/identity/test_password_and_lockout.py::test_recorded_use_never_extends_the_twelve_hour_limit
+12 failed, 40 passed in 2.54s
