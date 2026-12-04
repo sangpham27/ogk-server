@@ -1,0 +1,370 @@
+# Single-VPS deployment (production-like, US1)
+
+How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
+**production-like test deployment with synthetic data only**. It is not a statement of production
+readiness: see the production blockers in `fastapi-cloud.md` and `client-ip.md`.
+
+`<host>` stands for the server's public DNS name in every command and file. Commands run as the
+sudo user (`ogkadmin`) unless marked *local* (your workstation, Git Bash). Each numbered step is
+done only after it has been approved.
+
+## Layout
+
+```
+client ──https:443──▶ nginx (Let's Encrypt; X-Forwarded-For overwritten; hashing limits)
+                        └─https──▶ 127.0.0.1:8443  ogk serve (1 worker, user ogk, own loopback TLS)
+                                                     └─ /var/lib/ogk/ogk.sqlite3
+```
+
+| Path | Owner, mode | Contents |
+|---|---|---|
+| `/opt/ogk/releases/<rev>/` | root, 755 | Source archive of one commit, plus its `venv/` |
+| `/opt/ogk/current` | root | Symlink to the running release |
+| `/etc/ogk/` | root:ogk, 750 | `ogk.env` (640) and `tls/` (750) |
+| `/etc/ogk/ogk.env` | root:ogk, 640 | Settings and keys. **Losing it makes every backup unreadable** |
+| `/etc/ogk/tls/upstream.{crt,key}` | root:ogk, 640 | Self-signed loopback certificate for the app |
+| `/etc/nginx/ogk-upstream.crt` | root, 644 | nginx's pinned copy of that certificate (public part only) |
+| `/var/lib/ogk/` | ogk, 700 | SQLite database, WAL files, instance lock |
+| `/var/backups/ogk/` | ogk, 700 | Daily backups, 7 days kept |
+
+The files in `deploy/vps/` are installed as described below:
+
+- `ogk.service`: the app;
+- `nginx-ogk.conf`: the site;
+- `ogk-backup.sh`, `ogk-backup.service`, `ogk-backup.timer`: backups.
+
+## Why nginx re-encrypts to the app
+
+In production the app refuses to start without its own TLS certificate (`OGK_TLS_CERT`,
+`OGK_TLS_KEY`). `ogk serve` also refuses plaintext anywhere except development on loopback
+(Constitution IX). So nginx doesn't forward plain HTTP:
+
+- The app serves TLS on `127.0.0.1:8443` with a self-signed certificate made on the server, for
+  the name `ogk-upstream`.
+- nginx verifies that certificate against a pinned copy (`proxy_ssl_verify on`).
+- Let's Encrypt renewals touch nginx only.
+
+## Client addresses
+
+- nginx **overwrites** `X-Forwarded-For` with the address that connected to it
+  (`proxy_set_header X-Forwarded-For $remote_addr`). A client-supplied value is discarded. nginx
+  also blanks `Forwarded`, `X-Real-IP`, `X-Forwarded-Host`, `X-Forwarded-Port`, `True-Client-IP`
+  and `CF-Connecting-IP`.
+- The app trusts only nginx: `OGK_TRUSTED_PROXIES=127.0.0.1`. `ogk serve` passes that same list
+  to uvicorn, so `FORWARDED_ALLOW_IPS` stays unset. The unit removes it with `UnsetEnvironment`.
+  T268 (a startup guard) is still planned.
+- The app listens on 127.0.0.1 only, so it can't be reached except through nginx (client-ip.md
+  step 4). ufw keeps allowing only 22, 80 and 443.
+
+## Memory budget (512 MiB RAM + 1 GiB swap)
+
+Argon2id stays at the project defaults: 64 MiB memory, 3 passes, parallelism 2
+(`src/ogk/platform/security/passwords.py`). Each sign-in, password change, parent creation or
+temporary-password reset hashes once and needs about 64 MiB while it runs. The app has no limit
+of its own on hashes running at once.
+
+| Item | Measured on a workstation (Windows) | Measured on the droplet (step 4) |
+|---|---|---|
+| App at rest after startup | ~90 MiB | *to be recorded* |
+| Peak during one hash | ~154 MiB | *to be recorded* |
+| Time for one hash | 65 ms | *to be recorded* |
+| OS and nginx at rest | n/a | *to be recorded* |
+
+Limits:
+
+- **nginx**:
+  - at most 3 hashing requests in flight for the whole server, so the worst case is about
+    90 + 3 × 64 ≈ 282 MiB for the app;
+  - 30 requests a minute per address on those routes, with a burst of 30;
+  - excess requests get `503` from nginx.
+- **systemd**: `MemoryHigh=320M` (throttle), `MemoryMax=420M` (hard limit), `MemorySwapMax=256M`,
+  and `Restart=on-failure`. Memory pressure then lands on `ogk`, not on sshd or nginx.
+
+**Decision rule after step 4:** if the measured peak (OS + nginx + app at rest + 3 hashes) leaves
+less than about 100 MiB of the 512 MiB free, resize the droplet to 1 GiB. Don't lower Argon2id.
+
+## Step 1 — survey (read only)
+
+```sh
+ssh -i ~/.ssh/ogk_vps ogkadmin@<host>
+lsb_release -ds; uname -r; nproc
+python3 --version
+free -m; swapon --show; df -h /
+sudo ufw status verbose
+sudo ss -tlnp
+systemctl is-active nginx 2>/dev/null; command -v certbot sqlite3 || true
+```
+
+## Step 2 — packages
+
+```sh
+sudo apt-get update
+sudo apt-get install -y nginx certbot python3-venv sqlite3 openssl
+```
+
+## Step 3 — user and folders
+
+```sh
+sudo useradd --system --home-dir /var/lib/ogk --shell /usr/sbin/nologin ogk
+sudo install -d -m 755 -o root -g root /opt/ogk /opt/ogk/releases
+sudo install -d -m 700 -o ogk  -g ogk  /var/lib/ogk /var/backups/ogk
+sudo install -d -m 750 -o root -g ogk  /etc/ogk /etc/ogk/tls
+```
+
+## Step 4 — install a release, then measure
+
+*Local:* build from a clean checkout of the merged `main` commit:
+
+```sh
+REV=$(git rev-parse --short=12 origin/main)
+W=$(mktemp -d)
+git worktree add --detach "$W" "$REV"
+( cd "$W" \
+  && uv build --wheel --out-dir dist \
+  && uv export --frozen --no-dev --no-emit-project --format requirements-txt -o dist/requirements.txt \
+  && git archive --format=tar.gz -o dist/ogk-src.tar.gz HEAD )
+scp -i ~/.ssh/ogk_vps "$W"/dist/* ogkadmin@<host>:/tmp/
+git worktree remove "$W"
+echo "$REV"
+```
+
+*Server:* use the same `REV` value:
+
+```sh
+REV=<rev>
+R=/opt/ogk/releases/$REV
+sudo install -d -m 755 "$R"
+sudo tar -xzf /tmp/ogk-src.tar.gz -C "$R"
+sudo python3 -m venv "$R/venv"
+sudo "$R/venv/bin/pip" install --no-cache-dir --require-hashes -r /tmp/requirements.txt
+sudo "$R/venv/bin/pip" install --no-cache-dir --no-deps /tmp/ogk-*.whl
+sudo ln -sfn "$R" /opt/ogk/current
+rm -f /tmp/ogk-src.tar.gz /tmp/requirements.txt /tmp/ogk-*.whl
+```
+
+Measure memory and hash time on the droplet, with no keys and no database:
+
+```sh
+free -m
+/opt/ogk/current/venv/bin/python - <<'EOF'
+import resource, time
+from ogk.platform.security.passwords import PasswordHasher
+rss = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+import ogk.main  # the application's imports
+print("after imports, peak MiB:", rss())
+h = PasswordHasher()
+t = time.perf_counter(); h.hash("Measure-Only-1"); dt = time.perf_counter() - t
+print(f"one Argon2id hash: {dt*1000:.0f} ms, peak MiB: {rss()}")
+EOF
+```
+
+Record the numbers in the "Memory budget" table and apply the decision rule **before** step 5.
+After step 7, also record the running service:
+`systemctl show ogk -p MemoryCurrent -p MemoryPeak`.
+
+## Step 5 — keys, settings and the loopback certificate
+
+New keys are generated on this server. Local and staging keys are never reused, and no value is
+printed. The key ids are `vps-k1`; production refuses ids starting with `stg-` or `test-`. The
+values are single-quoted, so systemd passes them through unchanged. The signing key is one line
+with literal `\n`, which the settings accept.
+
+```sh
+sudo /opt/ogk/current/venv/bin/python - <<'EOF'
+import base64, json, os
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+
+path = "/etc/ogk/ogk.env"
+kid = "vps-k1"
+pem = Ed25519PrivateKey.generate().private_bytes(
+    Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()
+).decode().replace("\n", "\\n")
+values = {
+    "OGK_ENV": "production",
+    "OGK_DEPLOYMENT_MODE": "self_hosted",
+    "OGK_DATA_DIR": "/var/lib/ogk",
+    "OGK_BIND_HOST": "127.0.0.1",
+    "OGK_BIND_PORT": "8443",
+    "OGK_TLS_CERT": "/etc/ogk/tls/upstream.crt",
+    "OGK_TLS_KEY": "/etc/ogk/tls/upstream.key",
+    "OGK_TRUSTED_PROXIES": "127.0.0.1",
+    "OGK_WORKERS": "1",
+    "OGK_EXPOSE_DOCS": "false",
+    "OGK_LOG_LEVEL": "INFO",
+    "OGK_DATA_KEYS": json.dumps({kid: base64.b64encode(os.urandom(32)).decode()}),
+    "OGK_ACTIVE_DATA_KEY_ID": kid,
+    "OGK_INDEX_KEY": base64.b64encode(os.urandom(32)).decode(),
+    "OGK_POLICY_SIGNING_KEY": pem,
+    "OGK_POLICY_SIGNING_KEY_ID": kid,
+}
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)  # never overwrites
+with os.fdopen(fd, "w") as out:
+    out.writelines(f"{k}='{v}'\n" for k, v in values.items())
+print("wrote", path, "with", len(values), "settings (values not shown)")
+EOF
+sudo chown root:ogk /etc/ogk/ogk.env
+
+sudo openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 825 \
+  -subj "/CN=ogk-upstream" -addext "subjectAltName=DNS:ogk-upstream" \
+  -keyout /etc/ogk/tls/upstream.key -out /etc/ogk/tls/upstream.crt
+sudo chown root:ogk /etc/ogk/tls/upstream.key /etc/ogk/tls/upstream.crt
+sudo chmod 640 /etc/ogk/tls/upstream.key /etc/ogk/tls/upstream.crt
+sudo install -m 644 /etc/ogk/tls/upstream.crt /etc/nginx/ogk-upstream.crt
+sudo ls -l /etc/ogk /etc/ogk/tls
+```
+
+**Offline copy of the keys.**
+- The operator copies `/etc/ogk/ogk.env` to offline storage right after this step, and again
+  after any key change.
+- The database stores e-mails, names and addresses encrypted, and looks e-mails up through a keyed
+  index. **Without this file, the database and every backup are unreadable.** No recovery is
+  possible.
+- The copy is a secret: never commit it, paste it, or put it beside the backups.
+
+The loopback certificate lasts 825 days. Renewing it means repeating the `openssl` command, the
+`install` to nginx, and then `systemctl restart ogk` and `systemctl reload nginx`.
+
+## Step 6 — migrations (0001 → 0002)
+
+Production startup doesn't migrate; Alembic runs once per release, as `ogk`, with the service's
+settings:
+
+```sh
+sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk \
+  -p EnvironmentFile=/etc/ogk/ogk.env -p WorkingDirectory=/opt/ogk/current \
+  /opt/ogk/current/venv/bin/alembic upgrade head
+sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk \
+  -p EnvironmentFile=/etc/ogk/ogk.env -p WorkingDirectory=/opt/ogk/current \
+  /opt/ogk/current/venv/bin/alembic current      # expect: 0002 (head)
+sudo ls -l /var/lib/ogk                           # files owned by ogk, directory mode 700
+```
+
+## Step 7 — the service
+
+```sh
+sudo install -m 644 /opt/ogk/current/deploy/vps/ogk.service /etc/systemd/system/ogk.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now ogk
+systemctl status ogk --no-pager
+sudo ss -tlnp | grep 8443                          # 127.0.0.1:8443 only
+curl -s --cacert /etc/nginx/ogk-upstream.crt --resolve ogk-upstream:8443:127.0.0.1 \
+  https://ogk-upstream:8443/api/v1/health/ready    # {"status":"ok"}
+journalctl -u ogk -n 20 --no-pager
+systemctl show ogk -p MemoryCurrent -p MemoryPeak
+```
+
+## Step 8 — nginx and Let's Encrypt
+
+The stock default site answers ACME challenges from `/var/www/html` for the first certificate.
+Our site then replaces it and serves the same folder for renewals.
+
+```sh
+curl -sI http://<host>/ | head -1                  # the default site answers on port 80
+sudo certbot certonly --webroot -w /var/www/html -d <host> \
+  --agree-tos --no-eff-email -m <operator-email> \
+  --deploy-hook "systemctl reload nginx"
+HOST=...   # the real public name; the file in the repo keeps the literal placeholder <host>
+sed "s/<host>/$HOST/g" /opt/ogk/current/deploy/vps/nginx-ogk.conf \
+  | sudo tee /etc/nginx/sites-available/ogk >/dev/null
+sudo rm /etc/nginx/sites-enabled/default
+sudo ln -s /etc/nginx/sites-available/ogk /etc/nginx/sites-enabled/ogk
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot renew --dry-run
+```
+
+Checks from your workstation:
+
+```sh
+curl -sI http://<host>/api/v1/health/live | head -3      # 301 to https://<host>/...
+curl -s https://<host>/api/v1/health/ready               # {"status":"ok"}
+curl -sI https://<host>/api/v1/health/ready | grep -i strict-transport
+curl -s -o /dev/null -w '%{http_code}\n' https://<host>/api/v1/docs   # 404 (docs off)
+```
+
+## Step 9 — the first administrator
+
+The operator runs this in their own terminal. `--pty` gives the password prompt a terminal; the
+password is never an argument.
+
+```sh
+ssh -t -i ~/.ssh/ogk_vps ogkadmin@<host> \
+  sudo systemd-run --quiet --wait --pty --uid=ogk --gid=ogk \
+    -p EnvironmentFile=/etc/ogk/ogk.env -p WorkingDirectory=/var/lib/ogk \
+    /opt/ogk/current/venv/bin/ogk admin create --email <admin-email> --display-name Operator
+```
+
+## Step 10 — backups
+
+```sh
+sudo install -m 755 /opt/ogk/current/deploy/vps/ogk-backup.sh /usr/local/sbin/ogk-backup
+sudo install -m 644 /opt/ogk/current/deploy/vps/ogk-backup.service /etc/systemd/system/
+sudo install -m 644 /opt/ogk/current/deploy/vps/ogk-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now ogk-backup.timer
+sudo systemctl start ogk-backup.service            # one run now
+journalctl -u ogk-backup -n 5 --no-pager            # "ogk-backup: wrote ogk-<UTC stamp>.sqlite3"
+sudo ls -l /var/backups/ogk
+systemctl list-timers ogk-backup.timer --no-pager
+```
+
+What the backups do:
+- `sqlite3 .backup` uses SQLite's online backup, which is safe while the app writes (WAL mode).
+- Each copy is checked with `PRAGMA integrity_check` before it is kept.
+- Copies older than 7 days are deleted.
+
+Limits:
+- **Same disk.** The copies are on the server's own disk, so they don't survive losing the
+  droplet. Off-host copies are out of scope here.
+- **Keys needed.** The copies are unreadable without `/etc/ogk/ogk.env` (step 5).
+- **Restore.** Stop `ogk`, copy a backup over `/var/lib/ogk/ogk.sqlite3` (owner `ogk`, mode 600),
+  remove any `-wal`/`-shm` files, and start `ogk`. This is fine for US1 data only. Once US8
+  deletions exist, a restore must use `ogk backup restore`, which replays deletions (quickstart
+  Q19).
+
+## Step 11 — smoke test (synthetic data only)
+
+`scripts/vps_smoke_us1.py` uses the standard library only.
+- It creates accounts under `@example.test` only.
+- It prints PASS/FAIL lines without tokens, passwords, e-mail or client addresses, and shows the
+  host as `<host>`.
+- The operator runs it and types the admin password at its prompt; the password isn't stored.
+- State between parts (test-account passwords and one session) is kept in
+  `~/.ogk-vps-smoke.json`. Delete it afterwards.
+
+The waits are real time, because the server's clock can't be faked:
+
+| When | Command (*local* unless noted) | Checks |
+|---|---|---|
+| T | `python scripts/vps_smoke_us1.py part1 --base https://<host> --admin-email <admin-email> --evidence docs/evidence/vps-us1.txt` | Q1: temporary password gives 403 until changed; each parent sees only their own child; the other parent's child is 404. CSRF: a write without the token is 403 and creates nothing. Q2: 5 failures lock; the correct password then gets 401, identical to an unknown e-mail, with no `Retry-After` |
+| T + 31 min | `python scripts/vps_smoke_us1.py part2 --evidence docs/evidence/vps-us1.txt` | Idle session: `401 SESSION_EXPIRED`, then `401 UNAUTHENTICATED`. Q2: the lock has ended; 4 new failures don't lock |
+| T + 46 min | `python scripts/vps_smoke_us1.py part3 --evidence docs/evidence/vps-us1.txt` | client-ip.md step 5: 20 attempts, each with a different forged `X-Forwarded-For`, then the 21st is `429 RATE_LIMITED`, so forged headers are ignored |
+| within 15 min of part3 | *On the server:* `python3 /opt/ogk/current/scripts/vps_smoke_us1.py second-client --base https://<host>` | A second machine (the server's own public address, through nginx) is not rate limited. Paste its output into the evidence file |
+
+Afterwards, on the server, check the journal for errors and the service's memory peak:
+
+```sh
+journalctl -u ogk --since "1 hour ago" --no-pager | grep -c '"level": *"\(ERROR\|CRITICAL\)"'
+systemctl show ogk -p MemoryPeak
+```
+
+Record both at the end of `docs/evidence/vps-us1.txt`, with the release commit.
+
+## Updating to a new release
+
+1. Repeat step 4 into a new `/opt/ogk/releases/<rev>`, without switching `current` yet.
+2. Run `sudo systemctl start ogk-backup.service`.
+3. Stop the app (`sudo systemctl stop ogk`), switch the link
+   (`sudo ln -sfn /opt/ogk/releases/<rev> /opt/ogk/current`), and run step 6.
+4. Start it again: `sudo systemctl start ogk`.
+5. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
+   restore the backup taken in item 2.
+
+## Not covered
+
+- Off-host backups.
+- Monitoring and alerting.
+- Unattended upgrades.
+- SSH hardening.
+- WebSocket proxying for later stories: nginx would need `Upgrade` handling.
+- Raising HSTS beyond one day.

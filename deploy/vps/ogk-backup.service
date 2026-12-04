@@ -1,0 +1,20 @@
+# Daily SQLite backup (docs/deployment/vps.md). Install as /etc/systemd/system/ogk-backup.service.
+[Unit]
+Description=OpenGuard Kids SQLite backup
+After=ogk.service
+
+[Service]
+Type=oneshot
+User=ogk
+Group=ogk
+ExecStart=/usr/local/sbin/ogk-backup
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The online backup reads the database and writes its WAL index; copies go to /var/backups/ogk.
+ReadWritePaths=/var/lib/ogk /var/backups/ogk
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+CapabilityBoundingSet=
