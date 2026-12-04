@@ -8,6 +8,10 @@ readiness: see the production blockers in `fastapi-cloud.md` and `client-ip.md`.
 sudo user (`ogkadmin`) unless marked *local* (your workstation, Git Bash). Each numbered step is
 done only after it has been approved.
 
+For the setup only, `ogkadmin` has password-free sudo through `/etc/sudoers.d/90-ogk-setup`, which
+the operator creates and checks with `visudo -c`. Step 12 removes it, so sudo asks for a password
+again.
+
 ## Layout
 
 ```
@@ -56,7 +60,7 @@ In production the app refuses to start without its own TLS certificate (`OGK_TLS
 - The app listens on 127.0.0.1 only, so it can't be reached except through nginx (client-ip.md
   step 4). ufw keeps allowing only 22, 80 and 443.
 
-## Memory budget (512 MiB RAM + 1 GiB swap)
+## Memory budget (1 GiB RAM + 1 GiB swap)
 
 Argon2id stays at the project defaults: 64 MiB memory, 3 passes, parallelism 2
 (`src/ogk/platform/security/passwords.py`). Each sign-in, password change, parent creation or
@@ -69,6 +73,18 @@ of its own on hashes running at once.
 | Peak during one hash | ~154 MiB | *to be recorded* |
 | Time for one hash | 65 ms | *to be recorded* |
 | OS and nginx at rest | n/a | *to be recorded* |
+
+Droplet history, from `free -m`:
+
+| When | RAM total | Available | Swap |
+|---|---|---|---|
+| Step 1, 512 MiB plan | 458 MiB | 260 MiB, before nginx and the app | 1023 MiB, 5 MiB used |
+| After resizing to 1 GiB (CPU and RAM only) | 961 MiB | 658 MiB | 1023 MiB, 0 used |
+| After step 2 (nginx running; fwupd and multipathd off) | 961 MiB | 684 MiB | 1023 MiB, 0 used |
+
+On 512 MiB, the forecast was the app at rest (~90 MiB) plus 3 hashes (3 × 64 MiB), about
+282 MiB. That was more than the 260 MiB available, so the droplet was resized to 1 GiB rather
+than lowering Argon2id. Swap stays at 1 GiB.
 
 Limits:
 
@@ -84,8 +100,9 @@ Limits:
 - **systemd**: `MemoryHigh=320M` (throttle), `MemoryMax=420M` (hard limit), `MemorySwapMax=256M`,
   and `Restart=on-failure`. Memory pressure then lands on `ogk`, not on sshd or nginx.
 
-**Decision rule after step 4:** if the measured peak (OS + nginx + app at rest + 3 hashes) leaves
-less than about 100 MiB of the 512 MiB free, resize the droplet to 1 GiB. Don't lower Argon2id.
+**Decision rule after step 4:** the measured peak (OS + nginx + app at rest + 3 hashes) must leave
+at least about 100 MiB of RAM free. If it doesn't, stop and report: resize again rather than
+lowering Argon2id.
 
 ## Step 1 — survey (read only)
 
@@ -102,9 +119,30 @@ systemctl is-active nginx 2>/dev/null; command -v certbot sqlite3 || true
 ## Step 2 — packages
 
 ```sh
-sudo apt-get update
-sudo apt-get install -y nginx certbot python3-venv sqlite3 openssl
+export DEBIAN_FRONTEND=noninteractive
+sudo -E apt-get -o DPkg::Lock::Timeout=300 update
+sudo -E apt-get -o DPkg::Lock::Timeout=300 install -y nginx certbot python3-venv sqlite3 openssl
+nginx -v; certbot --version; sqlite3 --version; python3 -c "import ensurepip"
 ```
+
+Installing nginx starts it with the stock default site on port 80. Step 8 uses that site for the
+first certificate and then replaces it. The package also enables `certbot.timer` for renewals.
+
+Disable services a droplet doesn't need, to save about 60 MiB:
+
+- `fwupd`, the firmware updater. It is started on demand, so it is masked, not just disabled.
+- `multipathd`, for multipath storage. The droplet's disks are plain virtio.
+
+```sh
+sudo systemctl disable --now fwupd-refresh.timer multipathd.socket multipathd.service
+sudo systemctl stop fwupd.service
+sudo systemctl mask fwupd.service
+systemctl is-enabled fwupd.service fwupd-refresh.timer multipathd.service multipathd.socket
+# expect: masked disabled disabled disabled
+```
+
+Undo with `sudo systemctl unmask fwupd.service`, then `sudo systemctl enable --now` for the other
+three units.
 
 ## Step 3 — user and folders
 
@@ -353,6 +391,20 @@ systemctl show ogk -p MemoryPeak
 ```
 
 Record both at the end of `docs/evidence/vps-us1.txt`, with the release commit.
+
+## Step 12 — end password-free sudo
+
+Done last, after step 11:
+
+```sh
+sudo rm /etc/sudoers.d/90-ogk-setup
+sudo visudo -c                     # every remaining file: parsed OK
+sudo -k                            # forget the cached sudo login
+sudo -n true                       # expect: "sudo: a password is required"
+```
+
+Keep the SSH session open until a fresh login confirms that `sudo` asks for the password and
+accepts it. That way a mistake can't lock the operator out.
 
 ## Updating to a new release
 
