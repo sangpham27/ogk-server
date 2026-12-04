@@ -8,6 +8,10 @@ readiness: see the production blockers in `fastapi-cloud.md` and `client-ip.md`.
 sudo user (`ogkadmin`) unless marked *local* (your workstation, Git Bash). Each numbered step is
 done only after it has been approved.
 
+For the setup only, `ogkadmin` has password-free sudo through `/etc/sudoers.d/90-ogk-setup`, which
+the operator creates and checks with `visudo -c`. Step 12 removes it, so sudo asks for a password
+again.
+
 ## Layout
 
 ```
@@ -56,36 +60,66 @@ In production the app refuses to start without its own TLS certificate (`OGK_TLS
 - The app listens on 127.0.0.1 only, so it can't be reached except through nginx (client-ip.md
   step 4). ufw keeps allowing only 22, 80 and 443.
 
-## Memory budget (512 MiB RAM + 1 GiB swap)
+## Memory budget (1 GiB RAM + 1 GiB swap)
 
 Argon2id stays at the project defaults: 64 MiB memory, 3 passes, parallelism 2
 (`src/ogk/platform/security/passwords.py`). Each sign-in, password change, parent creation or
 temporary-password reset hashes once and needs about 64 MiB while it runs. The app has no limit
 of its own on hashes running at once.
 
-| Item | Measured on a workstation (Windows) | Measured on the droplet (step 4) |
+| Item | Workstation (Windows) | Droplet, step 4 (2026-12-04; 1 vCPU, 1 GiB, Python 3.12.3) |
 |---|---|---|
-| App at rest after startup | ~90 MiB | *to be recorded* |
-| Peak during one hash | ~154 MiB | *to be recorded* |
-| Time for one hash | 65 ms | *to be recorded* |
-| OS and nginx at rest | n/a | *to be recorded* |
+| App at rest after startup | ~90 MiB | 94 MiB RSS (152 MiB peak during startup) |
+| One hash (sign-in): time | 65 ms | 0.34–0.36 s |
+| One hash: app peak | ~154 MiB | 159 MiB, back to 95 MiB afterwards |
+| Three hashes at once: time | n/a | 1.19–1.34 s for all three (one CPU shared) |
+| Three hashes at once: app peak | n/a | 287 MiB in each of 3 rounds |
+| Three hashes at once: lowest available (`free -m`, every 50 ms) | n/a | 405–407 MiB |
+| Swap during the test | n/a | none: 0 MiB used, 0 pages swapped out |
+| System before the test (OS and nginx) | n/a | 333 MiB used, 627 MiB available |
+
+How step 4 measured:
+- The release's own `ogk serve` ran as `ogk`, in development mode on loopback, with a private
+  `/tmp`.
+- Keys, database and one test account were throwaway and were deleted with the run.
+- Each hash is a real sign-in.
+- The app's figures come from `/proc/<pid>/status` (`VmRSS`, `VmHWM`). The memory peak that
+  `systemd-run` reported for the unit (about 1 MiB) is not plausible and is not used.
+
+Droplet history, from `free -m`:
+
+| When | RAM total | Available | Swap |
+|---|---|---|---|
+| Step 1, 512 MiB plan | 458 MiB | 260 MiB, before nginx and the app | 1023 MiB, 5 MiB used |
+| After resizing to 1 GiB (CPU and RAM only) | 961 MiB | 658 MiB | 1023 MiB, 0 used |
+| After step 2 (nginx running; fwupd and multipathd off) | 961 MiB | 684 MiB | 1023 MiB, 0 used |
+
+On 512 MiB, the forecast was the app at rest (~90 MiB) plus 3 hashes (3 × 64 MiB), about
+282 MiB. That was more than the 260 MiB available, so the droplet was resized to 1 GiB rather
+than lowering Argon2id. Swap stays at 1 GiB. On 1 GiB, step 4 left at least 405 MiB available
+with three hashes running, well above the 100 MiB rule.
 
 Limits:
 
 - **nginx**:
   - at most 3 hashing requests in flight for the whole server, so the worst case is about
-    90 + 3 × 64 ≈ 282 MiB for the app;
+    94 + 3 × 64 ≈ 287 MiB for the app, as measured in step 4;
   - 30 requests a minute per address on those routes, with a burst of 30;
   - excess requests get `429 RATE_LIMITED` from nginx, with `Retry-After: 60`, an
     `X-Request-ID` header, and the contract's `ErrorResponse` body. The message is
     `Too many requests at the proxy. Retry later.`, which differs from the app's own
     `Too many requests. Retry later.`, so the two limits can be told apart. nginx never answers
     these with `503`, because in the contract `503` means `CLIENT_ADDRESS_UNAVAILABLE`.
-- **systemd**: `MemoryHigh=320M` (throttle), `MemoryMax=420M` (hard limit), `MemorySwapMax=256M`,
-  and `Restart=on-failure`. Memory pressure then lands on `ogk`, not on sshd or nginx.
+- **systemd**: `MemoryHigh=450M` (throttle), `MemoryMax=600M` (hard limit), `MemorySwapMax=256M`,
+  and `Restart=on-failure`.
+  - The limits leave about 160 MiB above the measured 287 MiB peak, for later stories.
+  - They stay below the ~680 MiB available on the 1 GiB droplet, so sshd and nginx keep room.
+  - Memory pressure lands on `ogk`, not on sshd or nginx.
+  - Step 7 cross-checks with `systemctl show ogk -p MemoryCurrent -p MemoryPeak`.
 
-**Decision rule after step 4:** if the measured peak (OS + nginx + app at rest + 3 hashes) leaves
-less than about 100 MiB of the 512 MiB free, resize the droplet to 1 GiB. Don't lower Argon2id.
+**Decision rule after step 4:** the measured peak (OS + nginx + app at rest + 3 hashes) must leave
+at least about 100 MiB of RAM free. If it doesn't, stop and report: resize again rather than
+lowering Argon2id.
 
 ## Step 1 — survey (read only)
 
@@ -102,9 +136,30 @@ systemctl is-active nginx 2>/dev/null; command -v certbot sqlite3 || true
 ## Step 2 — packages
 
 ```sh
-sudo apt-get update
-sudo apt-get install -y nginx certbot python3-venv sqlite3 openssl
+export DEBIAN_FRONTEND=noninteractive
+sudo -E apt-get -o DPkg::Lock::Timeout=300 update
+sudo -E apt-get -o DPkg::Lock::Timeout=300 install -y nginx certbot python3-venv sqlite3 openssl
+nginx -v; certbot --version; sqlite3 --version; python3 -c "import ensurepip"
 ```
+
+Installing nginx starts it with the stock default site on port 80. Step 8 uses that site for the
+first certificate and then replaces it. The package also enables `certbot.timer` for renewals.
+
+Disable services a droplet doesn't need, to save about 60 MiB:
+
+- `fwupd`, the firmware updater. It is started on demand, so it is masked, not just disabled.
+- `multipathd`, for multipath storage. The droplet's disks are plain virtio.
+
+```sh
+sudo systemctl disable --now fwupd-refresh.timer multipathd.socket multipathd.service
+sudo systemctl stop fwupd.service
+sudo systemctl mask fwupd.service
+systemctl is-enabled fwupd.service fwupd-refresh.timer multipathd.service multipathd.socket
+# expect: masked disabled disabled disabled
+```
+
+Undo with `sudo systemctl unmask fwupd.service`, then `sudo systemctl enable --now` for the other
+three units.
 
 ## Step 3 — user and folders
 
@@ -171,7 +226,10 @@ After step 7, also record the running service:
 New keys are generated on this server. Local and staging keys are never reused, and no value is
 printed. The key ids are `vps-k1`; production refuses ids starting with `stg-` or `test-`. The
 values are single-quoted, so systemd passes them through unchanged. The signing key is one line
-with literal `\n`, which the settings accept.
+with literal `\n`, which the settings accept. The script refuses to write any value that spans
+lines. Never list this file with a command that prints whole lines: a multi-line key would be
+printed. If a secret is ever printed, replace the file before anything uses it (`shred -u`, then
+run this step again).
 
 ```sh
 sudo /opt/ogk/current/venv/bin/python - <<'EOF'
@@ -183,7 +241,7 @@ path = "/etc/ogk/ogk.env"
 kid = "vps-k1"
 pem = Ed25519PrivateKey.generate().private_bytes(
     Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()
-).decode().replace("\n", "\\n")
+).decode().replace(chr(10), chr(92) + "n")  # one line, with a literal backslash-n
 values = {
     "OGK_ENV": "production",
     "OGK_DEPLOYMENT_MODE": "self_hosted",
@@ -202,12 +260,18 @@ values = {
     "OGK_POLICY_SIGNING_KEY": pem,
     "OGK_POLICY_SIGNING_KEY_ID": kid,
 }
+for name, value in values.items():  # a multi-line value would leak in any line-based listing
+    if chr(10) in value or "'" in value:
+        raise SystemExit(f"{name} is not a single quoted line; nothing written")
 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)  # never overwrites
 with os.fdopen(fd, "w") as out:
     out.writelines(f"{k}='{v}'\n" for k, v in values.items())
 print("wrote", path, "with", len(values), "settings (values not shown)")
 EOF
 sudo chown root:ogk /etc/ogk/ogk.env
+# Shape check, printing names and ids only: every line must start with OGK_.
+sudo awk -F= '{print $1}' /etc/ogk/ogk.env | grep -vc '^OGK_' || true   # expect 0
+sudo grep -E '^OGK_(ACTIVE_DATA_KEY_ID|POLICY_SIGNING_KEY_ID)=' /etc/ogk/ogk.env
 
 sudo openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 825 \
   -subj "/CN=ogk-upstream" -addext "subjectAltName=DNS:ogk-upstream" \
@@ -246,6 +310,12 @@ sudo ls -l /var/lib/ogk                           # files owned by ogk, director
 
 ## Step 7 — the service
 
+The unit runs with `WorkingDirectory=/opt/ogk/current`, because the app finds `migrations/` in its
+working directory, and readiness compares the database with the newest migration there. From any
+other folder, `/api/v1/health/ready` answers `503 unavailable` even though the database is at the
+head. The folder is read-only to `ogk` and has no `.env`, and the app writes only under
+`OGK_DATA_DIR`. Task T282 will resolve the migrations from the installed package instead.
+
 ```sh
 sudo install -m 644 /opt/ogk/current/deploy/vps/ogk.service /etc/systemd/system/ogk.service
 sudo systemctl daemon-reload
@@ -263,27 +333,46 @@ systemctl show ogk -p MemoryCurrent -p MemoryPeak
 The stock default site answers ACME challenges from `/var/www/html` for the first certificate.
 Our site then replaces it and serves the same folder for renewals.
 
+The Let's Encrypt account is registered without an e-mail address
+(`--register-unsafely-without-email`); Let's Encrypt no longer sends expiry e-mails anyway.
+
+**Renewal depends only on certbot's own systemd timer** (`certbot.timer`, enabled when the package
+is installed, runs twice a day). certbot renews a certificate within 30 days of expiry, and the
+`--deploy-hook` saved in `/etc/letsencrypt/renewal/<host>.conf` reloads nginx afterwards. Nobody
+is notified if renewal fails. Check the timer and run `certbot renew --dry-run` after any change to
+the site or the firewall.
+
 ```sh
-curl -sI http://<host>/ | head -1                  # the default site answers on port 80
-sudo certbot certonly --webroot -w /var/www/html -d <host> \
-  --agree-tos --no-eff-email -m <operator-email> \
-  --deploy-hook "systemctl reload nginx"
-HOST=...   # the real public name; the file in the repo keeps the literal placeholder <host>
-sed "s/<host>/$HOST/g" /opt/ogk/current/deploy/vps/nginx-ogk.conf \
-  | sudo tee /etc/nginx/sites-available/ogk >/dev/null
+HOST=...   # the real public name; the files in the repo keep the literal placeholder <host>
+curl -sI "http://$HOST/" | head -1                 # the default site answers on port 80
+sudo certbot certonly --webroot -w /var/www/html -d "$HOST"   --agree-tos --no-eff-email --register-unsafely-without-email --non-interactive   --deploy-hook "systemctl reload nginx"
+sed "s/<host>/$HOST/g" /opt/ogk/current/deploy/vps/nginx-ogk.conf   | sudo tee /etc/nginx/sites-available/ogk >/dev/null
 sudo rm /etc/nginx/sites-enabled/default
 sudo ln -s /etc/nginx/sites-available/ogk /etc/nginx/sites-enabled/ogk
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot renew --dry-run
+sudo nginx -t && sudo systemctl reload nginx        # never reload without a passing nginx -t
+```
+
+Checks on the server:
+
+```sh
+sudo certbot renew --dry-run --no-random-sleep-on-renew   # renewal works through our site's webroot
+systemctl list-timers certbot.timer --no-pager      # the timer that renews
+sudo grep -E '^(renew_hook|authenticator|webroot_path)' /etc/letsencrypt/renewal/$HOST.conf
 ```
 
 Checks from your workstation:
 
 ```sh
-curl -sI http://<host>/api/v1/health/live | head -3      # 301 to https://<host>/...
-curl -s https://<host>/api/v1/health/ready               # {"status":"ok"}
-curl -sI https://<host>/api/v1/health/ready | grep -i strict-transport
-curl -s -o /dev/null -w '%{http_code}\n' https://<host>/api/v1/docs   # 404 (docs off)
+curl -sI http://<host>/api/v1/health/live | head -3          # 301 to https://<host>/...
+curl -s https://<host>/api/v1/health/live                    # {"status":"ok"}
+curl -s https://<host>/api/v1/health/ready                   # {"status":"ok"}
+curl -s -D - -o /dev/null https://<host>/api/v1/health/ready | grep -i strict-transport   # GET: HEAD is 405
+curl -s -o /dev/null -w '%{http_code}
+' https://<host>/api/v1/docs   # 404 (docs off)
+# SECLEVEL=0 lets the local OpenSSL offer TLS 1.0/1.1 at all, so a refusal comes from the server
+for v in tls1 tls1_1; do openssl s_client -connect <host>:443 -servername <host> -$v -cipher 'DEFAULT:@SECLEVEL=0' </dev/null >/dev/null 2>&1   && echo "$v ACCEPTED (wrong)" || echo "$v refused"; done
+for v in tls1_2 tls1_3; do openssl s_client -connect <host>:443 -servername <host> -$v </dev/null >/dev/null 2>&1   && echo "$v accepted" || echo "$v REFUSED (wrong)"; done
+curl -s --max-time 5 -o /dev/null https://<host>:8443/ && echo "8443 REACHABLE (wrong)" || echo "8443 not reachable"
 ```
 
 ## Step 9 — the first administrator
@@ -353,6 +442,20 @@ systemctl show ogk -p MemoryPeak
 ```
 
 Record both at the end of `docs/evidence/vps-us1.txt`, with the release commit.
+
+## Step 12 — end password-free sudo
+
+Done last, after step 11:
+
+```sh
+sudo rm /etc/sudoers.d/90-ogk-setup
+sudo visudo -c                     # every remaining file: parsed OK
+sudo -k                            # forget the cached sudo login
+sudo -n true                       # expect: "sudo: a password is required"
+```
+
+Keep the SSH session open until a fresh login confirms that `sudo` asks for the password and
+accepts it. That way a mistake can't lock the operator out.
 
 ## Updating to a new release
 
