@@ -67,12 +67,24 @@ Argon2id stays at the project defaults: 64 MiB memory, 3 passes, parallelism 2
 temporary-password reset hashes once and needs about 64 MiB while it runs. The app has no limit
 of its own on hashes running at once.
 
-| Item | Measured on a workstation (Windows) | Measured on the droplet (step 4) |
+| Item | Workstation (Windows) | Droplet, step 4 (2026-12-04; 1 vCPU, 1 GiB, Python 3.12.3) |
 |---|---|---|
-| App at rest after startup | ~90 MiB | *to be recorded* |
-| Peak during one hash | ~154 MiB | *to be recorded* |
-| Time for one hash | 65 ms | *to be recorded* |
-| OS and nginx at rest | n/a | *to be recorded* |
+| App at rest after startup | ~90 MiB | 94 MiB RSS (152 MiB peak during startup) |
+| One hash (sign-in): time | 65 ms | 0.34–0.36 s |
+| One hash: app peak | ~154 MiB | 159 MiB, back to 95 MiB afterwards |
+| Three hashes at once: time | n/a | 1.19–1.34 s for all three (one CPU shared) |
+| Three hashes at once: app peak | n/a | 287 MiB in each of 3 rounds |
+| Three hashes at once: lowest available (`free -m`, every 50 ms) | n/a | 405–407 MiB |
+| Swap during the test | n/a | none: 0 MiB used, 0 pages swapped out |
+| System before the test (OS and nginx) | n/a | 333 MiB used, 627 MiB available |
+
+How step 4 measured:
+- The release's own `ogk serve` ran as `ogk`, in development mode on loopback, with a private
+  `/tmp`.
+- Keys, database and one test account were throwaway and were deleted with the run.
+- Each hash is a real sign-in.
+- The app's figures come from `/proc/<pid>/status` (`VmRSS`, `VmHWM`). The memory peak that
+  `systemd-run` reported for the unit (about 1 MiB) is not plausible and is not used.
 
 Droplet history, from `free -m`:
 
@@ -84,21 +96,26 @@ Droplet history, from `free -m`:
 
 On 512 MiB, the forecast was the app at rest (~90 MiB) plus 3 hashes (3 × 64 MiB), about
 282 MiB. That was more than the 260 MiB available, so the droplet was resized to 1 GiB rather
-than lowering Argon2id. Swap stays at 1 GiB.
+than lowering Argon2id. Swap stays at 1 GiB. On 1 GiB, step 4 left at least 405 MiB available
+with three hashes running, well above the 100 MiB rule.
 
 Limits:
 
 - **nginx**:
   - at most 3 hashing requests in flight for the whole server, so the worst case is about
-    90 + 3 × 64 ≈ 282 MiB for the app;
+    94 + 3 × 64 ≈ 287 MiB for the app, as measured in step 4;
   - 30 requests a minute per address on those routes, with a burst of 30;
   - excess requests get `429 RATE_LIMITED` from nginx, with `Retry-After: 60`, an
     `X-Request-ID` header, and the contract's `ErrorResponse` body. The message is
     `Too many requests at the proxy. Retry later.`, which differs from the app's own
     `Too many requests. Retry later.`, so the two limits can be told apart. nginx never answers
     these with `503`, because in the contract `503` means `CLIENT_ADDRESS_UNAVAILABLE`.
-- **systemd**: `MemoryHigh=320M` (throttle), `MemoryMax=420M` (hard limit), `MemorySwapMax=256M`,
-  and `Restart=on-failure`. Memory pressure then lands on `ogk`, not on sshd or nginx.
+- **systemd**: `MemoryHigh=450M` (throttle), `MemoryMax=600M` (hard limit), `MemorySwapMax=256M`,
+  and `Restart=on-failure`.
+  - The limits leave about 160 MiB above the measured 287 MiB peak, for later stories.
+  - They stay below the ~680 MiB available on the 1 GiB droplet, so sshd and nginx keep room.
+  - Memory pressure lands on `ogk`, not on sshd or nginx.
+  - Step 7 cross-checks with `systemctl show ogk -p MemoryCurrent -p MemoryPeak`.
 
 **Decision rule after step 4:** the measured peak (OS + nginx + app at rest + 3 hashes) must leave
 at least about 100 MiB of RAM free. If it doesn't, stop and report: resize again rather than

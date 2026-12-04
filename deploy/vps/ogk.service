@@ -28,10 +28,11 @@ RestartSec=5
 RestartPreventExitStatus=78
 TimeoutStopSec=20
 
-# Memory (vps.md "Memory budget"): about 90 MiB at rest plus 64 MiB per Argon2id hash, with
-# nginx allowing at most 3 hashing requests at once. Confirmed against step-4 measurements.
-MemoryHigh=320M
-MemoryMax=420M
+# Memory (vps.md "Memory budget"): measured in step 4 at 94 MiB at rest and 287 MiB peak with
+# the 3 concurrent Argon2id hashes nginx allows. The limits leave room for later stories while
+# staying below the ~680 MiB the 1 GiB droplet has available, so sshd and nginx keep memory.
+MemoryHigh=450M
+MemoryMax=600M
 MemorySwapMax=256M
 
 # Hardening
