@@ -1,0 +1,61 @@
+# OpenGuard Kids backend on a single VPS (docs/deployment/vps.md).
+# Install as /etc/systemd/system/ogk.service.
+#
+# One process, one uvicorn worker (ADR-0002). The app terminates TLS itself on 127.0.0.1:8443
+# with a self-signed loopback certificate; nginx is the only client and pins that certificate.
+
+[Unit]
+Description=OpenGuard Kids backend (ogk serve, single worker)
+Documentation=file:///opt/ogk/current/docs/deployment/vps.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ogk
+Group=ogk
+EnvironmentFile=/etc/ogk/ogk.env
+# Uvicorn must never trust forwarded headers by itself: `ogk serve` passes OGK_TRUSTED_PROXIES
+# to it. Worker-count variables other than 1 are refused at startup (exit 78).
+UnsetEnvironment=FORWARDED_ALLOW_IPS WEB_CONCURRENCY
+# No .env file lives here, so only /etc/ogk/ogk.env configures the service.
+WorkingDirectory=/var/lib/ogk
+ExecStart=/opt/ogk/current/venv/bin/ogk serve --workers 1
+
+Restart=on-failure
+RestartSec=5
+# Exit 78 is a configuration refusal: restarting cannot fix it.
+RestartPreventExitStatus=78
+TimeoutStopSec=20
+
+# Memory (vps.md "Memory budget"): about 90 MiB at rest plus 64 MiB per Argon2id hash, with
+# nginx allowing at most 3 hashing requests at once. Confirmed against step-4 measurements.
+MemoryHigh=320M
+MemoryMax=420M
+MemorySwapMax=256M
+
+# Hardening
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ogk
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

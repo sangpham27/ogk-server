@@ -1,0 +1,12 @@
+# Runs ogk-backup.service once a day (docs/deployment/vps.md).
+# Install as /etc/systemd/system/ogk-backup.timer.
+[Unit]
+Description=Daily OpenGuard Kids SQLite backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
