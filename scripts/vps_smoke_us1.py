@@ -11,8 +11,12 @@ Parts, run in this order (the waits are real time; the server's clock cannot be 
                  counter was reset (4 failures do not lock).
   part3          >= 15 min after part2: client-ip.md step 5 with forged X-Forwarded-For values,
                  then nginx's own hashing-route limit (429 RATE_LIMITED, proxy message).
+                 Then run scripts/vps_ip_census.py on the server: no forged address recorded.
   second-client  Run on a second machine (the server itself works) within 15 min of part3:
                  one attempt from a different address is not rate limited.
+
+Each part sends all its requests over one kept-alive connection, so a client behind a NAT with
+several outbound addresses still leaves from one address (part3 fails if it had to reconnect).
 
 Each part prints PASS/FAIL lines without tokens, passwords, e-mail addresses or client addresses,
 and appends them to ``--evidence`` when given. The real hostname is shown as ``<host>``.
@@ -24,13 +28,13 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import http.client
 import json
 import os
 import secrets
+import ssl
 import sys
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.message import Message
@@ -123,11 +127,40 @@ class Report:
 
 
 class Client:
+    """All requests of one part go over ONE kept-alive HTTPS connection.
+
+    A client behind a NAT with several outbound addresses may leave from a different address on
+    every new connection, and the server then counts it as several clients (vps.md step 11).
+    One connection keeps one source address. Reconnects are counted, and part3 fails if any
+    happened, because its per-address count would no longer be meaningful.
+    """
+
     def __init__(self, base: str) -> None:
         parts = urlsplit(base)
         if parts.scheme != "https" or not parts.hostname:
             raise SystemExit("--base must be an https:// URL")
-        self.base = f"https://{parts.netloc}"
+        self.host = parts.hostname
+        self.port = parts.port or 443
+        self.context = ssl.create_default_context()
+        self.connections = 0
+        self._conn: http.client.HTTPSConnection | None = None
+
+    @property
+    def reconnects(self) -> int:
+        return max(0, self.connections - 1)
+
+    def _connection(self) -> http.client.HTTPSConnection:
+        if self._conn is None:
+            self._conn = http.client.HTTPSConnection(
+                self.host, self.port, timeout=60, context=self.context
+            )
+            self.connections += 1
+        return self._conn
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
 
     def call(
         self,
@@ -148,14 +181,22 @@ class Client:
             if csrf:
                 sent["X-CSRF-Token"] = session["csrf"]
         sent.update(headers or {})
-        request = urllib.request.Request(  # noqa: S310 - scheme checked in __init__
-            self.base + API + path, data=data, method=method, headers=sent
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=60) as resp:  # noqa: S310
-                return Response(resp.status, resp.headers, resp.read())
-        except urllib.error.HTTPError as exc:
-            return Response(exc.code, exc.headers, exc.read())
+        for attempt in (1, 2):
+            conn = self._connection()
+            try:
+                conn.request(method, API + path, body=data, headers=sent)
+                resp = conn.getresponse()
+                raw = resp.read()
+            except (http.client.RemoteDisconnected, ConnectionError, http.client.CannotSendRequest):
+                # The server closed an idle connection: open a new one (counted) and retry once.
+                self.close()
+                if attempt == 2:  # noqa: PLR2004
+                    raise
+                continue
+            if resp.getheader("Connection", "").lower() == "close":
+                self.close()
+            return Response(resp.status, resp.msg, raw)
+        raise AssertionError("unreachable")
 
     def login(self, email: str, password: str, headers: dict[str, str] | None = None) -> Response:
         return self.call(
@@ -252,7 +293,7 @@ def same_refusal(a: Response, b: Response) -> bool:
     )
 
 
-def part1(args: argparse.Namespace, report: Report) -> None:
+def part1(args: argparse.Namespace, report: Report) -> Client | None:
     client = Client(args.base)
     run = secrets.token_hex(4)
     report.say(f"part1  run {run}  started {now()}  base https://<host>")
@@ -351,14 +392,15 @@ def part1(args: argparse.Namespace, report: Report) -> None:
         },
     )
     report.say(f"Next: part2 no earlier than {IDLE_WAIT_S // 60} min from now")
+    return client
 
 
-def part2(args: argparse.Namespace, report: Report) -> None:
+def part2(args: argparse.Namespace, report: Report) -> Client | None:
     state = load_state(args.state)
     client = Client(state["base"])
     report.say(f"part2  run {state['run']}  started {now()}")
     if not wait_check(report, state["part1_at"], IDLE_WAIT_S, "part1"):
-        return
+        return None
 
     first = client.call("GET", "/auth/session", session=state["idle_session"])
     report.check(
@@ -388,16 +430,18 @@ def part2(args: argparse.Namespace, report: Report) -> None:
     state["part2_at"] = time.time()
     save_state(args.state, state)
     report.say(f"Next: part3 no earlier than {RATE_WINDOW_WAIT_S // 60} min from now")
+    return client
 
 
-def part3(args: argparse.Namespace, report: Report) -> None:
+def part3(args: argparse.Namespace, report: Report) -> Client | None:
     state = load_state(args.state)
     client = Client(state["base"])
-    report.say(f"part3  run {state['run']}  started {now()}")
+    started = now()
+    report.say(f"part3  run {state['run']}  started {started}")
     if "part2_at" not in state or not wait_check(
         report, state["part2_at"], RATE_WINDOW_WAIT_S, "part2"
     ):
-        return
+        return None
     report.say(
         "client-ip.md step 5: 20 attempts, each with a different forged X-Forwarded-For "
         "(192.0.2.0/24, RFC 5737). nginx overwrites the header, so the app must count them "
@@ -446,10 +490,14 @@ def part3(args: argparse.Namespace, report: Report) -> None:
             for r in proxy
         ),
     )
-    report.say("Next: second-client on another machine (the server works) within 15 min")
+    report.say(
+        "Next: on the server, the census for this run (vps.md step 11; it must find no "
+        f"forged address): --since {started}. Then second-client within 15 min."
+    )
+    return client
 
 
-def second_client(args: argparse.Namespace, report: Report) -> None:
+def second_client(args: argparse.Namespace, report: Report) -> Client | None:
     client = Client(args.base)
     report.say(f"second-client  started {now()}  (a different public address)")
     r = client.login(
@@ -460,6 +508,7 @@ def second_client(args: argparse.Namespace, report: Report) -> None:
         (r.status, r.code) == (UNAUTHORIZED, "INVALID_CREDENTIALS"),
         f"{r.status} {r.code}",
     )
+    return client
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -475,9 +524,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.part == "part1" and not args.admin_email:
         parser.error("--admin-email is required")
     report = Report(args.part, args.evidence)
-    {"part1": part1, "part2": part2, "part3": part3, "second-client": second_client}[args.part](
-        args, report
-    )
+    run = {"part1": part1, "part2": part2, "part3": part3, "second-client": second_client}
+    client = run[args.part](args, report)
+    if client is not None:
+        client.close()
+        used = f"{client.connections} connection(s), {client.reconnects} reconnect(s)"
+        if args.part == "part3":
+            # The per-address count is only meaningful if every attempt left from one address.
+            report.check(
+                "every request used one connection, so one source address",
+                client.reconnects == 0,
+                used,
+            )
+        else:
+            report.say(f"  connections: {used}")
     return report.finish()
 
 
