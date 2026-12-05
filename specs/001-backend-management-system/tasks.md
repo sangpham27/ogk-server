@@ -340,7 +340,7 @@ and revocation that takes effect immediately over REST. The WebSocket half of re
 
 ### Tests (RED)
 
-- [ ] T078 [P] [US2] Write journey-level acceptance tests for Q3 (enrollment) and Q4 (revocation), covering US2.1 – US2.7 (old numbering; see T292). Target: tests/acceptance/test_q03_q04_enrollment_revocation.py. Deps: T050. ~2h
+- [X] T078 [P] [US2] Write journey-level acceptance tests for Q3 (enrollment) and Q4 (revocation), covering US2.1 – US2.7 (old numbering; see T292). Target: tests/acceptance/test_q03_q04_enrollment_revocation.py. Deps: T050. ~2h Done 2026-12-05 with T292, in the current numbering US2.1 – US2.27 (tests/acceptance/test_q03_q04_enrollment_revocation.py).
 - [X] T079 [P] [US2] Write enrollment contract tests:
   - code format, at most 3 active codes, consent required;
   - `/device/enrollments` returns the uniform 400 `PAIRING_CODE_INVALID`, 409 `DEVICE_ALREADY_ENROLLED`, or 429;
@@ -1176,15 +1176,18 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-011 | T092, T091, T094 | T085, T205 |
 | FR-012 | T074, T075 | T059, T056 |
 | FR-013 | T072, T074 | T061, T059 |
-| FR-014 | T093, T094 | T080, T078 |
+| FR-014 | T093, T094 | T080, T078, T288, T292 |
 | FR-015 | T110 | T099, T098 |
 | FR-016 | T089, T091 | T079, T081 |
+| FR-016a | T283, T289, T295 | T284, T292 |
 | FR-017 | T089 | T081, T078 |
 | FR-018 | T091 | T082, T078 |
-| FR-019 | T091 | T079, T078 |
-| FR-020 | T092 | T083, T084 |
-| FR-021 | T093 | T080, T119 |
-| FR-022 | T093, T122 | T083, T086, T119 |
+| FR-019 | T091, T289 | T079, T078, T284, T292 |
+| FR-020 | T092, T289 | T083, T084, T286, T292 |
+| FR-021 | T093, T289 | T080, T119, T285, T288, T292 |
+| FR-021a | T289, T236 | T288, T235 |
+| FR-022 | T093, T095, T122, T289 | T083, T086, T119, T286, T292 |
+| FR-022a | T283, T289 | T287, T292 |
 | FR-023 | T108 | T102, T098 |
 | FR-024 | T108 | T102 |
 | FR-025 | T108 | T103 |
@@ -1239,7 +1242,7 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-072 | T217 | T215 |
 | FR-073 | T045, T110, T113, T234 | T027, T104, T106, T233 |
 | FR-073a | T261, T264, T272 | T263, T272 |
-| FR-074 | T044 | T027, T173 |
+| FR-074 | T044, T297 | T027, T173, T297 |
 | FR-075 | T174, T234 | T172, T233 |
 | FR-076 | T045, T069 | T062, T171 |
 | FR-076a | T175, T232 | T173 |
@@ -1402,11 +1405,11 @@ deployed and never edited.
 - [X] T289 [US2] (GREEN) Implement the decisions to pass T283 – T288 and the T083 expiry bullet: the 3-code limit and the `OGK_CONSENT_TEXT_VERSION` setting, the consent copy, lifecycle guards, reuse → REVOKED, the fingerprint-mismatch path, the revocation-list lookup and credential retention, household audit writes for devices, the list default, and the purge rule. This overrides T095's rule for revoked credentials: they are no longer deleted 24 h after revocation but kept until `expires_at + 24 h` (revocation list, FR-022). Target: src/ogk/modules/devices/, src/ogk/modules/audit/, src/ogk/platform/config.py. Deps: T283 – T288, T093. ~6h Done 2026-12-05: the purge job is src/ogk/modules/devices/application/purge.py (registered as `purge_removed_devices`); the `DeviceReferenceChecker` port is declared and bound to no checkers until T236.
 - [ ] T290 [US8] Revoke the child's unused pairing codes (`enrollment_codes.revoked_at`) in the child-deletion transaction, RED first (FR-016a). Target: src/ogk/modules/devices/, tests/integration/privacy/test_child_deletion_codes.py. Deps: T267, T289. ~1h
 - [ ] T291 [US12] Revoke the parent's unused pairing codes when the account is disabled, RED first (FR-016a). Target: src/ogk/modules/identity/application/account_lifecycle.py, tests/api/identity/test_disable_enable.py. Deps: T226, T289. ~1h
-- [ ] T292 [US2] Extend the acceptance journeys to US2.1 – US2.27, and quickstart Q3 and Q4 to expiry, reuse, the revocation list, and re-enrollment after removal. Target: tests/acceptance/test_q03_q04_enrollment_revocation.py, specs/001-backend-management-system/quickstart.md. Deps: T078, T289. ~2h
+- [X] T292 [US2] Extend the acceptance journeys to US2.1 – US2.27, and quickstart Q3 and Q4 to expiry, reuse, the revocation list, and re-enrollment after removal. Target: tests/acceptance/test_q03_q04_enrollment_revocation.py, specs/001-backend-management-system/quickstart.md. Deps: T078, T289. ~2h Done 2026-12-05: 13 journeys. Access tokens are checked through the devices service until an agent route accepts them (US3), and the WebSocket close with 4403 (US2.18) is T122. Written after the implementation, so not RED first.
 - [X] T293 [P] [US2] Update PRIVACY.md (the consent record and its withdrawal by removal, device rows in household audit, 90-day retention of revoked and removed devices) and SECURITY.md (refresh reuse revokes the device; the revocation list). Target: PRIVACY.md, SECURITY.md. Deps: T289. ~1h
-- [ ] T294 [US2] Update the tasks.md Requirement Traceability Matrix for FR-016a, FR-019 – FR-022, FR-021a, and FR-022a. Deps: T289. ~0.5h
-- [ ] T295 [US2] Make `OGK_CONSENT_TEXT_VERSION` a required, validated setting, RED first: a test that startup with the variable missing, or not matching `^v[0-9]+(\.[0-9]+)?$`, is refused with a clear message naming the variable (never its value) and exit status 78, so systemd does not restart it; confirm it fails first. Then add the setting and the check, and document it in `.env.example`, docs/deployment/vps.md step 5 (the settings generator writes it), and the "Updating to a new release" procedure: add the variable to `/etc/ogk/ogk.env` **before** switching `current` to a release that contains US2, or the restart is refused (FR-016a, US2.26). Target: src/ogk/platform/config.py, tests/unit/platform/test_config.py, .env.example, docs/deployment/vps.md. Deps: T289. ~1.5h
+- [X] T294 [US2] Update the tasks.md Requirement Traceability Matrix for FR-016a, FR-019 – FR-022, FR-021a, and FR-022a. Deps: T289. ~0.5h Done 2026-12-05; FR-074 also lists T297.
+- [X] T295 [US2] Make `OGK_CONSENT_TEXT_VERSION` a required, validated setting, RED first: a test that startup with the variable missing, or not matching `^v[0-9]+(\.[0-9]+)?$`, is refused with a clear message naming the variable (never its value) and exit status 78, so systemd does not restart it; confirm it fails first. Then add the setting and the check, and document it in `.env.example`, docs/deployment/vps.md step 5 (the settings generator writes it), and the "Updating to a new release" procedure: add the variable to `/etc/ogk/ogk.env` **before** switching `current` to a release that contains US2, or the restart is refused (FR-016a, US2.26). Target: src/ogk/platform/config.py, tests/unit/platform/test_config.py, .env.example, docs/deployment/vps.md. Deps: T289. ~1.5h Done 2026-12-05: the setting and its RED tests (tests/unit/platform/test_config.py, tests/integration/platform/test_serve_refusal.py) came with group (b), commit 6a1ac17; the generator in vps.md step 5 and item 3 of "Updating to a new release" now.
 - [ ] T296 [US2] After T289, drop the `actor_type` DEFAULT `'PARENT'` on `household_audit_records` in a new migration (0003 keeps it so writers from before 0003 stay valid), RED first: a test that an insert without `actor_type` is rejected, confirmed failing at 0003; every writer then states its actor. The rebuild keeps rows, order, the hash chain, the constraints, and both triggers; downgrade restores the default (FR-022a, R-14). Target: migrations/versions/, src/ogk/modules/audit/infrastructure/models.py, tests/integration/audit/test_household_audit_actor_check.py, tests/integration/platform/test_schema_at_head.py. Deps: T289. ~2h
-- [ ] T297 [US2] Add the `ogk audit verify` command, RED first: it checks every household's audit hash chain and prints counts only (households checked, records checked, breaks), never IDs, values, or addresses; exit status 0 when all chains verify, non-zero on any break or read error. Add it to docs/deployment/vps.md's post-update checks in "Updating to a new release" (FR-074, R-14). Target: src/ogk/modules/audit/, src/ogk/cli.py, tests/integration/audit/test_audit_verify_cli.py, docs/deployment/vps.md. Deps: T283. ~2h
+- [X] T297 [US2] Add the `ogk audit verify` command, RED first: it checks every household's audit hash chain and prints counts only (households checked, records checked, breaks), never IDs, values, or addresses; exit status 0 when all chains verify, non-zero on any break or read error. Add it to docs/deployment/vps.md's post-update checks in "Updating to a new release" (FR-074, R-14). Target: src/ogk/modules/audit/, src/ogk/cli.py, tests/integration/audit/test_audit_verify_cli.py, docs/deployment/vps.md. Deps: T283. ~2h
 - [ ] T298 [US2] Deployment rehearsal before the US2 release goes to the VPS: copy the latest VPS backup to the workstation (the source file is only read, never changed), run `alembic upgrade` 0002 → 0003 on a copy, check row counts per table before and after and that every household chain verifies (T297), record counts only in docs/evidence/, then delete the copy and the downloaded backup. Deps: T289, T295, T297. ~1h
 - [ ] T299 [US2] Add nginx per-address rate limits for `/api/v1/device/tokens/refresh` and `/api/v1/device/enrollments` in deploy/vps/nginx-ogk.conf (a `limit_req_zone` on `$binary_remote_addr`, set above the app's own limits so these only catch floods), answering 429 in the app's error format through the existing `@ogk_proxy_rate_limited` location, like the password-hashing locations. Check with `nginx -t` and a scripted burst; done with the deployment group of the US2 release. Deps: T092, T298. ~1h

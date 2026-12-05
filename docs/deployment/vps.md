@@ -259,6 +259,7 @@ values = {
     "OGK_INDEX_KEY": base64.b64encode(os.urandom(32)).decode(),
     "OGK_POLICY_SIGNING_KEY": pem,
     "OGK_POLICY_SIGNING_KEY_ID": kid,
+    "OGK_CONSENT_TEXT_VERSION": "v1",  # not a secret; required from the US2 release (FR-016a)
 }
 for name, value in values.items():  # a multi-line value would leak in any line-based listing
     if chr(10) in value or "'" in value:
@@ -298,7 +299,8 @@ sudo ls -l /etc/ogk /etc/ogk/tls
   switching `current` to such a release.
 - It is not a secret. Health-only staging does not need it: it composes no business service and
   never issues a code.
-- Adding it to the generator above and to "Updating to a new release" is task T295.
+- The generator above writes `v1`. A server set up before the User Story 2 release gets it in
+  item 3 of "Updating to a new release".
 
 The loopback certificate lasts 825 days. Renewing it means repeating the `openssl` command, the
 `install` to nginx, and then `systemctl restart ogk` and `systemctl reload nginx`.
@@ -490,17 +492,34 @@ accepts it. That way a mistake can't lock the operator out.
    `current` isn't switched yet. Keep the previous release folder for rollback.
 2. Run `sudo systemctl start ogk-backup.service`, and note the file name from
    `journalctl -u ogk-backup -n 5 --no-pager`.
-3. Stop the app (`sudo systemctl stop ogk`), switch the link
+3. **Only for the first release that contains User Story 2**: make sure the settings name the
+   consent text version, **before** switching `current`, or the restart is refused (exit 78). The
+   check prints a count, never a value:
+
+   ```sh
+   sudo grep -c '^OGK_CONSENT_TEXT_VERSION=' /etc/ogk/ogk.env     # 1: nothing to do
+   # 0: add it (not a secret)
+   echo "OGK_CONSENT_TEXT_VERSION='v1'" | sudo tee -a /etc/ogk/ogk.env > /dev/null
+   ```
+
+4. Stop the app (`sudo systemctl stop ogk`), switch the link
    (`sudo ln -sfn /opt/ogk/releases/<rev> /opt/ogk/current`), and run step 6.
-4. Start it again: `sudo systemctl start ogk`.
-5. Check it. The readiness path is `/api/v1/health/ready`; `/health/ready` is a 404:
+5. Start it again: `sudo systemctl start ogk`.
+6. Check it. The readiness path is `/api/v1/health/ready`; `/health/ready` is a 404. From the
+   User Story 2 release on, also verify every household's audit hash chain; it prints counts
+   only, and its exit status is 0 only when every chain verifies:
 
    ```sh
    curl -s https://<host>/api/v1/health/ready      # {"status":"ok"}
    readlink /opt/ogk/current                       # /opt/ogk/releases/<rev>
+   sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk      -p EnvironmentFile=/etc/ogk/ogk.env -p WorkingDirectory=/var/lib/ogk      /opt/ogk/current/venv/bin/ogk audit verify
+   # households checked: N, records checked: M, breaks: 0
    ```
 
-6. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
+   On any break, or "could not be read", stop and investigate before parents use the release;
+   if the update caused it, roll back as below.
+
+7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
 
 **Never run `alembic downgrade` on the VPS.** From the User Story 2 release on, migration 0003
@@ -512,7 +531,7 @@ After a US2 release has started, roll back like this, and only like this:
 2. Restore the backup taken in item 2, the one made just before this update (step 10 shows how).
 3. Point `current` back at the previous release:
    `sudo ln -sfn /opt/ogk/releases/<previous-rev> /opt/ogk/current`.
-4. Start it again (`sudo systemctl start ogk`) and repeat the checks of item 5.
+4. Start it again (`sudo systemctl start ogk`) and repeat the checks of item 6.
 
 Anything written between the update and the rollback is lost with the restore.
 

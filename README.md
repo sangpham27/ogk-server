@@ -29,6 +29,7 @@ uv run ogk keys generate --env-file .env   # development keys only; refuses OGK_
 uv run alembic upgrade head
 uv run ogk admin create --email admin@example.test
 uv run ogk serve --reload                  # HTTP on 127.0.0.1 only in development
+uv run ogk audit verify                    # every household audit chain; prints counts only
 ```
 
 ## Testing and quality gates

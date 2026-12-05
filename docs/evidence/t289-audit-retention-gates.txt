@@ -19,5 +19,6 @@ traceability (milestone): OK
 
 # Purge safety test RED (before HANDLED_BY_PURGE and DeviceReferenceChecker.tables existed)
 # command: pytest -p no:randomly -q --tb=line tests/integration/devices/test_purge_safety.py
+E   ImportError: cannot import name 'HANDLED_BY_PURGE' from 'ogk.modules.devices.application.purge'
 !!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
 1 error in 0.47s

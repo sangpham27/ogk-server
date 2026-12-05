@@ -147,6 +147,10 @@ class SqlAuditStore:
         )
         self._s.flush()
 
+    def household_parent_ids(self) -> list[uuid.UUID]:
+        query = select(HouseholdAuditRow.parent_id).distinct().order_by(HouseholdAuditRow.parent_id)
+        return list(self._s.scalars(query))
+
     def household_records(self, parent_id: uuid.UUID) -> list[HouseholdAuditRecord]:
         rows = self._s.scalars(
             select(HouseholdAuditRow)

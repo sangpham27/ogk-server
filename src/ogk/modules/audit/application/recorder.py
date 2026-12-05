@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any, TypeVar
 
 from ogk.modules.audit.domain.records import (
@@ -259,6 +259,26 @@ class AuditRecorderService:
     def verify_household_chain(self, uow: UnitOfWork, parent_id: uuid.UUID) -> bool:
         records = self._store_factory(uow, self._cipher).household_records(parent_id)
         return verify_chain(records)
+
+    def verify_household_chains(self, uow: UnitOfWork) -> ChainReport:
+        """Every household's chain (``ogk audit verify``, T297): counts only."""
+        store = self._store_factory(uow, self._cipher)
+        households = records = breaks = 0
+        for parent_id in store.household_parent_ids():
+            chain = store.household_records(parent_id)
+            households += 1
+            records += len(chain)
+            breaks += 0 if verify_chain(chain) else 1
+        return ChainReport(households=households, records=records, breaks=breaks)
+
+
+@dataclass(frozen=True, slots=True)
+class ChainReport:
+    """Counts only, so a report can be printed or logged without any household detail."""
+
+    households: int
+    records: int
+    breaks: int
 
 
 def _with_hash(record: R) -> R:
