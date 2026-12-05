@@ -265,9 +265,13 @@ items that need *team confirmation* (not blockers) are collected in §9.
     transaction. An `on_commit` hook closes any open WebSocket for that device with close code
     `4403`. Revoked or expired tokens fail lookup immediately (FR-022).
   - **Revocation list (course brief F5)**: revoked credential rows are kept, as hashes, until
-    `expires_at + 24 h`. Lookup first finds the row by hash; a revoked row or a device that is not
-    `ACTIVE` returns `403 DEVICE_REVOKED`, so an agent that was offline when it was revoked still
-    learns it and wipes its cache (US2.27). Only a hash with no row returns `401`. Revocation is
+    `expires_at + 24 h`. Lookup finds the row by hash and checks, in this order: no row → `401`;
+    an expired row → `401` (`TOKEN_EXPIRED` for access, `REFRESH_INVALID` for refresh), even if it
+    is also revoked; a revoked row, or a device that is not `ACTIVE` → `403 DEVICE_REVOKED`. So an
+    agent that was offline when it was revoked still learns it, as long as its credential has not
+    expired, and wipes its cache (US2.27). **Exception**: a `DELETION_PENDING` device (its child
+    was deleted) is still served on token refresh, heartbeats, and deletion instructions
+    (FR-079a); only its other routes return `403 DEVICE_DELETION_PENDING`. Revocation is
     final: no status returns to `ACTIVE`, and enrolling the same computer again creates a new
     device (FR-021).
   - **Consent**: the parent acknowledges the consent text version set in

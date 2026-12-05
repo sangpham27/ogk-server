@@ -1204,10 +1204,10 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | NFR-003 | US1.6, US1.22, US2.22 |
 | FR-014 | US2.15 |
 | FR-015, FR-042 | US3.8 |
-| FR-016, FR-016a | US2.1, US2.2, US2.3, US2.4, US2.26 |
+| FR-016, FR-016a | US2.1, US2.2, US2.3, US2.4, US2.7, US2.26 |
 | FR-017 | US2.6 |
 | FR-018 | US2.6, US2.9 |
-| FR-019 | US2.5, US2.7, US2.9, US2.15 |
+| FR-019 | US2.5, US2.9, US2.15 |
 | FR-020 | US2.10 – US2.14, US2.24 |
 | FR-021 | US2.15 – US2.20, US2.25 |
 | FR-021a | US2.19, US2.27 |

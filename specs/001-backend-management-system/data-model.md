@@ -242,10 +242,15 @@ Enrollment is one transaction, so a refusal (409 `DEVICE_ALREADY_ENROLLED`) leav
 | replaced_by_id | UUID | | FK device_credentials SET NULL; the successor REFRESH row |
 | revoked_at | TS | | |
 
-IX `(device_id, kind, revoked_at)`. Lookup finds the row by `token_hash` and joins its device:
-no row → 401; a revoked row, or a device that is not `ACTIVE` (or `DELETION_PENDING` on its allowed
-routes) → 403 `DEVICE_REVOKED`; an expired row → 401 `TOKEN_EXPIRED` (access) or `REFRESH_INVALID`
-(refresh); otherwise authenticated.
+IX `(device_id, kind, revoked_at)`. Lookup finds the row by `token_hash`, joins its device, and
+checks in this order (R-10):
+1. no row → 401;
+2. an expired row → 401 `TOKEN_EXPIRED` (access) or `REFRESH_INVALID` (refresh), even if it is also
+   revoked;
+3. a revoked row, or a device that is not `ACTIVE` → 403 `DEVICE_REVOKED`, except a
+   `DELETION_PENDING` device on its allowed routes (token refresh, heartbeats, deletion
+   instructions; FR-079a);
+4. otherwise authenticated.
 Retention: deleted 24 h after expiry. A revoked row is kept until its `expires_at + 24 h`, so its
 device keeps getting 403 `DEVICE_REVOKED` until then (revocation list, course brief F5, FR-022).
 
