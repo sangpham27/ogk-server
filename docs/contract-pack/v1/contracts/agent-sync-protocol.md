@@ -88,15 +88,19 @@ Rules:
   guarantees exactly one winner. The loser gets `PAIRING_CODE_INVALID`.
 - `device_fingerprint` is an opaque string (≤ 128 characters) computed by the agent, for example
   `SHA-256(MachineGuid ‖ install salt)`. The server stores only `HMAC(index_key, fingerprint)`.
-- **Retry safety**: if the agent loses the 201 response, the code is already consumed. The parent
-  generates a new code; the orphaned device appears in the parent's device list and can be removed.
+- **Retry safety**: if the agent loses the 201 response, the code is already consumed and an ACTIVE
+  device exists for this computer. The parent removes that device from the device list, then
+  generates a new code; until then enrollment returns 409 `DEVICE_ALREADY_ENROLLED`, whose message
+  says so. Enrollment is one transaction: a refused enrollment leaves its code unused.
+- **Re-enrollment**: enrolling a computer whose earlier device is `REVOKED` or `REMOVED` creates a
+  new `device_id`; a device is never reactivated.
 
 ## 4. Token Lifecycle
 
 | Operation | Request | Success | Failure |
 |---|---|---|---|
 | Use access token | `Authorization: Bearer` | — | 401 `TOKEN_EXPIRED` / `TOKEN_INVALID` → refresh; 403 `DEVICE_REVOKED` → stop and wipe (§9); 403 `DEVICE_DELETION_PENDING` → the child was deleted: only refresh, heartbeats, and deletion instructions are served (§8) |
-| Refresh | `POST /device/tokens/refresh {device_id, refresh_token, device_fingerprint}` | 200: new access **and new refresh** token | 401 `REFRESH_INVALID` → re-enroll; 401 `REFRESH_REUSED` → family revoked, re-enroll |
+| Refresh | `POST /device/tokens/refresh {device_id, refresh_token, device_fingerprint}` | 200: new access **and new refresh** token (the refresh token is valid 90 days from issue; no absolute cap) | 401 `REFRESH_INVALID` (unknown or expired token, or a wrong fingerprint; after a wrong fingerprint the stored refresh token stays valid) → re-enroll if it persists; 401 `REFRESH_REUSED` → every credential revoked and the device `REVOKED`; later requests get 403 `DEVICE_REVOKED` → stop and wipe (§9), then re-enroll |
 | Child-view token | `POST /device/child-view-tokens` (Bearer access) | 201 `{token, expires_at}` | — |
 
 - The agent refreshes when fewer than 2 minutes of access-token lifetime remain, and on any 401
@@ -287,8 +291,8 @@ The server reports device-side deletion as complete **only** after this confirma
 |---|---|---|
 | Network down (any duration) | Enforce the cached policy **including exemptions** (§5 rule 6); queue events and usage; keep executed-command and tombstone state | Device shown offline after 180 s; commands stay pending until they expire |
 | Reconnect | Refresh token if needed → WS connect → heartbeat with `usage_backfill` → fetch policy if `sync_required` → upload event queue → process commands and instructions | Re-send pending commands (seq order) and instructions; dedupe events |
-| Offline > 90 days (refresh expired) | Keep enforcing; show "re-pairing required"; old events past retention are discarded on upload | Refresh rejected; the parent re-enrolls (the old device record can be removed) |
-| Device revoked, removed, or household purged (online or offline, including a deleted child's device that stayed offline for more than 30 days) | On close `4403` or 403 `DEVICE_REVOKED`: stop syncing and stop enforcing; **wipe the local cache**: activity events, usage history, request drafts, the policy cache, and the credentials; show "device removed by parent" | Open and new instructions for the device are `UNCONFIRMABLE`; device-side deletion is never reported as confirmed |
+| Offline > 90 days (refresh expired) | Keep enforcing; show "re-pairing required"; old events past retention are discarded on upload | Refresh rejected; the parent removes the old device, then enrolls the computer again (a new device) |
+| Device revoked, removed, or household purged (online or offline, including a deleted child's device that stayed offline for more than 30 days; a revoked or removed device keeps getting 403 `DEVICE_REVOKED` until its credentials would have expired) | On close `4403` or 403 `DEVICE_REVOKED`: stop syncing and stop enforcing; **wipe the local cache**: activity events, usage history, request drafts, the policy cache, and the credentials; show "device removed by parent" | Open and new instructions for the device are `UNCONFIRMABLE`; device-side deletion is never reported as confirmed |
 
 ## 10. Clock Handling
 

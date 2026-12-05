@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.1.3
+# OpenGuard Kids Contract Pack v1.2.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -36,6 +36,30 @@ this.
 
 ## Revision notes
 
+- **v1.2.0 (2026-12-05)**: contract changes from the User Story 2 analysis decisions (spec.md,
+  session 2026-12-05). The server implementation lands with tasks T283 – T289 (US2); until then
+  the running backend does not serve device routes.
+  - **Agent**:
+    - **refresh reuse now revokes the device**: `401 REFRESH_REUSED` revokes every credential and
+      marks the device `REVOKED`; every later request gets `403 DEVICE_REVOKED`, so stop, wipe
+      (agent-sync-protocol §9), and enroll again;
+    - **revoked credentials answer `403 DEVICE_REVOKED` until their natural expiry**: a device that
+      was offline when it was revoked or removed still learns it on its next request, as long as
+      its credential would still have been valid; only an unknown token is `401`;
+    - a refresh with a wrong fingerprint is `401 REFRESH_INVALID` and the stored refresh token
+      stays valid; refresh tokens are valid 90 days from issue, renewed on every refresh;
+    - `/device/enrollments` may return `503 CLIENT_ADDRESS_UNAVAILABLE` (enrollment is audited with
+      its source address); a refused enrollment (409, 503) leaves the code unused. On `409
+      DEVICE_ALREADY_ENROLLED` show the server's message: the parent must remove the old device
+      first. Enrolling again after revocation or removal returns a new `device_id`.
+  - **Dashboard**:
+    - code request: the consent text version must equal the server's current one, otherwise `422
+      VALIDATION_FAILED`; a 4th unused code is `409 ENROLLMENT_CODE_LIMIT_REACHED` (show a specific
+      message: at most 3 unused codes per parent);
+    - device list: without `status`, ACTIVE and REVOKED devices; REMOVED only when requested;
+    - revoke only an ACTIVE device (otherwise `409`); remove an ACTIVE or REVOKED device; removing a
+      REMOVED device is `404`; removal withdraws consent for that device;
+    - code request, rename, revoke, and remove may return `503 CLIENT_ADDRESS_UNAVAILABLE`.
 - **v1.1.3 (2026-12-03)**: **Dashboard**: a change whose request reaches the server with no
   resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. This
   covers a parent's password change, profile update, and child create, update, and delete, and

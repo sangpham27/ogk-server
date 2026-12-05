@@ -336,7 +336,7 @@ tasks change the behavior that the clarifications superseded. Run them before Ph
 **Goal**: pairing codes, atomic enrollment with recorded consent, device and child-view tokens,
 and revocation that takes effect immediately over REST. The WebSocket half of revocation is verified in US3, when the endpoint exists (R-37).
 
-**Independent test**: quickstart Q3 and Q4 with the simulated agent; spec scenarios US2.1 – US2.7.
+**Independent test**: quickstart Q3 and Q4 with the simulated agent; spec scenarios US2.1 – US2.27 (T292).
 
 ### Tests (RED)
 
@@ -356,7 +356,8 @@ and revocation that takes effect immediately over REST. The WebSocket half of re
   - reuse revokes the family and records `DEVICE_REFRESH_REUSE`;
   - fingerprint binding;
   - refresh is limited to 30 requests per 10 minutes per device (L1, R-09);
-  - a revoked device receives 403 (FR-020 – FR-022).
+  - a revoked device receives 403 (FR-020 – FR-022);
+  - a refresh token expires 90 days after issue, and each refresh issues one with a fresh 90 days (US2.24).
 
   Target: tests/security/test_device_tokens.py. Deps: T050. ~3h
 - [ ] T084 [P] [US2] Write durable refresh-retry tests (R-10):
@@ -1380,3 +1381,27 @@ LOW). No behaviour changes, so US1 stays `done`.
 - [X] T279 [US1] Write a lock-in test that the raw database file and its write-ahead log contain no readable client address (UTF-8 or UTF-16) after a sign-in, a password change, a child create, and an admin provisioning, and record that it passes at once. Per NFR-003 (partial; finding G1). Target: tests/integration/identity/test_no_plaintext_pii.py. Deps: —. ~0.5h
 - [X] T280 [P] [US1] Update step 4 of docs/deployment/client-ip.md: every audited change, parent or admin, with no resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. Per the spec edge case "Account or child-profile change without a client address", R-14 (partial; finding G2). Target: docs/deployment/client-ip.md. Deps: —. ~0.25h
 - [X] T281 [P] [US1] Note on the FR-010 rows of the spec.md traceability table and the tasks.md Requirement Traceability Matrix that disabling and re-enabling parent accounts is delivered by User Story 12 (FR-087; T226, T220). Do not change US12 tasks. Per FR-010 (partial; finding G3). Target: specs/001-backend-management-system/spec.md, specs/001-backend-management-system/tasks.md. Deps: —. ~0.25h
+
+## Phase 17: User Story 2 analysis decisions
+
+Added 2026-12-05 by `/speckit-analyze` (User Story 2 only; decisions in spec.md "Session
+2026-12-05", research R-10 and R-14, data-model.md, Contract Pack v1.2.0). Everything here lands
+before T097 marks US2 `done`. All schema changes go into the unreleased `0003_devices`; `0002` is
+deployed and never edited.
+
+- [ ] T283 [US2] Extend migration `0003_devices` (T088), RED first through T052 schema-at-head. Deps: T088. ~4h
+  - **Fields** (data-model.md): `enrollment_codes.consent_at`, `enrollment_codes.created_at`; rebuild `household_audit_records` with `household_audit_records.actor_type` (rows written before 0003 become `PARENT`), `household_audit_records.actor_device_id`, a nullable `household_audit_records.actor_user_id` and `household_audit_records.source_ip_enc`, and the extended `household_audit_records.action` and `household_audit_records.target_type` CHECKs.
+  - **Constraints**: CHECK `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`; `actor_user_id` set exactly for `PARENT`, `actor_device_id` exactly for `DEVICE`. Re-create the table's immutability and purge triggers dropped by the rebuild.
+  - **Tests**: a `PARENT` and a `DEVICE` entry without a source IP are each rejected by the database (IntegrityError from a raw INSERT, bypassing the application); a `SYSTEM` entry without one is accepted. Upgrading a 0002 database holding US1 audit rows keeps `ogk audit verify` green; downgrade tested.
+  - Target: migrations/versions/0003_devices.py, tests/integration/platform/test_schema_at_head.py, tests/integration/audit/test_household_audit_actor_check.py.
+- [ ] T284 [P] [US2] (RED) Write pairing-code and consent tests: a parent holds at most 3 unused, unexpired codes across children, and a 4th request is 409 `ENROLLMENT_CODE_LIMIT_REACHED` with no code; a consent version other than `OGK_CONSENT_TEXT_VERSION` is 422 `VALIDATION_FAILED` with no code; `consent_at` is the request time and is copied to the device, with `enrolled_at` separate (US2.2, US2.4, US2.5, US2.26; FR-016a, FR-019). Target: tests/api/devices/test_codes_and_consent.py. Deps: T051. ~2h
+- [ ] T285 [P] [US2] (RED) Write device lifecycle tests: revoking a non-ACTIVE device is 409 and changes nothing; removal works from ACTIVE and REVOKED; removing a REMOVED device is 404; enrolling a REVOKED or REMOVED computer creates a new device and leaves the old row unchanged; enrolling while the old device is ACTIVE is 409 `DEVICE_ALREADY_ENROLLED` with the remove-first message, and the code stays unused; after removal it succeeds (US2.9, US2.18 – US2.20, US2.25; FR-021). Target: tests/api/devices/test_device_lifecycle_rules.py. Deps: T051. ~2h
+- [ ] T286 [P] [US2] (RED) Write credential and revocation-list tests: refresh reuse marks the device REVOKED, with a `SYSTEM` household audit record without a source IP; a wrong fingerprint is 401 `REFRESH_INVALID` with a `DEVICE_REFRESH_INVALID` security event, and the current refresh token still works; a revoked or removed device's old access and refresh tokens get 403 `DEVICE_REVOKED` two days later and until they would have expired, then 401 (US2.11, US2.12, US2.27; FR-020, FR-022). Target: tests/security/test_device_revocation_list.py. Deps: T050. ~2h
+- [ ] T287 [P] [US2] (RED) Write device audit tests: code issued, enrolled, renamed, revoked, and removed each write one household audit record with actor type, source IP, and the changed fields; status changes keep old and new values; device names appear only as `"[changed]"`; the raw database and WAL contain no pairing code, fingerprint, or token; the chain verifies with US1 and device records mixed; with no client IP, code request, rename, revoke, remove, and enrollment are 503 `CLIENT_ADDRESS_UNAVAILABLE` and nothing changes, including the code (US2.21 – US2.23; FR-022a). Target: tests/integration/audit/test_device_audit.py. Deps: T050. ~3h
+- [ ] T288 [P] [US2] (RED) Write device list and purge tests: without a filter the list shows ACTIVE and REVOKED devices, REMOVED only with the filter; `purge_removed_devices` deletes REVOKED and REMOVED rows 90 days after the change once no data refers to them (US2.19; FR-021a). Target: tests/api/devices/test_device_list_and_purge.py. Deps: T051. ~1.5h
+- [ ] T289 [US2] (GREEN) Implement the decisions to pass T283 – T288 and the T083 expiry bullet: the 3-code limit and the `OGK_CONSENT_TEXT_VERSION` setting, the consent copy, lifecycle guards, reuse → REVOKED, the fingerprint-mismatch path, the revocation-list lookup and credential retention, household audit writes for devices, the list default, and the purge rule. Target: src/ogk/modules/devices/, src/ogk/modules/audit/, src/ogk/platform/config.py. Deps: T283 – T288, T093. ~6h
+- [ ] T290 [US8] Revoke the child's unused pairing codes (`enrollment_codes.revoked_at`) in the child-deletion transaction, RED first (FR-016a). Target: src/ogk/modules/devices/, tests/integration/privacy/test_child_deletion_codes.py. Deps: T267, T289. ~1h
+- [ ] T291 [US12] Revoke the parent's unused pairing codes when the account is disabled, RED first (FR-016a). Target: src/ogk/modules/identity/application/account_lifecycle.py, tests/api/identity/test_disable_enable.py. Deps: T226, T289. ~1h
+- [ ] T292 [US2] Extend the acceptance journeys to US2.1 – US2.27, and quickstart Q3 and Q4 to expiry, reuse, the revocation list, and re-enrollment after removal. Target: tests/acceptance/test_q03_q04_enrollment_revocation.py, specs/001-backend-management-system/quickstart.md. Deps: T078, T289. ~2h
+- [ ] T293 [P] [US2] Update PRIVACY.md (the consent record and its withdrawal by removal, device rows in household audit, 90-day retention of revoked and removed devices) and SECURITY.md (refresh reuse revokes the device; the revocation list). Target: PRIVACY.md, SECURITY.md. Deps: T289. ~1h
+- [ ] T294 [US2] Update the tasks.md Requirement Traceability Matrix for FR-016a, FR-019 – FR-022, FR-021a, and FR-022a. Deps: T289. ~0.5h

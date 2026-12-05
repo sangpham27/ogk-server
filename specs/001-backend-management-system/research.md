@@ -240,10 +240,12 @@ items that need *team confirmation* (not blockers) are collected in §9.
   - **Access token**: opaque random 256-bit token with a TTL of **15 min**, stored as SHA-256 in
     `device_credentials(kind=ACCESS)`. It is validated on every request and every WebSocket message
     batch with one indexed lookup that also checks device status.
-  - **Refresh token**: opaque random 256-bit token with a TTL of **90 days**, **rotated on every
-    use**. Tokens belong to a *family*. Presenting a refresh token that was already used revokes the
-    whole family and the device's active access tokens, records security event
-    `DEVICE_REFRESH_REUSE`, and requires re-enrollment.
+  - **Refresh token**: opaque random 256-bit token, valid **90 days** from issue and **rotated on
+    every use**: each refresh issues a new token with a fresh 90 days, and there is no absolute cap
+    on the chain (TA-04). Tokens belong to a *family*. Presenting a refresh token that was already
+    used revokes every credential of the device and marks the device `REVOKED` (actor `SYSTEM`,
+    household audit `DEVICE_REVOKED`), records security event `DEVICE_REFRESH_REUSE`, and requires
+    re-enrollment (FR-020).
   - **Lost-response recovery (persisted, restart-safe)**: the agent sends `Idempotency-Key` with
     each refresh. When a token is rotated, the server stores the key (`rotation_key`), the time
     (`used_at`), and the successor pair (`replaced_by_id`) on the old token's row.
@@ -256,10 +258,24 @@ items that need *team confirmation* (not blockers) are collected in §9.
   - **Binding**: the refresh request must include `device_id` and the original
     `device_fingerprint`. The server compares `HMAC(fingerprint)` with the stored value. Every
     token row carries `device_id`, and the authenticated principal is always derived from the token
-    row, never from request fields.
+    row, never from request fields. A fingerprint mismatch returns `401 REFRESH_INVALID`, records
+    security event `DEVICE_REFRESH_INVALID`, and leaves the chain valid: a mismatch alone does not
+    show that a token was stolen.
   - **Revocation**: revoking or removing a device revokes all of its credential rows in the same
     transaction. An `on_commit` hook closes any open WebSocket for that device with close code
     `4403`. Revoked or expired tokens fail lookup immediately (FR-022).
+  - **Revocation list (course brief F5)**: revoked credential rows are kept, as hashes, until
+    `expires_at + 24 h`. Lookup first finds the row by hash; a revoked row or a device that is not
+    `ACTIVE` returns `403 DEVICE_REVOKED`, so an agent that was offline when it was revoked still
+    learns it and wipes its cache (US2.27). Only a hash with no row returns `401`. Revocation is
+    final: no status returns to `ACTIVE`, and enrolling the same computer again creates a new
+    device (FR-021).
+  - **Consent**: the parent acknowledges the consent text version set in
+    `OGK_CONSENT_TEXT_VERSION` when requesting a code; any other version is `422 VALIDATION_FAILED`
+    and no code is issued. A parent holds at most 3 unused, unexpired codes across all children; a
+    4th request is `409 ENROLLMENT_CODE_LIMIT_REACHED`. The code stores `consent_at` (the request
+    time) and the version; enrollment copies both to the device and records `enrolled_at`
+    separately. Removing a device withdraws consent for it (FR-016a, FR-019).
 - **Rationale**: Opaque tokens make revocation immediate without a deny-list. A 90-day refresh
   lifetime covers long offline periods, such as school holidays.
 - **Alternatives considered**: JWT access tokens (rejected: 15-minute revocation latency would
@@ -343,6 +359,12 @@ items that need *team confirmation* (not blockers) are collected in §9.
     and every child-profile field (display name, age band, time zone) are written only as the
     marker `"[changed]"`, never their values; passwords and tokens appear as `"[changed]"` too. A `CHILD_DELETED` record holds identifiers only, so deleting a child
     leaves none of the child's personal data in an audit record that cannot be modified.
+  - **Device audit (FR-022a)**: device changes go to `household_audit_records` too: code issued,
+    device enrolled, renamed, revoked, removed. `actor_type` is `PARENT`, `DEVICE` (enrollment),
+    or `SYSTEM` (revocation after refresh reuse). A CHECK enforces
+    `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`, so a parent or device entry without a
+    source address is rejected by the database. Status changes keep old and new values; device
+    names are written only as `"[changed]"`; pairing codes, fingerprints, and credentials never.
   - **Immutability**: SQLite triggers `BEFORE UPDATE` → `RAISE(ABORT)` on all four. A
     `BEFORE DELETE` trigger on `policy_audit_records` and `household_audit_records` aborts
     unless the owning parent user has
@@ -375,7 +397,9 @@ items that need *team confirmation* (not blockers) are collected in §9.
     - **Contract rule**: every write operation that records an audit entry with a source address
       (household, admin, or policy audit) declares `'503': ClientAddressUnavailable` in
       `contracts/openapi.yaml`. Later stories (US3 onward, including policy changes) add it to
-      each new audited operation in their own contract task.
+      each new audited operation in their own contract task. This includes the US2 device writes:
+      code request, rename, revoke, remove, and `/device/enrollments` (a refused enrollment leaves
+      its code unused). The automatic revocation after refresh reuse is never refused.
   - **Remaining constitution ambiguity**: Constitution XII requires a source IP for *every* policy
     modification. If a future system-initiated policy change is introduced (for example an
     automated migration of policy schema v1 → v2), it would have no request IP. That case needs a
@@ -1212,7 +1236,7 @@ No Redis, Celery, Kafka, RabbitMQ, or Kubernetes (Constitution II and the user c
 | TA-01 | Scale: ≤ 100 households, ≤ 300 devices, ≤ 50 k events per device per 90 days |
 | TA-02 | The agent stores `event_id`, the executed command ids, the policy cache, and the pinned keys in protected local storage that is unreadable by the child's user account |
 | TA-03 | The agent's clock may drift. The server returns `server_time` in every heartbeat and WS hello, and the agent corrects expiry checks with it |
-| TA-04 | Refresh-token lifetime is 90 days. Devices offline for longer must re-enroll |
+| TA-04 | Refresh-token lifetime is 90 days from issue, renewed on every refresh, with no absolute cap. Devices offline for longer must be removed by the parent and enrolled again |
 | TA-05 | Temporary-password lifetime is 72 hours |
 | TA-06 | Batch limits: 500 events and 512 KiB. Request body limit: 1 MiB. WS frame limit: 64 KiB |
 | TA-07 | Policy limits: 500 application rules, 1 000 domain rules, quotas 0–1 440 min |
