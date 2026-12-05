@@ -424,6 +424,11 @@ Limits:
 - The operator runs it and types the admin password at its prompt; the password isn't stored.
 - State between parts (test-account passwords and one session) is kept in
   `~/.ogk-vps-smoke.json`. Delete it afterwards.
+- Each part sends all its requests over **one kept-alive connection**, and part3 fails if it had
+  to reconnect. A client behind a NAT with several outbound addresses can leave from a different
+  address on every new connection. The server then counts it as several clients, and the
+  20-attempt check stops meaning anything. That happened on 2026-12-05; see
+  `docs/evidence/vps-us1.txt`.
 
 The waits are real time, because the server's clock can't be faked:
 
@@ -432,7 +437,19 @@ The waits are real time, because the server's clock can't be faked:
 | T | `python scripts/vps_smoke_us1.py part1 --base https://<host> --admin-email <admin-email> --evidence docs/evidence/vps-us1.txt` | Q1: temporary password gives 403 until changed; each parent sees only their own child; the other parent's child is 404. CSRF: a write without the token is 403 and creates nothing. Q2: 5 failures lock; the correct password then gets 401, identical to an unknown e-mail, with no `Retry-After` |
 | T + 31 min | `python scripts/vps_smoke_us1.py part2 --evidence docs/evidence/vps-us1.txt` | Idle session: `401 SESSION_EXPIRED`, then `401 UNAUTHENTICATED`. Q2: the lock has ended; 4 new failures don't lock |
 | T + 46 min | `python scripts/vps_smoke_us1.py part3 --evidence docs/evidence/vps-us1.txt` | client-ip.md step 5: 20 attempts, each with a different forged `X-Forwarded-For`, then the 21st is the **app's** `429 RATE_LIMITED`, so forged headers are ignored. Proxy limit: 40 rapid attempts trip nginx's per-address rate, and those answers are `429 RATE_LIMITED` with the proxy message, `Retry-After` and a body `request_id` equal to `X-Request-ID`; no answer is `503` |
+| right after part3 | *On the server:* the census below, with `--since` set to the start time part3 prints | No recorded address is in the forged range `192.0.2.0/24`, so forged `X-Forwarded-For` values never reached the app. This is the direct check for F-1, independent of the rate limit |
 | within 15 min of part3 | *On the server:* `python3 /opt/ogk/current/scripts/vps_smoke_us1.py second-client --base https://<host>` | A second machine (the server's own public address, through nginx) is not rate limited. Paste its output into the evidence file |
+
+The census, `scripts/vps_ip_census.py`, runs as `ogk` with the service's settings:
+- It decrypts the addresses of security events in memory, and prints only how many distinct
+  addresses there were, and each one's category (IPv4/IPv6; global, private or loopback) and
+  event counts. It never prints an address.
+- It exits 1 if any address is in the forged range.
+- It opens the database read-only.
+
+```sh
+sudo systemd-run --quiet --wait --pipe --collect --uid=ogk --gid=ogk   -p EnvironmentFile=/etc/ogk/ogk.env -p WorkingDirectory=/opt/ogk/current -p PrivateTmp=yes   /opt/ogk/current/venv/bin/python /opt/ogk/current/scripts/vps_ip_census.py   --since <part3 start, e.g. 2026-12-05T00:39:31Z>
+```
 
 Afterwards, on the server, check the journal for errors and the service's memory peak:
 

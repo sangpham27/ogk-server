@@ -60,6 +60,21 @@ refuse to start when it is `*`.
    request as coming from the proxy, so recheck steps 1 to 3. Each attempt is recorded as a
    security event, and the first machine can sign in again after 15 minutes.
 
+   Send all the attempts over **one connection** (HTTP keep-alive). A client behind a NAT with
+   several outbound addresses (dual-WAN load balancing, a carrier NAT pool, some VPNs) can leave
+   from a different address on each new connection. The server correctly counts each address
+   separately, so such a machine can make more than 20 attempts in 15 minutes, and a check that
+   opens a new connection per attempt can fail although the proxy is set up correctly. On the
+   VPS deployment this happened, and a census of the recorded addresses showed two genuine
+   public addresses and no forged one (docs/evidence/vps-us1.txt). There,
+   `scripts/vps_ip_census.py` checks the recorded addresses directly, without printing them
+   (vps.md step 11).
+
+   The per-address limit only slows down a single source. It doesn't protect an account from an
+   attacker with many addresses. The per-account lockout does that, whatever the number of
+   addresses: 5 consecutive failures lock the account for 15 minutes, and a locked account gets
+   the same `401 INVALID_CREDENTIALS` as a wrong password (research R-09).
+
    The addresses themselves are stored encrypted and are not written to the logs, so they can't
    be read today. A direct check, reading the latest `LOGIN_SUCCEEDED` event's address, becomes
    possible once the admin security-event listing exists (task T231).

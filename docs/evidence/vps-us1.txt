@@ -1,0 +1,90 @@
+part1  run 3cabcf1e  started 2026-12-04T16:00:05Z  base https://<host>
+  [PASS] health/ready is 200  (200)
+  [PASS] admin signs in
+Q1: accounts and household isolation
+  [PASS] parent A: provisioned, 201  (201)
+  [PASS] parent A: before the password change, GET /children is 403 PASSWORD_CHANGE_REQUIRED  (403 PASSWORD_CHANGE_REQUIRED)
+  [PASS] parent A: password change is 204  (204)
+  [PASS] parent A: after the change, GET /children is 200  (200)
+  [PASS] parent B: provisioned, 201  (201)
+  [PASS] parent B: before the password change, GET /children is 403 PASSWORD_CHANGE_REQUIRED  (403 PASSWORD_CHANGE_REQUIRED)
+  [PASS] parent B: password change is 204  (204)
+  [PASS] parent B: after the change, GET /children is 200  (200)
+  [PASS] parent A creates a child, 201  (201)
+  [PASS] parent A lists the child
+  [PASS] parent B's list does not contain it
+  [PASS] parent B reading parent A's child gets 404 NOT_FOUND  (404 NOT_FOUND)
+CSRF
+  [PASS] a write without X-CSRF-Token is 403 CSRF_FAILED  (403 CSRF_FAILED)
+  [PASS] nothing was created
+Q2: lockout
+  [PASS] parent C: provisioned, 201  (201)
+  [PASS] wrong password 1/5 is 401 INVALID_CREDENTIALS  (401 INVALID_CREDENTIALS)
+  [PASS] wrong password 2/5 is 401 INVALID_CREDENTIALS  (401 INVALID_CREDENTIALS)
+  [PASS] wrong password 3/5 is 401 INVALID_CREDENTIALS  (401 INVALID_CREDENTIALS)
+  [PASS] wrong password 4/5 is 401 INVALID_CREDENTIALS  (401 INVALID_CREDENTIALS)
+  [PASS] wrong password 5/5 is 401 INVALID_CREDENTIALS  (401 INVALID_CREDENTIALS)
+  [PASS] the correct password on the locked account is 401 INVALID_CREDENTIALS  (401 INVALID_CREDENTIALS)
+  [PASS] the locked answer equals the unknown-e-mail answer, with no Retry-After
+Idle: parent B's session is left untouched from 2026-12-04T16:00:21Z
+Next: part2 no earlier than 31 min from now
+part1: all checks passed
+
+part2  run 3cabcf1e  started 2026-12-04T16:01:49Z
+  [FAIL] at least 31 min since part1  (1.5 min elapsed)
+part2: 1 FAILED
+
+part2  run 3cabcf1e  started 2026-12-05T00:21:00Z
+  [PASS] at least 31 min since part1  (500.7 min elapsed)
+  [PASS] the idle session is 401 SESSION_EXPIRED  (401 SESSION_EXPIRED)
+  [PASS] after that it is 401 UNAUTHENTICATED  (401 UNAUTHENTICATED)
+Q2: after the 15-minute lock
+  [PASS] parent C signs in again, 200  (200)
+  wrong password 1/4
+  wrong password 2/4
+  wrong password 3/4
+  wrong password 4/4
+  [PASS] 4 new failures do not lock (the counter was reset), 200  (200)
+Next: part3 no earlier than 15 min from now
+part2: all checks passed
+
+part3  run 3cabcf1e  started 2026-12-05T00:39:31Z
+  [PASS] at least 15 min since part2  (18.4 min elapsed)
+client-ip.md step 5: 20 attempts, each with a different forged X-Forwarded-For (192.0.2.0/24, RFC 5737). nginx overwrites the header, so the app must count them all against this machine.
+  [PASS] attempts 1-20 are 401  (401)
+  [FAIL] attempt 21, with yet another forged address, is the app's 429 RATE_LIMITED  (401 INVALID_CREDENTIALS, other)
+Proxy limit: 40 rapid attempts trip nginx's per-address rate (30 a minute, burst 30)
+  [FAIL] every answer is 429 RATE_LIMITED, none is 503  (401 INVALID_CREDENTIALS,429 RATE_LIMITED)
+  [PASS] nginx answered some of them itself, with its own message  (9 from nginx, 31 from the app)
+  [PASS] nginx's answers carry Retry-After and a request_id equal to X-Request-ID
+Next: second-client on another machine (the server works) within 15 min
+part3: 2 FAILED
+
+investigation of part3 (run 3cabcf1e), 2026-12-05, read-only, counts only
+  Release: 46e8fa392ee2 (main). Times are UTC.
+  1. nginx -T: every location that proxies to the app (= /api/v1/auth/login, = /api/v1/auth/password,
+     = /api/v1/admin/parents, the temporary-password regex location, /) sets no proxy_set_header
+     of its own, so all inherit the server-level set, including X-Forwarded-For $remote_addr
+     (overwrite) and blanked Forwarded, X-Real-IP, X-Forwarded-Host, X-Forwarded-Port,
+     True-Client-IP, CF-Connecting-IP. No other file sets proxy_set_header or real_ip.
+  2. App request log, POST /api/v1/auth/login, 00:39:31 .. 00:39:50: 52 requests reached the app
+     (32 x 401, 20 x 429); part3 sent 61, nginx answered 9 itself. No app restart since step 7.
+     The first app 429 came after 25 failures; afterwards a 401 got through about once a second.
+  3. Security events since 00:39Z, addresses decrypted in memory as ogk, never printed:
+     52 events, 2 distinct addresses.
+       A: IPv4, global; 00:39:31 .. 00:39:50; LOGIN_FAILED 12
+       B: IPv4, global, different /24 from A; 00:39:31 .. 00:39:49; LOGIN_FAILED 20, RATE_LIMITED 20
+     Addresses in the forged range 192.0.2.0/24: 0 (also 0 among all 73 events since 2026-12-04).
+     The same two addresses already appear in part1 (2026-12-04 16:00Z).
+  4. Headers read: the app reads only X-Forwarded-For (src/ogk/platform/web/middleware.py:53),
+     honored only from OGK_TRUSTED_PROXIES (127.0.0.1); uvicorn 0.55.0 reads only
+     X-Forwarded-For and X-Forwarded-Proto, also only from 127.0.0.1. Forwarded and X-Real-IP
+     are never read.
+  Conclusion: F-1 is not open on the sign-in route. Forged X-Forwarded-For values never reached
+  the app. The operator's client left through two public IPv4 addresses, one per new connection
+  (the smoke script opened a connection per request), and the app correctly kept one counter
+  per address: B was limited after 20 failures, A never reached 20.
+  Fix (branch docs/vps-smoke-us1): each smoke part uses one kept-alive connection and part3
+  fails if it reconnects; scripts/vps_ip_census.py checks recorded addresses directly (exit 1 on
+  any 192.0.2.0/24); client-ip.md and vps.md step 11 explain both. part3 to be rerun.
+
