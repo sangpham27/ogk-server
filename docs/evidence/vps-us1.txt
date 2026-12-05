@@ -88,3 +88,43 @@ investigation of part3 (run 3cabcf1e), 2026-12-05, read-only, counts only
   fails if it reconnects; scripts/vps_ip_census.py checks recorded addresses directly (exit 1 on
   any 192.0.2.0/24); client-ip.md and vps.md step 11 explain both. part3 to be rerun.
 
+part3  run 3cabcf1e  started 2026-12-05T02:44:22Z
+  [PASS] at least 15 min since part2  (143.3 min elapsed)
+client-ip.md step 5: 20 attempts, each with a different forged X-Forwarded-For (192.0.2.0/24, RFC 5737). nginx overwrites the header, so the app must count them all against this machine.
+  [PASS] attempts 1-20 are 401  (401)
+  [PASS] attempt 21, with yet another forged address, is the app's 429 RATE_LIMITED  (429 RATE_LIMITED, app)
+Proxy limit: 40 rapid attempts trip nginx's per-address rate (30 a minute, burst 30)
+  [PASS] every answer is 429 RATE_LIMITED, none is 503  (429 RATE_LIMITED)
+  [PASS] nginx answered some of them itself, with its own message  (26 from nginx, 14 from the app)
+  [PASS] nginx's answers carry Retry-After and a request_id equal to X-Request-ID
+Next: on the server, the census for this run (vps.md step 11; it must find no forged address): --since 2026-12-05T02:44:22Z. Then second-client within 15 min.
+  [PASS] every request used one connection, so one source address  (1 connection(s), 0 reconnect(s))
+part3: all checks passed
+
+update to cd099e0 (PR #9 merge), 2026-12-05, before the part3 rerun
+  release cd099e092238 installed beside 46e8fa392ee2 (kept for rollback); same wheel hash, same
+  dependencies, same src/ and migrations/ - only scripts and docs changed
+  backup before the stop: ogk-20261205T022756Z.sqlite3 (155648 bytes, integrity_check ok)
+  alembic: 0002 (head) before and after - no migration ran
+  down about 6 s: stopped serving 02:27:57.8, listening again 02:28:03.7 UTC (service journal)
+  after: https://<host>/api/v1/health/ready 200 {"status":"ok"}; current -> releases/cd099e092238
+  found while updating: vps.md step 4 named the wheel ogk-*.whl (the build makes
+  ogk_server-*.whl); the update procedure had no readiness check. Both fixed in vps.md.
+
+census  (server, as ogk, read-only)  --since 2026-12-05T02:44:22Z
+security events since 2026-12-05T02:44:22Z: 35
+distinct client addresses: 1
+  A: IPv4, global; 02:44:22 .. 02:44:30; LOGIN_FAILED 20, RATE_LIMITED 15
+PASS: no recorded address is in a forged test range (192.0.2.0/24)
+  (exit 0; F-1 not open: 21 forged X-Forwarded-For values, none recorded)
+
+second-client  (on the droplet, through nginx)
+second-client  started 2026-12-05T02:45:57Z  (a different public address)
+  [PASS] one attempt is 401 INVALID_CREDENTIALS, not 429: clients are told apart  (401 INVALID_CREDENTIALS)
+  connections: 1 connection(s), 0 reconnect(s)
+second-client: all checks passed
+
+after step 11 (server, 2026-12-05 ~02:46 UTC)
+  release: cd099e092238 (main at the PR #9 merge)
+  journal ERROR/CRITICAL lines for ogk in the last hour: 0
+  MemoryPeak since the 02:28 restart: 136 MiB (142790656 bytes); MemoryCurrent 72 MiB
