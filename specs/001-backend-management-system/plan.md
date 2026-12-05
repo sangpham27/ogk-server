@@ -565,7 +565,7 @@ sequenceDiagram
     UC->>DB: UPDATE policies SET current_version=5 WHERE id=? AND current_version=4
     alt 0 rows
         UC->>DB: ROLLBACK
-        UC-->>R: 409 POLICY_VERSION_CONFLICT {current_version}
+        UC-->>R: 409 VERSION_CONFLICT {current_version}
     end
     UC->>DB: INSERT policy_versions v5 + rules
     UC->>AU: record_policy_change(uow, prev=v4, new=v5, actor, ip)

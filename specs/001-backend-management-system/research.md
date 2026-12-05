@@ -514,7 +514,7 @@ items that need *team confirmation* (not blockers) are collected in §9.
   - **Publishing** uses optimistic concurrency: the request carries `expected_version`, and the
     write is `UPDATE policies SET current_version = current_version + 1 WHERE id = :id AND
     current_version = :expected`. If 0 rows change, the server returns 409
-    `POLICY_VERSION_CONFLICT` (FR-041).
+    `VERSION_CONFLICT` (FR-041).
   - **EffectiveDevicePolicy** (`device_policy_state`): for each device it stores the governing
     `policy_id` and `version` and a monotonically increasing **`effective_revision`**. Any change to
     an input of the compiled document increments it:
@@ -890,7 +890,7 @@ responses would mean storing plaintext secrets.
 | Heartbeat | `max()` usage merge; status overwrite | Naturally idempotent |
 | Command ack and result, deletion confirm | Conditional state transitions; terminal states are immutable | Current status |
 | Approve / reject request | Conditional `WHERE status='PENDING'` | 409 `REQUEST_ALREADY_RESOLVED` (not a duplicate effect) |
-| Policy publish | `expected_version` | 409 `POLICY_VERSION_CONFLICT` on a retry after success; the client re-reads |
+| Policy publish | `expected_version` | 409 `VERSION_CONFLICT` on a retry after success; the client re-reads |
 | Enrollment | Single-use code | Not retry-safe by design: a lost response needs a new code (agent-sync-protocol §3) |
 
 - The same key with a different body (`request_hash` mismatch) returns 422

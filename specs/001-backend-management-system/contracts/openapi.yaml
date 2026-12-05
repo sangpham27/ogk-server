@@ -419,7 +419,7 @@ paths:
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Child' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     delete:
@@ -503,7 +503,7 @@ paths:
       responses:
         '200': { description: Renamed, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { description: 'VERSION_CONFLICT (error.details[0].context.current_version), or CONFLICT: a removed device cannot be renamed', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     delete:
       tags: [devices]
@@ -573,7 +573,7 @@ paths:
       responses:
         '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPublishResult' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/PolicyVersionConflict' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /children/{child_id}/policy/versions/{version}:
     get:
@@ -621,7 +621,7 @@ paths:
       responses:
         '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPublishResult' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/PolicyVersionConflict' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /domain-categories:
     get:
@@ -1131,8 +1131,8 @@ components:
     DeviceDeletionPending: { description: 'DEVICE_DELETION_PENDING: the child was deleted; only token refresh, heartbeats, and deletion instructions are served', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     DeviceRevoked: { description: 'DEVICE_REVOKED: also returned for any credential of a revoked or removed device until it would have expired (revocation list)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     NotFound: { description: NOT_FOUND (also for other households' resources), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-    Conflict: { description: 'CONFLICT (version mismatch, state transition not allowed, duplicate)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-    PolicyVersionConflict: { description: POLICY_VERSION_CONFLICT (details include current_version), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    Conflict: { description: 'CONFLICT (state transition not allowed, duplicate). A version mismatch is VERSION_CONFLICT', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    VersionConflict: { description: 'VERSION_CONFLICT: the resource changed since the client read it (optimistic concurrency); error.details[0].context.current_version holds the current version. Re-read, then retry. The one code for every version mismatch (child profile, device, policy)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     RateLimited: { description: RATE_LIMITED, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     ClientAddressUnavailable: { description: 'CLIENT_ADDRESS_UNAVAILABLE: the request has no resolvable client IP, so the change cannot be audited with its source address (FR-073a, R-14); nothing was changed. Not a client fault and not retryable as is: check the proxy configuration (OGK_TRUSTED_PROXIES)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     DatabaseBusy: { description: DATABASE_BUSY (retryable), headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -1160,7 +1160,7 @@ components:
           type: object
           required: [code, message, request_id]
           properties:
-            code: { type: string, pattern: '^[A-Z][A-Z0-9_]+$', example: POLICY_VERSION_CONFLICT }
+            code: { type: string, pattern: '^[A-Z][A-Z0-9_]+$', example: VERSION_CONFLICT }
             message: { type: string }
             request_id: { type: string }
             details:

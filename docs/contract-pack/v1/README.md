@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.2.0
+# OpenGuard Kids Contract Pack v1.3.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,17 @@ this.
 
 ## Revision notes
 
+- **v1.3.0 (2026-12-05)**: **one code for every version conflict.** **Dashboard**: a stale
+  write is answered `409 VERSION_CONFLICT`, with the current version in
+  `error.details[0].context.current_version`, for the child profile
+  (`PATCH /children/{child_id}`), the device rename (`PATCH /devices/{device_id}`), and policy
+  publishing (`POST /children/{child_id}/policy/versions` and
+  `POST /devices/{device_id}/policy/versions`). `POLICY_VERSION_CONFLICT`
+  is withdrawn and the `PolicyVersionConflict` response is renamed `VersionConflict`; the policy
+  routes are not served yet (User Story 3), so no running client changes behaviour. On
+  `VERSION_CONFLICT` re-read the resource, show the current values, and let the parent retry.
+  Other `409 CONFLICT` answers (a state change that is not allowed, a duplicate) are unchanged;
+  renaming a removed device is `409 CONFLICT`.
 - **v1.2.0 (2026-12-05)**: contract changes from the User Story 2 analysis decisions (spec.md,
   session 2026-12-05). The server implementation lands with tasks T283 – T289 (US2); until then
   the running backend does not serve device routes.

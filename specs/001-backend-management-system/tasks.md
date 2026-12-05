@@ -420,7 +420,7 @@ audit record, pushed over WebSocket, and reconciled through heartbeats.
 - [ ] T098 [P] [US3] Write journey-level acceptance tests for the integrated skeleton M-S and for Q5 (push, fetch, verify, with latency measured and recorded), Q6 (conflict and invalid input), and Q7 (anti-rollback), covering US3.1 – US3.10. Target: tests/acceptance/test_q05_q07_policies.py. Deps: T050. ~3h
 - [ ] T099 [P] [US3] Write policy contract tests:
   - publish returns 201 with `warnings` and `affected_devices`;
-  - 409 `POLICY_VERSION_CONFLICT` includes `current_version`;
+  - 409 `VERSION_CONFLICT` includes `current_version`;
   - 422 returns field paths;
   - versions list and get;
   - device override create (`expected_version` 0), remove, and get.
