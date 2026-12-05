@@ -24,6 +24,8 @@ from tests.api.devices.conftest import (
     CONSENT,
     Household,
     code_rows,
+    device_rows,
+    enroll,
     request_code,
 )
 from tests.conftest import START
@@ -251,3 +253,19 @@ def test_a_code_request_without_a_client_address_issues_no_code(
         "SELECT count(*) FROM household_audit_records WHERE action = ?", ("ENROLLMENT_CODE_ISSUED",)
     )
     assert audited.fetchone()[0] == 0
+
+
+def test_enrollment_copies_the_consent_and_keeps_its_own_time(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, fake_clock: FakeClock
+) -> None:
+    """US2.5, FR-019: consent was given at the code request, not at enrollment."""
+    code = request_code(bclient, home.session, home.child_id).json()["code"]
+    (issued,) = code_rows(db)
+    fake_clock.advance(minutes=7)
+    assert enroll(bclient, code).status_code == 201
+    (device,) = device_rows(db)
+    assert device["consent_by_user_id"] == str(home.session.user_id)
+    assert device["consent_at"] == issued["consent_at"]
+    assert device["consent_text_version"] == issued["consent_text_version"] == "v1"
+    assert device["enrolled_at"] == fake_clock.now().strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    assert device["enrolled_at"] != device["consent_at"]

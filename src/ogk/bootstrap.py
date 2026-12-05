@@ -24,7 +24,11 @@ from sqlalchemy import Engine
 from ogk.modules.audit.public import AuditRecorder
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.services import DevicesServices
-from ogk.modules.devices.infrastructure.repositories import SqlEnrollmentCodeRepository
+from ogk.modules.devices.infrastructure.repositories import (
+    SqlCredentialRepository,
+    SqlDeviceRepository,
+    SqlEnrollmentCodeRepository,
+)
 from ogk.modules.devices.presentation.routers import build_enrollment_router
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.services import HouseholdsServices
@@ -131,8 +135,13 @@ def build_business_services(
         DevicesContext(
             uow=uow,
             codes=lambda u: SqlEnrollmentCodeRepository(u.session),
+            devices=lambda u: SqlDeviceRepository(u.session),
+            credentials=lambda u: SqlCredentialRepository(u.session),
             children=SqlChildDirectory(cipher),
             code_hash=indexer.index,
+            fingerprint_hash=indexer.index,
+            new_token=tokens.new_token,
+            token_hash=tokens.hash_token,
             clock=clock,
             ids=ids,
             audit=audit,
@@ -217,7 +226,13 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_auth_router(business.identity))
     api.include_router(build_admin_router(business.identity, business.cursors))
     api.include_router(build_children_router(business.households, business.cursors))
-    api.include_router(build_enrollment_router(business.devices))
+    api.include_router(
+        build_enrollment_router(
+            business.devices,
+            signing_public_key=business.signer.public_key_raw(),
+            signing_key_id=container.settings.policy_signing_key_id,
+        )
+    )
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

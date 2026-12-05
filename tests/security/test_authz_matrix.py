@@ -245,4 +245,11 @@ def test_the_operations_marked_public_are_the_documented_ones(business_app: Any)
         for route in registered_routes(business_app)
         if operations[route]["x-authorization"]["access"] == "public"
     )
-    assert public == [("GET", "/health/live"), ("GET", "/health/ready"), ("POST", "/auth/login")]
+    # Adding a public route is deliberate. /device/enrollments: the agent has no credential yet;
+    # it presents a pairing code and is rate limited per address (US2.8).
+    assert public == [
+        ("GET", "/health/live"),
+        ("GET", "/health/ready"),
+        ("POST", "/auth/login"),
+        ("POST", "/device/enrollments"),
+    ]

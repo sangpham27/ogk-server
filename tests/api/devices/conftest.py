@@ -86,3 +86,37 @@ def code_rows(db: sqlite3.Connection, parent_id: uuid.UUID | None = None) -> lis
     return db.execute(
         sql + " WHERE parent_id = ? ORDER BY created_at, id", (str(parent_id),)
     ).fetchall()
+
+
+FINGERPRINT = "fp-0123456789abcdef-study-pc"
+
+
+def enroll(
+    client: TestClient,
+    code: str,
+    *,
+    fingerprint: str = FINGERPRINT,
+    name: str = "Study PC",
+    **extra: Any,
+) -> Any:
+    body = {
+        "pairing_code": code,
+        "device_fingerprint": fingerprint,
+        "device_name": name,
+        "agent_version": "1.0.0",
+        "os_version": "Windows 11 23H2",
+        **extra,
+    }
+    return client.post(f"{API}/device/enrollments", json=body)
+
+
+def new_code(client: TestClient, household: Household) -> str:
+    response = request_code(client, household.session, household.child_id)
+    assert response.status_code == 201, response.text
+    code: str = response.json()["code"]
+    return code
+
+
+def device_rows(db: sqlite3.Connection) -> list[sqlite3.Row]:
+    db.row_factory = sqlite3.Row
+    return db.execute("SELECT * FROM devices ORDER BY enrolled_at, id").fetchall()

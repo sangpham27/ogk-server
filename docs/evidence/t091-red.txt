@@ -1,0 +1,178 @@
+$ pytest -p no:randomly -q -rfE --tb=line --continue-on-collection-errors tests/unit/devices tests/api/devices tests/concurrency tests/integration/devices
+# RED: before the Device aggregate, credentials, EnrollDevice, AuthenticateDevice and /device/enrollments existed.
+# The 66 passing tests are group (b)'s, already committed.
+......................................................FFFFFF............ [ 73%]
+FFFFFFFFFFFFFFFFEFFEEEEEEE                                               [100%]
+=================================== ERRORS ====================================
+_____ ERROR collecting tests/unit/devices/test_device_and_credentials.py ______
+ImportError while importing test module 'tests/unit/devices/test_device_and_credentials.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+<python>/Lib/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/devices/test_device_and_credentials.py:14: in <module>
+    from ogk.modules.devices.domain.credentials import (
+E   ModuleNotFoundError: No module named 'ogk.modules.devices.domain.credentials'
+___________ ERROR at setup of test_an_access_token_names_its_device ___________
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"16475044-c553-452a-80c0-58af79199a21"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+________ ERROR at setup of test_a_refresh_token_is_not_an_access_token ________
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"1cfa75ea-37ad-4d65-9176-cc55c663700a"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+_______ ERROR at setup of test_an_access_token_expires_after_15_minutes _______
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"0f3bf8fa-df65-4577-a3bf-1610c790a306"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+_ ERROR at setup of test_a_revoked_device_or_credential_is_refused_with_403[device-revoked] _
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"3d69bd32-14db-4cf2-8dd0-e3e394dcf243"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+_ ERROR at setup of test_a_revoked_device_or_credential_is_refused_with_403[device-removed] _
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"e800ddf7-ce82-4cd3-93de-9213656826f7"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+_ ERROR at setup of test_a_revoked_device_or_credential_is_refused_with_403[credential-revoked] _
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"8b5165f6-30c4-4cae-aa8b-ac0034a5aac9"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+_________ ERROR at setup of test_expiry_is_reported_before_revocation _________
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"8685ce46-bf5b-4fa2-80f0-f34efe0d096a"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+_ ERROR at setup of test_a_device_pending_deletion_is_served_only_where_allowed _
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"8c2ce5f9-fba4-4be2-b0cb-eff5e3027e90"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+================================== FAILURES ===================================
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C549F05790>, 'Z0TS-W7Y7')
+tests/api/devices/test_codes_and_consent.py:265: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C54873C8C0>, 'XCZT-2TBC')
+     +      where 'XCZT-2TBC' = new_code(<starlette.testclient.TestClient object at 0x000001C54873C8C0>, Household(session=Session(user_id=UUID('c80e32dd-2382-49b9-9d72-abdac64326f9'), token='QecJyev_th1Qih4yn1OOEu14tUuueEcU5lwO3gUyokw', csrf_token='ilYICmA3za1oa3205V2kPik_VFRke_11xdcWkipOGdk'), child_id='557fa952-6f30-452c-82b2-5d305c658ece'))
+tests/api/devices/test_device_lifecycle_rules.py:30: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C54869D790>, 'K3YC-51Q3')
+     +      where 'K3YC-51Q3' = new_code(<starlette.testclient.TestClient object at 0x000001C54869D790>, Household(session=Session(user_id=UUID('8f26104a-9143-4353-b357-16a3f5323864'), token='qBhzjQvwZxP6Np2wcFkPIcIeBhyy8S1KI3FkPQ4er5w', csrf_token='EINOCwsbLRUSC_AI1Cm3_I353soziOwcG1HgI2lNAq4'), child_id='c9248ce9-1878-41a9-b262-7a9c0e7428b4'))
+tests/api/devices/test_device_lifecycle_rules.py:42: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C5485B9580>, 'Q845-RV04')
+     +      where 'Q845-RV04' = new_code(<starlette.testclient.TestClient object at 0x000001C5485B9580>, Household(session=Session(user_id=UUID('8d073111-ee8e-4d06-b0e4-f8cffcd081cc'), token='Sp3FX6wc7_o7w5BoMNyCxTJIrfEyiKJeWnDwbJlYnYo', csrf_token='6OH_eC9fWxlrSTTvRAF2zLcMdC0ie4bpNdGKxkvyXLg'), child_id='ea15aa69-96d2-4790-ac85-c1a13330eea9'))
+tests/api/devices/test_device_lifecycle_rules.py:51: AssertionError: assert 404 == 201
+E   KeyError: 'device_id'
+tests/api/devices/test_device_lifecycle_rules.py:61: KeyError: 'device_id'
+E   KeyError: 'device_id'
+tests/api/devices/test_device_lifecycle_rules.py:61: KeyError: 'device_id'
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"db145434-0afc-4376-b7cb-8d868b740296"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"db145434-0afc-4376-b7cb-8d868b740296"}}
+E   ValueError: not enough values to unpack (expected 1, got 0)
+tests/api/devices/test_enrollment.py:163: ValueError: not enough values to unpack (expected 1, got 0)
+E   KeyError: 'device_id'
+tests/api/devices/test_enrollment.py:199: KeyError: 'device_id'
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C5487EA7B0>, 'ffdr-97dy')
+     +      where 'ffdr-97dy' = <method 'lower' of 'str' objects>('FFDR-97DY')
+     +        where 'FFDR-97DY' = new_code(<starlette.testclient.TestClient object at 0x000001C5487EA7B0>, Household(session=Session(user_id=UUID('22906291-0119-4300-b4cc-c9f05ba51fd0'), token='pCyZTkUbWtpUI4339V_StjOCcly0bJFLiZLZdHj67k0', csrf_token='y1vyvTg0YHSFgKyqTF7vEFQy0H86gg0LlgZe4EPhWwI'), child_id='869595a7-dc69-4e67-bbf2-f7468cf6d9f7'))
+tests/api/devices/test_enrollment.py:215: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C54874C860>, 'W88JJ8C2')
+     +      where 'W88JJ8C2' = <function <lambda> at 0x000001C547B896C0>('W88J-J8C2')
+     +        where 'W88J-J8C2' = new_code(<starlette.testclient.TestClient object at 0x000001C54874C860>, Household(session=Session(user_id=UUID('35e50614-2174-4ccb-b3e3-844dbbfd61ab'), token='aznWQMyHi06uzdoziDZrtOAJO138NkwSddsAI7EFKEU', csrf_token='3icqkXbi_A-MS0cW1ZilFIwMaNPbTi_KteJhXJ5UCJM'), child_id='30cebc23-d936-4cad-8433-29e5ba8b61e2'))
+tests/api/devices/test_enrollment.py:215: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C548527320>, 'jzpbmnkr')
+     +      where 'jzpbmnkr' = <function <lambda> at 0x000001C547B89760>('JZPB-MNKR')
+     +        where 'JZPB-MNKR' = new_code(<starlette.testclient.TestClient object at 0x000001C548527320>, Household(session=Session(user_id=UUID('f8bcd9a3-396e-464a-9eb2-932f273136c7'), token='QT0RGVdcBOn8l8A3jua8298myCBdgl4Pu3BqOqvpdD4', csrf_token='K-rmczL2KfzLX1x_Oe6m42ox49Ny10dWSx6vApJvscs'), child_id='edef94ef-a042-4dc8-a232-0d098a06778a'))
+tests/api/devices/test_enrollment.py:215: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C54A4DDEB0>, 'MY8D-F1HA', fingerprint='fp-first-computer-0001')
+tests/api/devices/test_enrollment.py:226: AssertionError: assert 404 == 201
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"da6e4ceb-0d60-47be-a93d-0a97a736e7ae"}}
+    assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"da6e4ceb-0d60-47be-a93d-0a97a736e7ae"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"6862c2d9-6742-41d5-b534-3a873afee6cb"}}
+    assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"6862c2d9-6742-41d5-b534-3a873afee6cb"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"29324f75-945f-428e-b941-d3ef3301f149"}}
+    assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"29324f75-945f-428e-b941-d3ef3301f149"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"e099a6a0-48bd-4bb2-aee6-8a78b54e154e"}}
+    assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"e099a6a0-48bd-4bb2-aee6-8a78b54e154e"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"e68a6325-12d9-4e3a-857c-377604c73a5e"}}
+    assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"e68a6325-12d9-4e3a-857c-377604c73a5e"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"310347c6-2447-450f-8114-548a26391564"}}
+    assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"310347c6-2447-450f-8114-548a26391564"}}
+E   AssertionError: assert 404 == 400
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = enroll(<starlette.testclient.TestClient object at 0x000001C54872E3C0>, 'ZZZZ-ZZZZ')
+tests/api/devices/test_enrollment.py:287: AssertionError: assert 404 == 400
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"a6985d42-9e80-4908-88cc-3341411e6c7a"}}
+    assert 404 == 503
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"a6985d42-9e80-4908-88cc-3341411e6c7a"}}
+E   AssertionError: assert [(404, 'NOT_F..._FOUND'), ...] == [(201, ''), (...NVALID'), ...]
+      
+      At index 0 diff: (404, 'NOT_FOUND') != (201, '')
+      Use -v to get more diff
+tests/concurrency/test_enrollment_race.py:44: AssertionError: assert [(404, 'NOT_F..._FOUND'), ...] == [(201, ''), (...NVALID'), ...]
+E   AttributeError: 'DevicesServices' object has no attribute 'authenticate'
+tests/integration/devices/test_authenticate_device.py:54: AttributeError: 'DevicesServices' object has no attribute 'authenticate'
+E   AttributeError: 'DevicesServices' object has no attribute 'authenticate'
+tests/integration/devices/test_authenticate_device.py:54: AttributeError: 'DevicesServices' object has no attribute 'authenticate'
+=========================== short test summary info ===========================
+FAILED tests/api/devices/test_codes_and_consent.py::test_enrollment_copies_the_consent_and_keeps_its_own_time
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_an_active_computer_cannot_enroll_again
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_an_active_computer_is_refused_even_for_another_household
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_an_invalid_code_is_reported_before_the_fingerprint
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_a_revoked_or_removed_computer_enrolls_as_a_new_device[REVOKED-revoked_at]
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_a_revoked_or_removed_computer_enrolls_as_a_new_device[REMOVED-removed_at]
+FAILED tests/api/devices/test_enrollment.py::test_enrollment_returns_credentials_and_the_signing_key
+FAILED tests/api/devices/test_enrollment.py::test_the_device_is_registered_with_hashes_only
+FAILED tests/api/devices/test_enrollment.py::test_enrollment_is_recorded_as_a_security_event
+FAILED tests/api/devices/test_enrollment.py::test_case_and_the_dash_do_not_matter_when_enrolling[lower]
+FAILED tests/api/devices/test_enrollment.py::test_case_and_the_dash_do_not_matter_when_enrolling[no-dash]
+FAILED tests/api/devices/test_enrollment.py::test_case_and_the_dash_do_not_matter_when_enrolling[lower-no-dash]
+FAILED tests/api/devices/test_enrollment.py::test_unknown_expired_and_used_codes_look_the_same
+FAILED tests/api/devices/test_enrollment.py::test_a_malformed_enrollment_is_refused_and_the_code_stays_unused[short-fingerprint]
+FAILED tests/api/devices/test_enrollment.py::test_a_malformed_enrollment_is_refused_and_the_code_stays_unused[empty-name]
+FAILED tests/api/devices/test_enrollment.py::test_a_malformed_enrollment_is_refused_and_the_code_stays_unused[long-name]
+FAILED tests/api/devices/test_enrollment.py::test_a_malformed_enrollment_is_refused_and_the_code_stays_unused[long-agent]
+FAILED tests/api/devices/test_enrollment.py::test_a_malformed_enrollment_is_refused_and_the_code_stays_unused[long-os]
+FAILED tests/api/devices/test_enrollment.py::test_a_malformed_enrollment_is_refused_and_the_code_stays_unused[extra-field]
+FAILED tests/api/devices/test_enrollment.py::test_more_than_ten_attempts_from_one_address_are_rate_limited
+FAILED tests/api/devices/test_enrollment.py::test_an_enrollment_without_a_client_address_is_refused
+FAILED tests/concurrency/test_enrollment_race.py::test_ten_threads_one_code_one_device
+FAILED tests/integration/devices/test_authenticate_device.py::test_an_unknown_token_is_unauthenticated[unknown]
+FAILED tests/integration/devices/test_authenticate_device.py::test_an_unknown_token_is_unauthenticated[empty]
+ERROR tests/unit/devices/test_device_and_credentials.py
+ERROR tests/integration/devices/test_authenticate_device.py::test_an_access_token_names_its_device
+ERROR tests/integration/devices/test_authenticate_device.py::test_a_refresh_token_is_not_an_access_token
+ERROR tests/integration/devices/test_authenticate_device.py::test_an_access_token_expires_after_15_minutes
+ERROR tests/integration/devices/test_authenticate_device.py::test_a_revoked_device_or_credential_is_refused_with_403[device-revoked]
+ERROR tests/integration/devices/test_authenticate_device.py::test_a_revoked_device_or_credential_is_refused_with_403[device-removed]
+ERROR tests/integration/devices/test_authenticate_device.py::test_a_revoked_device_or_credential_is_refused_with_403[credential-revoked]
+ERROR tests/integration/devices/test_authenticate_device.py::test_expiry_is_reported_before_revocation
+ERROR tests/integration/devices/test_authenticate_device.py::test_a_device_pending_deletion_is_served_only_where_allowed
+24 failed, 66 passed, 9 errors in 10.97s

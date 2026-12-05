@@ -6,7 +6,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ogk.modules.audit.public import AuditRecorder
-from ogk.modules.devices.domain.repositories import EnrollmentCodeRepository
+from ogk.modules.devices.domain.repositories import (
+    CredentialRepository,
+    DeviceRepository,
+    EnrollmentCodeRepository,
+)
 from ogk.modules.households.public import ChildDirectory
 from ogk.platform.clock import Clock
 from ogk.platform.db.uow import UnitOfWork, UnitOfWorkFactory
@@ -17,9 +21,16 @@ from ogk.platform.ids import IdGenerator
 class DevicesContext:
     uow: UnitOfWorkFactory
     codes: Callable[[UnitOfWork], EnrollmentCodeRepository]
+    devices: Callable[[UnitOfWork], DeviceRepository]
+    credentials: Callable[[UnitOfWork], CredentialRepository]
     children: ChildDirectory
     code_hash: Callable[[str], bytes]
     """Keyed hash of a canonical pairing code: HMAC(index_key, code) (data-model.md §3.3)."""
+    fingerprint_hash: Callable[[str], bytes]
+    """Keyed hash of a device fingerprint: HMAC(index_key, fingerprint) (R-10)."""
+    new_token: Callable[[], str]
+    token_hash: Callable[[str], bytes]
+    """SHA-256 of an opaque token; only this is stored (R-10)."""
     clock: Clock
     ids: IdGenerator
     audit: AuditRecorder
