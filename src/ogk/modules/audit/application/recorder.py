@@ -145,6 +145,63 @@ class AuditRecorderService:
             raise ValueError("household changes require an actor and a source IP")
         else:
             actor_type, actor_user_id = "PARENT", ctx.actor_user_id
+        return self._household(
+            uow,
+            actor=(actor_type, actor_user_id, None),
+            source_ip=ctx.source_ip,
+            parent_id=parent_id,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            previous_value=previous_value,
+            new_value=new_value,
+        )
+
+    def record_household_device_change(
+        self,
+        uow: UnitOfWork,
+        *,
+        device_id: uuid.UUID,
+        source_ip: str,
+        parent_id: uuid.UUID,
+        action: str,
+        target_type: str,
+        target_id: uuid.UUID,
+        previous_value: Mapping[str, Any] | None,
+        new_value: Mapping[str, Any] | None,
+    ) -> uuid.UUID:
+        """Record a change made by a device of the household (enrollment; FR-022a).
+
+        The actor is the device; the source address is that of the device's request.
+        """
+        if not source_ip:
+            raise ValueError("device changes require the request's source IP")
+        return self._household(
+            uow,
+            actor=("DEVICE", None, device_id),
+            source_ip=source_ip,
+            parent_id=parent_id,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            previous_value=previous_value,
+            new_value=new_value,
+        )
+
+    def _household(
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: tuple[str, uuid.UUID | None, uuid.UUID | None],
+        source_ip: str | None,
+        parent_id: uuid.UUID,
+        action: str,
+        target_type: str,
+        target_id: uuid.UUID,
+        previous_value: Mapping[str, Any] | None,
+        new_value: Mapping[str, Any] | None,
+    ) -> uuid.UUID:
+        actor_type, actor_user_id, actor_device_id = actor
         if action == "CHILD_DELETED" and (previous_value is not None or new_value is not None):
             raise ValueError("CHILD_DELETED records hold identifiers only")
         protected_values_only_marked(previous_value)
@@ -161,9 +218,9 @@ class AuditRecorderService:
             target_id=target_id,
             actor_type=actor_type,
             actor_user_id=actor_user_id,
-            actor_device_id=None,
+            actor_device_id=actor_device_id,
             occurred_at=UtcInstant(self._clock.now()),
-            source_ip=ctx.source_ip,
+            source_ip=source_ip,
             previous_value=to_json_text(previous_value),
             new_value=to_json_text(new_value),
             prev_hash=prev_hash,

@@ -1,0 +1,23 @@
+# Group (f) GREEN gates (2026-12-05), rerun after adding the purge safety test
+
+== ruff check
+All checks passed!
+== ruff format --check
+324 files already formatted
+== mypy
+Success: no issues found in 161 source files
+== lint-imports
+Contracts: 15 kept, 0 broken.
+== traceability
+traceability (milestone): OK
+== pytest seed 1
+1191 passed in 160.67s (0:02:40)
+== pytest seed 2
+1191 passed in 154.96s (0:02:34)
+== pytest seed 3
+1191 passed in 151.76s (0:02:31)
+
+# Purge safety test RED (before HANDLED_BY_PURGE and DeviceReferenceChecker.tables existed)
+# command: pytest -p no:randomly -q --tb=line tests/integration/devices/test_purge_safety.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.47s

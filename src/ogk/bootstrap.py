@@ -22,10 +22,12 @@ from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
 from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
     DeviceLifecycleListener,
+    DeviceReferenceChecker,
     NoConnectionTerminator,
     NoLifecycleListener,
 )
@@ -75,6 +77,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceConnectionTerminator: NoConnectionTerminator(),
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
+    # None until activity, commands, privacy and child requests bind theirs (T236).
+    DeviceReferenceChecker: (),
 }
 
 # Background jobs that health-only staging may run. Adding one needs a new approval (STG-4).
@@ -162,6 +166,9 @@ def build_business_services(
             consent_text_version=settings.consent_text_version,
             terminator=cast(DeviceConnectionTerminator, PORT_BINDINGS[DeviceConnectionTerminator]),
             lifecycle=cast(DeviceLifecycleListener, PORT_BINDINGS[DeviceLifecycleListener]),
+            reference_checkers=cast(
+                tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker]
+            ),
         )
     )
     return BusinessServices(
@@ -222,12 +229,20 @@ def _business(container: Container) -> BusinessServices:
 def register_business_jobs(container: Container) -> None:
     """Business background jobs are registered here as modules provide them (research R-07)."""
     identity = _business(container).identity
+    devices = _business(container).devices
 
     def cleanup_auth(token: CancelToken) -> None:
         identity.cleanup.run(token)
+        devices.cleanup.run(token)  # device credentials and pairing codes (T095)
+
+    def purge_removed_devices(token: CancelToken) -> None:
+        devices.purge.run(token)
 
     container.jobs.register(
         identity_cleanup.JOB_NAME, identity_cleanup.INTERVAL_SECONDS, cleanup_auth
+    )
+    container.jobs.register(
+        device_purge.JOB_NAME, device_purge.INTERVAL_SECONDS, purge_removed_devices
     )
 
 

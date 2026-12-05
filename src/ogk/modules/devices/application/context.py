@@ -9,6 +9,7 @@ from ogk.modules.audit.public import AuditRecorder
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
     DeviceLifecycleListener,
+    DeviceReferenceChecker,
 )
 from ogk.modules.devices.domain.repositories import (
     CredentialRepository,
@@ -44,3 +45,5 @@ class DevicesContext:
     """Closes a revoked or removed device's WebSocket after commit (adapter: US3, T122)."""
     lifecycle: DeviceLifecycleListener
     """Lets commands and privacy end a deactivated device's open work (T166, T192)."""
+    reference_checkers: tuple[DeviceReferenceChecker, ...]
+    """Other modules' rows about a device; the purge waits until none remain (T236)."""

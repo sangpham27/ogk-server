@@ -1,0 +1,54 @@
+# Group (f) RED: T287 device audit, T289 retention and purge, T288 purge tests (2026-12-05)
+# Run before the implementation; failures expected.
+# command: pytest -p no:randomly -q -rfE --tb=line tests/integration/audit/test_device_audit.py tests/integration/devices/test_device_cleanup.py tests/api/devices/test_device_list_and_purge.py
+# The 10 passing tests are the group (e) list tests in test_device_list_and_purge.py and the
+# device audit test of the raw database and WAL, which already held (only hashes are stored).
+
+FFF.FFFF.........FFFFF                                                   [100%]
+================================== FAILURES ===================================
+E   ValueError: not enough values to unpack (expected 2, got 1)
+tests/integration/audit/test_device_audit.py:81: ValueError: not enough values to unpack (expected 2, got 1)
+E   AssertionError: assert [('ENROLLMENT...M', False, 2)] == [('ENROLLMENT...True, 2), ...]
+      
+      At index 1 diff: ('DEVICE_RENAMED', 'PARENT', True, 2) != ('DEVICE_ENROLLED', 'DEVICE', True, 2)
+      Right contains 2 more items, first extra item: ('DEVICE_ENROLLED', 'DEVICE', True, 2)
+      Use -v to get more diff
+tests/integration/audit/test_device_audit.py:119: AssertionError: assert [('ENROLLMENT...M', False, 2)] == [('ENROLLMENT...True, 2), ...]
+E   AssertionError: assert {'PARENT', 'SYSTEM'} == {'DEVICE', 'PARENT', 'SYSTEM'}
+      
+      Extra items in the right set:
+      'DEVICE'
+      Use -v to get more diff
+tests/integration/audit/test_device_audit.py:156: AssertionError: assert {'PARENT', 'SYSTEM'} == {'DEVICE', 'PARENT', 'SYSTEM'}
+E   AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+tests/integration/devices/test_device_cleanup.py:38: AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+E   AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+tests/integration/devices/test_device_cleanup.py:38: AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+E   AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+tests/integration/devices/test_device_cleanup.py:38: AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+E   AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+tests/integration/devices/test_device_cleanup.py:114: AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+E   AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+tests/api/devices/test_device_list_and_purge.py:110: AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+E   AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+tests/api/devices/test_device_list_and_purge.py:110: AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+E   AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+tests/api/devices/test_device_list_and_purge.py:110: AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+E   AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+tests/api/devices/test_device_list_and_purge.py:110: AttributeError: 'DevicesServices' object has no attribute 'cleanup'
+E   TypeError: DevicesContext.__init__() got an unexpected keyword argument 'reference_checkers'
+<python>/Lib/dataclasses.py:1588: TypeError: DevicesContext.__init__() got an unexpected keyword argument 'reference_checkers'
+=========================== short test summary info ===========================
+FAILED tests/integration/audit/test_device_audit.py::test_enrollment_is_recorded_with_the_device_as_actor
+FAILED tests/integration/audit/test_device_audit.py::test_every_device_change_is_one_entry_with_its_actor
+FAILED tests/integration/audit/test_device_audit.py::test_a_chain_mixing_us1_parent_device_and_system_entries_verifies
+FAILED tests/integration/devices/test_device_cleanup.py::test_a_credential_is_kept_until_a_day_after_it_expires
+FAILED tests/integration/devices/test_device_cleanup.py::test_a_revoked_credential_stays_on_the_revocation_list_until_then
+FAILED tests/integration/devices/test_device_cleanup.py::test_a_pairing_code_is_deleted_a_day_after_it_expired_or_was_used
+FAILED tests/integration/devices/test_device_cleanup.py::test_the_job_stops_at_a_safe_point_when_cancelled
+FAILED tests/api/devices/test_device_list_and_purge.py::test_a_revoked_device_is_purged_once_its_credentials_are_gone
+FAILED tests/api/devices/test_device_list_and_purge.py::test_the_90_days_count_from_the_last_change
+FAILED tests/api/devices/test_device_list_and_purge.py::test_an_active_device_is_never_purged
+FAILED tests/api/devices/test_device_list_and_purge.py::test_daily_usage_rows_hold_the_purge_back
+FAILED tests/api/devices/test_device_list_and_purge.py::test_a_reference_checker_holds_the_purge_back
+12 failed, 10 passed in 3.82s

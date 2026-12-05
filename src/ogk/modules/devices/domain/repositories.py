@@ -22,6 +22,10 @@ class EnrollmentCodeRepository(Protocol):
 
     def find_by_hash(self, code_hash: bytes) -> EnrollmentCode | None: ...
 
+    def delete_finished_before(self, cutoff: dt.datetime, limit: int) -> int:
+        """Delete up to ``limit`` codes that expired or were used before ``cutoff``."""
+        ...
+
     def mark_consumed(self, code: EnrollmentCode) -> bool:
         """Store ``code``'s consumption only if the stored code is still usable (single use)."""
         ...
@@ -51,6 +55,21 @@ class DeviceRepository(Protocol):
         self, parent_id: uuid.UUID, child_id: uuid.UUID, statuses: tuple[DeviceStatus, ...]
     ) -> list[DeviceView]:
         """The child's devices with one of ``statuses``, oldest enrollment first."""
+        ...
+
+    def purge_candidates(
+        self, changed_before: dt.datetime, after: uuid.UUID | None, limit: int
+    ) -> list[uuid.UUID]:
+        """REVOKED or REMOVED devices last changed before ``changed_before`` that hold no
+        credential and no daily usage, by id after ``after``."""
+        ...
+
+    def is_purge_candidate(self, device_id: uuid.UUID, changed_before: dt.datetime) -> bool:
+        """The same conditions as ``purge_candidates``, for one device."""
+        ...
+
+    def delete(self, device_id: uuid.UUID) -> None:
+        """Delete the device and its status row (the purge, after every check)."""
         ...
 
     def save(self, device: Device) -> None:
@@ -92,6 +111,10 @@ class CredentialRepository(Protocol):
 
     def revoke_pair(self, refresh: DeviceCredential, now: dt.datetime) -> int:
         """Revoke a refresh token and the access token issued with it (``issued_with_id``)."""
+        ...
+
+    def delete_expired_before(self, cutoff: dt.datetime, limit: int) -> int:
+        """Delete up to ``limit`` credentials, revoked or not, that expired before ``cutoff``."""
         ...
 
     def revoke_all(self, device_id: uuid.UUID, now: dt.datetime) -> int:

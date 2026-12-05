@@ -8,8 +8,8 @@ issues an access and a refresh credential of one family. A refusal leaves the co
 Unknown, malformed, expired, used, and revoked codes all get the same 400 PAIRING_CODE_INVALID,
 and the code is checked before the fingerprint, so a request without a valid code learns nothing
 about enrolled computers. Attempts are limited to 10 per address in 10 minutes (US2.8). Success
-and failure are security events; the household audit record ``DEVICE_ENROLLED`` (device as actor)
-arrives with the device audit tasks (T287, T289).
+and failure are security events, and success is also the household audit record
+``DEVICE_ENROLLED`` with the device as actor and the enrolling request's address (FR-022a).
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass
 
+from ogk.modules.audit.public import CHANGED
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.tokens import issue_pair
 from ogk.modules.devices.domain.device import Device, device_name
@@ -110,6 +111,21 @@ class EnrollDevice:
         tokens = issue_pair(
             ctx, uow, device_id=device.id, family_id=ctx.ids.new_id(), now=now
         ).tokens
+        ctx.audit.record_household_device_change(
+            uow,
+            device_id=device.id,
+            source_ip=source_ip,
+            parent_id=device.parent_id,
+            action="DEVICE_ENROLLED",
+            target_type="DEVICE",
+            target_id=device.id,
+            previous_value=None,
+            new_value={
+                "status": device.status.value,
+                "name": CHANGED,
+                "consent_text_version": device.consent_text_version,
+            },
+        )
         ctx.audit.record_security_event(
             uow,
             event_type="ENROLLMENT_SUCCEEDED",

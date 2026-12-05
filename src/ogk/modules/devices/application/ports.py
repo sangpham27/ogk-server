@@ -10,12 +10,18 @@ never after a rollback. Their adapters belong to the consuming modules:
   deletion instructions unconfirmable (T192). Until then, ``NoLifecycleListener`` is bound.
 
 Implementations must not block and must not raise; a failure is logged by the dispatcher.
+
+``DeviceReferenceChecker`` is asked by the purge instead (``purge_removed_devices``, FR-021a):
+inside the purge's transaction, whether the module still holds rows about the device. Activity,
+commands, privacy and child requests bind theirs with T236; until then none is bound.
 """
 
 from __future__ import annotations
 
 import uuid
 from typing import Protocol
+
+from ogk.platform.db.uow import UnitOfWork
 
 
 class DeviceConnectionTerminator(Protocol):
@@ -24,6 +30,16 @@ class DeviceConnectionTerminator(Protocol):
 
 class DeviceLifecycleListener(Protocol):
     def device_deactivated(self, device_id: uuid.UUID) -> None: ...
+
+
+class DeviceReferenceChecker(Protocol):
+    @property
+    def tables(self) -> tuple[str, ...]:
+        """The tables with a foreign key to ``devices`` that this checker answers for; the purge
+        safety test fails for any such table neither the purge nor a bound checker covers."""
+        ...
+
+    def has_references(self, uow: UnitOfWork, device_id: uuid.UUID) -> bool: ...
 
 
 class NoConnectionTerminator:

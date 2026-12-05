@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ogk.modules.devices.application.authenticate import AuthenticateDevice
+from ogk.modules.devices.application.cleanup import CleanupDeviceAuth
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.enroll_device import (
     ENROLLMENT_LIMIT,
@@ -18,6 +19,7 @@ from ogk.modules.devices.application.manage_devices import (
     RenameDevice,
     RevokeDevice,
 )
+from ogk.modules.devices.application.purge import PurgeRemovedDevices
 from ogk.modules.devices.application.tokens import (
     REFRESH_LIMIT,
     REFRESH_WINDOW_SECONDS,
@@ -37,6 +39,8 @@ class DevicesServices:
     rename: RenameDevice = field(init=False)
     revoke: RevokeDevice = field(init=False)
     remove: RemoveDevice = field(init=False)
+    cleanup: CleanupDeviceAuth = field(init=False)
+    purge: PurgeRemovedDevices = field(init=False)
 
     def __post_init__(self) -> None:
         self.issue_code = IssueEnrollmentCode(self.ctx)
@@ -49,6 +53,8 @@ class DevicesServices:
         self.rename = RenameDevice(self.ctx)
         self.revoke = RevokeDevice(self.ctx)
         self.remove = RemoveDevice(self.ctx)
+        self.cleanup = CleanupDeviceAuth(self.ctx)
+        self.purge = PurgeRemovedDevices(self.ctx)
         self.refresh = RefreshDeviceTokens(
             self.ctx,
             SlidingWindowRateLimiter(

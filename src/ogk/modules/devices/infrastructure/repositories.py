@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Select, delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from ogk.modules.devices.domain.pairing import EnrollmentCode
 from ogk.modules.devices.domain.repositories import CredentialHolder, DeviceView
 from ogk.modules.devices.infrastructure.models import (
     DeviceCredentialRow,
+    DeviceDailyUsageRow,
     DeviceRow,
     DeviceStatusRow,
     EnrollmentCodeRow,
@@ -73,6 +74,17 @@ class SqlEnrollmentCodeRepository:
             consumed_device_id=row.consumed_device_id,
             revoked_at=row.revoked_at,
         )
+
+    def delete_finished_before(self, cutoff: dt.datetime, limit: int) -> int:
+        finished = or_(
+            EnrollmentCodeRow.expires_at < cutoff, EnrollmentCodeRow.consumed_at < cutoff
+        )
+        chunk = list(
+            self._session.scalars(select(EnrollmentCodeRow.id).where(finished).limit(limit))
+        )
+        if chunk:
+            self._session.execute(delete(EnrollmentCodeRow).where(EnrollmentCodeRow.id.in_(chunk)))
+        return len(chunk)
 
     def mark_consumed(self, code: EnrollmentCode) -> bool:
         if code.consumed_at is None:
@@ -159,6 +171,32 @@ class SqlDeviceRepository:
             .order_by(DeviceRow.enrolled_at, DeviceRow.id)
         )
         return [_view(device, status) for device, status in rows]
+
+    def purge_candidates(
+        self, changed_before: dt.datetime, after: uuid.UUID | None, limit: int
+    ) -> list[uuid.UUID]:
+        query = self._purgeable(changed_before)
+        if after is not None:
+            query = query.where(DeviceRow.id > after)
+        return list(self._session.scalars(query.order_by(DeviceRow.id).limit(limit)))
+
+    def is_purge_candidate(self, device_id: uuid.UUID, changed_before: dt.datetime) -> bool:
+        query = self._purgeable(changed_before).where(DeviceRow.id == device_id)
+        return self._session.scalar(query) is not None
+
+    @staticmethod
+    def _purgeable(changed_before: dt.datetime) -> Select[uuid.UUID]:
+        changed_at = func.coalesce(DeviceRow.removed_at, DeviceRow.revoked_at)
+        return select(DeviceRow.id).where(
+            DeviceRow.status.in_((DeviceStatus.REVOKED.value, DeviceStatus.REMOVED.value)),
+            changed_at < changed_before,
+            ~exists().where(DeviceCredentialRow.device_id == DeviceRow.id),
+            ~exists().where(DeviceDailyUsageRow.device_id == DeviceRow.id),
+        )
+
+    def delete(self, device_id: uuid.UUID) -> None:
+        self._session.execute(delete(DeviceStatusRow).where(DeviceStatusRow.device_id == device_id))
+        self._session.execute(delete(DeviceRow).where(DeviceRow.id == device_id))
 
     def save(self, device: Device) -> None:
         result = self._session.execute(
@@ -262,6 +300,17 @@ class SqlCredentialRepository:
             .values(revoked_at=now)
         )
         return int(result.rowcount)  # type: ignore[attr-defined]
+
+    def delete_expired_before(self, cutoff: dt.datetime, limit: int) -> int:
+        expired = DeviceCredentialRow.expires_at < cutoff
+        chunk = list(
+            self._session.scalars(select(DeviceCredentialRow.id).where(expired).limit(limit))
+        )
+        if chunk:
+            self._session.execute(
+                delete(DeviceCredentialRow).where(DeviceCredentialRow.id.in_(chunk))
+            )
+        return len(chunk)
 
     def revoke_all(self, device_id: uuid.UUID, now: dt.datetime) -> int:
         result = self._session.execute(
