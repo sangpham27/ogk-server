@@ -2,6 +2,8 @@
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
+The private keys under `tls/` are public on purpose, for testing: never use them to protect a real
+server, and never pin them in a real agent.
 
 | Path | Contents |
 |---|---|

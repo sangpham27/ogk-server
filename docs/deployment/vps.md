@@ -503,6 +503,19 @@ accepts it. That way a mistake can't lock the operator out.
 6. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
 
+**Never run `alembic downgrade` on the VPS.** From the User Story 2 release on, migration 0003
+cannot be downgraded once the application has written any household audit entry: every new entry
+uses hash version 2, which revision 0002 cannot verify (research R-14), so the downgrade refuses.
+After a US2 release has started, roll back like this, and only like this:
+
+1. Stop the app: `sudo systemctl stop ogk`.
+2. Restore the backup taken in item 2, the one made just before this update (step 10 shows how).
+3. Point `current` back at the previous release:
+   `sudo ln -sfn /opt/ogk/releases/<previous-rev> /opt/ogk/current`.
+4. Start it again (`sudo systemctl start ogk`) and repeat the checks of item 5.
+
+Anything written between the update and the rollback is lost with the restore.
+
 ## Not covered
 
 - Off-host backups.
