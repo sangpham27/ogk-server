@@ -45,6 +45,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     data = tmp_path / "data"
     monkeypatch.setenv("OGK_ENV", "development")
     monkeypatch.setenv("OGK_DATA_DIR", str(data))
+    monkeypatch.setenv("OGK_CONSENT_TEXT_VERSION", "v1")
     sys.modules.pop("ogk.asgi", None)
     root = logging.getLogger()
     handlers, level = list(root.handlers), root.level

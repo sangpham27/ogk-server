@@ -42,6 +42,8 @@ NON_PRODUCTION_KEY_PREFIXES = (STAGING_KEY_PREFIX, "test-")
 # signatures with it: it must never sign policies in a reachable environment.
 CONTRACT_PACK_TEST_PUBLIC_KEY_B64 = "MYHAOrzhtxIdtoXrgZIhKBHojt9s8dfrefLQuAETfzM="
 HOSTNAME_PATTERN = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*")
+# The consent text a parent acknowledges before a pairing code is issued (FR-016a, US2.26).
+CONSENT_TEXT_VERSION_PATTERN = re.compile(r"v[0-9]+(\.[0-9]+)?")
 ORIGIN_PATTERN = re.compile(r"https?://([A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\])(:\d{1,5})?")
 
 
@@ -94,6 +96,8 @@ class Settings(BaseSettings):
     index_key: SecretStr
     policy_signing_key: SecretStr
     policy_signing_key_id: str = "k1"
+    # Required wherever pairing codes can be issued (every profile but health-only staging).
+    consent_text_version: str | None = None
 
     @field_validator(
         "database_path", "tls_cert", "tls_key", "deployment_mode", "tls_mode", mode="before"
@@ -144,6 +148,13 @@ class Settings(BaseSettings):
             return value.replace("\\n", "\n")
         return value
 
+    @field_validator("consent_text_version")
+    @classmethod
+    def _check_consent_text_version(cls, value: str | None) -> str | None:
+        if value is not None and not CONSENT_TEXT_VERSION_PATTERN.fullmatch(value):
+            raise ValueError("OGK_CONSENT_TEXT_VERSION must look like v1 or v1.2")
+        return value
+
     @field_validator("index_key")
     @classmethod
     def _check_index_key(cls, value: SecretStr) -> SecretStr:
@@ -177,6 +188,10 @@ class Settings(BaseSettings):
                 raise ValueError("production requires TLS material (OGK_TLS_CERT and OGK_TLS_KEY)")
             if not self.tls_cert.is_file() or not self.tls_key.is_file():
                 raise ValueError("production TLS files (OGK_TLS_CERT / OGK_TLS_KEY) do not exist")
+        if self.exposure_profile == "full" and self.consent_text_version is None:
+            raise ValueError(
+                "OGK_CONSENT_TEXT_VERSION is required: the consent text version parents acknowledge"
+            )
         return self
 
     def _all_key_ids(self) -> list[str]:

@@ -1,0 +1,88 @@
+"""Shared set-up for the device API tests: a signed-in parent with one child."""
+
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests._support.accounts import (
+    API,
+    Session,
+    active_parent,
+    bootstrap_admin,
+    create_child,
+    sign_in,
+)
+
+CONSENT = {"consent_acknowledged": True, "consent_text_version": "v1"}  # OGK_CONSENT_TEXT_VERSION
+
+
+@dataclass(frozen=True)
+class Household:
+    session: Session
+    child_id: str
+
+
+def new_household(app: Any, client: TestClient, admin: Session, email: str) -> Household:
+    account = active_parent(app, client, admin, email)
+    session = sign_in(app, account.email, account.password)
+    created = create_child(client, session)
+    assert created.status_code == 201, created.text
+    return Household(session, created.json()["id"])
+
+
+@pytest.fixture
+def admin(business_app: Any) -> Session:
+    account = bootstrap_admin(business_app)
+    return sign_in(business_app, account.email, account.password)
+
+
+@pytest.fixture
+def home(business_app: Any, bclient: TestClient, admin: Session) -> Household:
+    return new_household(business_app, bclient, admin, "parent@example.test")
+
+
+@pytest.fixture
+def neighbour(business_app: Any, bclient: TestClient, admin: Session) -> Household:
+    return new_household(business_app, bclient, admin, "neighbour@example.test")
+
+
+def request_code(
+    client: TestClient,
+    session: Session,
+    child_id: str,
+    body: dict[str, Any] | None = None,
+    *,
+    csrf: bool = True,
+) -> Any:
+    return client.post(
+        f"{API}/children/{child_id}/enrollment-codes",
+        json=CONSENT if body is None else body,
+        headers=session.headers(csrf=csrf),
+    )
+
+
+@pytest.fixture
+def db(migrated_db: Path) -> Iterator[sqlite3.Connection]:
+    connection = sqlite3.connect(migrated_db, isolation_level=None)
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def code_rows(db: sqlite3.Connection, parent_id: uuid.UUID | None = None) -> list[sqlite3.Row]:
+    db.row_factory = sqlite3.Row
+    sql = "SELECT * FROM enrollment_codes"
+    if parent_id is None:
+        return db.execute(sql + " ORDER BY created_at, id").fetchall()
+    return db.execute(
+        sql + " WHERE parent_id = ? ORDER BY created_at, id", (str(parent_id),)
+    ).fetchall()

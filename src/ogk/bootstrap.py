@@ -22,10 +22,15 @@ from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
 from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.devices.application.context import DevicesContext
+from ogk.modules.devices.application.services import DevicesServices
+from ogk.modules.devices.infrastructure.repositories import SqlEnrollmentCodeRepository
+from ogk.modules.devices.presentation.routers import build_enrollment_router
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.services import HouseholdsServices
 from ogk.modules.households.infrastructure.repositories import SqlChildRepository
 from ogk.modules.households.presentation.routers import build_children_router
+from ogk.modules.households.public import SqlChildDirectory
 from ogk.modules.identity.application import cleanup as identity_cleanup
 from ogk.modules.identity.application.context import IdentityContext
 from ogk.modules.identity.application.services import IdentityServices
@@ -71,6 +76,7 @@ class BusinessServices:
     audit: AuditRecorder
     identity: IdentityServices
     households: HouseholdsServices
+    devices: DevicesServices
 
 
 @dataclass
@@ -119,6 +125,20 @@ def build_business_services(
             audit=audit,
         )
     )
+    if settings.consent_text_version is None:  # validated settings always have it here
+        raise RuntimeError("OGK_CONSENT_TEXT_VERSION is required for business services")
+    devices = DevicesServices(
+        DevicesContext(
+            uow=uow,
+            codes=lambda u: SqlEnrollmentCodeRepository(u.session),
+            children=SqlChildDirectory(cipher),
+            code_hash=indexer.index,
+            clock=clock,
+            ids=ids,
+            audit=audit,
+            consent_text_version=settings.consent_text_version,
+        )
+    )
     return BusinessServices(
         cipher=cipher,
         indexer=indexer,
@@ -131,6 +151,7 @@ def build_business_services(
         audit=audit,
         identity=identity,
         households=households,
+        devices=devices,
     )
 
 
@@ -196,6 +217,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_auth_router(business.identity))
     api.include_router(build_admin_router(business.identity, business.cursors))
     api.include_router(build_children_router(business.households, business.cursors))
+    api.include_router(build_enrollment_router(business.devices))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

@@ -45,6 +45,7 @@ def self_hosted_env(tmp_path: Path, **overrides: str) -> dict[str, str]:
         "OGK_DATA_DIR": str(tmp_path / "data"),
         "OGK_TLS_CERT": str(TLS / "server-current.crt"),
         "OGK_TLS_KEY": str(TLS / "server-current.key"),
+        "OGK_CONSENT_TEXT_VERSION": "v1",
         **generate_dev_keys(),
     }
     env.update(overrides)
@@ -151,7 +152,12 @@ def test_production_still_requires_direct_tls_material(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("environment", ["development", "testing"])
 def test_local_environments_cannot_use_managed_tls(tmp_path: Path, environment: str) -> None:
-    base = {"OGK_ENV": environment, "OGK_DATA_DIR": str(tmp_path), **generate_dev_keys()}
+    base = {
+        "OGK_ENV": environment,
+        "OGK_DATA_DIR": str(tmp_path),
+        "OGK_CONSENT_TEXT_VERSION": "v1",
+        **generate_dev_keys(),
+    }
     load_settings(base)
     for extra in ({"OGK_TLS_MODE": "managed"}, {"OGK_DEPLOYMENT_MODE": "cloud"}):
         with pytest.raises(ConfigError):
@@ -182,3 +188,13 @@ def test_keys_generate_labels_staging_keys_from_the_template(tmp_path: Path) -> 
     text = target.read_text(encoding="utf-8")
     assert 'OGK_ACTIVE_DATA_KEY_ID="stg-k1"' in text
     assert 'OGK_POLICY_SIGNING_KEY_ID="stg-k1"' in text
+
+
+@pytest.mark.req("FR-016a")
+def test_health_only_staging_needs_no_consent_text_version(tmp_path: Path) -> None:
+    """Staging composes no business service, so it never issues a pairing code (T295, T257)."""
+    env = staging_env(tmp_path)
+    env.pop("OGK_CONSENT_TEXT_VERSION", None)
+    settings = load_settings(env)
+    assert settings.exposure_profile == "health_only"
+    assert settings.consent_text_version is None

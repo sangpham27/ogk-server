@@ -509,7 +509,12 @@ def business(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 
 def other_settings(env: str, tmp_path: Path) -> Settings:
-    values = {"OGK_ENV": env, "OGK_DATA_DIR": str(tmp_path / env), **generate_dev_keys()}
+    values = {
+        "OGK_ENV": env,
+        "OGK_DATA_DIR": str(tmp_path / env),
+        "OGK_CONSENT_TEXT_VERSION": "v1",
+        **generate_dev_keys(),
+    }
     if env == "production":
         for name in ("cert.pem", "key.pem"):
             (tmp_path / name).write_text("placeholder", "utf-8")

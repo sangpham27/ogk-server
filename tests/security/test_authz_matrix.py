@@ -46,6 +46,7 @@ EXAMPLE_BODIES: dict[str, dict[str, Any]] = {
     "updateMe": {"display_name": "Matrix"},
     "createChild": {"display_name": "Matrix", "age_band": "UNDER_6", "time_zone": "UTC"},
     "updateChild": {"version": 1},
+    "createEnrollmentCode": {"consent_acknowledged": True, "consent_text_version": "v1"},
 }
 
 

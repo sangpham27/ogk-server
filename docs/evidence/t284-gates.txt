@@ -1,0 +1,28 @@
+# T079 (code and consent parts), T081, T284, T295 (startup check); branch feat/us2-enrollment, 2026-12-05T09:38Z
+# Synthetic data only (@example.test); test-only keys generated per run.
+
+$ ruff check .
+All checks passed!
+$ ruff format --check .
+295 files already formatted
+$ mypy
+Success: no issues found in 150 source files
+$ lint-imports
+Contracts: 15 kept, 0 broken.
+$ check_traceability --mode milestone
+traceability (milestone): OK
+
+$ pytest -q -W error tests --randomly-seed=1
+1044 passed in 101.93s (0:01:41)
+$ pytest -q -W error tests --randomly-seed=2
+1044 passed in 101.32s (0:01:41)
+$ pytest -q -W error tests --randomly-seed=3
+1044 passed in 101.92s (0:01:41)
+
+# Rerun after adding the two tests:
+$ pytest -q -W error tests --randomly-seed=1
+1046 passed in 102.69s (0:01:42)
+$ pytest -q -W error tests --randomly-seed=2
+1046 passed in 102.80s (0:01:42)
+$ pytest -q -W error tests --randomly-seed=3
+1046 passed in 104.13s (0:01:44)

@@ -290,6 +290,16 @@ sudo ls -l /etc/ogk /etc/ogk/tls
   possible.
 - The copy is a secret: never commit it, paste it, or put it beside the backups.
 
+**Consent text version (from the User Story 2 release).**
+- Releases that contain User Story 2 require `OGK_CONSENT_TEXT_VERSION` (for example `v1`): the
+  consent text version a parent acknowledges before a pairing code is issued (FR-016a).
+- Without a valid value the service refuses to start with exit status 78, naming the setting but
+  not its value, and systemd does not restart it. Add the line to `/etc/ogk/ogk.env` **before**
+  switching `current` to such a release.
+- It is not a secret. Health-only staging does not need it: it composes no business service and
+  never issues a code.
+- Adding it to the generator above and to "Updating to a new release" is task T295.
+
 The loopback certificate lasts 825 days. Renewing it means repeating the `openssl` command, the
 `install` to nginx, and then `systemctl restart ogk` and `systemctl reload nginx`.
 

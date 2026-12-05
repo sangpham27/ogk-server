@@ -98,7 +98,14 @@ def _session_keys() -> dict[str, str]:
 def settings(tmp_path: Path, _session_keys: dict[str, str]) -> Settings:
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    return load_settings({"OGK_ENV": "testing", "OGK_DATA_DIR": str(data_dir), **_session_keys})
+    return load_settings(
+        {
+            "OGK_ENV": "testing",
+            "OGK_DATA_DIR": str(data_dir),
+            "OGK_CONSENT_TEXT_VERSION": "v1",
+            **_session_keys,
+        }
+    )
 
 
 @pytest.fixture(scope="session")
