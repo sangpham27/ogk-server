@@ -196,9 +196,9 @@ sudo install -d -m 755 "$R"
 sudo tar -xzf /tmp/ogk-src.tar.gz -C "$R"
 sudo python3 -m venv "$R/venv"
 sudo "$R/venv/bin/pip" install --no-cache-dir --require-hashes -r /tmp/requirements.txt
-sudo "$R/venv/bin/pip" install --no-cache-dir --no-deps /tmp/ogk-*.whl
+sudo "$R/venv/bin/pip" install --no-cache-dir --no-deps /tmp/ogk_server-*.whl
 sudo ln -sfn "$R" /opt/ogk/current
-rm -f /tmp/ogk-src.tar.gz /tmp/requirements.txt /tmp/ogk-*.whl
+rm -f /tmp/ogk-src.tar.gz /tmp/requirements.txt /tmp/ogk_server-*.whl
 ```
 
 Measure memory and hash time on the droplet, with no keys and no database:
@@ -476,12 +476,21 @@ accepts it. That way a mistake can't lock the operator out.
 
 ## Updating to a new release
 
-1. Repeat step 4 into a new `/opt/ogk/releases/<rev>`, without switching `current` yet.
-2. Run `sudo systemctl start ogk-backup.service`.
+1. Repeat step 4 into a new `/opt/ogk/releases/<rev>`, but leave out its `ln -sfn` line, so
+   `current` isn't switched yet. Keep the previous release folder for rollback.
+2. Run `sudo systemctl start ogk-backup.service`, and note the file name from
+   `journalctl -u ogk-backup -n 5 --no-pager`.
 3. Stop the app (`sudo systemctl stop ogk`), switch the link
    (`sudo ln -sfn /opt/ogk/releases/<rev> /opt/ogk/current`), and run step 6.
 4. Start it again: `sudo systemctl start ogk`.
-5. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
+5. Check it. The readiness path is `/api/v1/health/ready`; `/health/ready` is a 404:
+
+   ```sh
+   curl -s https://<host>/api/v1/health/ready      # {"status":"ok"}
+   readlink /opt/ogk/current                       # /opt/ogk/releases/<rev>
+   ```
+
+6. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
 
 ## Not covered
