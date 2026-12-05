@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import socket
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
@@ -23,13 +23,22 @@ from sqlalchemy import Engine
 
 from ogk.modules.audit.public import AuditRecorder
 from ogk.modules.devices.application.context import DevicesContext
+from ogk.modules.devices.application.ports import (
+    DeviceConnectionTerminator,
+    DeviceLifecycleListener,
+    NoConnectionTerminator,
+    NoLifecycleListener,
+)
 from ogk.modules.devices.application.services import DevicesServices
 from ogk.modules.devices.infrastructure.repositories import (
     SqlCredentialRepository,
     SqlDeviceRepository,
     SqlEnrollmentCodeRepository,
 )
-from ogk.modules.devices.presentation.routers import build_enrollment_router
+from ogk.modules.devices.presentation.routers import (
+    build_device_router,
+    build_enrollment_router,
+)
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.services import HouseholdsServices
 from ogk.modules.households.infrastructure.repositories import SqlChildRepository
@@ -61,7 +70,12 @@ from ogk.platform.web.auth_guards import PrincipalResolvers
 from ogk.platform.web.pagination import CursorCodec
 
 # Port Protocol -> bound implementation. Filled in as modules gain ports (R-33).
-PORT_BINDINGS: dict[type[Any], object] = {}
+PORT_BINDINGS: dict[type[Any], object] = {
+    # No sockets until the device gateway (User Story 3, T122) binds its adapter.
+    DeviceConnectionTerminator: NoConnectionTerminator(),
+    # No consumer until commands (T166) and privacy (T192) bind theirs.
+    DeviceLifecycleListener: NoLifecycleListener(),
+}
 
 # Background jobs that health-only staging may run. Adding one needs a new approval (STG-4).
 STAGING_APPROVED_JOBS: frozenset[str] = frozenset()
@@ -146,6 +160,8 @@ def build_business_services(
             ids=ids,
             audit=audit,
             consent_text_version=settings.consent_text_version,
+            terminator=cast(DeviceConnectionTerminator, PORT_BINDINGS[DeviceConnectionTerminator]),
+            lifecycle=cast(DeviceLifecycleListener, PORT_BINDINGS[DeviceLifecycleListener]),
         )
     )
     return BusinessServices(
@@ -226,6 +242,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_auth_router(business.identity))
     api.include_router(build_admin_router(business.identity, business.cursors))
     api.include_router(build_children_router(business.households, business.cursors))
+    api.include_router(build_device_router(business.devices))
     api.include_router(
         build_enrollment_router(
             business.devices,

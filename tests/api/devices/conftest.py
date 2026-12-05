@@ -180,3 +180,47 @@ def security_events(db: sqlite3.Connection, event_type: str) -> list[sqlite3.Row
 
 def device_status(db: sqlite3.Connection, device_id: str) -> str:
     return str(db.execute("SELECT status FROM devices WHERE id = ?", (device_id,)).fetchone()[0])
+
+
+def get_device(client: TestClient, household: Household, device_id: str) -> Any:
+    return client.get(f"{API}/devices/{device_id}", headers=household.session.headers())
+
+
+def rename(
+    client: TestClient, household: Household, device_id: str, name: str, version: int
+) -> Any:
+    return client.patch(
+        f"{API}/devices/{device_id}",
+        json={"name": name, "version": version},
+        headers=household.session.headers(),
+    )
+
+
+def revoke(client: TestClient, household: Household, device_id: str) -> Any:
+    return client.post(f"{API}/devices/{device_id}/revoke", headers=household.session.headers())
+
+
+def remove(client: TestClient, household: Household, device_id: str) -> Any:
+    return client.delete(f"{API}/devices/{device_id}", headers=household.session.headers())
+
+
+def audit_entries(db: sqlite3.Connection, action: str) -> list[sqlite3.Row]:
+    db.row_factory = sqlite3.Row
+    return db.execute(
+        "SELECT * FROM household_audit_records WHERE action = ? ORDER BY seq", (action,)
+    ).fetchall()
+
+
+def list_devices(
+    client: TestClient,
+    household: Household,
+    *,
+    child_id: str | None = None,
+    status: str | None = None,
+) -> Any:
+    params = {} if status is None else {"status": status}
+    return client.get(
+        f"{API}/children/{household.child_id if child_id is None else child_id}/devices",
+        params=params,
+        headers=household.session.headers(),
+    )

@@ -36,9 +36,36 @@ class DeviceRepository(Protocol):
 
     def get(self, device_id: uuid.UUID) -> Device | None: ...
 
-    def save_status(self, device: Device) -> None:
-        """Store a status change; the stored version must be ``device.version - 1``."""
+    def find(self, parent_id: uuid.UUID, device_id: uuid.UUID) -> Device | None:
+        """The parent's device, or None. Another household's device is None too (NFR-004).
+
+        A DELETION_PENDING device belongs to a deleted child and is None as well.
+        """
         ...
+
+    def view(self, parent_id: uuid.UUID, device_id: uuid.UUID) -> DeviceView | None:
+        """Like ``find``, with the device's last reported status."""
+        ...
+
+    def views_of_child(
+        self, parent_id: uuid.UUID, child_id: uuid.UUID, statuses: tuple[DeviceStatus, ...]
+    ) -> list[DeviceView]:
+        """The child's devices with one of ``statuses``, oldest enrollment first."""
+        ...
+
+    def save(self, device: Device) -> None:
+        """Store name and status changes; the stored version must be ``device.version - 1``."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceView:
+    """A device and its last reported status (``device_status``), for the parent's views."""
+
+    device: Device
+    last_heartbeat_at: dt.datetime | None
+    reported_state: str | None
+    applied_effective_revision: int | None
 
 
 @dataclass(frozen=True, slots=True)

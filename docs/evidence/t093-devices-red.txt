@@ -1,0 +1,174 @@
+# T080 / T086 / T285 rest / T288 list (group e): device management - RED
+# command: pytest -p no:randomly -q -rfE --tb=line tests/api/devices/test_device_management.py tests/api/devices/test_device_lifecycle_rules.py tests/api/devices/test_device_list_and_purge.py tests/integration/devices
+# The 15 passing tests: group (c) tests already green, and the cross-household tests, which pass
+# vacuously here (404 for missing routes) and are meaningful once the routes exist.
+
+FFFFFFFFFFFFFFF.....FFFFFFFEEEEFFFFF..........EEEEEE                     [100%]
+=================================== ERRORS ====================================
+___ ERROR at setup of test_by_default_active_and_revoked_devices_are_listed ___
+E   AssertionError: assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = revoke(<starlette.testclient.TestClient object at 0x0000020CA3885550>, Household(session=Session(user_id=UUID('dc23a0cc-eb57-424e-b8ab-746aaf8cf35f'), token='LqBi_CznYsVHFpxOzxPHNCjs53Pc6Xh0BpzxwTEJPfk', csrf_token='YgBax8vgp-JjGZH6R5k0mx0S5LqxGT6AegdRnPSw6pw'), child_id='36176a79-cf02-4587-b9dd-3454f5e63848'), '69942881-ab71-4d2d-8166-4f821da628f6')
+____ ERROR at setup of test_a_status_filter_lists_only_that_status[ACTIVE] ____
+E   AssertionError: assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = revoke(<starlette.testclient.TestClient object at 0x0000020CA41A4A70>, Household(session=Session(user_id=UUID('0649307a-6686-462e-a707-5d540fdc5d25'), token='j9e2DL-Tm0tIpOF4moHAvRuFnkvMnI_IxVzEfGjjHEo', csrf_token='ebGIhafsDrGjushrewDsFT7WrLYUrzdFdSZvvaGebBI'), child_id='1aef733c-075f-4366-8956-dbea245adced'), '92f19f84-9d5b-4a46-b71d-ede50b769a1d')
+___ ERROR at setup of test_a_status_filter_lists_only_that_status[REVOKED] ____
+E   AssertionError: assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = revoke(<starlette.testclient.TestClient object at 0x0000020CA42FC9E0>, Household(session=Session(user_id=UUID('3c6b27a5-e278-4854-849e-ccfd38dbfc1d'), token='AMCf9E2zDvVIaHf-hMDyuzSuLIJw-x5DaQdhBHQY2fM', csrf_token='ViJYMPGu38xjLL5TLwhdSWBjegeBm6A1syyxeMGkETg'), child_id='07902e3e-f2fc-40ec-9932-7d380039431d'), 'aae38c6b-4c7c-4f61-ad0b-16e3f75409b8')
+___ ERROR at setup of test_a_status_filter_lists_only_that_status[REMOVED] ____
+E   AssertionError: assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = revoke(<starlette.testclient.TestClient object at 0x0000020CA43A10D0>, Household(session=Session(user_id=UUID('642a58a1-1006-4af1-b3d2-43d726af778a'), token='W_fgobRhnDFn8miQiUuv4k60FHsTXpiU0WhviNEs74I', csrf_token='Ea0VyaHRq2BhV9wjKrN6pqi6PDd2Nvryn7gbebHaXRc'), child_id='e5e05296-06b9-4fa1-92cc-ea50ddb66d28'), '379fb086-7c49-4b53-9153-bccaedd3eafb')
+_ ERROR at setup of test_a_parent_change_calls_each_port_once_after_commit[revoke-REVOKED] _
+E   TypeError: DevicesContext.__init__() got an unexpected keyword argument 'terminator'
+_ ERROR at setup of test_a_parent_change_calls_each_port_once_after_commit[remove-REMOVED] _
+E   TypeError: DevicesContext.__init__() got an unexpected keyword argument 'terminator'
+_ ERROR at setup of test_revocation_after_refresh_reuse_calls_each_port_once __
+E   TypeError: DevicesContext.__init__() got an unexpected keyword argument 'terminator'
+______ ERROR at setup of test_nothing_is_called_after_a_rollback[revoke] ______
+E   TypeError: DevicesContext.__init__() got an unexpected keyword argument 'terminator'
+______ ERROR at setup of test_nothing_is_called_after_a_rollback[remove] ______
+E   TypeError: DevicesContext.__init__() got an unexpected keyword argument 'terminator'
+____________ ERROR at setup of test_a_refused_change_calls_nothing ____________
+E   TypeError: DevicesContext.__init__() got an unexpected keyword argument 'terminator'
+================================== FAILURES ===================================
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+E   AssertionError: assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = rename(<starlette.testclient.TestClient object at 0x0000020CA1F0AA20>, Household(session=Session(user_id=UUID('12e64d8b-2499-4112-8969-06968cb1ac8c'), token='lkFA46YHu3ahs6WZoXnFViG3pv1eWZl6XK8DrMDaoi8', csrf_token='ypTZjwGJd7Ya2q7jjOryeTy2WTuZKmDydrg9DfrHGEg'), child_id='0de334fb-d6d5-48fb-9e4b-bcb9154182bc'), '992fb384-e009-4b21-bc2e-ee4dac7553dc', '', 1)
+     +      where '992fb384-e009-4b21-bc2e-ee4dac7553dc' = EnrolledDevice(device_id='992fb384-e009-4b21-bc2e-ee4dac7553dc', access_token='TPaU2SkXVJdW8EADFUOa1kFMhw5lC3RGXqlPPw7L25M', refresh_token='e_tUAgzj7lz5pdX7dqXq0YHHKTFNkm6-WqBeBTnA-JY').device_id
+tests/api/devices/test_device_management.py:96: AssertionError: assert 404 == 422
+E   AssertionError: assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = rename(<starlette.testclient.TestClient object at 0x0000020CA1C95520>, Household(session=Session(user_id=UUID('7b12d3cb-d309-47be-919e-23875801bbd0'), token='PFr1u-2q3wbOcVTXMDD8T-T3lWCuais9MKEiu4lMdR8', csrf_token='XZYXBxAbN33jgd_cX-CJUvuDGF1WSQyInWAc9ZfNBeQ'), child_id='066159b7-5f5e-49ce-8d4d-b64ef8563eaa'), 'b0a9bdc6-976b-49c4-8bb4-a8484a9f3264', '   ', 1)
+     +      where 'b0a9bdc6-976b-49c4-8bb4-a8484a9f3264' = EnrolledDevice(device_id='b0a9bdc6-976b-49c4-8bb4-a8484a9f3264', access_token='w5IvtHuDpxLjjNtqy4QYHgUmlSdqkeGVsiCwTojfK2E', refresh_token='dC1S3ON_1xYKHEFudM0XXEbqbvBCG7IYPgq9oEn9r9M').device_id
+tests/api/devices/test_device_management.py:96: AssertionError: assert 404 == 422
+E   AssertionError: assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = rename(<starlette.testclient.TestClient object at 0x0000020CA20E89E0>, Household(session=Session(user_id=UUID('70081eda-b7e9-46ef-a461-2f82f4070ec9'), token='bMwSFRlAn2o-JTFpRWFf8ul3E9rtX1TtPd9ukm5xdoY', csrf_token='ll6tXmrHci9L52EQRU6x81NeWgS3-JRLMgV13Ug-GEw'), child_id='ee9fb031-e880-442f-83d0-d92cf6adf535'), '4787817f-39ef-4001-8930-bd3e984d0452', 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 1)
+     +      where '4787817f-39ef-4001-8930-bd3e984d0452' = EnrolledDevice(device_id='4787817f-39ef-4001-8930-bd3e984d0452', access_token='ZRnFTVpsA2p1t0y3e4YvBuDaIbP4uEdO0tprpOpj4jc', refresh_token='DNa3J-K-Y04fIRJhBblVJOCZG5YKkA4alOt4B4yRv-U').device_id
+tests/api/devices/test_device_management.py:96: AssertionError: assert 404 == 422
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+    assert 404 == 204
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/test_device_management.py:133: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+E   KeyError: 'name'
+tests/api/devices/test_device_management.py:177: KeyError: 'name'
+E   KeyError: 'name'
+tests/api/devices/test_device_management.py:177: KeyError: 'name'
+E   KeyError: 'name'
+tests/api/devices/test_device_management.py:177: KeyError: 'name'
+E   KeyError: 'name'
+tests/api/devices/test_device_management.py:177: KeyError: 'name'
+E   KeyError: 'name'
+tests/api/devices/test_device_management.py:177: KeyError: 'name'
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+    assert 404 == 503
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/test_device_management.py:203: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+    assert 404 == 503
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/test_device_management.py:203: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+    assert 404 == 503
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/test_device_management.py:203: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+E   AssertionError: assert 404 in (200, 204)
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = <function revoke at 0x0000020CA0F7CE00>(<starlette.testclient.TestClient object at 0x0000020CA15B6540>, Household(session=Session(user_id=UUID('aa8ebb3b-7053-4204-8338-cb0020308319'), token='fWQXijlV9ZEQXrx_GKwtaTMza303blnUmRWtx-Bw620', csrf_token='HqUL7BAAyJvHAWimgI78RTcgTM_F7kw5LFBmgEKoxjg'), child_id='f5cbce9a-7ee2-4d23-94f0-00c057f12d44'), '92d50ac5-2c2f-4bb9-a5b8-5436c06409c9')
+tests/api/devices/test_device_lifecycle_rules.py:96: AssertionError: assert 404 in (200, 204)
+E   AssertionError: assert 404 in (200, 204)
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = <function remove at 0x0000020CA0F7CEA0>(<starlette.testclient.TestClient object at 0x0000020CA35D0DD0>, Household(session=Session(user_id=UUID('68121b25-c806-4a44-82e8-296250ee493a'), token='fi7yW_qIlsEyHWTTyNh9ya0TijdLCzvmy1gMRjoaiJ0', csrf_token='XnS0nUHdupQKWad8BRTg5LCBwNR5RTbKb5m1DfUgpqg'), child_id='09bcd489-c109-413a-99e1-26873a92b085'), 'afa3c822-4c7e-42c6-aad5-dd649f791664')
+tests/api/devices/test_device_lifecycle_rules.py:96: AssertionError: assert 404 in (200, 204)
+E   AssertionError: assert 404 == 204
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = remove(<starlette.testclient.TestClient object at 0x0000020CA3F81B20>, Household(session=Session(user_id=UUID('bb5a16e2-5c05-4072-9cd8-71820e587d73'), token='45PKeWv62qKLZxbnB_Pu8QkudD4Rk4ViV7uCcr5_h_E', csrf_token='bnvqSvUZ-UuBdhldAXWnyclj2gW4vgau1BXIrjm73E4'), child_id='74a70e7e-bfba-4d1d-a885-a9603654ac09'), '10f6a9c4-8b41-4334-9302-e6d0da7a3059')
+tests/api/devices/test_device_lifecycle_rules.py:110: AssertionError: assert 404 == 204
+E   AssertionError: assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = revoke(<starlette.testclient.TestClient object at 0x0000020CA3F83800>, Household(session=Session(user_id=UUID('fe42e0bb-a17e-41d0-bff5-d52e5f8f81a1'), token='53F2UjtMycxJbgFGPPMGPtlFldo1n142Qa8FbaqfN4I', csrf_token='dKqoC0iQKodu-fMkmcjjxyeAjfb26Au3LGGuYr2KDkw'), child_id='be0a19a3-dc2e-480e-acb4-265bb105ad43'), '149ae057-fe25-4ae6-a2f8-dea8c55cb930')
+tests/api/devices/test_device_lifecycle_rules.py:109: AssertionError: assert 404 == 200
+E   AssertionError: assert 404 == 204
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = remove(<starlette.testclient.TestClient object at 0x0000020CA208A900>, Household(session=Session(user_id=UUID('5fc3a921-74a0-43fd-985c-18b92c52055e'), token='B8qml_MFJqe9HOaTTFN_BEfMXmx9-N5bZPbPUFnHReM', csrf_token='jeG00ZtamXz8F9mkfVWZC5HUf6Dh0okwqpm7wFpj7yc'), child_id='c855f278-fa9b-45e0-afdd-7cec4374b9ad'), 'f3066d3c-c6cd-4961-97de-cd072b19ad7c')
+tests/api/devices/test_device_lifecycle_rules.py:121: AssertionError: assert 404 == 204
+E   AssertionError: assert 404 in (200, 204)
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = <function revoke at 0x0000020CA0F7CE00>(<starlette.testclient.TestClient object at 0x0000020CA375FE30>, Household(session=Session(user_id=UUID('bf7fddae-361a-46cc-be5d-01b35a5c902a'), token='r_UEMdx-_8iMc6G2tMzs6rfZYFeOxBlsjs5aOM2IkuI', csrf_token='S2QnZLa6doFlM7QfQ7Q4-5WKKrOrkBN7fOZPgsswUng'), child_id='24ceb4ba-523a-4c0e-a4c5-89efd64fa71d'), '4fadf498-685c-4069-ae90-f8239463bb77')
+tests/api/devices/test_device_lifecycle_rules.py:134: AssertionError: assert 404 in (200, 204)
+E   AssertionError: assert 404 in (200, 204)
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = <function remove at 0x0000020CA0F7CEA0>(<starlette.testclient.TestClient object at 0x0000020CA2065E80>, Household(session=Session(user_id=UUID('898ce549-59d3-4baf-9e57-befe0586da03'), token='IUh7eNN9_aaBSTddBWjJ4ZC-EsF8Vi76aBL2NgRZjoU', csrf_token='JM3gyEsOzQjdWWX2u7Aj7JOSuHdZeM1L2UAeIeLLMNw'), child_id='aa41b49e-e6ad-4399-94eb-2d16fce468a8'), '6757cdcc-8f6e-482d-a048-649ef382c975')
+tests/api/devices/test_device_lifecycle_rules.py:134: AssertionError: assert 404 in (200, 204)
+E   AssertionError: assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = list_devices(<starlette.testclient.TestClient object at 0x0000020CA41F4B60>, Household(session=Session(user_id=UUID('206c3d35-cb40-481e-a508-7137d37f5c00'), token='lJC2-P80zItKcv9Wt8b3BdmqSDvmjaGFJYnL1KcOAAs', csrf_token='y6np9N6sqRJeDtORHm-GX0-xWtJqgBwatAhWDEUru70'), child_id='ce0a2c9e-e4e6-4e00-8d11-b9e54572ff00'), status='DELETION_PENDING')
+tests/api/devices/test_device_list_and_purge.py:70: AssertionError: assert 404 == 422
+E   AssertionError: assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = list_devices(<starlette.testclient.TestClient object at 0x0000020CA36EB620>, Household(session=Session(user_id=UUID('bb106968-6f3b-4b3c-960a-1286279073f9'), token='Vch0GSpWWFVqnobGbV-37LKhKKVzpklEBpUIUE6tlxQ', csrf_token='GXQp2UilboTa3vd3DqDd_aLrCdicaosvqlPaGTx9Y9A'), child_id='a744a7fa-263c-46df-ae5c-278e5e51fb1b'), status='active')
+tests/api/devices/test_device_list_and_purge.py:70: AssertionError: assert 404 == 422
+E   AssertionError: assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = list_devices(<starlette.testclient.TestClient object at 0x0000020CA1992AE0>, Household(session=Session(user_id=UUID('aaa0b25c-0380-4312-a8b8-e96b5c6dc52e'), token='9AwVDXmWd3NrudJJ5StKCTKxnPx_WQUWMLo4FuKrfNg', csrf_token='Hr69WuO4oDyvI_WSPzSh2EeM84geWPzOKKhpA7LNWVM'), child_id='4e6c1e49-8667-4463-9416-eea3d125ffec'), status='ALL')
+tests/api/devices/test_device_list_and_purge.py:70: AssertionError: assert 404 == 422
+E   TypeError: string indices must be integers, not 'str'
+tests/api/devices/test_device_list_and_purge.py:86: TypeError: string indices must be integers, not 'str'
+E   AssertionError: assert {'error': {'c...02f45a50907'}} == []
+      
+      Use -v to get more diff
+tests/api/devices/test_device_list_and_purge.py:90: AssertionError: assert {'error': {'c...02f45a50907'}} == []
+=========================== short test summary info ===========================
+FAILED tests/api/devices/test_device_management.py::test_a_parent_sees_their_device
+FAILED tests/api/devices/test_device_management.py::test_a_rename_needs_the_current_version
+FAILED tests/api/devices/test_device_management.py::test_a_rename_needs_a_name_of_1_to_64_characters[]
+FAILED tests/api/devices/test_device_management.py::test_a_rename_needs_a_name_of_1_to_64_characters[   ]
+FAILED tests/api/devices/test_device_management.py::test_a_rename_needs_a_name_of_1_to_64_characters[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+FAILED tests/api/devices/test_device_management.py::test_revoking_refuses_every_credential_at_once
+FAILED tests/api/devices/test_device_management.py::test_removing_revokes_withdraws_consent_and_hides_the_device
+FAILED tests/api/devices/test_device_management.py::test_another_households_device_looks_missing[get]
+FAILED tests/api/devices/test_device_management.py::test_another_households_device_looks_missing[rename]
+FAILED tests/api/devices/test_device_management.py::test_another_households_device_looks_missing[revoke]
+FAILED tests/api/devices/test_device_management.py::test_another_households_device_looks_missing[remove]
+FAILED tests/api/devices/test_device_management.py::test_another_households_device_looks_missing[list]
+FAILED tests/api/devices/test_device_management.py::test_without_a_client_address_nothing_changes[rename]
+FAILED tests/api/devices/test_device_management.py::test_without_a_client_address_nothing_changes[revoke]
+FAILED tests/api/devices/test_device_management.py::test_without_a_client_address_nothing_changes[remove]
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_only_an_active_device_can_be_revoked[REVOKED]
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_only_an_active_device_can_be_revoked[REMOVED]
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_active_and_revoked_devices_can_be_removed[from_active]
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_active_and_revoked_devices_can_be_removed[from_revoked]
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_removing_a_removed_device_is_404
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_after_revoke_or_remove_the_computer_enrolls_again[revoke]
+FAILED tests/api/devices/test_device_lifecycle_rules.py::test_after_revoke_or_remove_the_computer_enrolls_again[remove]
+FAILED tests/api/devices/test_device_list_and_purge.py::test_an_unknown_status_filter_is_rejected[DELETION_PENDING]
+FAILED tests/api/devices/test_device_list_and_purge.py::test_an_unknown_status_filter_is_rejected[active]
+FAILED tests/api/devices/test_device_list_and_purge.py::test_an_unknown_status_filter_is_rejected[ALL]
+FAILED tests/api/devices/test_device_list_and_purge.py::test_only_the_childs_own_devices_are_listed
+FAILED tests/api/devices/test_device_list_and_purge.py::test_a_child_without_devices_has_an_empty_list
+ERROR tests/api/devices/test_device_list_and_purge.py::test_by_default_active_and_revoked_devices_are_listed
+ERROR tests/api/devices/test_device_list_and_purge.py::test_a_status_filter_lists_only_that_status[ACTIVE]
+ERROR tests/api/devices/test_device_list_and_purge.py::test_a_status_filter_lists_only_that_status[REVOKED]
+ERROR tests/api/devices/test_device_list_and_purge.py::test_a_status_filter_lists_only_that_status[REMOVED]
+ERROR tests/integration/devices/test_revocation_ports.py::test_a_parent_change_calls_each_port_once_after_commit[revoke-REVOKED]
+ERROR tests/integration/devices/test_revocation_ports.py::test_a_parent_change_calls_each_port_once_after_commit[remove-REMOVED]
+ERROR tests/integration/devices/test_revocation_ports.py::test_revocation_after_refresh_reuse_calls_each_port_once
+ERROR tests/integration/devices/test_revocation_ports.py::test_nothing_is_called_after_a_rollback[revoke]
+ERROR tests/integration/devices/test_revocation_ports.py::test_nothing_is_called_after_a_rollback[remove]
+ERROR tests/integration/devices/test_revocation_ports.py::test_a_refused_change_calls_nothing
+27 failed, 15 passed, 10 errors in 7.84s

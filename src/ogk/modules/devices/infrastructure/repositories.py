@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from ogk.modules.devices.domain.device import Device
 from ogk.modules.devices.domain.errors import DeviceAlreadyEnrolled
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
 from ogk.modules.devices.domain.pairing import EnrollmentCode
-from ogk.modules.devices.domain.repositories import CredentialHolder
+from ogk.modules.devices.domain.repositories import CredentialHolder, DeviceView
 from ogk.modules.devices.infrastructure.models import (
     DeviceCredentialRow,
     DeviceRow,
@@ -137,11 +137,35 @@ class SqlDeviceRepository:
         row = self._session.get(DeviceRow, device_id)
         return None if row is None else _device(row)
 
-    def save_status(self, device: Device) -> None:
+    def find(self, parent_id: uuid.UUID, device_id: uuid.UUID) -> Device | None:
+        row = self._session.execute(self._owned(parent_id).where(DeviceRow.id == device_id)).first()
+        return None if row is None else _device(row[0])
+
+    def view(self, parent_id: uuid.UUID, device_id: uuid.UUID) -> DeviceView | None:
+        row = self._session.execute(
+            self._owned_with_status(parent_id).where(DeviceRow.id == device_id)
+        ).first()
+        return None if row is None else _view(row[0], row[1])
+
+    def views_of_child(
+        self, parent_id: uuid.UUID, child_id: uuid.UUID, statuses: tuple[DeviceStatus, ...]
+    ) -> list[DeviceView]:
+        rows = self._session.execute(
+            self._owned_with_status(parent_id)
+            .where(
+                DeviceRow.child_id == child_id,
+                DeviceRow.status.in_([s.value for s in statuses]),
+            )
+            .order_by(DeviceRow.enrolled_at, DeviceRow.id)
+        )
+        return [_view(device, status) for device, status in rows]
+
+    def save(self, device: Device) -> None:
         result = self._session.execute(
             update(DeviceRow)
             .where(DeviceRow.id == device.id, DeviceRow.version == device.version - 1)
             .values(
+                name=device.name,
                 status=device.status.value,
                 revoked_at=device.revoked_at,
                 removed_at=device.removed_at,
@@ -152,6 +176,24 @@ class SqlDeviceRepository:
             # Writers hold the database's write lock from their first read (BEGIN IMMEDIATE),
             # so this means a bug, not a race.
             raise RuntimeError(f"device {device.id} changed while it was being updated")
+
+    @staticmethod
+    def _owned(parent_id: uuid.UUID) -> Select[DeviceRow]:
+        return select(DeviceRow).where(
+            DeviceRow.parent_id == parent_id,
+            DeviceRow.status != DeviceStatus.DELETION_PENDING.value,
+        )
+
+    @staticmethod
+    def _owned_with_status(parent_id: uuid.UUID) -> Select[DeviceRow, DeviceStatusRow]:
+        return (
+            select(DeviceRow, DeviceStatusRow)
+            .join(DeviceStatusRow, DeviceStatusRow.device_id == DeviceRow.id)
+            .where(
+                DeviceRow.parent_id == parent_id,
+                DeviceRow.status != DeviceStatus.DELETION_PENDING.value,
+            )
+        )
 
 
 class SqlCredentialRepository:
@@ -267,4 +309,13 @@ def _device(row: DeviceRow) -> Device:
         revoked_at=row.revoked_at,
         removed_at=row.removed_at,
         version=row.version,
+    )
+
+
+def _view(device: DeviceRow, status: DeviceStatusRow) -> DeviceView:
+    return DeviceView(
+        device=_device(device),
+        last_heartbeat_at=status.last_heartbeat_at,
+        reported_state=status.reported_state,
+        applied_effective_revision=status.applied_effective_revision,
     )

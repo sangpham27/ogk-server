@@ -214,6 +214,9 @@ Lifecycle: `ACTIVE → REVOKED → REMOVED`, or `ACTIVE → REMOVED`, or, when t
 A `DELETION_PENDING` device's credentials are accepted only for token refresh, WebSocket,
 heartbeats (usage ignored), and deletion instructions; other device routes return 403
 `DEVICE_DELETION_PENDING` (FR-079a, R-26).
+Removal withdraws consent: `removed_at` is the withdrawal time, and the `DEVICE_REMOVED` household
+audit record stores `{"status": "REMOVED", "consent": "WITHDRAWN"}` (FR-016a, FR-021). Parent views hide
+`DELETION_PENDING` devices (their child is deleted): they answer 404 like a missing device.
 Refresh reuse moves `ACTIVE → REVOKED` (actor `SYSTEM`). The parent may revoke only an `ACTIVE`
 device (otherwise 409) and remove an `ACTIVE` or `REVOKED` one; removing a `REMOVED` device is 404.
 No transition returns to `ACTIVE`: enrolling the same computer again inserts a new row (FR-021).

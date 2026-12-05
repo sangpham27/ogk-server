@@ -5,9 +5,10 @@ DEVICE_ALREADY_ENROLLED, telling the parent to remove the old device first, and 
 unused. Once the old device is REVOKED or REMOVED, the same computer enrolls as a *new* device and
 the old row is left unchanged: a device is never reactivated.
 
-The revoke and remove routes arrive with the device-management tasks (T093, T094); until then the
-old device's status is set directly in the database. The revoke and remove guards themselves are
-covered in the domain (T081).
+The parent's revoke and remove routes (T093, T094) follow the lifecycle: only an ACTIVE device can
+be revoked (else 409, nothing changes); ACTIVE and REVOKED devices can be removed; removing a
+REMOVED device is 404. The first re-enrollment tests set the old status directly; the last ones
+go through the routes.
 """
 
 from __future__ import annotations
@@ -18,7 +19,15 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.api.devices.conftest import Household, code_rows, device_rows, enroll, new_code
+from tests.api.devices.conftest import (
+    Household,
+    code_rows,
+    device_rows,
+    enroll,
+    new_code,
+    remove,
+    revoke,
+)
 
 pytestmark = [pytest.mark.api, pytest.mark.req("FR-021")]
 LATER = "2026-11-29T09:00:00.000000Z"
@@ -70,3 +79,64 @@ def test_a_revoked_or_removed_computer_enrolls_as_a_new_device(
     rows = {r["id"]: dict(r) for r in device_rows(db)}
     assert rows[first] == before  # the old device is left exactly as it was
     assert rows[again.json()["device_id"]]["status"] == "ACTIVE"
+
+
+def enrolled_id(client: TestClient, home: Household) -> str:
+    response = enroll(client, new_code(client, home))
+    assert response.status_code == 201, response.text
+    return str(response.json()["device_id"])
+
+
+@pytest.mark.parametrize("status", ["REVOKED", "REMOVED"])
+def test_only_an_active_device_can_be_revoked(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, contract: Any, status: str
+) -> None:
+    device_id = enrolled_id(bclient, home)
+    first = revoke if status == "REVOKED" else remove
+    assert first(bclient, home, device_id).status_code in (200, 204)
+    before = dict(device_rows(db)[0])
+
+    contract.assert_error(revoke(bclient, home, device_id), 409, "CONFLICT")
+    assert dict(device_rows(db)[0]) == before  # nothing changed, revocation is final
+
+
+@pytest.mark.parametrize("revoked_first", [False, True], ids=["from_active", "from_revoked"])
+def test_active_and_revoked_devices_can_be_removed(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, revoked_first: bool
+) -> None:
+    device_id = enrolled_id(bclient, home)
+    if revoked_first:
+        assert revoke(bclient, home, device_id).status_code == 200
+    assert remove(bclient, home, device_id).status_code == 204
+    (row,) = device_rows(db)
+    assert row["status"] == "REMOVED"
+    assert row["removed_at"] is not None
+    assert (row["revoked_at"] is not None) is revoked_first
+
+
+def test_removing_a_removed_device_is_404(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, contract: Any
+) -> None:
+    device_id = enrolled_id(bclient, home)
+    assert remove(bclient, home, device_id).status_code == 204
+    before = dict(device_rows(db)[0])
+    contract.assert_error(remove(bclient, home, device_id), 404, "NOT_FOUND")
+    assert dict(device_rows(db)[0]) == before
+
+
+@pytest.mark.parametrize("via", ["revoke", "remove"])
+def test_after_revoke_or_remove_the_computer_enrolls_again(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, via: str
+) -> None:
+    """US2.20 and US2.25: e.g. an agent that can no longer refresh is removed and re-enrolled."""
+    old = enrolled_id(bclient, home)
+    action = revoke if via == "revoke" else remove
+    assert action(bclient, home, old).status_code in (200, 204)
+    before = {r["id"]: dict(r) for r in device_rows(db)}[old]
+
+    new = enrolled_id(bclient, home)
+
+    rows = {r["id"]: dict(r) for r in device_rows(db)}
+    assert new != old
+    assert rows[old] == before
+    assert rows[new]["status"] == "ACTIVE"

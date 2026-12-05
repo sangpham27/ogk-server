@@ -47,6 +47,7 @@ EXAMPLE_BODIES: dict[str, dict[str, Any]] = {
     "createChild": {"display_name": "Matrix", "age_band": "UNDER_6", "time_zone": "UTC"},
     "updateChild": {"version": 1},
     "createEnrollmentCode": {"consent_acknowledged": True, "consent_text_version": "v1"},
+    "renameDevice": {"name": "Matrix", "version": 1},
 }
 
 
@@ -137,9 +138,10 @@ def concrete(path: str, world: World) -> tuple[str, bool]:
 
 def code_of(response: Any) -> str | None:
     try:
-        return response.json().get("error", {}).get("code")
+        body = response.json()
     except ValueError:
         return None
+    return body.get("error", {}).get("code") if isinstance(body, dict) else None
 
 
 Check = Callable[[Any], str | None]

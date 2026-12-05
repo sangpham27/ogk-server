@@ -11,9 +11,10 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
+from ogk.modules.devices.domain.errors import VersionConflict
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
 from ogk.modules.devices.domain.pairing import EnrollmentCode
-from ogk.shared.domain.errors import InvalidValue
+from ogk.shared.domain.errors import Conflict, InvalidValue
 
 NAME_MAX = 64
 
@@ -70,6 +71,15 @@ class Device:
             consent_text_version=code.consent_text_version,
             enrolled_at=now,
         )
+
+    def rename(self, name: str, *, expected_version: int) -> Device:
+        """A new name (1 - 64 characters after trimming) for the version the parent saw."""
+        new_name = device_name(name)
+        if self.status is DeviceStatus.REMOVED:
+            raise Conflict(message="A removed device cannot be renamed.")
+        if expected_version != self.version:
+            raise VersionConflict(self.version)
+        return dataclasses.replace(self, name=new_name, version=self.version + 1)
 
     def revoke(self, now: dt.datetime) -> Device:
         return dataclasses.replace(

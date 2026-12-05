@@ -16,7 +16,8 @@ GENESIS_HASH = bytes(32)
 # FR-073a: personal fields, child-profile fields, and secrets are never stored with their values in
 # an audit record, only with this marker, so no child data outlives a child deletion (R-14).
 CHANGED = "[changed]"
-PROTECTED_FIELDS = frozenset({"email", "display_name", "age_band", "time_zone", "password"})
+# ``name`` is a device name (FR-022a); the others are account and child-profile fields (FR-073a).
+PROTECTED_FIELDS = frozenset({"email", "display_name", "age_band", "time_zone", "password", "name"})
 
 
 def chain_hash(prev_hash: bytes, fields: Mapping[str, Any]) -> bytes:

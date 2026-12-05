@@ -6,6 +6,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.devices.application.ports import (
+    DeviceConnectionTerminator,
+    DeviceLifecycleListener,
+)
 from ogk.modules.devices.domain.repositories import (
     CredentialRepository,
     DeviceRepository,
@@ -36,3 +40,7 @@ class DevicesContext:
     audit: AuditRecorder
     consent_text_version: str
     """The version parents must acknowledge (``OGK_CONSENT_TEXT_VERSION``, FR-016a)."""
+    terminator: DeviceConnectionTerminator
+    """Closes a revoked or removed device's WebSocket after commit (adapter: US3, T122)."""
+    lifecycle: DeviceLifecycleListener
+    """Lets commands and privacy end a deactivated device's open work (T166, T192)."""

@@ -31,6 +31,7 @@ import uuid
 from dataclasses import dataclass
 
 from ogk.modules.devices.application.context import DevicesContext
+from ogk.modules.devices.application.manage_devices import deactivate_after_commit
 from ogk.modules.devices.domain.credentials import CredentialKind, DeviceCredential
 from ogk.modules.devices.domain.fingerprint import Fingerprint
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
@@ -227,7 +228,7 @@ class RefreshDeviceTokens:
         devices = ctx.devices(uow)
         device = devices.get(holder.credential.device_id)
         if device is not None and device.status is DeviceStatus.ACTIVE:
-            devices.save_status(device.revoke(now))
+            devices.save(device.revoke(now))
             ctx.audit.record_household_change(
                 uow,
                 SYSTEM,
@@ -239,6 +240,7 @@ class RefreshDeviceTokens:
                 new_value={"status": DeviceStatus.REVOKED.value},
             )
         self._event(uow, "DEVICE_REFRESH_REUSE", holder, source_ip, reason=None)
+        deactivate_after_commit(ctx, uow, holder.credential.device_id)
 
     def _event(
         self,

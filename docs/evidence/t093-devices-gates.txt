@@ -1,0 +1,32 @@
+# T080 / T086 / T285 rest / T288 list (group e): device management - gates (GREEN)
+# The first run of this file failed test_every_declared_port_is_bound (the new ports were not in
+# PORT_BINDINGS); fixed by binding the no-op ports in bootstrap. This is the run after the fix.
+
+$ ruff check .
+All checks passed!
+exit 0
+$ ruff format --check .
+318 files already formatted
+exit 0
+$ mypy
+Success: no issues found in 159 source files
+exit 0
+$ lint-imports
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+exit 0
+$ python -m scripts.check_traceability --mode milestone
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+exit 0
+$ pytest -q -W error tests --randomly-seed=1
+1175 passed in 145.77s (0:02:25)
+exit 0
+$ pytest -q -W error tests --randomly-seed=2
+1175 passed in 151.47s (0:02:31)
+exit 0
+$ pytest -q -W error tests --randomly-seed=3
+1175 passed in 143.09s (0:02:23)
+exit 0

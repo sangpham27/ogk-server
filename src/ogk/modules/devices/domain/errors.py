@@ -14,3 +14,12 @@ class DeviceAlreadyEnrolled(Conflict):
                 " the parent app first, then enroll again with a new pairing code."
             ),
         )
+
+
+class VersionConflict(Conflict):
+    def __init__(self, current_version: int) -> None:
+        super().__init__(
+            code="VERSION_CONFLICT",
+            message="The device was changed by another request. Reload and retry.",
+            context={"current_version": current_version},
+        )

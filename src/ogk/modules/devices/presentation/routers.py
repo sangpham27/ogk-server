@@ -8,19 +8,24 @@
   and receives its credentials, the policy-signing public key, and the heartbeat interval.
 - ``POST /device/tokens/refresh`` (public; the refresh token is the credential): rotation, the
   grace re-issue under ``Idempotency-Key``, and reuse detection (T092, R-10).
+- Parent device routes (T094): ``GET /children/{child_id}/devices`` (ACTIVE and REVOKED unless a
+  ``status`` is given), ``GET``, ``PATCH`` (rename with ``version``) and ``DELETE`` (remove)
+  ``/devices/{device_id}``, and ``POST /devices/{device_id}/revoke``.
 """
 
 from __future__ import annotations
 
 import base64
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
+from ogk.modules.devices.application.manage_devices import DeviceDetails
 from ogk.modules.devices.application.services import DevicesServices
 from ogk.modules.devices.application.tokens import TokenPair
+from ogk.modules.devices.domain.lifecycle import DeviceStatus
 from ogk.platform.web.auth_guards import SessionPrincipal, require_session
 from ogk.platform.web.idempotency import HEADER, parse_key
 from ogk.platform.web.request_context import RequestContext, get_request_context
@@ -135,5 +140,97 @@ def build_enrollment_router(
             source_ip=context.client_ip,
         )
         return token_pair(tokens)
+
+    return router
+
+
+class RenameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+
+
+def device_body(found: DeviceDetails) -> dict[str, Any]:
+    device = found.view.device
+    view = found.view
+    return {
+        "id": str(device.id),
+        "child_id": str(device.child_id),
+        "name": device.name,
+        "status": device.status.value,
+        "agent_version": device.agent_version,
+        "os_version": device.os_version,
+        "enrolled_at": api_timestamp(device.enrolled_at),
+        "consent": {
+            "given_at": api_timestamp(device.consent_at),
+            "text_version": device.consent_text_version,
+        },
+        "version": device.version,
+        "connectivity": {
+            "online": found.online,
+            "stale": not found.online,
+            "last_heartbeat_at": (
+                None if view.last_heartbeat_at is None else api_timestamp(view.last_heartbeat_at)
+            ),
+            "reported_state": view.reported_state,
+            "applied_effective_revision": view.applied_effective_revision,
+            "used_today_sec": None,  # usage arrives with User Story 3 (heartbeats)
+            "remaining_today_sec": None,
+        },
+    }
+
+
+def build_device_router(services: DevicesServices) -> APIRouter:
+    router = APIRouter(tags=["devices"])
+
+    @router.get("/children/{child_id}/devices", tags=["children"])
+    def list_child_devices(
+        child_id: uuid.UUID,
+        principal: ParentSession,
+        status: Annotated[Literal["ACTIVE", "REVOKED", "REMOVED"] | None, Query()] = None,
+    ) -> list[dict[str, Any]]:
+        found = services.queries.list_for_child(
+            ParentScope(principal.user_id),
+            child_id,
+            None if status is None else DeviceStatus(status),
+        )
+        return [device_body(d) for d in found]
+
+    @router.get("/devices/{device_id}")
+    def get_device(device_id: uuid.UUID, principal: ParentSession) -> dict[str, Any]:
+        return device_body(services.queries.get(ParentScope(principal.user_id), device_id))
+
+    @router.patch("/devices/{device_id}")
+    def rename_device(
+        device_id: uuid.UUID, body: RenameRequest, principal: ParentSession, context: Context
+    ) -> dict[str, Any]:
+        renamed = services.rename.execute(
+            ParentScope(principal.user_id),
+            context.audit_context(principal.user_id, "PARENT"),
+            device_id,
+            name=body.name,
+            version=body.version,
+        )
+        return device_body(renamed)
+
+    @router.post("/devices/{device_id}/revoke")
+    def revoke_device(
+        device_id: uuid.UUID, principal: ParentSession, context: Context
+    ) -> dict[str, Any]:
+        revoked = services.revoke.execute(
+            ParentScope(principal.user_id),
+            context.audit_context(principal.user_id, "PARENT"),
+            device_id,
+        )
+        return device_body(revoked)
+
+    @router.delete("/devices/{device_id}", status_code=204)
+    def remove_device(device_id: uuid.UUID, principal: ParentSession, context: Context) -> Response:
+        services.remove.execute(
+            ParentScope(principal.user_id),
+            context.audit_context(principal.user_id, "PARENT"),
+            device_id,
+        )
+        return Response(status_code=204)
 
     return router
