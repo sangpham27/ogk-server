@@ -700,7 +700,7 @@ src/ogk/
     ├── reporting/       application/ infrastructure/ presentation/ public.py
     ├── audit/           domain/ application/ infrastructure/ presentation/ public.py
     └── privacy/         domain/ application/ infrastructure/ presentation/ public.py
-migrations/                            # Alembic env + versions 0001..0006 (data-model §6)
+migrations/                            # Alembic env + versions 0001..0008 (data-model §6)
 tests/
 ├── conftest.py                        # temp-file DB per module, fake clock/ids, app factory, principals
 ├── unit/<module>/                     # domain + pure application logic (no DB)

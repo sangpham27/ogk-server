@@ -11,7 +11,8 @@
 - Downgrading restores the exact 0002 table, and refuses (changing nothing) while device or
   system entries, or any version-2 entry, exist: 0002 could not hold them or verify them.
 
-Every test works on a copy of a 0002 database and checks that the original is untouched.
+Every test works on a copy of a 0002 database and checks that the original is untouched. The
+tests migrate to 0003 itself; 0004 (T296) is tested in test_migration_0004.py.
 """
 
 from __future__ import annotations
@@ -264,7 +265,7 @@ def test_upgrading_keeps_every_us1_household_audit_record(
     original: Path, work: Path, settings: Settings
 ) -> None:
     before = household_rows(original)
-    migrate(work)
+    migrate(work, "0003")
 
     assert revision(work) == "0003"
     assert household_rows(work) == before  # every value of every row, in order
@@ -281,7 +282,7 @@ def test_upgrading_keeps_every_us1_household_audit_record(
 def test_upgrading_keeps_security_events_and_their_triggers(original: Path, work: Path) -> None:
     before = security_rows(original)
     triggers_before = {o for o in schema_objects(original, "security_events") if o[0] == "trigger"}
-    migrate(work)
+    migrate(work, "0003")
 
     assert security_rows(work) == before
     assert {o for o in schema_objects(work, "security_events") if o[0] == "trigger"} == (
@@ -301,7 +302,7 @@ def test_downgrade_restores_the_exact_0002_schema_and_rows_then_reupgrades(
 ) -> None:
     rows = household_rows(original)
     events = security_rows(original)
-    migrate(work)
+    migrate(work, "0003")
     downgrade(work, "0002")
 
     assert revision(work) == "0002"
@@ -313,7 +314,7 @@ def test_downgrade_restores_the_exact_0002_schema_and_rows_then_reupgrades(
     assert household_rows(work) == rows
     assert security_rows(work) == events
 
-    migrate(work)
+    migrate(work, "0003")
     assert revision(work) == "0003"
     assert household_rows(work) == rows
     assert security_rows(work) == events
@@ -322,7 +323,7 @@ def test_downgrade_restores_the_exact_0002_schema_and_rows_then_reupgrades(
 
 def test_downgrade_refuses_while_device_or_system_entries_exist(original: Path, work: Path) -> None:
     """0002 cannot hold them; dropping them would lose audit records, so nothing changes."""
-    migrate(work)
+    migrate(work, "0003")
     add_system_entry(work)
     rows = household_rows(work)
     sql = table_sql(work, "household_audit_records")
@@ -369,7 +370,7 @@ def add_parent_entry(settings: Settings, path: Path) -> uuid.UUID:
 def test_a_chain_of_us1_entries_continues_with_version_2_entries(
     original: Path, work: Path, settings: Settings
 ) -> None:
-    migrate(work)
+    migrate(work, "0003")
     parent_id = add_parent_entry(settings, work)
     with connect(work) as db:
         versions = db.execute(
@@ -385,7 +386,7 @@ def test_downgrade_refuses_once_a_version_2_entry_exists(
     original: Path, work: Path, settings: Settings
 ) -> None:
     """0002 code would check a version-2 entry with the US1 formula and call the chain broken."""
-    migrate(work)
+    migrate(work, "0003")
     add_parent_entry(settings, work)
     rows = household_rows(work)
     sql = table_sql(work, "household_audit_records")
@@ -423,6 +424,7 @@ def test_records_written_by_the_us1_application_stay_verifiable_at_head(
 
     with pytest.raises(Exception, match="household_audit_records"):
         downgrade(path, "0002")
+    # 0004 downgrades (it only restores a default); 0003 then refuses before changing anything.
     assert revision(path) == "0003"
     assert household_rows(path) == rows
     assert security_rows(path) == events

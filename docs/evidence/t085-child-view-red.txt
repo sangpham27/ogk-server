@@ -1,0 +1,14 @@
+# T085, T092, T094: child-view tokens and routes, RED (2026-12-05)
+# tests/security/test_child_view_tokens.py before the routes and resolvers existed
+FAILED tests/security/test_child_view_tokens.py::test_a_device_obtains_a_fifteen_minute_token
+FAILED tests/security/test_child_view_tokens.py::test_no_device_credential_opens_the_child_view[access]
+FAILED tests/security/test_child_view_tokens.py::test_no_device_credential_opens_the_child_view[refresh]
+FAILED tests/security/test_child_view_tokens.py::test_a_parent_session_neither_issues_nor_opens_the_child_view
+FAILED tests/security/test_child_view_tokens.py::test_an_expired_device_token_cannot_obtain_one
+ERROR tests/security/test_child_view_tokens.py::test_me_shows_the_childs_own_profile_and_device
+ERROR tests/security/test_child_view_tokens.py::test_the_token_expires_after_fifteen_minutes
+ERROR tests/security/test_child_view_tokens.py::test_a_child_view_token_opens_nothing_else
+ERROR tests/security/test_child_view_tokens.py::test_revoking_the_device_ends_child_view_access[revoke]
+ERROR tests/security/test_child_view_tokens.py::test_revoking_the_device_ends_child_view_access[remove]
+ERROR tests/security/test_child_view_tokens.py::test_only_a_hash_of_the_token_is_stored
+5 failed, 6 errors in 3.25s

@@ -337,9 +337,10 @@ def _insert_row(app: Any, parent_id: uuid.UUID) -> None:
         conn.execute(
             text(
                 "INSERT INTO household_audit_records (id, parent_id, seq, action, target_type, "
-                "target_id, actor_user_id, occurred_at, source_ip_enc, previous_value, new_value, "
-                "prev_hash, record_hash) VALUES (:id, :p, 999, 'CHILD_DELETED', 'CHILD', :t, :p, "
-                "'2026-11-29T08:00:00.000000Z', x'00', NULL, NULL, zeroblob(32), zeroblob(32))"
+                "target_id, actor_type, actor_user_id, occurred_at, source_ip_enc, previous_value,"
+                " new_value, prev_hash, record_hash, hash_version) VALUES (:id, :p, 999,"
+                " 'CHILD_DELETED', 'CHILD', :t, 'PARENT', :p, '2026-11-29T08:00:00.000000Z',"
+                " x'00', NULL, NULL, zeroblob(32), zeroblob(32), 2)"
             ),
             {"id": str(uuid.uuid4()), "p": str(parent_id), "t": str(uuid.uuid4())},
         )

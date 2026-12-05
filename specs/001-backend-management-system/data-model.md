@@ -623,7 +623,7 @@ Account, child-profile, and device changes (FR-073a, FR-022a, R-14).
 | action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED','ENROLLMENT_CODE_ISSUED','DEVICE_ENROLLED','DEVICE_RENAMED','DEVICE_REVOKED','DEVICE_REMOVED')` (device actions from 0003, FR-022a) |
 | target_type | TEXT | ✔ | CK `IN ('PARENT_ACCOUNT','CHILD','DEVICE','ENROLLMENT_CODE')` |
 | target_id | UUID | ✔ | no FK (survives child deletion) |
-| actor_type | TEXT | ✔ | CK `IN ('PARENT','DEVICE','SYSTEM')`; rows written before 0003 become `PARENT` |
+| actor_type | TEXT | ✔ | CK `IN ('PARENT','DEVICE','SYSTEM')`; rows written before 0003 become `PARENT`; no default from 0004: every writer states it |
 | actor_user_id | UUID | | the requesting parent; CK set exactly when `actor_type = 'PARENT'` |
 | actor_device_id | UUID | | no FK; CK set exactly when `actor_type = 'DEVICE'` (enrollment) |
 | occurred_at | TS | ✔ | |
@@ -632,7 +632,7 @@ Account, child-profile, and device changes (FR-073a, FR-022a, R-14).
 | new_value | TEXT | | same rule; NULL for `CHILD_DELETED`, which holds identifiers only |
 | prev_hash | HASH | ✔ | |
 | record_hash | HASH | ✔ | |
-| hash_version | INT | ✔ | CK `IN (1, 2)`; CK `hash_version = 2 OR actor_type = 'PARENT'`. 1 = US1 formula (rows from before 0003); 2 = every new entry, also hashing `actor_type`, `actor_user_id`, `actor_device_id` (R-14) |
+| hash_version | INT | ✔ | CK `IN (1, 2)`; CK `hash_version = 2 OR actor_type = 'PARENT'`. 1 = US1 formula (rows from before 0003); 2 = every new entry, also hashing `actor_type`, `actor_user_id`, `actor_device_id`; no default from 0004: every writer states it (R-14) |
 
 IX `(parent_id, occurred_at)`. Retention: for the lifetime of the parent account, deleted by the
 account purge like policy audit records. Triggers: no UPDATE; DELETE only while the owner is
@@ -764,10 +764,11 @@ are unchanged.
 | `0001_identity_audit` | users, sessions, security_events (FK to devices added in 0003), admin_audit_records, policy_audit_records, job_leases, audit immutability triggers | Foundational / US1 |
 | `0002_households` | children (with `created_at`, `deleted_at`), household_audit_records and its triggers, `sessions.last_used_at` (added with a batch alter; `sessions` has no triggers). Deployed on the VPS (2026-12-04); never edited again | US1 |
 | `0003_devices` | enrollment_codes, devices (status includes `DELETION_PENDING`), device_credentials, device_status, device_daily_usage. Adds the `security_events.device_id` FK with a batch alter. SQLite rebuilds the table, which drops its triggers, so the migration **re-creates** the `security_events` immutability and retention-window triggers in the same revision. Also (US2 decisions 2026-12-05): `enrollment_codes.consent_at` and `created_at`; rebuilds `household_audit_records` for FR-022a (new `actor_type`, existing rows `PARENT`; `actor_device_id`; nullable `actor_user_id` and `source_ip_enc` with their CHECKs, including `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`; extended action and target CHECKs) and **re-creates** its immutability and purge triggers; the hash chain of existing rows stays verifiable | US2 |
-| `0004_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers | US3 |
-| `0005_seed_classification` | ≥ 200 neutral classification rows (data migration) | US4 |
-| `0006_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
-| `0007_commands_requests` | remote_commands, child_requests (mutual FK via `child_request_id`) | US6 |
+| `0004_audit_actor_required` | drops the `actor_type` DEFAULT `'PARENT'` and the `hash_version` DEFAULT 1 on `household_audit_records` (rebuild keeping rows, order, the hash chain, constraints and both triggers): every writer states its actor and hash version (T296) | US2 |
+| `0005_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers | US3 |
+| `0006_seed_classification` | ≥ 200 neutral classification rows (data migration) | US4 |
+| `0007_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
+| `0008_commands_requests` | remote_commands, child_requests (mutual FK via `child_request_id`) | US6 |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.
 

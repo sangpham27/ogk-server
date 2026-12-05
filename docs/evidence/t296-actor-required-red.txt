@@ -1,0 +1,25 @@
+# T296: insert without actor_type rejected, RED at 0003 (2026-12-05)
+E   alembic.script.revision.ResolutionError: No such revision or branch '0004'
+E   alembic.util.exc.CommandError: Can't locate revision identified by '0004'
+E   alembic.script.revision.ResolutionError: No such revision or branch '0004'
+E   alembic.util.exc.CommandError: Can't locate revision identified by '0004'
+E   Failed: DID NOT RAISE IntegrityError
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'NOT NULL constraint failed: .*actor_type'
+      Actual message: 'CHECK constraint failed: ck_household_audit_records_actor_identity'
+E   AssertionError: Regex pattern did not match.
+      Expected regex: 'NOT NULL constraint failed: .*actor_type'
+      Actual message: 'CHECK constraint failed: ck_household_audit_records_actor_identity'
+FAILED tests/integration/platform/test_migration_0004.py::test_upgrading_drops_the_default_and_keeps_everything_else
+FAILED tests/integration/platform/test_migration_0004.py::test_downgrade_restores_the_exact_0003_table_then_reupgrades
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_entry_without_an_actor_type_is_rejected[names-a-parent]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_entry_without_an_actor_type_is_rejected[names-a-device]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_entry_without_an_actor_type_is_rejected[names-no-one]
+5 failed, 25 passed in 0.90s
+
+# T296 follow-up: a PARENT insert without hash_version, RED while 0004 still kept DEFAULT 1
+E   AssertionError: assert 'DEFAULT' not in 'CREATE TABL..._id, seq)\n)'
+E   Failed: DID NOT RAISE IntegrityError
+FAILED tests/integration/platform/test_migration_0004.py::test_upgrading_drops_the_default_and_keeps_everything_else
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_entry_without_a_hash_version_is_rejected
+2 failed, 30 passed in 1.83s

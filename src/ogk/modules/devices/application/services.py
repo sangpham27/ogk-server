@@ -5,6 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ogk.modules.devices.application.authenticate import AuthenticateDevice
+from ogk.modules.devices.application.child_view import (
+    AuthenticateChildView,
+    ChildViewQueries,
+    IssueChildViewToken,
+)
 from ogk.modules.devices.application.cleanup import CleanupDeviceAuth
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.enroll_device import (
@@ -40,6 +45,9 @@ class DevicesServices:
     revoke: RevokeDevice = field(init=False)
     remove: RemoveDevice = field(init=False)
     cleanup: CleanupDeviceAuth = field(init=False)
+    issue_child_view: IssueChildViewToken = field(init=False)
+    authenticate_child_view: AuthenticateChildView = field(init=False)
+    child_view: ChildViewQueries = field(init=False)
     purge: PurgeRemovedDevices = field(init=False)
 
     def __post_init__(self) -> None:
@@ -54,6 +62,9 @@ class DevicesServices:
         self.revoke = RevokeDevice(self.ctx)
         self.remove = RemoveDevice(self.ctx)
         self.cleanup = CleanupDeviceAuth(self.ctx)
+        self.issue_child_view = IssueChildViewToken(self.ctx)
+        self.authenticate_child_view = AuthenticateChildView(self.ctx)
+        self.child_view = ChildViewQueries(self.ctx)
         self.purge = PurgeRemovedDevices(self.ctx)
         self.refresh = RefreshDeviceTokens(
             self.ctx,

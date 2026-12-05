@@ -22,11 +22,19 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
+from ogk.modules.devices.application.child_view import ChildViewIdentity
 from ogk.modules.devices.application.manage_devices import DeviceDetails
 from ogk.modules.devices.application.services import DevicesServices
 from ogk.modules.devices.application.tokens import TokenPair
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
-from ogk.platform.web.auth_guards import SessionPrincipal, require_session
+from ogk.platform.web.auth_guards import (
+    ChildViewPrincipal,
+    DevicePrincipal,
+    SessionPrincipal,
+    require_child_view,
+    require_device,
+    require_session,
+)
 from ogk.platform.web.idempotency import HEADER, parse_key
 from ogk.platform.web.request_context import RequestContext, get_request_context
 from ogk.platform.web.timestamps import api_timestamp
@@ -34,6 +42,8 @@ from ogk.shared.domain.value_objects import ParentScope
 
 ParentSession = Annotated[SessionPrincipal, Depends(require_session("PARENT"))]
 Context = Annotated[RequestContext, Depends(get_request_context)]
+DeviceToken = Annotated[DevicePrincipal, Depends(require_device)]
+ChildViewToken = Annotated[ChildViewPrincipal, Depends(require_child_view)]
 
 
 HEARTBEAT_INTERVAL_SEC = 60
@@ -232,5 +242,27 @@ def build_device_router(services: DevicesServices) -> APIRouter:
             device_id,
         )
         return Response(status_code=204)
+
+    @router.post("/device/child-view-tokens", status_code=201, tags=["device", "child-view"])
+    def issue_child_view_token(principal: DeviceToken) -> dict[str, Any]:
+        issued = services.issue_child_view.execute(principal.device_id)
+        return {"token": issued.token, "expires_at": api_timestamp(issued.expires_at)}
+
+    @router.get("/child-view/me", tags=["child-view"])
+    def child_view_me(principal: ChildViewToken) -> dict[str, Any]:
+        found = services.child_view.me(
+            ChildViewIdentity(
+                child_id=principal.child_id,
+                device_id=principal.device_id,
+                parent_id=principal.parent_id,
+            )
+        )
+        return {
+            "child_id": str(found.child_id),
+            "display_name": found.display_name,
+            "device_id": str(found.device_id),
+            "device_name": found.device_name,
+            "time_zone": found.time_zone,
+        }
 
     return router

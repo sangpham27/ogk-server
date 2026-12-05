@@ -37,6 +37,10 @@ from ogk.modules.devices.infrastructure.repositories import (
     SqlDeviceRepository,
     SqlEnrollmentCodeRepository,
 )
+from ogk.modules.devices.presentation.resolvers import (
+    ChildViewBearerResolver,
+    DeviceBearerResolver,
+)
 from ogk.modules.devices.presentation.routers import (
     build_device_router,
     build_enrollment_router,
@@ -248,7 +252,10 @@ def register_business_jobs(container: Container) -> None:
 
 def register_business_resolvers(container: Container) -> None:
     """Login handlers (principal resolvers) are registered here by identity and devices."""
-    container.principal_resolvers.session = SessionCookieResolver(_business(container).identity)
+    business = _business(container)
+    container.principal_resolvers.session = SessionCookieResolver(business.identity)
+    container.principal_resolvers.device = DeviceBearerResolver(business.devices)
+    container.principal_resolvers.child_view = ChildViewBearerResolver(business.devices)
 
 
 def register_business_routes(api: APIRouter, container: Container) -> None:

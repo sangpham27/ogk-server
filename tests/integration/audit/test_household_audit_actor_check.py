@@ -199,41 +199,45 @@ def test_entries_stay_append_only_after_the_rebuild(db: sqlite3.Connection) -> N
         db.execute("DELETE FROM household_audit_records")
 
 
-def test_an_entry_written_without_an_actor_type_is_a_parent_entry(db: sqlite3.Connection) -> None:
-    """US1 code written before 0003 omits actor_type; such an entry stays valid as PARENT."""
-    db.execute(
-        "INSERT INTO household_audit_records (id, parent_id, seq, action, target_type, target_id,"
-        " actor_user_id, occurred_at, source_ip_enc, previous_value, new_value, prev_hash,"
-        " record_hash) VALUES (?, ?, 1, 'CHILD_DELETED', 'CHILD', ?, ?, ?, ?, NULL, NULL, ?, ?)",
-        (str(uuid.uuid4()), PARENT_ID, str(uuid.uuid4()), PARENT_ID, NOW, IP, bytes(32), bytes(32)),
-    )
-    row = db.execute("SELECT actor_type, hash_version FROM household_audit_records").fetchone()
-    assert row == ("PARENT", 1)  # a writer from before 0003 used the US1 formula
-
-
-def test_the_parent_default_cannot_disguise_a_device_or_system_entry(
-    db: sqlite3.Connection,
+@pytest.mark.parametrize(
+    ("user", "device"),
+    [(PARENT_ID, None), (None, DEVICE_ID), (None, None)],
+    ids=["names-a-parent", "names-a-device", "names-no-one"],
+)
+def test_an_entry_without_an_actor_type_is_rejected(
+    db: sqlite3.Connection, user: str | None, device: str | None
 ) -> None:
-    """Omitting actor_type on an entry that names a device, or no one, is still rejected."""
-    for user, device in ((None, DEVICE_ID), (None, None)):
-        with pytest.raises(sqlite3.IntegrityError, match="actor_identity"):
-            db.execute(
-                "INSERT INTO household_audit_records (id, parent_id, seq, action, target_type,"
-                " target_id, actor_user_id, actor_device_id, occurred_at, source_ip_enc,"
-                " prev_hash, record_hash) VALUES (?, ?, 1, 'DEVICE_REVOKED', 'DEVICE', ?, ?, ?, ?,"
-                " ?, ?, ?)",
-                (
-                    str(uuid.uuid4()),
-                    PARENT_ID,
-                    DEVICE_ID,
-                    user,
-                    device,
-                    NOW,
-                    IP,
-                    bytes(32),
-                    bytes(32),
-                ),
-            )
+    """Every writer states its actor (T296, migration 0004). At 0003 an omitted actor_type
+    defaulted to PARENT, for writers from before 0003 (tests/integration/platform/
+    test_migration_0004.py)."""
+    with pytest.raises(sqlite3.IntegrityError, match=r"NOT NULL constraint failed: .*actor_type"):
+        db.execute(
+            "INSERT INTO household_audit_records (id, parent_id, seq, action, target_type,"
+            " target_id, actor_user_id, actor_device_id, occurred_at, source_ip_enc, prev_hash,"
+            " record_hash, hash_version) VALUES (?, ?, 1, 'DEVICE_REVOKED', 'DEVICE', ?, ?, ?, ?,"
+            " ?, ?, ?, 2)",
+            (str(uuid.uuid4()), PARENT_ID, DEVICE_ID, user, device, NOW, IP, bytes(32), bytes(32)),
+        )
+
+
+def test_a_parent_entry_without_a_hash_version_is_rejected(db: sqlite3.Connection) -> None:
+    """Every writer states its hash version (T296, migration 0004); at 0003 it defaulted to 1."""
+    with pytest.raises(sqlite3.IntegrityError, match=r"NOT NULL constraint failed: .*hash_version"):
+        db.execute(
+            "INSERT INTO household_audit_records (id, parent_id, seq, action, target_type,"
+            " target_id, actor_type, actor_user_id, occurred_at, source_ip_enc, prev_hash,"
+            " record_hash) VALUES (?, ?, 1, 'CHILD_UPDATED', 'CHILD', ?, 'PARENT', ?, ?, ?, ?, ?)",
+            (
+                str(uuid.uuid4()),
+                PARENT_ID,
+                str(uuid.uuid4()),
+                PARENT_ID,
+                NOW,
+                IP,
+                bytes(32),
+                bytes(32),
+            ),
+        )
 
 
 # --------------------------------------------------------------------- hash version (R-14, T287)

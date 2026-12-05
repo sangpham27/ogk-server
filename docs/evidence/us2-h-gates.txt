@@ -1,0 +1,20 @@
+# US2 group (h) gates (2026-12-05; after T093 moved to US3 and 0004 also dropped hash_version's default)
+== pytest -W error -p randomly --randomly-seed=1: 1238 passed in 160.84s (0:02:40)
+== pytest -W error -p randomly --randomly-seed=2: 1238 passed in 159.80s (0:02:39)
+== pytest -W error -p randomly --randomly-seed=3: 1238 passed in 159.91s (0:02:39)
+== alembic check on a fresh head database: No new upgrade operations detected.
+== ruff check
+All checks passed!
+== ruff format --check
+340 files already formatted
+== mypy
+Success: no issues found in 163 source files
+== lint-imports
+Contracts: 15 kept, 0 broken.
+== red markers
+none (the only match is the marker documentation in tests/conftest.py)
+== traceability (milestone), US2 done, report from the seed-1 run
+traceability (milestone): OK
+== open US2 tasks
+- [ ] T298 [US2] Deployment rehearsal before the US2 release goes to the VPS: co
+- [ ] T299 [US2] Add nginx per-address rate limits for `/api/v1/device/tokens/re

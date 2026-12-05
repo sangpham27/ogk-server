@@ -1057,7 +1057,7 @@ responses would mean storing plaintext secrets.
   - **test TLS material**: a test CA, current and backup leaf keys, and SPKI SHA-256 pins, for
     fixtures only;
   - the **mandatory exemption baseline** `exemption-baseline.json`. This is the single source used
-    by the 0004 seed migration and exported for the agent installer.
+    by the 0005 seed migration (`0005_policies`) and exported for the agent installer.
 - **Never included**: production keys, certificates, or secrets.
 - **Sign-off**: external sign-off by the agent, Dashboard, and Tray teams is recorded in
   `SIGNOFF.md` and is **separate** from backend completion.
@@ -1146,7 +1146,7 @@ mandatory.
   `UPDATE … SET status='EXPIRED' WHERE status='PENDING' AND created_at < now − 30 d`.
 - **Concurrency**: approval and expiry use the same conditional transition from `PENDING`, so
   exactly one wins and the loser sees a 409.
-- **Schema**: `'EXPIRED'` is part of the `child_requests.status` CHECK from migration 0007. No later
+- **Schema**: `'EXPIRED'` is part of the `child_requests.status` CHECK from migration 0008. No later
   rebuild is needed, which preserves the `remote_commands.child_request_id` FK. The CHECK becomes
   `(status='PENDING') = (decided_at IS NULL)`, with `decided_at` meaning "resolved at" for
   `EXPIRED`.

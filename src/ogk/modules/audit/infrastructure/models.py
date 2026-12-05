@@ -14,7 +14,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -132,7 +131,7 @@ class HouseholdAuditRow(Base):
     target_type: Mapped[str] = mapped_column(String(32))
     target_id: Mapped[uuid.UUID] = mapped_column(UuidText())  # no FK: survives child deletion
     # Default PARENT keeps writers from before 0003 valid (the identity CHECK guards the rest).
-    actor_type: Mapped[str] = mapped_column(String(16), server_default=text("'PARENT'"))
+    actor_type: Mapped[str] = mapped_column(String(16))  # every writer states it (0004, T296)
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(UuidText())
     actor_device_id: Mapped[uuid.UUID | None] = mapped_column(UuidText())  # no FK: kept on purge
     occurred_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
@@ -142,7 +141,7 @@ class HouseholdAuditRow(Base):
     prev_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
     record_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
     # Default 1 keeps writers from before 0003 (US1 formula) valid; the recorder writes 2.
-    hash_version: Mapped[int] = mapped_column(Integer(), server_default=text("1"))
+    hash_version: Mapped[int] = mapped_column(Integer())  # every writer states it (0004, T296)
 
 
 class AdminAuditRow(Base):
