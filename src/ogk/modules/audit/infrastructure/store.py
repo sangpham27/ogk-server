@@ -129,7 +129,9 @@ class SqlAuditStore:
                 action=record.action,
                 target_type=record.target_type,
                 target_id=record.target_id,
+                actor_type="PARENT",  # device and system actors arrive with T289 (FR-022a)
                 actor_user_id=record.actor_user_id,
+                actor_device_id=None,
                 occurred_at=record.occurred_at.value,
                 source_ip_enc=self._cipher.encrypt(record.source_ip, aad=HOUSEHOLD_IP_AAD),
                 previous_value=record.previous_value,
@@ -146,24 +148,31 @@ class SqlAuditStore:
             .where(HouseholdAuditRow.parent_id == parent_id)
             .order_by(HouseholdAuditRow.seq)
         )
-        return [
-            HouseholdAuditRecord(
-                id=r.id,
-                parent_id=r.parent_id,
-                seq=r.seq,
-                action=r.action,
-                target_type=r.target_type,
-                target_id=r.target_id,
-                actor_user_id=r.actor_user_id,
-                occurred_at=UtcInstant(r.occurred_at),
-                source_ip=self._cipher.decrypt_str(r.source_ip_enc, aad=HOUSEHOLD_IP_AAD),
-                previous_value=r.previous_value,
-                new_value=r.new_value,
-                prev_hash=r.prev_hash,
-                record_hash=r.record_hash,
+        return [self._household_record(r) for r in rows]
+
+    def _household_record(self, r: HouseholdAuditRow) -> HouseholdAuditRecord:
+        if r.actor_type != "PARENT" or r.actor_user_id is None or r.source_ip_enc is None:
+            # The schema accepts device and system entries since 0003 (FR-022a); the domain
+            # record learns them with T289. Refuse rather than misread a chain.
+            raise NotImplementedError(
+                f"household audit entry seq {r.seq} has actor type {r.actor_type}; "
+                "reading device and system entries arrives with T289"
             )
-            for r in rows
-        ]
+        return HouseholdAuditRecord(
+            id=r.id,
+            parent_id=r.parent_id,
+            seq=r.seq,
+            action=r.action,
+            target_type=r.target_type,
+            target_id=r.target_id,
+            actor_user_id=r.actor_user_id,
+            occurred_at=UtcInstant(r.occurred_at),
+            source_ip=self._cipher.decrypt_str(r.source_ip_enc, aad=HOUSEHOLD_IP_AAD),
+            previous_value=r.previous_value,
+            new_value=r.new_value,
+            prev_hash=r.prev_hash,
+            record_hash=r.record_hash,
+        )
 
     def add_admin_record(self, record: AdminAuditRecord) -> None:
         self._s.add(

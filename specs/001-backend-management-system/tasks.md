@@ -371,7 +371,7 @@ and revocation that takes effect immediately over REST. The WebSocket half of re
 ### Implementation (GREEN)
 
 - [ ] T087 [P] [US2] Implement the simulated-agent foundation: HTTP and WS transports, a hook for verifying the pinned signing key, and a local state store holding tokens, an event queue with stable `event_id`s, executed command ids, local tombstones, and the applied revision. Add a CLI entry point. Target: tests/agent_sim/client.py, tests/agent_sim/state.py, tests/agent_sim/__main__.py. Deps: T050. ~5h
-- [ ] T088 [US2] Write migration `0003_devices`. Target: migrations/versions/0003_devices.py. Deps: T066. ~4h
+- [X] T088 [US2] Write migration `0003_devices`. Target: migrations/versions/0003_devices.py. Deps: T066. ~4h
   - **Fields** (data-model.md):
     - `enrollment_codes.code_hash`, `enrollment_codes.parent_id`, `enrollment_codes.child_id`, `enrollment_codes.consent_text_version`, `enrollment_codes.expires_at`, `enrollment_codes.consumed_at`, `enrollment_codes.consumed_device_id`, `enrollment_codes.revoked_at`;
     - `devices.parent_id`, `devices.child_id`, `devices.fingerprint_hmac`, `devices.name`, `devices.agent_version`, `devices.os_version`, `devices.status`, `devices.consent_by_user_id`, `devices.consent_at`, `devices.consent_text_version`, `devices.command_seq`, `devices.enrolled_at`, `devices.revoked_at`, `devices.removed_at`, `devices.version`;
@@ -1389,7 +1389,7 @@ Added 2026-12-05 by `/speckit-analyze` (User Story 2 only; decisions in spec.md 
 before T097 marks US2 `done`. All schema changes go into the unreleased `0003_devices`; `0002` is
 deployed and never edited.
 
-- [ ] T283 [US2] Extend migration `0003_devices` (T088), RED first through T052 schema-at-head. Deps: T088. ~4h
+- [X] T283 [US2] Extend migration `0003_devices` (T088), RED first through T052 schema-at-head. Deps: T088. ~4h
   - **Fields** (data-model.md): `enrollment_codes.consent_at`, `enrollment_codes.created_at`; rebuild `household_audit_records` with `household_audit_records.actor_type` (rows written before 0003 become `PARENT`), `household_audit_records.actor_device_id`, a nullable `household_audit_records.actor_user_id` and `household_audit_records.source_ip_enc`, and the extended `household_audit_records.action` and `household_audit_records.target_type` CHECKs.
   - **Constraints**: CHECK `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`; `actor_user_id` set exactly for `PARENT`, `actor_device_id` exactly for `DEVICE`. Re-create the table's immutability and purge triggers dropped by the rebuild.
   - **Tests**: a `PARENT` and a `DEVICE` entry without a source IP are each rejected by the database (IntegrityError from a raw INSERT, bypassing the application); a `SYSTEM` entry without one is accepted. Upgrading a 0002 database holding US1 audit rows keeps `ogk audit verify` green; downgrade tested.
