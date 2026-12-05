@@ -6,6 +6,8 @@
   appears in this response only.
 - ``POST /device/enrollments`` (public, rate limited per address): the agent enrolls with the code
   and receives its credentials, the policy-signing public key, and the heartbeat interval.
+- ``POST /device/tokens/refresh`` (public; the refresh token is the credential): rotation, the
+  grace re-issue under ``Idempotency-Key``, and reuse detection (T092, R-10).
 """
 
 from __future__ import annotations
@@ -14,11 +16,13 @@ import base64
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from ogk.modules.devices.application.services import DevicesServices
+from ogk.modules.devices.application.tokens import TokenPair
 from ogk.platform.web.auth_guards import SessionPrincipal, require_session
+from ogk.platform.web.idempotency import HEADER, parse_key
 from ogk.platform.web.request_context import RequestContext, get_request_context
 from ogk.platform.web.timestamps import api_timestamp
 from ogk.shared.domain.value_objects import ParentScope
@@ -37,6 +41,23 @@ class EnrollmentRequest(BaseModel):
     device_name: str = Field(min_length=1, max_length=64)
     agent_version: str = Field(max_length=32)
     os_version: str = Field(max_length=64)
+
+
+class RefreshRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_id: uuid.UUID
+    refresh_token: str = Field(min_length=1, max_length=256)
+    device_fingerprint: str = Field(min_length=16, max_length=128)
+
+
+def token_pair(tokens: TokenPair) -> dict[str, Any]:
+    return {
+        "access_token": tokens.access_token,
+        "access_expires_at": api_timestamp(tokens.access_expires_at),
+        "refresh_token": tokens.refresh_token,
+        "refresh_expires_at": api_timestamp(tokens.refresh_expires_at),
+        "server_time": api_timestamp(tokens.server_time),
+    }
 
 
 class EnrollmentCodeRequest(BaseModel):
@@ -99,5 +120,20 @@ def build_enrollment_router(
             "signing_key_id": signing_key_id,
             "heartbeat_interval_sec": HEARTBEAT_INTERVAL_SEC,
         }
+
+    @router.post("/device/tokens/refresh", tags=["device"])
+    def refresh_device_tokens(
+        body: RefreshRequest,
+        context: Context,
+        idempotency_key: Annotated[str | None, Header(alias=HEADER)] = None,
+    ) -> dict[str, Any]:
+        tokens = services.refresh.execute(
+            device_id=body.device_id,
+            refresh_token=body.refresh_token,
+            fingerprint=body.device_fingerprint,
+            idempotency_key=parse_key(idempotency_key),
+            source_ip=context.client_ip,
+        )
+        return token_pair(tokens)
 
     return router

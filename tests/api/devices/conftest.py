@@ -120,3 +120,63 @@ def new_code(client: TestClient, household: Household) -> str:
 def device_rows(db: sqlite3.Connection) -> list[sqlite3.Row]:
     db.row_factory = sqlite3.Row
     return db.execute("SELECT * FROM devices ORDER BY enrolled_at, id").fetchall()
+
+
+@dataclass(frozen=True)
+class EnrolledDevice:
+    device_id: str
+    access_token: str
+    refresh_token: str
+
+
+def enroll_new(
+    client: TestClient, household: Household, *, fingerprint: str = FINGERPRINT
+) -> EnrolledDevice:
+    response = enroll(client, new_code(client, household), fingerprint=fingerprint)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    return EnrolledDevice(body["device_id"], body["access_token"], body["refresh_token"])
+
+
+def refresh(
+    client: TestClient,
+    device: EnrolledDevice,
+    *,
+    token: str | None = None,
+    fingerprint: str = FINGERPRINT,
+    key: str | None = None,
+    device_id: str | None = None,
+) -> Any:
+    """``POST /device/tokens/refresh`` with ``device``'s refresh token unless ``token`` is given."""
+    body = {
+        "device_id": device.device_id if device_id is None else device_id,
+        "refresh_token": device.refresh_token if token is None else token,
+        "device_fingerprint": fingerprint,
+    }
+    headers = {} if key is None else {"Idempotency-Key": key}
+    return client.post(f"{API}/device/tokens/refresh", json=body, headers=headers)
+
+
+def rotated(device: EnrolledDevice, response: Any) -> EnrolledDevice:
+    """The device's credentials after a successful refresh."""
+    assert response.status_code == 200, response.text
+    body = response.json()
+    return EnrolledDevice(device.device_id, body["access_token"], body["refresh_token"])
+
+
+def credential_rows(db: sqlite3.Connection, device_id: str) -> list[sqlite3.Row]:
+    db.row_factory = sqlite3.Row
+    return db.execute(
+        "SELECT * FROM device_credentials WHERE device_id = ? ORDER BY expires_at, id", (device_id,)
+    ).fetchall()
+
+
+def security_events(db: sqlite3.Connection, event_type: str) -> list[sqlite3.Row]:
+    db.row_factory = sqlite3.Row
+    return db.execute(
+        "SELECT * FROM security_events WHERE type = ? ORDER BY occurred_at, id", (event_type,)
+    ).fetchall()
+
+
+def device_status(db: sqlite3.Connection, device_id: str) -> str:
+    return str(db.execute("SELECT status FROM devices WHERE id = ?", (device_id,)).fetchone()[0])

@@ -118,6 +118,7 @@ class DeviceCredentialRow(Base):
     __tablename__ = "device_credentials"
     __table_args__ = (
         CheckConstraint(_in("kind", CREDENTIAL_KINDS), name="kind"),
+        CheckConstraint("issued_with_id IS NULL OR kind = 'ACCESS'", name="issued_with_on_access"),
         Index("ix_device_credentials_device_id_kind_revoked_at", "device_id", "kind", "revoked_at"),
     )
 
@@ -135,6 +136,10 @@ class DeviceCredentialRow(Base):
         UuidText(), ForeignKey("device_credentials.id", ondelete="SET NULL")
     )
     revoked_at: Mapped[dt.datetime | None] = mapped_column(UtcDateTime())
+    # An ACCESS row's REFRESH row of the same pair: the grace re-issue revokes exactly that pair.
+    issued_with_id: Mapped[uuid.UUID | None] = mapped_column(
+        UuidText(), ForeignKey("device_credentials.id", ondelete="SET NULL")
+    )
 
 
 class DeviceStatusRow(Base):

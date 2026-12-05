@@ -34,6 +34,12 @@ class DeviceRepository(Protocol):
         """Insert the device and its empty status row. ``DeviceAlreadyEnrolled`` on a race."""
         ...
 
+    def get(self, device_id: uuid.UUID) -> Device | None: ...
+
+    def save_status(self, device: Device) -> None:
+        """Store a status change; the stored version must be ``device.version - 1``."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class CredentialHolder:
@@ -43,9 +49,24 @@ class CredentialHolder:
     device_status: DeviceStatus
     parent_id: uuid.UUID
     child_id: uuid.UUID
+    fingerprint_hmac: bytes
 
 
 class CredentialRepository(Protocol):
     def add(self, credential: DeviceCredential) -> None: ...
 
     def find_by_hash(self, token_hash: bytes) -> CredentialHolder | None: ...
+
+    def get(self, credential_id: uuid.UUID) -> DeviceCredential | None: ...
+
+    def save_rotation(self, credential: DeviceCredential) -> None:
+        """Store ``used_at``, ``rotation_key`` and ``replaced_by_id`` of a refresh token."""
+        ...
+
+    def revoke_pair(self, refresh: DeviceCredential, now: dt.datetime) -> int:
+        """Revoke a refresh token and the access token issued with it (``issued_with_id``)."""
+        ...
+
+    def revoke_all(self, device_id: uuid.UUID, now: dt.datetime) -> int:
+        """Revoke every credential of the device that is not revoked yet."""
+        ...

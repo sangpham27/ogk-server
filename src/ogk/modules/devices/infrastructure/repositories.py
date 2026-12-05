@@ -133,6 +133,26 @@ class SqlDeviceRepository:
         self._session.add(DeviceStatusRow(device_id=device.id))
         self._session.flush()
 
+    def get(self, device_id: uuid.UUID) -> Device | None:
+        row = self._session.get(DeviceRow, device_id)
+        return None if row is None else _device(row)
+
+    def save_status(self, device: Device) -> None:
+        result = self._session.execute(
+            update(DeviceRow)
+            .where(DeviceRow.id == device.id, DeviceRow.version == device.version - 1)
+            .values(
+                status=device.status.value,
+                revoked_at=device.revoked_at,
+                removed_at=device.removed_at,
+                version=device.version,
+            )
+        )
+        if result.rowcount != 1:  # type: ignore[attr-defined]
+            # Writers hold the database's write lock from their first read (BEGIN IMMEDIATE),
+            # so this means a bug, not a race.
+            raise RuntimeError(f"device {device.id} changed while it was being updated")
+
 
 class SqlCredentialRepository:
     def __init__(self, session: Session) -> None:
@@ -151,6 +171,7 @@ class SqlCredentialRepository:
                 rotation_key=credential.rotation_key,
                 replaced_by_id=credential.replaced_by_id,
                 revoked_at=credential.revoked_at,
+                issued_with_id=credential.issued_with_id,
             )
         )
         self._session.flush()
@@ -164,21 +185,86 @@ class SqlCredentialRepository:
         if found is None:
             return None
         row, device = found
-        credential = DeviceCredential(
-            id=row.id,
-            device_id=row.device_id,
-            kind=CredentialKind(row.kind),
-            token_hash=row.token_hash,
-            family_id=row.family_id,
-            expires_at=row.expires_at,
-            used_at=row.used_at,
-            rotation_key=row.rotation_key,
-            replaced_by_id=row.replaced_by_id,
-            revoked_at=row.revoked_at,
-        )
         return CredentialHolder(
-            credential=credential,
+            credential=_credential(row),
             device_status=DeviceStatus(device.status),
             parent_id=device.parent_id,
             child_id=device.child_id,
+            fingerprint_hmac=device.fingerprint_hmac,
         )
+
+    def get(self, credential_id: uuid.UUID) -> DeviceCredential | None:
+        row = self._session.get(DeviceCredentialRow, credential_id)
+        return None if row is None else _credential(row)
+
+    def save_rotation(self, credential: DeviceCredential) -> None:
+        self._session.execute(
+            update(DeviceCredentialRow)
+            .where(DeviceCredentialRow.id == credential.id)
+            .values(
+                used_at=credential.used_at,
+                rotation_key=credential.rotation_key,
+                replaced_by_id=credential.replaced_by_id,
+            )
+        )
+
+    def revoke_pair(self, refresh: DeviceCredential, now: dt.datetime) -> int:
+        result = self._session.execute(
+            update(DeviceCredentialRow)
+            .where(
+                DeviceCredentialRow.device_id == refresh.device_id,
+                DeviceCredentialRow.revoked_at.is_(None),
+                (DeviceCredentialRow.id == refresh.id)
+                | (DeviceCredentialRow.issued_with_id == refresh.id),
+            )
+            .values(revoked_at=now)
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+    def revoke_all(self, device_id: uuid.UUID, now: dt.datetime) -> int:
+        result = self._session.execute(
+            update(DeviceCredentialRow)
+            .where(
+                DeviceCredentialRow.device_id == device_id,
+                DeviceCredentialRow.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+
+def _credential(row: DeviceCredentialRow) -> DeviceCredential:
+    return DeviceCredential(
+        id=row.id,
+        device_id=row.device_id,
+        kind=CredentialKind(row.kind),
+        token_hash=row.token_hash,
+        family_id=row.family_id,
+        expires_at=row.expires_at,
+        used_at=row.used_at,
+        rotation_key=row.rotation_key,
+        replaced_by_id=row.replaced_by_id,
+        revoked_at=row.revoked_at,
+        issued_with_id=row.issued_with_id,
+    )
+
+
+def _device(row: DeviceRow) -> Device:
+    return Device(
+        id=row.id,
+        parent_id=row.parent_id,
+        child_id=row.child_id,
+        fingerprint_hmac=row.fingerprint_hmac,
+        name=row.name,
+        agent_version=row.agent_version,
+        os_version=row.os_version,
+        status=DeviceStatus(row.status),
+        consent_by_user_id=row.consent_by_user_id,
+        consent_at=row.consent_at,
+        consent_text_version=row.consent_text_version,
+        enrolled_at=row.enrolled_at,
+        command_seq=row.command_seq,
+        revoked_at=row.revoked_at,
+        removed_at=row.removed_at,
+        version=row.version,
+    )

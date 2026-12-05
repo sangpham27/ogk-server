@@ -241,6 +241,7 @@ Enrollment is one transaction, so a refusal (409 `DEVICE_ALREADY_ENROLLED`) leav
 | rotation_key | TEXT | | the `Idempotency-Key` of the rotating request (R-10 grace re-issue) |
 | replaced_by_id | UUID | | FK device_credentials SET NULL; the successor REFRESH row |
 | revoked_at | TS | | |
+| issued_with_id | UUID | | FK device_credentials SET NULL; ACCESS rows only (CK): the REFRESH row issued in the same pair, so the R-10 grace re-issue revokes exactly the unused successor pair |
 
 IX `(device_id, kind, revoked_at)`. Lookup finds the row by `token_hash`, joins its device, and
 checks in this order (R-10):

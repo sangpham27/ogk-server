@@ -109,14 +109,16 @@ EXPECTED: dict[str, dict[str, Any]] = {
         "not_null": {"consent_at", "consent_text_version", "enrolled_at"},
     },
     "device_credentials": {
-        "checks": {"ck_device_credentials_kind"},
+        "checks": {"ck_device_credentials_kind", "ck_device_credentials_issued_with_on_access"},
         "unique": [{"token_hash"}],
         "fks": {
             ("device_id", "devices", "CASCADE"),
             ("replaced_by_id", "device_credentials", "SET NULL"),
+            ("issued_with_id", "device_credentials", "SET NULL"),
         },
         "triggers": set(),
-        "columns": {"family_id", "used_at", "rotation_key", "revoked_at"},
+        # issued_with_id: an ACCESS row's REFRESH row of the same pair (grace re-issue, R-10)
+        "columns": {"family_id", "used_at", "rotation_key", "revoked_at", "issued_with_id"},
     },
     "device_status": {
         "checks": {"ck_device_status_reported_state"},

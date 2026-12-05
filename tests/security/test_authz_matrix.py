@@ -246,10 +246,12 @@ def test_the_operations_marked_public_are_the_documented_ones(business_app: Any)
         if operations[route]["x-authorization"]["access"] == "public"
     )
     # Adding a public route is deliberate. /device/enrollments: the agent has no credential yet;
-    # it presents a pairing code and is rate limited per address (US2.8).
+    # it presents a pairing code and is rate limited per address (US2.8). /device/tokens/refresh:
+    # the refresh token is the credential, bound to the device and its fingerprint (R-10).
     assert public == [
         ("GET", "/health/live"),
         ("GET", "/health/ready"),
         ("POST", "/auth/login"),
         ("POST", "/device/enrollments"),
+        ("POST", "/device/tokens/refresh"),
     ]

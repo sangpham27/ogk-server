@@ -7,6 +7,7 @@ starts with the code request. Responses are validated against contracts/openapi.
 from __future__ import annotations
 
 import base64
+import contextlib
 import datetime as dt
 import hashlib
 import hmac
@@ -50,12 +51,31 @@ def test_a_code_is_shown_once_as_two_groups_of_four(
     assert set(body) == {"code", "expires_at", "child_id"}
 
 
+def database_bytes(path: Path, scratch: Path) -> bytes:
+    """Every page of the database, read from a copy made with SQLite's backup API.
+
+    The live files are held open by the application (WAL and shared memory), and Windows may
+    refuse to read them. The backup copies every page through SQLite, committed WAL content and
+    free pages included, and the copy is read after its only connection is closed.
+    """
+    scratch.mkdir()
+    copy = scratch / "copy.sqlite3"
+    with (
+        contextlib.closing(sqlite3.connect(path)) as source,
+        contextlib.closing(sqlite3.connect(copy)) as target,
+    ):
+        source.backup(target)
+    return b"".join(p.read_bytes() for p in sorted(scratch.iterdir()))
+
+
 def test_only_a_keyed_hash_of_the_code_is_stored(
     bclient: TestClient,
     business_app: Any,
+    *,
     home: Household,
     db: sqlite3.Connection,
     migrated_db: Path,
+    tmp_path: Path,
 ) -> None:
     settings: Settings = business_app.state.container.settings
     code = request_code(bclient, home.session, home.child_id).json()["code"]
@@ -64,7 +84,8 @@ def test_only_a_keyed_hash_of_the_code_is_stored(
     canonical = code.replace("-", "")
     expected = hmac.new(settings.index_key_bytes(), canonical.encode(), hashlib.sha256).digest()
     assert row["code_hash"] == expected
-    stored = b"".join(p.read_bytes() for p in migrated_db.parent.glob(migrated_db.name + "*"))
+    stored = database_bytes(migrated_db, tmp_path / "scan")
+    assert expected in stored  # the scan sees the stored rows
     for form in (code, canonical, canonical.lower()):
         assert form.encode() not in stored
 
@@ -153,9 +174,11 @@ def test_enrollment_returns_credentials_and_the_signing_key(
 def test_the_device_is_registered_with_hashes_only(
     business_app: Any,
     bclient: TestClient,
+    *,
     home: Household,
     db: sqlite3.Connection,
     migrated_db: Path,
+    tmp_path: Path,
 ) -> None:
     code = new_code(bclient, home)
     body = enroll(bclient, code).json()
@@ -188,7 +211,8 @@ def test_the_device_is_registered_with_hashes_only(
     (used,) = code_rows(db)
     assert used["consumed_device_id"] == device["id"]
     assert used["consumed_at"] == device["enrolled_at"]
-    stored = b"".join(p.read_bytes() for p in migrated_db.parent.glob(migrated_db.name + "*"))
+    stored = database_bytes(migrated_db, tmp_path / "scan")
+    assert hashlib.sha256(body["refresh_token"].encode()).digest() in stored  # the scan sees rows
     for secret in (body["access_token"], body["refresh_token"], FINGERPRINT, code):
         assert secret.encode() not in stored
 

@@ -131,13 +131,20 @@ class AuditRecorderService:
         previous_value: Mapping[str, Any] | None,
         new_value: Mapping[str, Any] | None,
     ) -> uuid.UUID:
-        """Record a parent's change to their account or a child profile (FR-073a).
+        """Record a change in one household (FR-073a, FR-022a).
 
-        Protected fields may only carry the ``"[changed]"`` marker, and a ``CHILD_DELETED``
-        record holds identifiers only, so no child data survives the child in an audit record.
+        The actor is the parent of the request, or ``SYSTEM`` for a change no request of the
+        household triggered (the revocation after refresh reuse); a system entry names no user
+        and may have no source address. Protected fields may only carry the ``"[changed]"``
+        marker, and a ``CHILD_DELETED`` record holds identifiers only, so no child data survives
+        the child in an audit record.
         """
-        if ctx.actor_user_id is None or not ctx.source_ip:
+        if ctx.actor_role == "SYSTEM":
+            actor_type, actor_user_id = "SYSTEM", None
+        elif ctx.actor_user_id is None or not ctx.source_ip:
             raise ValueError("household changes require an actor and a source IP")
+        else:
+            actor_type, actor_user_id = "PARENT", ctx.actor_user_id
         if action == "CHILD_DELETED" and (previous_value is not None or new_value is not None):
             raise ValueError("CHILD_DELETED records hold identifiers only")
         protected_values_only_marked(previous_value)
@@ -152,8 +159,8 @@ class AuditRecorderService:
             action=action,
             target_type=target_type,
             target_id=target_id,
-            actor_type="PARENT",
-            actor_user_id=ctx.actor_user_id,
+            actor_type=actor_type,
+            actor_user_id=actor_user_id,
             actor_device_id=None,
             occurred_at=UtcInstant(self._clock.now()),
             source_ip=ctx.source_ip,

@@ -252,6 +252,9 @@ items that need *team confirmation* (not blockers) are collected in §9.
     - **Grace re-issue**: the old token comes back with the **same key**, within **60 s**, and the
       successor refresh token has **not been used yet**. The server revokes the unused successor
       pair and issues a fresh pair. The response is equivalent but not byte-identical.
+      The pair is found exactly: each access row names the refresh row issued with it
+      (`issued_with_id`, added 2026-12-05), because issue times alone cannot tell two pairs apart.
+      The window counts from the first rotation and is not extended by a re-issue.
     - **Reuse**: any other repeated use of the old token is treated as reuse.
     - **No secret storage**: plaintext tokens are never stored, so a re-issue always generates new
       tokens.

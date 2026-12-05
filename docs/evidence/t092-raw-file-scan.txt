@@ -1,0 +1,33 @@
+# Raw-file scan fix: both tests read a copy made with SQLite's backup API (plus a positive check
+# that the scan sees the stored hashes). 20 consecutive runs, each in a fresh process:
+# pytest -q -W error -p no:randomly tests/api/devices/test_enrollment.py::test_only_a_keyed_hash_of_the_code_is_stored tests/api/devices/test_enrollment.py::test_the_device_is_registered_with_hashes_only
+run  1: 2 passed in 0.76s
+run  2: 2 passed in 0.70s
+run  3: 2 passed in 0.72s
+run  4: 2 passed in 0.80s
+run  5: 2 passed in 0.72s
+run  6: 2 passed in 0.76s
+run  7: 2 passed in 0.74s
+run  8: 2 passed in 0.78s
+run  9: 2 passed in 0.73s
+run 10: 2 passed in 0.74s
+run 11: 2 passed in 0.76s
+run 12: 2 passed in 0.73s
+run 13: 2 passed in 0.79s
+run 14: 2 passed in 0.72s
+run 15: 2 passed in 0.69s
+run 16: 2 passed in 0.72s
+run 17: 2 passed in 0.81s
+run 18: 2 passed in 0.77s
+run 19: 2 passed in 0.74s
+run 20: 2 passed in 0.70s
+
+# gates after the fix
+$ ruff check . / ruff format --check . / mypy / lint-imports / traceability
+All checks passed!
+312 files already formatted
+Success: no issues found in 157 source files
+Contracts: 15 kept, 0 broken.
+traceability (milestone): OK
+$ pytest -q -W error tests --randomly-seed=4
+1138 passed in 139.76s (0:02:19)

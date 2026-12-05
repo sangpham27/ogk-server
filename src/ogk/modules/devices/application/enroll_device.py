@@ -15,11 +15,10 @@ arrives with the device audit tasks (T287, T289).
 from __future__ import annotations
 
 import datetime as dt
-import uuid
 from dataclasses import dataclass
 
 from ogk.modules.devices.application.context import DevicesContext
-from ogk.modules.devices.domain.credentials import CredentialKind, DeviceCredential
+from ogk.modules.devices.application.tokens import issue_pair
 from ogk.modules.devices.domain.device import Device, device_name
 from ogk.modules.devices.domain.errors import DeviceAlreadyEnrolled
 from ogk.modules.devices.domain.fingerprint import Fingerprint
@@ -108,11 +107,9 @@ class EnrollDevice:
         devices.add(device)
         if not ctx.codes(uow).mark_consumed(issued.consume(now, device.id)):
             raise PairingCodeInvalid()  # another enrollment used it first; this one rolls back
-        family = ctx.ids.new_id()
-        access, access_cred = self._credential(uow, device.id, CredentialKind.ACCESS, family, now)
-        refresh, refresh_cred = self._credential(
-            uow, device.id, CredentialKind.REFRESH, family, now
-        )
+        tokens = issue_pair(
+            ctx, uow, device_id=device.id, family_id=ctx.ids.new_id(), now=now
+        ).tokens
         ctx.audit.record_security_event(
             uow,
             event_type="ENROLLMENT_SUCCEEDED",
@@ -123,33 +120,12 @@ class EnrollDevice:
         )
         return Enrolled(
             device=device,
-            access_token=access,
-            access_expires_at=access_cred.expires_at,
-            refresh_token=refresh,
-            refresh_expires_at=refresh_cred.expires_at,
+            access_token=tokens.access_token,
+            access_expires_at=tokens.access_expires_at,
+            refresh_token=tokens.refresh_token,
+            refresh_expires_at=tokens.refresh_expires_at,
             server_time=now,
         )
-
-    def _credential(
-        self,
-        uow: UnitOfWork,
-        device_id: uuid.UUID,
-        kind: CredentialKind,
-        family: uuid.UUID,
-        now: dt.datetime,
-    ) -> tuple[str, DeviceCredential]:
-        ctx = self._ctx
-        token = ctx.new_token()
-        credential = DeviceCredential.issue(
-            credential_id=ctx.ids.new_id(),
-            device_id=device_id,
-            kind=kind,
-            token_hash=ctx.token_hash(token),
-            family_id=family,
-            now=now,
-        )
-        ctx.credentials(uow).add(credential)
-        return token, credential
 
     def _event(self, event_type: str, source_ip: str, *, reason: str) -> None:
         ctx = self._ctx

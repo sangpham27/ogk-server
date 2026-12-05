@@ -12,6 +12,11 @@ from ogk.modules.devices.application.enroll_device import (
     EnrollDevice,
 )
 from ogk.modules.devices.application.issue_code import IssueEnrollmentCode
+from ogk.modules.devices.application.tokens import (
+    REFRESH_LIMIT,
+    REFRESH_WINDOW_SECONDS,
+    RefreshDeviceTokens,
+)
 from ogk.platform.ratelimit import SlidingWindowRateLimiter
 
 
@@ -21,6 +26,7 @@ class DevicesServices:
     issue_code: IssueEnrollmentCode = field(init=False)
     enroll: EnrollDevice = field(init=False)
     authenticate: AuthenticateDevice = field(init=False)
+    refresh: RefreshDeviceTokens = field(init=False)
 
     def __post_init__(self) -> None:
         self.issue_code = IssueEnrollmentCode(self.ctx)
@@ -29,3 +35,9 @@ class DevicesServices:
         )
         self.enroll = EnrollDevice(self.ctx, limiter)
         self.authenticate = AuthenticateDevice(self.ctx)
+        self.refresh = RefreshDeviceTokens(
+            self.ctx,
+            SlidingWindowRateLimiter(
+                self.ctx.clock, limit=REFRESH_LIMIT, window_seconds=REFRESH_WINDOW_SECONDS
+            ),
+        )

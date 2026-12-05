@@ -325,8 +325,13 @@ def _create_device_tables() -> None:
         sa.Column("rotation_key", sa.String(length=36), nullable=True),
         sa.Column("replaced_by_id", Uuid(length=36), nullable=True),
         sa.Column("revoked_at", Ts(length=27), nullable=True),
+        sa.Column("issued_with_id", Uuid(length=36), nullable=True),
         sa.CheckConstraint(
             "kind IN ('ACCESS','REFRESH','CHILD_VIEW')", name=op.f("ck_device_credentials_kind")
+        ),
+        sa.CheckConstraint(
+            "issued_with_id IS NULL OR kind = 'ACCESS'",
+            name=op.f("ck_device_credentials_issued_with_on_access"),
         ),
         sa.ForeignKeyConstraint(
             ["device_id"],
@@ -338,6 +343,12 @@ def _create_device_tables() -> None:
             ["replaced_by_id"],
             ["device_credentials.id"],
             name=op.f("fk_device_credentials_replaced_by_id_device_credentials"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["issued_with_id"],
+            ["device_credentials.id"],
+            name=op.f("fk_device_credentials_issued_with_id_device_credentials"),
             ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_device_credentials")),
