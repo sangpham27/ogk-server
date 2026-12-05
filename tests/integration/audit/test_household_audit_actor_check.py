@@ -48,6 +48,7 @@ def insert(
     source_ip_enc: bytes | None,
     action: str = "DEVICE_REVOKED",
     target_type: str = "DEVICE",
+    hash_version: int = 2,
 ) -> None:
     seq = db.execute(
         "SELECT coalesce(max(seq), 0) + 1 FROM household_audit_records WHERE parent_id = ?",
@@ -56,8 +57,8 @@ def insert(
     db.execute(
         "INSERT INTO household_audit_records (id, parent_id, seq, action, target_type, target_id,"
         " actor_type, actor_user_id, actor_device_id, occurred_at, source_ip_enc, previous_value,"
-        " new_value, prev_hash, record_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
-        ' \'{"status":"ACTIVE"}\', \'{"status":"REVOKED"}\', ?, ?)',
+        " new_value, prev_hash, record_hash, hash_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
+        ' ?, \'{"status":"ACTIVE"}\', \'{"status":"REVOKED"}\', ?, ?, ?)',
         (
             str(uuid.uuid4()),
             PARENT_ID,
@@ -72,6 +73,7 @@ def insert(
             source_ip_enc,
             bytes(32),
             bytes(32),
+            hash_version,
         ),
     )
 
@@ -205,7 +207,8 @@ def test_an_entry_written_without_an_actor_type_is_a_parent_entry(db: sqlite3.Co
         " record_hash) VALUES (?, ?, 1, 'CHILD_DELETED', 'CHILD', ?, ?, ?, ?, NULL, NULL, ?, ?)",
         (str(uuid.uuid4()), PARENT_ID, str(uuid.uuid4()), PARENT_ID, NOW, IP, bytes(32), bytes(32)),
     )
-    assert db.execute("SELECT actor_type FROM household_audit_records").fetchone()[0] == "PARENT"
+    row = db.execute("SELECT actor_type, hash_version FROM household_audit_records").fetchone()
+    assert row == ("PARENT", 1)  # a writer from before 0003 used the US1 formula
 
 
 def test_the_parent_default_cannot_disguise_a_device_or_system_entry(
@@ -231,3 +234,37 @@ def test_the_parent_default_cannot_disguise_a_device_or_system_entry(
                     bytes(32),
                 ),
             )
+
+
+# --------------------------------------------------------------------- hash version (R-14, T287)
+@pytest.mark.parametrize(
+    ("actor_type", "user", "device", "ip"),
+    [("DEVICE", None, DEVICE_ID, IP), ("SYSTEM", None, None, None)],
+    ids=["device", "system"],
+)
+def test_only_parent_entries_may_use_the_us1_hash_formula(
+    db: sqlite3.Connection, actor_type: str, user: str | None, device: str | None, ip: bytes | None
+) -> None:
+    """Version 1 does not hash the actor type or device, so it is allowed for PARENT only."""
+    with pytest.raises(sqlite3.IntegrityError, match="hash_version_1_is_parent"):
+        insert(
+            db,
+            actor_type=actor_type,
+            actor_user_id=user,
+            actor_device_id=device,
+            source_ip_enc=ip,
+            hash_version=1,
+        )
+
+
+@pytest.mark.parametrize("version", [0, 3])
+def test_an_unknown_hash_version_is_rejected(db: sqlite3.Connection, version: int) -> None:
+    with pytest.raises(sqlite3.IntegrityError, match="ck_household_audit_records_hash_version"):
+        insert(
+            db,
+            actor_type="PARENT",
+            actor_user_id=PARENT_ID,
+            actor_device_id=None,
+            source_ip_enc=IP,
+            hash_version=version,
+        )

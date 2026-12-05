@@ -114,6 +114,11 @@ class HouseholdAuditRow(Base):
         CheckConstraint(
             "actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL", name="actor_has_source_ip"
         ),
+        # Hash formula (R-14): 1 = US1 rows (PARENT only, actor type not hashed); 2 = new rows.
+        CheckConstraint("hash_version IN (1, 2)", name="hash_version"),
+        CheckConstraint(
+            "hash_version = 2 OR actor_type = 'PARENT'", name="hash_version_1_is_parent"
+        ),
         UniqueConstraint("parent_id", "seq"),
         Index("ix_household_audit_records_parent_id_occurred_at", "parent_id", "occurred_at"),
     )
@@ -136,6 +141,8 @@ class HouseholdAuditRow(Base):
     new_value: Mapped[str | None] = mapped_column(Text())
     prev_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
     record_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
+    # Default 1 keeps writers from before 0003 (US1 formula) valid; the recorder writes 2.
+    hash_version: Mapped[int] = mapped_column(Integer(), server_default=text("1"))
 
 
 class AdminAuditRow(Base):

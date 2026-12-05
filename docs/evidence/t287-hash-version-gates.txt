@@ -1,0 +1,33 @@
+# T287 part / R-14: household audit hash versions - gates
+
+$ ruff check .
+All checks passed!
+exit 0
+$ ruff format --check .
+308 files already formatted
+exit 0
+$ mypy
+Success: no issues found in 156 source files
+exit 0
+$ lint-imports
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+exit 0
+$ python -m scripts.check_traceability --mode milestone
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+exit 0
+$ pytest -q -W error tests --randomly-seed=1
+.............................                                            [100%]
+1109 passed in 128.69s (0:02:08)
+exit 0
+$ pytest -q -W error tests --randomly-seed=2
+.............................                                            [100%]
+1109 passed in 126.91s (0:02:06)
+exit 0
+$ pytest -q -W error tests --randomly-seed=3
+.............................                                            [100%]
+1109 passed in 122.93s (0:02:02)
+exit 0

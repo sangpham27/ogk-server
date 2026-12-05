@@ -369,6 +369,18 @@ items that need *team confirmation* (not blockers) are collected in §9.
     `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`, so a parent or device entry without a
     source address is rejected by the database. Status changes keep old and new values; device
     names are written only as `"[changed]"`; pairing codes, fingerprints, and credentials never.
+  - **Household hash versions (decision 2026-12-05)**: each `household_audit_records` row
+    stores `hash_version`.
+    - `1`: the US1 formula. It covers `actor_user_id` but not `actor_type` or `actor_device_id`.
+      Only the rows written before migration 0003 use it, and a CHECK limits it to `PARENT`
+      entries, so their chains keep verifying unchanged.
+    - `2`: the US1 formula plus `actor_type`, `actor_user_id` and `actor_device_id`. **Every** new
+      entry uses it, parent entries included. Hashing the actor only for device and system
+      entries would let a parent entry's actor be rewritten without breaking the chain.
+    - Relabelling a version-2 row as version 1 changes the formula and breaks the chain too.
+    - Consequence: once the application has written a version-2 entry, the 0003 downgrade
+      refuses (0002 would check it with the US1 formula). Going back means restoring the backup
+      taken before the update. Tests: T287.
   - **Immutability**: SQLite triggers `BEFORE UPDATE` → `RAISE(ABORT)` on all four. A
     `BEFORE DELETE` trigger on `policy_audit_records` and `household_audit_records` aborts
     unless the owning parent user has

@@ -1,0 +1,126 @@
+# T287 part / R-14: household audit hash versions - RED (before the 0003 amendment)
+# command: pytest -p no:randomly -q -rfE --tb=line (hash-version, actor-check, migration 0003, schema-at-head tests)
+
+FFFFFFFFFFFFFFFFFFFFFFFFFF.FFFFEEEEEEEF.......F.......                   [100%]
+=================================== ERRORS ====================================
+_________ ERROR at setup of test_the_fixture_is_a_real_0002_database __________
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+___ ERROR at setup of test_upgrading_keeps_every_us1_household_audit_record ___
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+__ ERROR at setup of test_upgrading_keeps_security_events_and_their_triggers __
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+_ ERROR at setup of test_downgrade_restores_the_exact_0002_schema_and_rows_then_reupgrades _
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+_ ERROR at setup of test_downgrade_refuses_while_device_or_system_entries_exist _
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+_ ERROR at setup of test_a_chain_of_us1_entries_continues_with_version_2_entries _
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+___ ERROR at setup of test_downgrade_refuses_once_a_version_2_entry_exists ____
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+================================== FAILURES ===================================
+E   sqlite3.OperationalError: no such column: hash_version
+tests/integration/audit/test_household_audit_hash_version.py:121: sqlite3.OperationalError: no such column: hash_version
+E   NotImplementedError: household audit entry seq 1 has actor type DEVICE; reading device and system entries arrives with T289
+src/ogk/modules/audit/infrastructure/store.py:157: NotImplementedError: household audit entry seq 1 has actor type DEVICE; reading device and system entries arrives with T289
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+tests/integration/audit/test_household_audit_hash_version.py:77: TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+E   sqlite3.OperationalError: no such column: hash_version
+tests/integration/audit/test_household_audit_hash_version.py:67: sqlite3.OperationalError: no such column: hash_version
+E   TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+tests/integration/audit/test_household_audit_hash_version.py:169: TypeError: HouseholdAuditRecord.__init__() got an unexpected keyword argument 'actor_type'
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: no such column: hash_version
+tests/integration/audit/test_household_audit_actor_check.py:210: sqlite3.OperationalError: no such column: hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: table household_audit_records has no column named hash_version
+tests/integration/audit/test_household_audit_actor_check.py:57: sqlite3.OperationalError: table household_audit_records has no column named hash_version
+E   sqlite3.OperationalError: no such column: hash_version
+tests/integration/platform/test_migration_0003.py:420: sqlite3.OperationalError: no such column: hash_version
+E   AssertionError: household_audit_records: missing CHECK ck_household_audit_records_hash_version
+    assert 'CONSTRAINT ck_household_audit_records_hash_version CHECK' in 'CREATE TABLE household_audit_records (\n\tid VARCHAR(36) NOT NULL, \n\tparent_id VARCHAR(36) NOT NULL, \n\tseq INTEGE...ENCES users (id) ON DELETE CASCADE, \n\tCONSTRAINT uq_household_audit_records_parent_id_seq UNIQUE (parent_id, seq)\n)'
+tests/integration/platform/test_schema_at_head.py:159: AssertionError: household_audit_records: missing CHECK ck_household_audit_records_hash_version
+=========================== short test summary info ===========================
+FAILED tests/integration/audit/test_household_audit_hash_version.py::test_new_entries_use_version_2_and_verify
+FAILED tests/integration/audit/test_household_audit_hash_version.py::test_a_parent_entry_rewritten_as_a_device_entry_breaks_the_chain
+FAILED tests/integration/audit/test_household_audit_hash_version.py::test_a_device_entry_with_another_device_breaks_the_chain
+FAILED tests/integration/audit/test_household_audit_hash_version.py::test_relabelling_a_version_2_entry_as_version_1_breaks_the_chain
+FAILED tests/integration/audit/test_household_audit_hash_version.py::test_the_version_1_formula_is_unchanged
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_or_device_entry_without_a_source_address_is_rejected[parent]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_or_device_entry_without_a_source_address_is_rejected[device]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_or_device_entry_with_a_source_address_is_accepted[parent]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_or_device_entry_with_a_source_address_is_accepted[device]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_system_entry_may_lack_a_source_address[no-ip]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_system_entry_may_lack_a_source_address[ip]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[parent-unnamed]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[parent-and-device]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[device-unnamed]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[device-and-parent]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[system-with-parent]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[system-with-device]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_unknown_actor_type_is_rejected
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[ENROLLMENT_CODE_ISSUED-ENROLLMENT_CODE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[DEVICE_ENROLLED-DEVICE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[DEVICE_RENAMED-DEVICE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[DEVICE_REVOKED-DEVICE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[DEVICE_REMOVED-DEVICE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_unknown_action_or_target_is_still_rejected
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_entries_stay_append_only_after_the_rebuild
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_entry_written_without_an_actor_type_is_a_parent_entry
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_only_parent_entries_may_use_the_us1_hash_formula[device]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_only_parent_entries_may_use_the_us1_hash_formula[system]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_unknown_hash_version_is_rejected[0]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_unknown_hash_version_is_rejected[3]
+FAILED tests/integration/platform/test_migration_0003.py::test_records_written_by_the_us1_application_stay_verifiable_at_head
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[household_audit_records]
+ERROR tests/integration/platform/test_migration_0003.py::test_the_fixture_is_a_real_0002_database
+ERROR tests/integration/platform/test_migration_0003.py::test_upgrading_keeps_every_us1_household_audit_record
+ERROR tests/integration/platform/test_migration_0003.py::test_upgrading_keeps_security_events_and_their_triggers
+ERROR tests/integration/platform/test_migration_0003.py::test_downgrade_restores_the_exact_0002_schema_and_rows_then_reupgrades
+ERROR tests/integration/platform/test_migration_0003.py::test_downgrade_refuses_while_device_or_system_entries_exist
+ERROR tests/integration/platform/test_migration_0003.py::test_a_chain_of_us1_entries_continues_with_version_2_entries
+ERROR tests/integration/platform/test_migration_0003.py::test_downgrade_refuses_once_a_version_2_entry_exists
+32 failed, 15 passed, 7 errors in 2.19s

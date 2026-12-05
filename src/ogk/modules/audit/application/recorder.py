@@ -14,6 +14,7 @@ from typing import Any, TypeVar
 
 from ogk.modules.audit.domain.records import (
     GENESIS_HASH,
+    HOUSEHOLD_HASH_V2,
     AdminAuditRecord,
     AuditStore,
     HouseholdAuditRecord,
@@ -151,12 +152,15 @@ class AuditRecorderService:
             action=action,
             target_type=target_type,
             target_id=target_id,
+            actor_type="PARENT",
             actor_user_id=ctx.actor_user_id,
+            actor_device_id=None,
             occurred_at=UtcInstant(self._clock.now()),
             source_ip=ctx.source_ip,
             previous_value=to_json_text(previous_value),
             new_value=to_json_text(new_value),
             prev_hash=prev_hash,
+            hash_version=HOUSEHOLD_HASH_V2,
         )
         record = _with_hash(record)
         store.add_household_record(record)

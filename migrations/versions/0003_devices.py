@@ -10,8 +10,12 @@ data-model.md §3.3, §3.9, §6; research R-10, R-14; spec FR-016a, FR-019 to FR
   (``PARENT``, ``DEVICE``, ``SYSTEM``) and ``actor_device_id``; ``actor_user_id`` and
   ``source_ip_enc`` become nullable, guarded by CHECKs: each actor type names exactly its own
   actor, and only a ``SYSTEM`` entry may lack a source address. Existing US1 rows are copied
-  unchanged and become ``PARENT``; their hash chain is unaffected. ``actor_type`` defaults to
-  ``PARENT``, so a writer from before 0003 stays valid.
+  unchanged and become ``PARENT`` with ``hash_version = 1``; their hash chain is unaffected.
+  ``hash_version`` selects the hash formula (research R-14): 1 is the US1 formula, valid for
+  PARENT entries only; 2, written for every new entry, also hashes ``actor_type``,
+  ``actor_user_id`` and ``actor_device_id``, so rewriting who acted breaks the chain.
+  ``actor_type`` defaults to ``PARENT`` and ``hash_version`` to 1, so a writer from before 0003
+  stays valid (T296 removes the defaults).
 - ``security_events`` is rebuilt to add the ``device_id`` foreign key deferred from 0001.
 
 Raw SQL justification (Constitution V): SQLite triggers cannot be expressed through SQLAlchemy
@@ -20,8 +24,10 @@ re-created here with the exact text of 0001 and 0002. The rebuilds are explicit 
 row order, compare counts, drop) rather than batch reflection, so the downgrade restores the
 original 0001/0002 table definitions exactly.
 
-The downgrade refuses, before changing anything, while device or system audit entries exist:
-0002 cannot hold them, and dropping them would lose audit records.
+The downgrade refuses, before changing anything, while device or system audit entries, or any
+version-2 entry, exist: 0002 cannot hold the former, cannot verify the latter (it would check them
+with the US1 formula), and dropping or re-hashing them would lose or forge audit records. Once the
+application has written an entry at 0003, going back means restoring the pre-update backup.
 
 0002 is deployed (VPS, 2026-12-04) and is never edited; everything for US2 lands here.
 
@@ -154,6 +160,7 @@ def _create_household_0003(name: str) -> None:
         sa.Column("new_value", sa.Text(), nullable=True),
         sa.Column("prev_hash", sa.LargeBinary(length=32), nullable=False),
         sa.Column("record_hash", sa.LargeBinary(length=32), nullable=False),
+        sa.Column("hash_version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.CheckConstraint(HOUSEHOLD_ACTIONS_0003, name=op.f("ck_household_audit_records_action")),
         sa.CheckConstraint(
             "target_type IN ('PARENT_ACCOUNT','CHILD','DEVICE','ENROLLMENT_CODE')",
@@ -167,6 +174,13 @@ def _create_household_0003(name: str) -> None:
         sa.CheckConstraint(
             "actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL",
             name=op.f("ck_household_audit_records_actor_has_source_ip"),
+        ),
+        sa.CheckConstraint(
+            "hash_version IN (1, 2)", name=op.f("ck_household_audit_records_hash_version")
+        ),
+        sa.CheckConstraint(
+            "hash_version = 2 OR actor_type = 'PARENT'",
+            name=op.f("ck_household_audit_records_hash_version_1_is_parent"),
         ),
         sa.ForeignKeyConstraint(
             ["parent_id"],
@@ -430,8 +444,9 @@ def upgrade() -> None:
         trigger_names=HOUSEHOLD_TRIGGER_NAMES,
         index=HOUSEHOLD_INDEX,
         create=_create_household_0003,
-        insert_columns=HOUSEHOLD_COMMON.format(actor="actor_type, actor_user_id, actor_device_id,"),
-        select_columns=HOUSEHOLD_COMMON.format(actor="'PARENT', actor_user_id, NULL,"),
+        insert_columns=HOUSEHOLD_COMMON.format(actor="actor_type, actor_user_id, actor_device_id,")
+        + ", hash_version",
+        select_columns=HOUSEHOLD_COMMON.format(actor="'PARENT', actor_user_id, NULL,") + ", 1",
     )
     _rebuild(
         "security_events",
@@ -448,14 +463,16 @@ def downgrade() -> None:
     other = int(
         op.get_bind()
         .exec_driver_sql(
-            "SELECT count(*) FROM household_audit_records WHERE actor_type <> 'PARENT'"
+            "SELECT count(*) FROM household_audit_records"
+            " WHERE actor_type <> 'PARENT' OR hash_version <> 1"
         )
         .scalar_one()
     )
     if other:
         raise RuntimeError(
-            f"cannot downgrade 0003: household_audit_records holds {other} device or system"
-            " entries that revision 0002 cannot store; nothing was changed"
+            f"cannot downgrade 0003: household_audit_records holds {other} device, system or"
+            " version-2 entries that revision 0002 cannot store or verify; nothing was changed."
+            " Restore the backup taken before the update instead"
         )
     _rebuild(
         "security_events",

@@ -628,6 +628,7 @@ Account, child-profile, and device changes (FR-073a, FR-022a, R-14).
 | new_value | TEXT | | same rule; NULL for `CHILD_DELETED`, which holds identifiers only |
 | prev_hash | HASH | ✔ | |
 | record_hash | HASH | ✔ | |
+| hash_version | INT | ✔ | CK `IN (1, 2)`; CK `hash_version = 2 OR actor_type = 'PARENT'`. 1 = US1 formula (rows from before 0003); 2 = every new entry, also hashing `actor_type`, `actor_user_id`, `actor_device_id` (R-14) |
 
 IX `(parent_id, occurred_at)`. Retention: for the lifetime of the parent account, deleted by the
 account purge like policy audit records. Triggers: no UPDATE; DELETE only while the owner is

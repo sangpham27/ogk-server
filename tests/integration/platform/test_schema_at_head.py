@@ -68,12 +68,14 @@ EXPECTED: dict[str, dict[str, Any]] = {
             "ck_household_audit_records_actor_type",
             "ck_household_audit_records_actor_identity",
             "ck_household_audit_records_actor_has_source_ip",
+            "ck_household_audit_records_hash_version",
+            "ck_household_audit_records_hash_version_1_is_parent",
         },
         "unique": [{"parent_id", "seq"}],
         "fks": {("parent_id", "users", "CASCADE")},
         "triggers": {"household_audit_records_no_update", "household_audit_records_no_delete"},
-        "columns": {"actor_type", "actor_device_id"},
-        "not_null": {"actor_type"},
+        "columns": {"actor_type", "actor_device_id", "hash_version"},
+        "not_null": {"actor_type", "hash_version"},
     },
     # 0003 (T088, T283; data-model.md §3.3)
     "enrollment_codes": {
