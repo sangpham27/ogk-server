@@ -1,0 +1,40 @@
+# T298 deployment rehearsal on the VPS (2026-12-06), counts only
+# Release: merged main a7bfbc1affeb (wheel sha256 prefix bdd4e8f48ee2), unpacked into a private
+# temporary folder (/var/tmp/ogk-rehearsal.XXXXXX, owner ogk, mode 700).
+# Source: the latest daily backup ogk-20261206T033036Z.sqlite3 (180224 bytes, sha256 prefix
+# 3860c45bba97763d), only read; the copy had the same hash. Every command ran as ogk through
+# systemd-run with EnvironmentFile=/etc/ogk/ogk.env, overriding only OGK_DATABASE_PATH and
+# OGK_DATA_DIR to the copy (both resolutions printed before any write) and
+# OGK_CONSENT_TEXT_VERSION=v1 (not yet in the settings file; step 3 of the deploy adds it).
+#
+# Note: a first attempt stopped after upgrading the copy to 0003 without recording the 0002
+# counts (a quoting error in the counting command). The copy was discarded and the whole
+# rehearsal below was rerun from a fresh copy of the same backup.
+
+== at 0002
+  admin_audit_records=3
+  alembic_version=1
+  children=1
+  household_audit_records=3
+  job_leases=1
+  policy_audit_records=0
+  security_events=124
+  sessions=9
+  users=4
+upgrade 0003 exit: 0
+== at 0003: every table above unchanged; new tables
+  device_credentials=0
+  device_daily_usage=0
+  device_status=0
+  devices=0
+  enrollment_codes=0
+upgrade head exit: 0
+== at 0004 (head): counts identical to 0003
+== ogk audit verify on the copy
+households checked: 2, records checked: 3, breaks: 0
+exit: 0
+== after the rehearsal
+source backup unchanged (sha256): yes
+live database revision: 0002
+service: active, current -> /opt/ogk/releases/cd099e092238
+temporary folder deleted; no rehearsal or upload folders or helper files left

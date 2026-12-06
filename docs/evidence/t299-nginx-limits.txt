@@ -1,0 +1,79 @@
+# T299 nginx per-address limits on the device routes (2026-12-06), applied on the VPS
+# Live file backed up to /etc/nginx/sites-available/ogk.bak-20261206T071807Z; the new file equals
+# deploy/vps/nginx-ogk.conf apart from the host placeholders (diff: additions only).
+
+== sudo nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+
+== sudo nginx -T, effective upstream settings per location (computed from the dump, names and values only)
+defined per level (names only):
+  http:     none
+  server:   ['proxy_connect_timeout', 'proxy_http_version', 'proxy_read_timeout', 'proxy_set_header', 'proxy_ssl_name', 'proxy_ssl_protocols', 'proxy_ssl_server_name', 'proxy_ssl_trusted_certificate', 'proxy_ssl_verify']
+  location @ogk_proxy_rate_limited: none
+  location = /api/v1/auth/login: none
+  location = /api/v1/auth/password: none
+  location = /api/v1/admin/parents: none
+  location ~ ^/api/v1/admin/parents/[^/]+/temporary-password$: none
+  location = /api/v1/device/enrollments: none
+  location = /api/v1/device/tokens/refresh: none
+  location /: none
+
+= /api/v1/device/enrollments: effective == auth/login's: True
+  proxy_ssl_verify                from server   ['on']
+  proxy_ssl_trusted_certificate   from server   ['/etc/nginx/ogk-upstream.crt']
+  proxy_ssl_name                  from server   ['ogk-upstream']
+  proxy_ssl_server_name           from server   ['on']
+  proxy_ssl_protocols             from server   ['TLSv1.2 TLSv1.3']
+  proxy_http_version              from server   ['1.1']
+  proxy_connect_timeout           from server   ['5s']
+  proxy_read_timeout              from server   ['60s']
+  proxy_send_timeout              NOT SET (nginx default)
+  proxy_set_header                from server   ['X-Forwarded-For $remote_addr', '(+9 more headers)']
+  limits: ['zone=ogk_enroll_rate burst=20 nodelay']
+
+= /api/v1/device/tokens/refresh: effective == auth/login's: True
+  proxy_ssl_verify                from server   ['on']
+  proxy_ssl_trusted_certificate   from server   ['/etc/nginx/ogk-upstream.crt']
+  proxy_ssl_name                  from server   ['ogk-upstream']
+  proxy_ssl_server_name           from server   ['on']
+  proxy_ssl_protocols             from server   ['TLSv1.2 TLSv1.3']
+  proxy_http_version              from server   ['1.1']
+  proxy_connect_timeout           from server   ['5s']
+  proxy_read_timeout              from server   ['60s']
+  proxy_send_timeout              NOT SET (nginx default)
+  proxy_set_header                from server   ['X-Forwarded-For $remote_addr', '(+9 more headers)']
+  limits: ['zone=ogk_refresh_rate burst=120 nodelay']
+
+== sudo systemctl reload nginx: active; /api/v1/health/ready through nginx: 200 {"status":"ok"}
+
+== Burst 1 (parallel, 20 connections) - NOT a valid test of the limits
+# This client leaves through two public IPv4 addresses, one per new connection (vps-us1.txt),
+# so the burst was split over two per-address buckets.
+== /device/tokens/refresh: 140 requests in parallel -> 404: 140
+== /device/enrollments: 30 requests in parallel -> 404: 28, 429: 2
+
+== Burst 2 (one keep-alive connection, so one address); the US1 release has no device routes,
+# so requests under the limit get the app's 404 and write nothing
+   (5.0s)
+== /device/tokens/refresh: 140 requests on one connection -> 404: 125, 429: 15
+   429 body: {"error":{"code":"RATE_LIMITED","message":"Too many requests at the proxy. Retry later.","request_id":"<request id>"}}
+   content-type: application/json
+   retry-after: 60
+   cache-control: no-store
+   strict-transport-security: max-age=86400
+   x-request-id present and equal to the body's: True
+   below the limit the app answered: [404] (US1 release: no device routes yet)
+   (1.0s)
+== /device/enrollments: 30 requests on one connection -> 404: 21, 429: 9
+   429 body: {"error":{"code":"RATE_LIMITED","message":"Too many requests at the proxy. Retry later.","request_id":"<request id>"}}
+   content-type: application/json
+   retry-after: 60
+   cache-control: no-store
+   strict-transport-security: max-age=86400
+   x-request-id present and equal to the body's: True
+   below the limit the app answered: [404] (US1 release: no device routes yet)
+== burst duration 6.0s; waiting 130 s for the buckets to drain
+== after the wait, one request to /device/tokens/refresh: 404
+== after the wait, one request to /device/enrollments: 404
+== /health/ready: 200

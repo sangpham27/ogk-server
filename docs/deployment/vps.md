@@ -387,6 +387,25 @@ for v in tls1_2 tls1_3; do openssl s_client -connect <host>:443 -servername <hos
 curl -s --max-time 5 -o /dev/null https://<host>:8443/ && echo "8443 REACHABLE (wrong)" || echo "8443 not reachable"
 ```
 
+Proxy rate limits. Every limit answers 429 `RATE_LIMITED` in the app's error format, with the
+message "Too many requests at the proxy. Retry later." and `Retry-After: 60`:
+
+| Route | Per address | Burst | Behind it |
+|---|---|---|---|
+| sign-in, password change, parent provisioning, temporary password | 30 per minute, and 3 hashing requests at once across the server | 30 | the app's sign-in limit (20 per 15 minutes) |
+| `/api/v1/device/enrollments` | 10 per minute | 20 | the app's limit: 10 attempts per address in 10 minutes |
+| `/api/v1/device/tokens/refresh` | 60 per minute | 120 | the app's limit: 30 refreshes per device in 10 minutes |
+
+The device limits (T299) are flood guards set above the app's own, so normal traffic only meets
+the app's limits; several devices of one household can share an address. Every limited location
+inherits its upstream settings (TLS verification, timeouts, the `X-Forwarded-For` overwrite)
+from the server block; a location that sets its own `proxy_set_header` would drop them, so none
+does. To test a limit, send the burst over one keep-alive connection: a client whose traffic
+leaves through several public addresses (one per new connection, as the operator's did in the
+US1 smoke test) spreads a parallel burst over several per-address buckets and seems unlimited.
+To change the file on a running server: copy it to `ogk.bak-<UTC stamp>` first, run
+`sudo nginx -t`, and reload only if it passes; otherwise restore the copy.
+
 ## Step 9 — the first administrator
 
 The operator runs this in their own terminal. `--pty` gives the password prompt a terminal; the
