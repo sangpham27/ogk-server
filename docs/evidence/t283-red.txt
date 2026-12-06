@@ -1,0 +1,131 @@
+$ pytest -p no:randomly -q -rf --tb=line tests/integration/platform/test_schema_at_head.py tests/integration/audit/test_household_audit_actor_check.py tests/integration/platform/test_migration_0003.py
+# RED: before migration 0003 existed (models, store and migration not yet written).
+# The parametrize ids of this first run still held random UUIDs; they were replaced by fixed labels before GREEN.
+..FFFFFF..F..F.FFFFFFFFFFFFFFFFFFFF.FFFF.                                [100%]
+================================== FAILURES ===================================
+E   AssertionError: table device_credentials missing at head
+    assert None is not None
+tests\integration\platform\test_schema_at_head.py:149: AssertionError: table device_credentials missing at head
+E   AssertionError: table device_daily_usage missing at head
+    assert None is not None
+tests\integration\platform\test_schema_at_head.py:149: AssertionError: table device_daily_usage missing at head
+E   AssertionError: table device_status missing at head
+    assert None is not None
+tests\integration\platform\test_schema_at_head.py:149: AssertionError: table device_status missing at head
+E   AssertionError: table devices missing at head
+    assert None is not None
+tests\integration\platform\test_schema_at_head.py:149: AssertionError: table devices missing at head
+E   AssertionError: table enrollment_codes missing at head
+    assert None is not None
+tests\integration\platform\test_schema_at_head.py:149: AssertionError: table enrollment_codes missing at head
+E   AssertionError: household_audit_records: missing CHECK ck_household_audit_records_actor_identity
+    assert 'CONSTRAINT ck_household_audit_records_actor_identity CHECK' in 'CREATE TABLE household_audit_records (\n\tid VARCHAR(36) NOT NULL, \n\tparent_id VARCHAR(36) NOT NULL, \n\tseq INTEGE...ENCES users (id) ON DELETE CASCADE, \n\tCONSTRAINT uq_household_audit_records_parent_id_seq UNIQUE (parent_id, seq)\n)'
+tests\integration\platform\test_schema_at_head.py:151: AssertionError: household_audit_records: missing CHECK ck_household_audit_records_actor_identity
+E   AssertionError: security_events: FKs {('user_id', 'users', 'SET NULL')}
+    assert {('device_id'..., 'SET NULL')} <= {('user_id', ..., 'SET NULL')}
+      
+      Extra items in the left set:
+      ('device_id', 'devices', 'SET NULL')
+tests\integration\platform\test_schema_at_head.py:159: AssertionError: security_events: FKs {('user_id', 'users', 'SET NULL')}
+E   assert 0 == 1
+     +  where 0 = len([])
+tests\integration\platform\test_schema_at_head.py:183: assert 0 == 1
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\audit\test_household_audit_actor_check.py:56: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+E   AssertionError: assert '0002' == '0003'
+      
+      - 0003
+      ?    ^
+      + 0002
+      ?    ^
+tests\integration\platform\test_migration_0003.py:251: AssertionError: assert '0002' == '0003'
+E   AssertionError: assert ('device_id', 'devices') in {('user_id', 'users')}
+tests\integration\platform\test_migration_0003.py:274: AssertionError: assert ('device_id', 'devices') in {('user_id', 'users')}
+E   AssertionError: assert '0002' == '0003'
+      
+      - 0003
+      ?    ^
+      + 0002
+      ?    ^
+tests\integration\platform\test_migration_0003.py:299: AssertionError: assert '0002' == '0003'
+E   sqlite3.OperationalError: table household_audit_records has no column named actor_type
+tests\integration\platform\test_migration_0003.py:228: sqlite3.OperationalError: table household_audit_records has no column named actor_type
+=========================== short test summary info ===========================
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[device_credentials]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[device_daily_usage]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[device_status]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[devices]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[enrollment_codes]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[household_audit_records]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[security_events]
+FAILED tests/integration/platform/test_schema_at_head.py::test_a_fingerprint_is_unique_only_among_active_devices
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_or_device_entry_without_a_source_address_is_rejected[PARENT-06e39111-ff6e-4a64-a211-82834f5f2fd2-None]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_or_device_entry_without_a_source_address_is_rejected[DEVICE-None-38a2c2a2-91e3-4a48-bde4-c2e3a1f00894]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_or_device_entry_with_a_source_address_is_accepted[PARENT-06e39111-ff6e-4a64-a211-82834f5f2fd2-None]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_parent_or_device_entry_with_a_source_address_is_accepted[DEVICE-None-38a2c2a2-91e3-4a48-bde4-c2e3a1f00894]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_system_entry_may_lack_a_source_address[None]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_a_system_entry_may_lack_a_source_address[encrypted-address]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[PARENT-None-None]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[PARENT-06e39111-ff6e-4a64-a211-82834f5f2fd2-38a2c2a2-91e3-4a48-bde4-c2e3a1f00894]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[DEVICE-None-None]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[DEVICE-06e39111-ff6e-4a64-a211-82834f5f2fd2-38a2c2a2-91e3-4a48-bde4-c2e3a1f00894]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[SYSTEM-06e39111-ff6e-4a64-a211-82834f5f2fd2-None]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_actor_columns_must_match_the_actor_type[SYSTEM-None-38a2c2a2-91e3-4a48-bde4-c2e3a1f00894]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_unknown_actor_type_is_rejected
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[ENROLLMENT_CODE_ISSUED-ENROLLMENT_CODE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[DEVICE_ENROLLED-DEVICE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[DEVICE_RENAMED-DEVICE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[DEVICE_REVOKED-DEVICE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_device_actions_are_accepted[DEVICE_REMOVED-DEVICE]
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_unknown_action_or_target_is_still_rejected
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_entries_stay_append_only_after_the_rebuild
+FAILED tests/integration/platform/test_migration_0003.py::test_upgrading_keeps_every_us1_household_audit_record
+FAILED tests/integration/platform/test_migration_0003.py::test_upgrading_keeps_security_events_and_their_triggers
+FAILED tests/integration/platform/test_migration_0003.py::test_downgrade_restores_the_exact_0002_schema_and_rows_then_reupgrades
+FAILED tests/integration/platform/test_migration_0003.py::test_downgrade_refuses_while_device_or_system_entries_exist
+32 failed, 9 passed in 1.50s
+
+# RED (second step): writers from before 0003 omit actor_type. Two US1 tests failed in the full suite with
+#   NOT NULL constraint failed: household_audit_records.actor_type
+# and two new tests were added and failed first:
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_an_entry_written_without_an_actor_type_is_a_parent_entry
+FAILED tests/integration/audit/test_household_audit_actor_check.py::test_the_parent_default_cannot_disguise_a_device_or_system_entry
+2 failed, 20 deselected

@@ -50,7 +50,7 @@ def make_app(trusted: list[str] | None = None) -> FastAPI:
 
     @app.get("/conflict")
     def conflict() -> None:
-        raise Conflict("POLICY_VERSION_CONFLICT", context={"current_version": 5})
+        raise Conflict("VERSION_CONFLICT", context={"current_version": 5})
 
     @app.get("/boom")
     def boom() -> None:

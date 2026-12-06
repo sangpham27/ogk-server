@@ -70,6 +70,7 @@ def _serve_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trusted: str)
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("OGK_ENV", "development")
     monkeypatch.setenv("OGK_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("OGK_CONSENT_TEXT_VERSION", "v1")
     monkeypatch.setenv("OGK_TRUSTED_PROXIES", trusted)
     monkeypatch.delenv("FORWARDED_ALLOW_IPS", raising=False)
     configs: list[uvicorn.Config] = []

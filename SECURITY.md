@@ -13,7 +13,7 @@ Never test against real children's devices or unauthorized computers.
 |---|---|
 | Cross-household access | Deny by default; three-layer enforcement (route family, use case, repository `OwnerScope`); existence hiding (404) |
 | Credential theft (parent) | Argon2id; lockout after 5 failures (15 min), and a locked account is answered exactly like a wrong password; IP rate limiting (20 attempts per 15 min, successful or not); HttpOnly, Secure, SameSite=Lax cookies; sessions end after 30 minutes unused or 12 h after sign-in, whichever comes first; a password change revokes every other session at once; CSRF tokens |
-| Credential theft (device) | 15-minute opaque access tokens; rotating refresh tokens with reuse detection; fingerprint binding; immediate revocation, including on open WebSockets |
+| Credential theft (device) | 15-minute opaque access tokens; refresh tokens rotate on every use; fingerprint binding; immediate revocation (closing open WebSockets arrives with User Story 3, T122). See [Device credentials](#device-credentials) |
 | Policy tampering by the child | Ed25519 signatures (no signing secret on the device); anti-rollback `effective_revision` |
 | Surveillance creep | Strict 7-field activity schema; prohibited-field rejection; log redaction |
 | Audit tampering | Append-only tables protected by triggers; per-household hash chain (`ogk audit verify`) |
@@ -47,6 +47,23 @@ exercise: they do not show that NFR-005 holds in every case.
 | LOG-5 | `print` output bypasses the formatter (the `ogk` command line prints, including startup refusals) | Review what each call can print; add a lint rule that limits `print` to approved command-line output | M1a |
 | LOG-6 | Platform and edge logs are outside the application, and their retention and deletion controls are unconfirmed | Confirm the plan, retention, and controls with the provider (needs owner approval); until then synthetic data only | Before cloud authentication or real data |
 | LOG-7 | A structured field that contains itself raises `RecursionError` to the caller; nothing is written (this behaviour predates the privacy fix) | Bound the recursion and write a fixed notice | M-S |
+
+## Device credentials
+
+Research R-10; FR-022.
+
+- Only hashes are stored: SHA-256 of each token and HMAC of each pairing code and fingerprint.
+- **Refresh reuse revokes the device.** Every refresh rotates the token. Presenting an already
+  used refresh token (outside the 60-second retry grace for a lost response) revokes all of the
+  device's credentials, moves an ACTIVE device to REVOKED, records a `SYSTEM` household audit
+  entry and a security event, and answers 401 `REFRESH_REUSED`. The agent must be enrolled again.
+- A refresh token presented for another device, or with another fingerprint, is refused with 401
+  and a security event, and revokes nothing.
+- **Revocation list.** A revoked credential is kept until 24 hours after it expires. Until then it
+  is answered 403 `DEVICE_REVOKED`, not 401, so a revoked agent stops instead of retrying. An
+  expired token is 401 even if it was also revoked.
+- Refreshes are limited to 30 per 10 minutes per device, and enrollment attempts to 10 per
+  10 minutes per client address.
 
 ## Key management
 

@@ -1,0 +1,22 @@
+# T287 part / R-14: household audit hash versions - GREEN: alembic CLI on a fresh database, then
+# upgrade / downgrade / re-upgrade of a COPY of a 0002 database holding three US1 household chains
+
+$ alembic upgrade head
+exit 0
+$ alembic downgrade base
+exit 0
+$ alembic upgrade head
+exit 0
+$ alembic check
+No new upgrade operations detected.
+exit 0
+
+original 0002 : revision=0002 household_rows=12 rows_sha256=5a57f671af853782 security_events=9 triggers=4 device_tables=no
+copy (work)   : revision=0002 household_rows=12 rows_sha256=5a57f671af853782 security_events=9 triggers=4 device_tables=no
+$ alembic upgrade head   (exit 0)
+after upgrade : revision=0003 household_rows=12 rows_sha256=5a57f671af853782 security_events=9 triggers=4 device_tables=yes actor_type=PARENT/v1:12 | chains verify: [True, True, True]
+$ alembic downgrade 0002   (exit 0)
+after downgrade: revision=0002 household_rows=12 rows_sha256=5a57f671af853782 security_events=9 triggers=4 device_tables=no
+$ alembic upgrade head   (exit 0)
+after re-upgrade: revision=0003 household_rows=12 rows_sha256=5a57f671af853782 security_events=9 triggers=4 device_tables=yes actor_type=PARENT/v1:12 | chains verify: [True, True, True]
+original still: revision=0002 household_rows=12 rows_sha256=5a57f671af853782 security_events=9 triggers=4 device_tables=no

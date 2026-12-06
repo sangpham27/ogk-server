@@ -107,6 +107,37 @@ def cmd_maintenance_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_audit_verify(args: argparse.Namespace) -> int:  # noqa: ARG001 - no options
+    """Verify every household's audit hash chain (FR-074, R-14; tasks T297).
+
+    Prints counts only, never an id, a value, or an address. Exit status: 0 when every chain
+    verifies, 1 on any break, 2 when the records cannot be read.
+    """
+    from ogk.bootstrap import build_container  # noqa: PLC0415
+
+    container = build_container(load_settings())
+    try:
+        business = container.business
+        if business is None:
+            print("audit verify needs the full exposure profile", file=sys.stderr)
+            return EXIT_CONFIG
+        try:
+            report = container.uow.run(business.audit.verify_household_chains, write=False)
+        except Exception:  # noqa: BLE001 - any read or decryption failure; no detail is printed
+            print(
+                "audit verify failed: the household audit records could not be read",
+                file=sys.stderr,
+            )
+            return 2
+    finally:
+        container.engine.dispose()
+    print(
+        f"households checked: {report.households}, records checked: {report.records},"
+        f" breaks: {report.breaks}"
+    )
+    return 0 if report.breaks == 0 else 1
+
+
 def cmd_admin_create(
     args: argparse.Namespace, prompt: Callable[[str], str] = getpass.getpass
 ) -> int:
@@ -165,6 +196,12 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--email", required=True)
     create.add_argument("--display-name", required=True)
     create.set_defaults(func=cmd_admin_create)
+
+    audit = sub.add_parser("audit", help="audit records").add_subparsers(
+        dest="audit_command", required=True
+    )
+    audit_verify = audit.add_parser("verify", help="verify every household's audit hash chain")
+    audit_verify.set_defaults(func=cmd_audit_verify)
 
     maint = sub.add_parser("maintenance", help="background jobs").add_subparsers(
         dest="m", required=True

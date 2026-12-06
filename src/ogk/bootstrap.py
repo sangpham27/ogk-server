@@ -15,17 +15,41 @@ from __future__ import annotations
 import os
 import socket
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
 from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.devices.application import purge as device_purge
+from ogk.modules.devices.application.context import DevicesContext
+from ogk.modules.devices.application.ports import (
+    DeviceConnectionTerminator,
+    DeviceLifecycleListener,
+    DeviceReferenceChecker,
+    NoConnectionTerminator,
+    NoLifecycleListener,
+)
+from ogk.modules.devices.application.services import DevicesServices
+from ogk.modules.devices.infrastructure.repositories import (
+    SqlCredentialRepository,
+    SqlDeviceRepository,
+    SqlEnrollmentCodeRepository,
+)
+from ogk.modules.devices.presentation.resolvers import (
+    ChildViewBearerResolver,
+    DeviceBearerResolver,
+)
+from ogk.modules.devices.presentation.routers import (
+    build_device_router,
+    build_enrollment_router,
+)
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.services import HouseholdsServices
 from ogk.modules.households.infrastructure.repositories import SqlChildRepository
 from ogk.modules.households.presentation.routers import build_children_router
+from ogk.modules.households.public import SqlChildDirectory
 from ogk.modules.identity.application import cleanup as identity_cleanup
 from ogk.modules.identity.application.context import IdentityContext
 from ogk.modules.identity.application.services import IdentityServices
@@ -52,7 +76,14 @@ from ogk.platform.web.auth_guards import PrincipalResolvers
 from ogk.platform.web.pagination import CursorCodec
 
 # Port Protocol -> bound implementation. Filled in as modules gain ports (R-33).
-PORT_BINDINGS: dict[type[Any], object] = {}
+PORT_BINDINGS: dict[type[Any], object] = {
+    # No sockets until the device gateway (User Story 3, T122) binds its adapter.
+    DeviceConnectionTerminator: NoConnectionTerminator(),
+    # No consumer until commands (T166) and privacy (T192) bind theirs.
+    DeviceLifecycleListener: NoLifecycleListener(),
+    # None until activity, commands, privacy and child requests bind theirs (T236).
+    DeviceReferenceChecker: (),
+}
 
 # Background jobs that health-only staging may run. Adding one needs a new approval (STG-4).
 STAGING_APPROVED_JOBS: frozenset[str] = frozenset()
@@ -71,6 +102,7 @@ class BusinessServices:
     audit: AuditRecorder
     identity: IdentityServices
     households: HouseholdsServices
+    devices: DevicesServices
 
 
 @dataclass
@@ -119,6 +151,30 @@ def build_business_services(
             audit=audit,
         )
     )
+    if settings.consent_text_version is None:  # validated settings always have it here
+        raise RuntimeError("OGK_CONSENT_TEXT_VERSION is required for business services")
+    devices = DevicesServices(
+        DevicesContext(
+            uow=uow,
+            codes=lambda u: SqlEnrollmentCodeRepository(u.session),
+            devices=lambda u: SqlDeviceRepository(u.session),
+            credentials=lambda u: SqlCredentialRepository(u.session),
+            children=SqlChildDirectory(cipher),
+            code_hash=indexer.index,
+            fingerprint_hash=indexer.index,
+            new_token=tokens.new_token,
+            token_hash=tokens.hash_token,
+            clock=clock,
+            ids=ids,
+            audit=audit,
+            consent_text_version=settings.consent_text_version,
+            terminator=cast(DeviceConnectionTerminator, PORT_BINDINGS[DeviceConnectionTerminator]),
+            lifecycle=cast(DeviceLifecycleListener, PORT_BINDINGS[DeviceLifecycleListener]),
+            reference_checkers=cast(
+                tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker]
+            ),
+        )
+    )
     return BusinessServices(
         cipher=cipher,
         indexer=indexer,
@@ -131,6 +187,7 @@ def build_business_services(
         audit=audit,
         identity=identity,
         households=households,
+        devices=devices,
     )
 
 
@@ -176,18 +233,29 @@ def _business(container: Container) -> BusinessServices:
 def register_business_jobs(container: Container) -> None:
     """Business background jobs are registered here as modules provide them (research R-07)."""
     identity = _business(container).identity
+    devices = _business(container).devices
 
     def cleanup_auth(token: CancelToken) -> None:
         identity.cleanup.run(token)
+        devices.cleanup.run(token)  # device credentials and pairing codes (T095)
+
+    def purge_removed_devices(token: CancelToken) -> None:
+        devices.purge.run(token)
 
     container.jobs.register(
         identity_cleanup.JOB_NAME, identity_cleanup.INTERVAL_SECONDS, cleanup_auth
+    )
+    container.jobs.register(
+        device_purge.JOB_NAME, device_purge.INTERVAL_SECONDS, purge_removed_devices
     )
 
 
 def register_business_resolvers(container: Container) -> None:
     """Login handlers (principal resolvers) are registered here by identity and devices."""
-    container.principal_resolvers.session = SessionCookieResolver(_business(container).identity)
+    business = _business(container)
+    container.principal_resolvers.session = SessionCookieResolver(business.identity)
+    container.principal_resolvers.device = DeviceBearerResolver(business.devices)
+    container.principal_resolvers.child_view = ChildViewBearerResolver(business.devices)
 
 
 def register_business_routes(api: APIRouter, container: Container) -> None:
@@ -196,6 +264,14 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_auth_router(business.identity))
     api.include_router(build_admin_router(business.identity, business.cursors))
     api.include_router(build_children_router(business.households, business.cursors))
+    api.include_router(build_device_router(business.devices))
+    api.include_router(
+        build_enrollment_router(
+            business.devices,
+            signing_public_key=business.signer.public_key_raw(),
+            signing_key_id=container.settings.policy_signing_key_id,
+        )
+    )
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

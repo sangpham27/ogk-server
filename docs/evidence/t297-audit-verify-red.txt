@@ -1,0 +1,28 @@
+# T297 ogk audit verify - RED (2026-12-05), before the command existed
+# command: pytest -p no:randomly -q -rfE --tb=line tests/integration/audit/test_audit_verify_cli.py
+
+FFFFF                                                                    [100%]
+================================== FAILURES ===================================
+E   AttributeError: module 'ogk.cli' has no attribute 'cmd_audit_verify'
+tests/integration/audit/test_audit_verify_cli.py:47: AttributeError: module 'ogk.cli' has no attribute 'cmd_audit_verify'
+E   AttributeError: module 'ogk.cli' has no attribute 'cmd_audit_verify'
+tests/integration/audit/test_audit_verify_cli.py:47: AttributeError: module 'ogk.cli' has no attribute 'cmd_audit_verify'
+E   AttributeError: module 'ogk.cli' has no attribute 'cmd_audit_verify'
+tests/integration/audit/test_audit_verify_cli.py:47: AttributeError: module 'ogk.cli' has no attribute 'cmd_audit_verify'
+E   AttributeError: module 'ogk.cli' has no attribute 'cmd_audit_verify'
+tests/integration/audit/test_audit_verify_cli.py:47: AttributeError: module 'ogk.cli' has no attribute 'cmd_audit_verify'
+E   argparse.ArgumentError: argument command: invalid choice: 'audit' (choose from serve, keys, admin, maintenance)
+
+During handling of the above exception, another exception occurred:
+E   SystemExit: 2
+---------------------------- Captured stderr call -----------------------------
+usage: ogk [-h] {serve,keys,admin,maintenance} ...
+ogk: error: argument command: invalid choice: 'audit' (choose from serve, keys, admin, maintenance)
+<python>/Lib/argparse.py:2637: SystemExit: 2
+=========================== short test summary info ===========================
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_every_chain_verifies
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_an_empty_database_verifies
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_an_altered_entry_is_a_break_named_by_count_only
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_unreadable_records_are_a_failure_without_details
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_the_command_is_registered
+5 failed in 0.98s

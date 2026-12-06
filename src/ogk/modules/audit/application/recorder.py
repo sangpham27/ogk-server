@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any, TypeVar
 
 from ogk.modules.audit.domain.records import (
     GENESIS_HASH,
+    HOUSEHOLD_HASH_V2,
     AdminAuditRecord,
     AuditStore,
     HouseholdAuditRecord,
@@ -130,13 +131,77 @@ class AuditRecorderService:
         previous_value: Mapping[str, Any] | None,
         new_value: Mapping[str, Any] | None,
     ) -> uuid.UUID:
-        """Record a parent's change to their account or a child profile (FR-073a).
+        """Record a change in one household (FR-073a, FR-022a).
 
-        Protected fields may only carry the ``"[changed]"`` marker, and a ``CHILD_DELETED``
-        record holds identifiers only, so no child data survives the child in an audit record.
+        The actor is the parent of the request, or ``SYSTEM`` for a change no request of the
+        household triggered (the revocation after refresh reuse); a system entry names no user
+        and may have no source address. Protected fields may only carry the ``"[changed]"``
+        marker, and a ``CHILD_DELETED`` record holds identifiers only, so no child data survives
+        the child in an audit record.
         """
-        if ctx.actor_user_id is None or not ctx.source_ip:
+        if ctx.actor_role == "SYSTEM":
+            actor_type, actor_user_id = "SYSTEM", None
+        elif ctx.actor_user_id is None or not ctx.source_ip:
             raise ValueError("household changes require an actor and a source IP")
+        else:
+            actor_type, actor_user_id = "PARENT", ctx.actor_user_id
+        return self._household(
+            uow,
+            actor=(actor_type, actor_user_id, None),
+            source_ip=ctx.source_ip,
+            parent_id=parent_id,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            previous_value=previous_value,
+            new_value=new_value,
+        )
+
+    def record_household_device_change(
+        self,
+        uow: UnitOfWork,
+        *,
+        device_id: uuid.UUID,
+        source_ip: str,
+        parent_id: uuid.UUID,
+        action: str,
+        target_type: str,
+        target_id: uuid.UUID,
+        previous_value: Mapping[str, Any] | None,
+        new_value: Mapping[str, Any] | None,
+    ) -> uuid.UUID:
+        """Record a change made by a device of the household (enrollment; FR-022a).
+
+        The actor is the device; the source address is that of the device's request.
+        """
+        if not source_ip:
+            raise ValueError("device changes require the request's source IP")
+        return self._household(
+            uow,
+            actor=("DEVICE", None, device_id),
+            source_ip=source_ip,
+            parent_id=parent_id,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            previous_value=previous_value,
+            new_value=new_value,
+        )
+
+    def _household(
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: tuple[str, uuid.UUID | None, uuid.UUID | None],
+        source_ip: str | None,
+        parent_id: uuid.UUID,
+        action: str,
+        target_type: str,
+        target_id: uuid.UUID,
+        previous_value: Mapping[str, Any] | None,
+        new_value: Mapping[str, Any] | None,
+    ) -> uuid.UUID:
+        actor_type, actor_user_id, actor_device_id = actor
         if action == "CHILD_DELETED" and (previous_value is not None or new_value is not None):
             raise ValueError("CHILD_DELETED records hold identifiers only")
         protected_values_only_marked(previous_value)
@@ -151,12 +216,15 @@ class AuditRecorderService:
             action=action,
             target_type=target_type,
             target_id=target_id,
-            actor_user_id=ctx.actor_user_id,
+            actor_type=actor_type,
+            actor_user_id=actor_user_id,
+            actor_device_id=actor_device_id,
             occurred_at=UtcInstant(self._clock.now()),
-            source_ip=ctx.source_ip,
+            source_ip=source_ip,
             previous_value=to_json_text(previous_value),
             new_value=to_json_text(new_value),
             prev_hash=prev_hash,
+            hash_version=HOUSEHOLD_HASH_V2,
         )
         record = _with_hash(record)
         store.add_household_record(record)
@@ -191,6 +259,26 @@ class AuditRecorderService:
     def verify_household_chain(self, uow: UnitOfWork, parent_id: uuid.UUID) -> bool:
         records = self._store_factory(uow, self._cipher).household_records(parent_id)
         return verify_chain(records)
+
+    def verify_household_chains(self, uow: UnitOfWork) -> ChainReport:
+        """Every household's chain (``ogk audit verify``, T297): counts only."""
+        store = self._store_factory(uow, self._cipher)
+        households = records = breaks = 0
+        for parent_id in store.household_parent_ids():
+            chain = store.household_records(parent_id)
+            households += 1
+            records += len(chain)
+            breaks += 0 if verify_chain(chain) else 1
+        return ChainReport(households=households, records=records, breaks=breaks)
+
+
+@dataclass(frozen=True, slots=True)
+class ChainReport:
+    """Counts only, so a report can be printed or logged without any household detail."""
+
+    households: int
+    records: int
+    breaks: int
 
 
 def _with_hash(record: R) -> R:

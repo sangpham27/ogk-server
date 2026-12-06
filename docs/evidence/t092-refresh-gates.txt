@@ -1,0 +1,30 @@
+# T083 / T084 / T286 (group d) - gates
+
+$ ruff check .
+All checks passed!
+exit 0
+$ ruff format --check .
+312 files already formatted
+exit 0
+$ mypy
+Success: no issues found in 157 source files
+exit 0
+$ lint-imports
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+exit 0
+$ python -m scripts.check_traceability --mode milestone
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+exit 0
+$ pytest -q -W error tests --randomly-seed=1
+1138 passed in 133.40s (0:02:13)
+exit 0
+$ pytest -q -W error tests --randomly-seed=2
+1138 passed in 137.18s (0:02:17)
+exit 0
+$ pytest -q -W error tests --randomly-seed=3
+1138 passed in 136.08s (0:02:16)
+exit 0

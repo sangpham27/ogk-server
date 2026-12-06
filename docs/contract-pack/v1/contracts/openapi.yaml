@@ -419,7 +419,7 @@ paths:
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Child' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     delete:
@@ -448,7 +448,7 @@ paths:
       security: [ { sessionCookie: [] } ]
       parameters:
         - { $ref: '#/components/parameters/ChildId' }
-        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, REVOKED, REMOVED] } }
+        - { name: status, in: query, description: 'Absent: ACTIVE and REVOKED devices. REMOVED devices only when requested.', schema: { type: string, enum: [ACTIVE, REVOKED, REMOVED] } }
       responses:
         '200': { description: Devices, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Device' } } } } }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -458,6 +458,11 @@ paths:
     post:
       tags: [enrollment]
       summary: Generate an 8-character pairing code valid for 10 minutes (FR-016/017)
+      description: |
+        Requires `consent_text_version` equal to the configured current version (`OGK_CONSENT_TEXT_VERSION`);
+        any other version is 422 VALIDATION_FAILED and no code is issued. A parent holds at most 3 unused, unexpired
+        codes across all children; a 4th request is 409 ENROLLMENT_CODE_LIMIT_REACHED and no code is issued. The
+        consent time is the request time. Audited as ENROLLMENT_CODE_ISSUED (FR-016a, FR-022a).
       operationId: createEnrollmentCode
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true, account_state: active }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -468,8 +473,9 @@ paths:
       responses:
         '201': { description: Code (plaintext shown once), content: { application/json: { schema: { $ref: '#/components/schemas/EnrollmentCode' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { description: 'ENROLLMENT_CODE_LIMIT_REACHED: the parent already holds 3 unused, unexpired codes; no code was issued', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
 
   # ───────────────────────────── devices (parent) ─────────────────────────────
   /devices/{device_id}:
@@ -486,6 +492,7 @@ paths:
     patch:
       tags: [devices]
       summary: Rename device
+      description: Audited as DEVICE_RENAMED; the name is recorded only as changed (FR-022a).
       operationId: renameDevice
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -496,10 +503,12 @@ paths:
       responses:
         '200': { description: Renamed, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { description: 'VERSION_CONFLICT (error.details[0].context.current_version), or CONFLICT: a removed device cannot be renamed', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     delete:
       tags: [devices]
-      summary: Remove device (revokes credentials, closes WS 4403, status REMOVED)
+      summary: Remove an ACTIVE or REVOKED device (revokes credentials, closes WS 4403, status REMOVED)
+      description: Withdraws consent for the device. A device that is already REMOVED returns 404. Audited as DEVICE_REMOVED (FR-021, FR-022a).
       operationId: removeDevice
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -507,10 +516,12 @@ paths:
       responses:
         '204': { description: Removed }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /devices/{device_id}/revoke:
     post:
       tags: [devices]
       summary: Revoke device credentials immediately (FR-021/022)
+      description: ACTIVE devices only; any other status is 409 and nothing changes. Revocation is final; the device is never reactivated. Audited as DEVICE_REVOKED (FR-022a).
       operationId: revokeDevice
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -519,6 +530,7 @@ paths:
         '200': { description: Revoked, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
 
   # ───────────────────────────── policies ─────────────────────────────
   /children/{child_id}/policy:
@@ -561,7 +573,7 @@ paths:
       responses:
         '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPublishResult' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/PolicyVersionConflict' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /children/{child_id}/policy/versions/{version}:
     get:
@@ -609,7 +621,7 @@ paths:
       responses:
         '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/PolicyPublishResult' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/PolicyVersionConflict' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /domain-categories:
     get:
@@ -836,6 +848,7 @@ paths:
     post:
       tags: [device, enrollment]
       summary: Enroll with a pairing code (unauthenticated; IP rate limited 10/10 min)
+      description: One transaction; a refused enrollment leaves the code unused. Audited as DEVICE_ENROLLED with the device as actor (FR-019, FR-022a).
       operationId: deviceEnroll
       x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
       requestBody:
@@ -844,9 +857,10 @@ paths:
       responses:
         '201': { description: Enrolled, content: { application/json: { schema: { $ref: '#/components/schemas/EnrollmentResult' } } } }
         '400': { description: PAIRING_CODE_INVALID (unknown, expired and consumed are indistinguishable), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-        '409': { description: DEVICE_ALREADY_ENROLLED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: 'DEVICE_ALREADY_ENROLLED: an ACTIVE device with this fingerprint exists; the message tells the parent to remove the old device first; the code stays unused', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /device/tokens/refresh:
     post:
       tags: [device]
@@ -854,7 +868,9 @@ paths:
       description: |
         Retry recovery is persisted (`rotation_key` on the rotated credential). Presenting the previous refresh token
         with the same Idempotency-Key within 60 s, while the successor is unused, revokes the unused successor and
-        issues a fresh pair. Any other reuse returns 401 REFRESH_REUSED and revokes the family.
+        issues a fresh pair. Any other reuse returns 401 REFRESH_REUSED, revokes every credential of the device and
+        marks the device REVOKED. Refresh tokens expire 90 days after issue; every refresh issues a new one (no
+        absolute cap). A wrong fingerprint returns 401 REFRESH_INVALID and keeps the chain valid.
         Rate limit: 30 requests per 10 minutes per device (429 RATE_LIMITED with Retry-After).
       operationId: deviceRefresh
       x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
@@ -1113,10 +1129,10 @@ components:
     Forbidden: { description: 'FORBIDDEN / PASSWORD_CHANGE_REQUIRED / ROLE_NOT_PERMITTED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     CsrfFailed: { description: CSRF_FAILED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     DeviceDeletionPending: { description: 'DEVICE_DELETION_PENDING: the child was deleted; only token refresh, heartbeats, and deletion instructions are served', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-    DeviceRevoked: { description: DEVICE_REVOKED, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    DeviceRevoked: { description: 'DEVICE_REVOKED: also returned for any credential of a revoked or removed device until it would have expired (revocation list)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     NotFound: { description: NOT_FOUND (also for other households' resources), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-    Conflict: { description: 'CONFLICT (version mismatch, state transition not allowed, duplicate)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-    PolicyVersionConflict: { description: POLICY_VERSION_CONFLICT (details include current_version), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    Conflict: { description: 'CONFLICT (state transition not allowed, duplicate). A version mismatch is VERSION_CONFLICT', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    VersionConflict: { description: 'VERSION_CONFLICT: the resource changed since the client read it (optimistic concurrency); error.details[0].context.current_version holds the current version. Re-read, then retry. The one code for every version mismatch (child profile, device, policy)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     RateLimited: { description: RATE_LIMITED, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     ClientAddressUnavailable: { description: 'CLIENT_ADDRESS_UNAVAILABLE: the request has no resolvable client IP, so the change cannot be audited with its source address (FR-073a, R-14); nothing was changed. Not a client fault and not retryable as is: check the proxy configuration (OGK_TRUSTED_PROXIES)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     DatabaseBusy: { description: DATABASE_BUSY (retryable), headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -1144,7 +1160,7 @@ components:
           type: object
           required: [code, message, request_id]
           properties:
-            code: { type: string, pattern: '^[A-Z][A-Z0-9_]+$', example: POLICY_VERSION_CONFLICT }
+            code: { type: string, pattern: '^[A-Z][A-Z0-9_]+$', example: VERSION_CONFLICT }
             message: { type: string }
             request_id: { type: string }
             details:
@@ -1318,7 +1334,7 @@ components:
         agent_version: { type: string }
         os_version: { type: string }
         enrolled_at: { $ref: '#/components/schemas/Timestamp' }
-        consent: { type: object, properties: { given_at: { $ref: '#/components/schemas/Timestamp' }, text_version: { type: string } } }
+        consent: { type: object, description: Recorded when the parent requested the pairing code, properties: { given_at: { $ref: '#/components/schemas/Timestamp' }, text_version: { type: string } } }
         version: { type: integer }
         connectivity:
           type: object

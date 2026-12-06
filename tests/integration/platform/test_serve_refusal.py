@@ -22,6 +22,7 @@ def test_serve_exits_78_before_starting_the_server_when_lock_is_held(
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("OGK_ENV", "development")
     monkeypatch.setenv("OGK_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("OGK_CONSENT_TEXT_VERSION", "v1")
     started: list[bool] = []
     monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets=None: started.append(True))
     with acquire_instance_lock(tmp_path / "data"):
@@ -54,3 +55,29 @@ def test_serve_refuses_staging_because_it_has_no_direct_tls(
     assert main(["serve"]) == 78
     assert started == []
     assert "TLS is required" in capsys.readouterr().err
+
+
+@pytest.mark.req("FR-016a")
+@pytest.mark.parametrize("value", [None, "v1-MARKER7"], ids=["missing", "malformed"])
+def test_serve_exits_78_without_a_valid_consent_text_version(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    value: str | None,
+) -> None:
+    """78 is EX_CONFIG: systemd does not restart a service that exits with it (T295)."""
+    monkeypatch.chdir(tmp_path)
+    for name, key in generate_dev_keys().items():
+        monkeypatch.setenv(name, key)
+    monkeypatch.setenv("OGK_ENV", "development")
+    monkeypatch.setenv("OGK_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("OGK_CONSENT_TEXT_VERSION", raising=False)
+    if value is not None:
+        monkeypatch.setenv("OGK_CONSENT_TEXT_VERSION", value)
+    started: list[bool] = []
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets=None: started.append(True))
+    assert main(["serve"]) == 78
+    assert started == []
+    output = capsys.readouterr()
+    assert "OGK_CONSENT_TEXT_VERSION" in output.err
+    assert "MARKER7" not in output.err + output.out

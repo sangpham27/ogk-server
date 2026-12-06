@@ -35,6 +35,7 @@ def environment(
 ) -> Settings:
     monkeypatch.setenv("OGK_ENV", "testing")
     monkeypatch.setenv("OGK_DATA_DIR", str(settings.data_dir))
+    monkeypatch.setenv("OGK_CONSENT_TEXT_VERSION", "v1")
     for name, value in _session_keys.items():
         monkeypatch.setenv(name, value)
     return settings

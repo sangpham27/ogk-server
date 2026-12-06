@@ -43,8 +43,21 @@ HOUSEHOLD_AUDIT_ACTIONS = (
     "CHILD_CREATED",
     "CHILD_UPDATED",
     "CHILD_DELETED",
+    # Device changes (FR-022a; migration 0003)
+    "ENROLLMENT_CODE_ISSUED",
+    "DEVICE_ENROLLED",
+    "DEVICE_RENAMED",
+    "DEVICE_REVOKED",
+    "DEVICE_REMOVED",
 )
-HOUSEHOLD_AUDIT_TARGETS = ("PARENT_ACCOUNT", "CHILD")
+HOUSEHOLD_AUDIT_TARGETS = ("PARENT_ACCOUNT", "CHILD", "DEVICE", "ENROLLMENT_CODE")
+HOUSEHOLD_AUDIT_ACTORS = ("PARENT", "DEVICE", "SYSTEM")
+# Each actor type names exactly its own actor; the system names none (FR-022a).
+HOUSEHOLD_ACTOR_IDENTITY = (
+    "(actor_type = 'PARENT' AND actor_user_id IS NOT NULL AND actor_device_id IS NULL)"
+    " OR (actor_type = 'DEVICE' AND actor_device_id IS NOT NULL AND actor_user_id IS NULL)"
+    " OR (actor_type = 'SYSTEM' AND actor_user_id IS NULL AND actor_device_id IS NULL)"
+)
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -85,12 +98,26 @@ class PolicyAuditRow(Base):
 
 
 class HouseholdAuditRow(Base):
-    """Account and child-profile changes made by the parent (FR-073a). Values never hold PII."""
+    """Account, child-profile, and device changes (FR-073a, FR-022a). Values never hold PII.
+
+    Only a ``SYSTEM`` entry (the revocation after refresh reuse) may lack a source address; the
+    database rejects any other entry without one.
+    """
 
     __tablename__ = "household_audit_records"
     __table_args__ = (
         CheckConstraint(_in("action", HOUSEHOLD_AUDIT_ACTIONS), name="action"),
         CheckConstraint(_in("target_type", HOUSEHOLD_AUDIT_TARGETS), name="target_type"),
+        CheckConstraint(_in("actor_type", HOUSEHOLD_AUDIT_ACTORS), name="actor_type"),
+        CheckConstraint(HOUSEHOLD_ACTOR_IDENTITY, name="actor_identity"),
+        CheckConstraint(
+            "actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL", name="actor_has_source_ip"
+        ),
+        # Hash formula (R-14): 1 = US1 rows (PARENT only, actor type not hashed); 2 = new rows.
+        CheckConstraint("hash_version IN (1, 2)", name="hash_version"),
+        CheckConstraint(
+            "hash_version = 2 OR actor_type = 'PARENT'", name="hash_version_1_is_parent"
+        ),
         UniqueConstraint("parent_id", "seq"),
         Index("ix_household_audit_records_parent_id_occurred_at", "parent_id", "occurred_at"),
     )
@@ -103,13 +130,18 @@ class HouseholdAuditRow(Base):
     action: Mapped[str] = mapped_column(String(32))
     target_type: Mapped[str] = mapped_column(String(32))
     target_id: Mapped[uuid.UUID] = mapped_column(UuidText())  # no FK: survives child deletion
-    actor_user_id: Mapped[uuid.UUID] = mapped_column(UuidText())
+    # Default PARENT keeps writers from before 0003 valid (the identity CHECK guards the rest).
+    actor_type: Mapped[str] = mapped_column(String(16))  # every writer states it (0004, T296)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(UuidText())
+    actor_device_id: Mapped[uuid.UUID | None] = mapped_column(UuidText())  # no FK: kept on purge
     occurred_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
-    source_ip_enc: Mapped[bytes] = mapped_column(LargeBinary())
+    source_ip_enc: Mapped[bytes | None] = mapped_column(LargeBinary())
     previous_value: Mapped[str | None] = mapped_column(Text())
     new_value: Mapped[str | None] = mapped_column(Text())
     prev_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
     record_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
+    # Default 1 keeps writers from before 0003 (US1 formula) valid; the recorder writes 2.
+    hash_version: Mapped[int] = mapped_column(Integer())  # every writer states it (0004, T296)
 
 
 class AdminAuditRow(Base):
@@ -142,8 +174,9 @@ class SecurityEventRow(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         UuidText(), ForeignKey("users.id", ondelete="SET NULL")
     )
-    # FK to devices(id) ON DELETE SET NULL is added by migration 0003 (tasks T088).
-    device_id: Mapped[uuid.UUID | None] = mapped_column(UuidText())
+    device_id: Mapped[uuid.UUID | None] = mapped_column(
+        UuidText(), ForeignKey("devices.id", ondelete="SET NULL")
+    )
     occurred_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
     source_ip_enc: Mapped[bytes | None] = mapped_column(LargeBinary())
     reason_code: Mapped[str | None] = mapped_column(String(64))

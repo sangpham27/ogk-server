@@ -125,6 +125,52 @@ Windows agent and the client applications and is out of scope here.
   treats it as a child deletion (fail-safe): it stops enforcing, stops recording, deletes its
   cache for the child, and confirms (FR-079a).
 
+### Session 2026-12-05 (User Story 2 analysis decisions)
+
+- Q: What happens when a parent requests a pairing code while another is still valid? → A: The
+  earlier code stays valid. A parent may hold at most 3 unused, unexpired codes across all their
+  children; a 4th request is refused with 409 ENROLLMENT_CODE_LIMIT_REACHED and no code is issued
+  (US2.4, FR-016a).
+- Q: Does enrolling a revoked or removed computer again reactivate its old identity? → A: No. It
+  creates a new device identity with its own consent record. Revocation is final; a device is
+  never reactivated (US2.20, FR-021).
+- Q: When is an unused pairing code revoked? → A: When its child is deleted (User Story 8) and when
+  the parent account is disabled (User Story 12) (FR-016a).
+- Q: Are device changes audited like account and child-profile changes? → A: Yes (course brief
+  F4). Code issued, device enrolled, renamed, revoked and removed each write a household audit
+  record with the actor (the parent, the device, or the system), time, encrypted source address,
+  and the changed fields. Status changes keep their old and new values; device names are recorded
+  only as "changed"; a pairing code, fingerprint or credential is never recorded (FR-022a).
+- Q: Which audit entries may lack a source address? → A: Only those with the system as actor (the
+  automatic revocation after refresh reuse, which must never be refused). The database enforces
+  it: an entry by a parent or a device without a source address is rejected (FR-022a).
+- Q: What happens to the device when a rotated refresh credential is reused? → A: The device
+  becomes REVOKED. Enrolling the same computer while its old identity is still ACTIVE is refused
+  with 409 DEVICE_ALREADY_ENROLLED, whose message tells the parent to remove the old device first
+  (US2.9, US2.12, US2.25).
+- Q: How long is a refresh credential valid? → A: 90 days, renewed on every refresh, with no
+  absolute cap; a device offline for longer must be enrolled again (FR-020, US2.24).
+- Q: When is consent recorded? → A: When the parent requests the pairing code. That time and the
+  consent text version are copied to the device at enrollment; the enrollment time is kept
+  separately (FR-019).
+- Q: Which consent text version is current? → A: The one set in the server configuration
+  (`OGK_CONSENT_TEXT_VERSION`). A request acknowledging any other version is refused with 422
+  VALIDATION_FAILED and no code is issued (US2.26).
+- Q: Which device status changes are allowed? → A: Revoke only an ACTIVE device (otherwise 409);
+  remove an ACTIVE or REVOKED device; removing a REMOVED device returns 404. REVOKED and REMOVED
+  devices are deleted 90 days after the change (FR-021, FR-021a).
+- Q: What does a refresh with the wrong fingerprint do? → A: 401 REFRESH_INVALID and a security
+  event; the credential chain is not revoked (US2.11).
+- Q: How is consent withdrawn? → A: Removing a device withdraws consent for it (US2.19).
+- Q: Which devices does the device list show by default? → A: ACTIVE and REVOKED; REMOVED devices
+  only with a status filter (US2.19).
+- Q: Can a refused enrollment use up the pairing code? → A: No. Enrollment is one transaction;
+  when it is refused with 409 the code stays unused (US2.9).
+- Q: How does a revoked device that was offline learn it was revoked (course brief F5, "revocation
+  list when a device is removed")? → A: Credentials of a revoked or removed device are kept, as
+  hashes, until they would have expired, so presenting one returns 403 DEVICE_REVOKED, not
+  "unknown"; the agent then wipes its cache (FR-022, US2.27).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Parent accounts, authentication, child profiles, and household isolation (Priority: P1)
@@ -235,34 +281,133 @@ every change; and that the raw database file contains no readable email or displ
 
 ### User Story 2 - Secure device enrollment and device identity (Priority: P1)
 
-A parent requests a pairing code for a specific child; within 10 minutes the code is entered on
-the child's Windows computer, the agent enrolls, and the device becomes associated with that child.
-The parent can later view, revoke, and remove the device.
+A parent confirms consent and requests a pairing code for one of their children. Within 10 minutes
+the code is entered on the child's Windows computer, the agent enrolls with the code and its device
+fingerprint, and the device becomes associated with that child. The agent then authenticates with
+short-lived access credentials that it renews with a rotating refresh credential. The parent can
+view, rename, revoke and remove the child's devices; revocation takes effect immediately.
 
 **Why this priority**: Without trusted device enrollment no policy can be delivered and no data can
-be accepted. Enrollment is the trust root for all agent communication.
+be accepted. Enrollment is the trust root for all agent communication, and the point at which
+parental consent is recorded (Decree 13/2023).
 
-**Independent Test**: Generate a pairing code, enroll a simulated agent, confirm device identity and
-credentials are issued, then confirm expired, reused, and revoked cases are rejected.
+**Independent Test**: As a parent, confirm consent and generate a pairing code; enroll a simulated
+agent; confirm the device identity, consent record and credentials; then confirm that expired,
+reused, guessed, revoked, removed, stolen-refresh and wrong-fingerprint cases are rejected, and that
+every change is audited.
 
 **Acceptance Scenarios**:
 
-1. **Given** a valid, unexpired, unused pairing code issued for a child, **When** an agent enrolls
-   with it, **Then** a device identity is registered for that child, parental consent is recorded,
-   and device credentials are issued.
-2. **Given** a pairing code older than 10 minutes, **When** enrollment is attempted, **Then**
-   enrollment is rejected.
-3. **Given** a pairing code that has already been used, **When** another enrollment is attempted
-   with it, **Then** enrollment is rejected.
-4. **Given** repeated guesses of pairing codes, **When** the guessing threshold is exceeded,
-   **Then** further enrollment attempts from that source are temporarily refused.
-5. **Given** a device the parent has revoked or removed, **When** its agent attempts to
-   authenticate or refresh credentials, **Then** access is denied.
-6. **Given** a child with several enrolled devices, **When** the parent views the child's profile,
-   **Then** all of that child's devices are listed, and none belonging to other children or
-   households.
-7. **Given** a device access credential issued more than 15 minutes ago, **When** the agent uses it,
-   **Then** access is denied until the agent obtains a new credential with its refresh credential.
+*Pairing codes*
+
+1. **Given** an authenticated parent and one of their children, **When** the parent requests a
+   pairing code without acknowledging the consent text, **Then** no code is issued.
+2. **Given** an authenticated parent who acknowledges the current consent text version, **When** the
+   parent requests a pairing code for their child, **Then** an 8-character code (shown as
+   XXXX-XXXX) valid for 10 minutes is returned once; the server stores only a hash of it, and it
+   cannot be retrieved again.
+3. **Given** a child that belongs to another household, **When** a parent requests a pairing code
+   for it, **Then** the response is identical to the one for a non-existent child (404).
+4. **Given** a child with an unexpired, unused pairing code, **When** the parent requests a new code,
+   **Then** the earlier code stays valid; a parent may hold at most 3 unused, unexpired codes
+   across all their children, so a 4th request is refused with 409 ENROLLMENT_CODE_LIMIT_REACHED
+   and no code is issued.
+
+*Enrollment*
+
+5. **Given** a valid, unexpired, unused pairing code, **When** an agent enrolls with it, its device
+   fingerprint, device name, agent version and OS version, **Then** a device identity is registered
+   for that child with status ACTIVE, the consent time (when the code was requested) and text
+   version are copied to the device, the enrollment time is recorded separately, the code becomes
+   used, and the agent receives a device id, an access credential (valid 15
+   minutes), a refresh credential, the policy-signing public key and a 60-second heartbeat interval.
+6. **Given** a pairing code that is unknown, older than 10 minutes, or already used, **When**
+   enrollment is attempted, **Then** all three cases return the same 400 PAIRING_CODE_INVALID, so
+   the response reveals nothing about which codes exist.
+7. **Given** a code entered in a different letter case or with or without the dash, **When**
+   enrollment is attempted, **Then** it is accepted as the same code.
+8. **Given** more than 10 enrollment attempts from one network address within 10 minutes, **When**
+   another attempt arrives from that address, **Then** it is refused with 429 RATE_LIMITED and a
+   Retry-After until the window passes.
+9. **Given** an ACTIVE device already enrolled with a fingerprint, **When** an agent enrolls again
+   with the same fingerprint and a new code, **Then** enrollment is refused with 409
+   DEVICE_ALREADY_ENROLLED, whose message tells the parent to remove the old device first;
+   enrollment is one transaction, so the new code stays unused.
+
+*Device credentials*
+
+10. **Given** an access credential issued more than 15 minutes ago, **When** the agent uses it,
+    **Then** access is denied, and the agent obtains a new pair by presenting its refresh credential,
+    device id and fingerprint.
+11. **Given** a refresh credential presented with a fingerprint that differs from the enrolled one,
+    **When** the agent refreshes, **Then** the refresh is rejected with 401 REFRESH_INVALID and a
+    security event, no credential is issued, and the device's current refresh credential stays
+    valid.
+12. **Given** a refresh credential that has already been rotated, **When** it is presented again
+    outside the retry grace (scenario 13), **Then** the refresh is rejected with 401 REFRESH_REUSED,
+    every credential of that device is revoked, and the device becomes REVOKED, so the computer
+    must be enrolled again.
+13. **Given** a refresh whose response was lost, **When** the agent retries with the previous refresh
+    credential and the same Idempotency-Key within 60 seconds, while the issued successor is unused,
+    **Then** the unused successor is revoked and a fresh pair is issued (no lockout from a network
+    error).
+14. **Given** more than 30 refresh requests from one device within 10 minutes, **When** another
+    arrives, **Then** it is refused with 429 RATE_LIMITED and a Retry-After.
+24. **Given** a refresh credential issued more than 90 days ago, **When** the agent refreshes,
+    **Then** it is rejected with 401 REFRESH_INVALID. Each successful refresh issues a new refresh
+    credential valid for another 90 days, with no overall limit.
+
+*Device management*
+
+15. **Given** a child with several enrolled devices, **When** the parent lists the child's devices,
+    **Then** every device of that child is listed with its status, name, agent and OS versions,
+    enrollment time and consent record, and no device of another child or household appears.
+16. **Given** a device of another household, **When** a parent views, renames, revokes or removes
+    it, **Then** the response is identical to the one for a non-existent device (404).
+17. **Given** a parent renaming a device based on an outdated version, **When** the rename is
+    submitted, **Then** it is rejected as a conflict (409) and the name is unchanged.
+18. **Given** an ACTIVE device, **When** the parent revokes it, **Then** its status becomes REVOKED
+    and, immediately and even if its access credential has not expired, every request from that
+    device (including refresh) is refused with 403 DEVICE_REVOKED and any open WebSocket is closed
+    with code 4403. Revoking a device that is not ACTIVE is refused with 409 and changes nothing;
+    revocation is final.
+19. **Given** an ACTIVE or REVOKED device, **When** the parent removes it, **Then** its credentials
+    are revoked as in scenario 18, its status becomes REMOVED, consent for it is withdrawn, and it
+    is hidden from the default device list, which shows ACTIVE and REVOKED devices (REMOVED ones
+    only with a status filter). Removing a REMOVED device returns 404.
+20. **Given** a REVOKED or REMOVED device, **When** the same computer is enrolled again with a new
+    pairing code, **Then** a new device identity is created with its own consent record; the old
+    identity keeps its status and is never reactivated.
+25. **Given** an ACTIVE device whose agent can no longer refresh (its refresh credential expired,
+    or its enrollment response was lost), **When** the parent removes it and the same computer is
+    enrolled with a new code, **Then** enrollment succeeds with a new device identity.
+26. **Given** a parent acknowledging a consent text version other than the configured current one,
+    **When** they request a pairing code, **Then** it is refused with 422 VALIDATION_FAILED and no
+    code is issued.
+27. **Given** a device that was offline when it was revoked or removed, **When** it returns days
+    later with its old access or refresh credential, **Then** it receives 403 DEVICE_REVOKED (not
+    401) for as long as that credential would have been valid.
+
+*Audit and data protection*
+
+21. **Given** any of: a pairing code issued, a device enrolled, renamed, revoked (by the parent, or
+    by the system after refresh reuse) or removed, **When** it completes, **Then** a household
+    audit record stores the actor (parent, device or system), time, encrypted source IP (absent
+    only for the system) and the changed fields: status changes with old and new values, device
+    names only as "changed", and never the pairing code, fingerprint or any credential.
+22. **Given** the raw database file, **When** it is inspected, **Then** pairing codes, refresh and
+    access credentials and device fingerprints appear only as hashes.
+23. **Given** a parent change in this story (code request, rename, revoke, remove) or an
+    enrollment, with no resolvable client IP, **When** it is submitted, **Then** it is refused with 503 CLIENT_ADDRESS_UNAVAILABLE
+    and nothing changes (R-14).
+
+**Out of scope for US2** (covered by later stories or the agent project):
+- Agent side: certificate pinning, the Windows service, the tray icon and start-up notice (NT1).
+- Device connectivity (online / stale, last heartbeat) beyond what enrollment returns.
+- Policy delivery and the signed policy document (the signing public key is only handed over here).
+- Devices of a deleted child (DELETION_PENDING) — US8.
+- Disabled parent accounts refusing pairing codes — US12.
+- Revoking unused pairing codes when a child is deleted (US8) or an account is disabled (US12).
 
 ---
 
@@ -719,16 +864,36 @@ each heading for traceability.
 
 - **FR-016**: System MUST generate unpredictable eight-character pairing codes on parent request,
   each bound to one parent and one child.
+- **FR-016a**: A parent MUST hold at most 3 unused, unexpired pairing codes across all their
+  children. A code MUST be issued only when the parent acknowledges the consent text version
+  currently set in the server configuration. Unused codes MUST be revoked when their child is
+  deleted or the parent account is disabled.
 - **FR-017**: System MUST reject pairing codes more than 10 minutes after issue.
 - **FR-018**: System MUST accept each pairing code at most once, even under concurrent attempts.
 - **FR-019**: On successful enrollment, System MUST register the device identity and device
-  fingerprint, associate the device with the child, record the parent's enrollment consent with a
-  timestamp, and issue device access and refresh credentials.
-- **FR-020**: Device access credentials MUST expire 15 minutes after issue; refresh credentials MUST
-  be usable only by the device they were issued to.
-- **FR-021**: Parents MUST be able to view, revoke, and remove their enrolled devices.
+  fingerprint, associate the device with the child, copy the parent's enrollment consent (consent
+  given at code request, with its time and text version) to the device, record the enrollment time
+  separately, and issue device access and refresh credentials. A refused enrollment MUST leave the
+  pairing code unused.
+- **FR-020**: Device access credentials MUST expire 15 minutes after issue. Refresh credentials
+  MUST expire 90 days after issue, MUST be replaced by a new one on every refresh (no absolute
+  cap), and MUST be usable only by the device they were issued to, with its enrolled fingerprint.
+  Reusing a replaced refresh credential MUST revoke the device.
+- **FR-021**: Parents MUST be able to view, rename, revoke, and remove their enrolled devices. Only
+  an ACTIVE device can be revoked, and revocation is final. An ACTIVE or REVOKED device can be
+  removed, which withdraws consent for that device. A device identity is never reactivated;
+  enrolling the same computer again creates a new one.
+- **FR-021a**: REVOKED and REMOVED devices MUST be deleted 90 days after revocation or removal,
+  once no other data refers to them.
 - **FR-022**: System MUST refuse every request authenticated with credentials of a revoked or removed
-  device, including credential refresh.
+  device, including credential refresh. Such a credential MUST be answered as revoked, not as
+  unknown, until it would have expired (course brief F5, revocation list).
+- **FR-022a**: Every pairing-code issue and every device enrollment, rename, revocation, and
+  removal MUST produce a household audit record with actor (parent, device, or system),
+  timestamp, source network address, and the changed fields with previous and new values, saved
+  together with the change (course brief F4). Only a system action may lack the source address,
+  and the database MUST reject any other record without one. Device names MUST be recorded only
+  as "changed"; pairing codes, fingerprints, and credentials MUST never be recorded.
 
 #### Screen-Time Policy Management (input FR-004)
 
@@ -1028,7 +1193,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-006a | US1.13 |
 | FR-002 | US1.5 |
 | FR-003 | US1.9, US1.10 |
-| FR-004 | US1.11, US2.4 |
+| FR-004 | US1.11, US2.8 |
 | FR-007 | US1.14 |
 | FR-008 | US1.20, US10.7, US12.3 |
 | FR-009 | US1.19, US10.5 |
@@ -1036,14 +1201,18 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-011 | US10.7 |
 | FR-012 | US1.15, US1.17, US1.18, US1.19 |
 | FR-013 | US1.15, US1.16 |
-| NFR-003 | US1.6, US1.22 |
-| FR-014 | US2.6 |
+| NFR-003 | US1.6, US1.22, US2.22 |
+| FR-014 | US2.15 |
 | FR-015, FR-042 | US3.8 |
-| FR-016, FR-019 | US2.1, US2.4 |
-| FR-017 | US2.2 |
-| FR-018 | US2.3 |
-| FR-020 | US2.7 |
-| FR-021, FR-022 | US2.5 |
+| FR-016, FR-016a | US2.1, US2.2, US2.3, US2.4, US2.7, US2.26 |
+| FR-017 | US2.6 |
+| FR-018 | US2.6, US2.9 |
+| FR-019 | US2.5, US2.9, US2.15 |
+| FR-020 | US2.10 – US2.14, US2.24 |
+| FR-021 | US2.15 – US2.20, US2.25 |
+| FR-021a | US2.19, US2.27 |
+| FR-022 | US2.18, US2.19, US2.27 |
+| FR-022a | US2.21, US2.23 |
 | FR-023, FR-026 | US3.1, US3.2 |
 | FR-024 | US3.2 |
 | FR-025 | US3.9 |
@@ -1109,10 +1278,11 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   more Devices, one child-level Policy, Activity Events, and Child Requests; the child reaches the
   child view through any of their enrolled Devices.
 - **Device**: A Windows computer enrolled for exactly one Child; has an identity and fingerprint,
-  enrollment consent record, Device Credentials, connectivity status, last heartbeat, applied policy
-  version, and optionally a device-level Policy.
+  an enrollment consent record (given at code request), an enrollment time, Device Credentials, connectivity status, last heartbeat, applied policy
+  version, and optionally a device-level Policy. A device identity is never reactivated.
 - **Enrollment Code**: An eight-character, single-use pairing code bound to one Parent and one
-  Child, valid for 10 minutes; consumed by exactly one Device enrollment.
+  Child, valid for 10 minutes; records when consent was given; at most 3 unused per Parent;
+  consumed by exactly one Device enrollment, or revoked.
 - **Session**: A parent's authenticated session; expires after 30 minutes idle or 12 hours after
   sign-in, whichever comes first; can be invalidated.
   (Child-view access is authenticated by the enrolled Device's credentials, not by a Session.)

@@ -36,6 +36,7 @@ def valid_env(tmp_path: Path, **overrides: str) -> dict[str, str]:
         "OGK_INDEX_KEY": _key(),
         "OGK_POLICY_SIGNING_KEY": _signing_pem(),
         "OGK_POLICY_SIGNING_KEY_ID": "k1",
+        "OGK_CONSENT_TEXT_VERSION": "v1",
     }
     env.update(overrides)
     return env
@@ -135,3 +136,45 @@ def test_blank_optional_paths_mean_unset(tmp_path: Path, name: str) -> None:
     # .env.example ships these blank; a blank value must not become the path ".".
     settings = load_settings(valid_env(tmp_path, **{name: ""}))
     assert (settings.tls_cert, settings.tls_key, settings.database_path) == (None, None, None)
+
+
+# --- OGK_CONSENT_TEXT_VERSION (T295; FR-016a, US2.26) ------------------------------------------
+@pytest.mark.req("FR-016a")
+@pytest.mark.parametrize("version", ["v1", "v2", "v1.2", "v10.03"])
+def test_the_consent_text_version_is_loaded(tmp_path: Path, version: str) -> None:
+    settings = load_settings(valid_env(tmp_path, OGK_CONSENT_TEXT_VERSION=version))
+    assert settings.consent_text_version == version
+
+
+@pytest.mark.req("FR-016a")
+@pytest.mark.parametrize("environment", ["development", "testing"])
+def test_a_missing_consent_text_version_is_refused(tmp_path: Path, environment: str) -> None:
+    env = valid_env(tmp_path, OGK_ENV=environment)
+    del env["OGK_CONSENT_TEXT_VERSION"]
+    with pytest.raises(ConfigError, match="OGK_CONSENT_TEXT_VERSION"):
+        load_settings(env)
+
+
+@pytest.mark.req("FR-016a")
+@pytest.mark.parametrize(
+    "value",
+    ["", "1", "v", "V1", "v1.", "v1.2.3", "v1-MARKER7", " v1", "version1", "v1.x"],
+    ids=[
+        "blank",
+        "no-v",
+        "v-only",
+        "capital",
+        "dot-end",
+        "three-parts",
+        "suffix",
+        "space",
+        "word",
+        "letter",
+    ],
+)
+def test_a_malformed_consent_text_version_is_named_but_not_repeated(
+    tmp_path: Path, value: str
+) -> None:
+    with pytest.raises(ConfigError, match="OGK_CONSENT_TEXT_VERSION") as exc:
+        load_settings(valid_env(tmp_path, OGK_CONSENT_TEXT_VERSION=value))
+    assert "MARKER7" not in str(exc.value)  # the value itself is never repeated

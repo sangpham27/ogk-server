@@ -565,7 +565,7 @@ sequenceDiagram
     UC->>DB: UPDATE policies SET current_version=5 WHERE id=? AND current_version=4
     alt 0 rows
         UC->>DB: ROLLBACK
-        UC-->>R: 409 POLICY_VERSION_CONFLICT {current_version}
+        UC-->>R: 409 VERSION_CONFLICT {current_version}
     end
     UC->>DB: INSERT policy_versions v5 + rules
     UC->>AU: record_policy_change(uow, prev=v4, new=v5, actor, ip)
@@ -700,7 +700,7 @@ src/ogk/
     ├── reporting/       application/ infrastructure/ presentation/ public.py
     ├── audit/           domain/ application/ infrastructure/ presentation/ public.py
     └── privacy/         domain/ application/ infrastructure/ presentation/ public.py
-migrations/                            # Alembic env + versions 0001..0006 (data-model §6)
+migrations/                            # Alembic env + versions 0001..0008 (data-model §6)
 tests/
 ├── conftest.py                        # temp-file DB per module, fake clock/ids, app factory, principals
 ├── unit/<module>/                     # domain + pure application logic (no DB)

@@ -1,0 +1,151 @@
+# T083 / T084 / T286 (group d): device tokens, refresh grace re-issue, revocation list - RED
+# command: pytest -p no:randomly -q -rfE --tb=line tests/security/test_device_tokens.py tests/security/test_refresh_grace_reissue.py tests/security/test_device_revocation_list.py
+# 27 fail (no /device/tokens/refresh route: 404). The 2 passing tests pin behaviour that already
+# exists from T091 (access tokens expire after 15 min; a removed device's access token is refused).
+
+.FFFFFFFFFFFFFFFFFFFFFFFFFF.F                                            [100%]
+================================== FAILURES ===================================
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"bf83c11a-2a98-41bb-9d6c-7b4a009aa658"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"bf83c11a-2a98-41bb-9d6c-7b4a009aa658"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"bf88c5b6-b450-4773-a854-826fa02ea973"}}
+    assert 404 == 401
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"bf88c5b6-b450-4773-a854-826fa02ea973"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"8e5e76ef-bc3f-463f-86d6-5910d6a7f8bb"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"8e5e76ef-bc3f-463f-86d6-5910d6a7f8bb"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"d5c4fddf-05b9-4f69-9353-5033a9225b05"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"d5c4fddf-05b9-4f69-9353-5033a9225b05"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"c76f0b97-6059-404f-b869-2ecc179fb497"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"c76f0b97-6059-404f-b869-2ecc179fb497"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"565a4c3d-e1b5-44ac-8405-fa95d39194ef"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"565a4c3d-e1b5-44ac-8405-fa95d39194ef"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"5d4b0df8-9a15-4bde-b536-0013135c7e2e"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"5d4b0df8-9a15-4bde-b536-0013135c7e2e"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"b4cb1794-a1ea-4a0a-8db7-601b2efd532a"}}
+    assert 404 == 401
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"b4cb1794-a1ea-4a0a-8db7-601b2efd532a"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"3d822f21-b2c6-4bd3-b7fc-2c7862da5634"}}
+    assert 404 == 401
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"3d822f21-b2c6-4bd3-b7fc-2c7862da5634"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"d9bc07b7-8ce1-4407-ae8d-d6a87f5f3578"}}
+    assert 404 == 401
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"d9bc07b7-8ce1-4407-ae8d-d6a87f5f3578"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"577d57bc-4528-4b07-995b-3cad0d2bacd9"}}
+    assert 404 == 401
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"577d57bc-4528-4b07-995b-3cad0d2bacd9"}}
+E   AssertionError: assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = refresh(<starlette.testclient.TestClient object at 0x000002244010ABD0>, EnrolledDevice(device_id='dc335b2f-c3cb-488f-ac2f-effae4da8d0f', access_token='d9tmbqb9gB0Ec-tEX7L_vGM5AK85umNf7Nl2ir280Bo', refresh_token='FIGuP0g14msY_UJ50g-0CNoQVPgqNcgD5Hl5C9Vago8'), fingerprint='short')
+tests/security/test_device_tokens.py:212: AssertionError: assert 404 == 422
+E   AssertionError: assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = refresh(<starlette.testclient.TestClient object at 0x000002243FDB9AC0>, EnrolledDevice(device_id='4c1b23de-b0c5-4eaa-bdd5-b8ca87212bb5', access_token='EwCzawhT-6byVXmjLDJp1P_70hL6Sj8gryab1qIumEk', refresh_token='nNTtzN1vh0uP8FtA6NW40l6jhV0GuFNjKr_8AIaHW0E'))
+tests/security/test_device_tokens.py:222: AssertionError: assert 404 == 200
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"cc6a00c5-5fa7-4692-99eb-0b45d59588ea"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"cc6a00c5-5fa7-4692-99eb-0b45d59588ea"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"2791fd44-4edf-4f92-aae5-3ea9db9f67d5"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"2791fd44-4edf-4f92-aae5-3ea9db9f67d5"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"7b5a75da-0be0-480b-a34c-e14c8a6eeeb3"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"7b5a75da-0be0-480b-a34c-e14c8a6eeeb3"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"b57b795c-f3c5-40b7-9011-4b5e2973a375"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"b57b795c-f3c5-40b7-9011-4b5e2973a375"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"679e4eef-51ed-4e6c-9e11-ef4107536b74"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"679e4eef-51ed-4e6c-9e11-ef4107536b74"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"085fc604-bb17-4f67-b8ee-e9e1b6a4d6be"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"085fc604-bb17-4f67-b8ee-e9e1b6a4d6be"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"c034bca4-d11c-4bfb-afe1-0b92516ff508"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"c034bca4-d11c-4bfb-afe1-0b92516ff508"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"496996fe-52f4-416f-8ba2-678b87652239"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"496996fe-52f4-416f-8ba2-678b87652239"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"2425e2bf-6388-4ea4-b94b-ed0d19fd8c10"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"2425e2bf-6388-4ea4-b94b-ed0d19fd8c10"}}
+E   AssertionError: assert 404 == 401
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = refresh(<starlette.testclient.TestClient object at 0x0000022441FD9790>, EnrolledDevice(device_id='704447c6-fc1a-44d8-9331-53d9b34c7beb', access_token='DXo8OCZQe5K0MECkzJVdRN4JF-DSMtz3yxTxMRIVp8s', refresh_token='9t5rfaCw5Px3YUMCT5x4ODKpabB3i7Bbu8vEvcsfMIQ'), fingerprint='fp-another-computer-xyz')
+tests/security/test_device_revocation_list.py:93: AssertionError: assert 404 == 401
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"8c7db85e-a505-45a0-9193-c01b62ba980a"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"8c7db85e-a505-45a0-9193-c01b62ba980a"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"39a348a2-7968-46a2-90ce-56e43e1c8582"}}
+    assert 404 == 403
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"39a348a2-7968-46a2-90ce-56e43e1c8582"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"7383c63a-27eb-493c-b3a9-46a6d75100c1"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"7383c63a-27eb-493c-b3a9-46a6d75100c1"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"7f789d14-8943-460e-ba57-3abf99b9cddd"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests/api/devices/conftest.py:162: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"7f789d14-8943-460e-ba57-3abf99b9cddd"}}
+=========================== short test summary info ===========================
+FAILED tests/security/test_device_tokens.py::test_a_refresh_returns_a_token_pair_with_fresh_lifetimes
+FAILED tests/security/test_device_tokens.py::test_a_refresh_token_expires_ninety_days_after_issue
+FAILED tests/security/test_device_tokens.py::test_each_refresh_gives_a_fresh_ninety_days_without_a_cap
+FAILED tests/security/test_device_tokens.py::test_a_refresh_rotates_the_refresh_token
+FAILED tests/security/test_device_tokens.py::test_the_new_refresh_token_refreshes_again
+FAILED tests/security/test_device_tokens.py::test_reusing_a_refresh_token_revokes_the_device
+FAILED tests/security/test_device_tokens.py::test_reuse_touches_no_other_device
+FAILED tests/security/test_device_tokens.py::test_a_wrong_fingerprint_is_refused_and_keeps_the_chain
+FAILED tests/security/test_device_tokens.py::test_a_token_presented_for_another_device_is_refused
+FAILED tests/security/test_device_tokens.py::test_anything_but_a_refresh_token_is_refused[unknown]
+FAILED tests/security/test_device_tokens.py::test_anything_but_a_refresh_token_is_refused[access]
+FAILED tests/security/test_device_tokens.py::test_the_request_body_is_validated
+FAILED tests/security/test_device_tokens.py::test_a_deletion_pending_device_may_still_refresh
+FAILED tests/security/test_device_tokens.py::test_refresh_is_limited_to_thirty_per_ten_minutes_per_device
+FAILED tests/security/test_refresh_grace_reissue.py::test_a_retry_with_the_same_key_gets_a_fresh_pair_and_revokes_the_lost_one
+FAILED tests/security/test_refresh_grace_reissue.py::test_the_retry_works_after_the_application_is_re_created
+FAILED tests/security/test_refresh_grace_reissue.py::test_a_second_retry_within_the_window_also_succeeds
+FAILED tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[after_60_s]
+FAILED tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[different_key]
+FAILED tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[no_key]
+FAILED tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[successor_used]
+FAILED tests/security/test_device_revocation_list.py::test_reuse_revokes_the_device_with_a_system_audit_record
+FAILED tests/security/test_device_revocation_list.py::test_a_wrong_fingerprint_records_an_event_and_revokes_nothing
+FAILED tests/security/test_device_revocation_list.py::test_an_old_refresh_token_learns_of_the_revocation_until_it_would_have_expired[revoked]
+FAILED tests/security/test_device_revocation_list.py::test_an_old_refresh_token_learns_of_the_revocation_until_it_would_have_expired[removed]
+FAILED tests/security/test_device_revocation_list.py::test_an_old_access_token_learns_of_the_revocation_until_it_expires[revoked]
+FAILED tests/security/test_device_revocation_list.py::test_revocation_is_final
+27 failed, 2 passed in 4.04s
+
+# RED for the pair link (issued_with_id), found while going GREEN: the grace re-issue matched the
+# lost pair's access token by issue time and also revoked the original access token issued at
+# the same instant.
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[device_credentials]
+FAILED tests/security/test_refresh_grace_reissue.py::test_a_retry_with_the_same_key_gets_a_fresh_pair_and_revokes_the_lost_one
+2 failed, 20 passed in 1.67s

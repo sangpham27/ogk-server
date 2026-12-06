@@ -60,18 +60,88 @@ EXPECTED: dict[str, dict[str, Any]] = {
         "triggers": set(),
         "columns": {"created_at", "deleted_at"},  # soft delete (FR-079a, T261)
     },
-    # 0002 amended (T261; FR-073a, R-14)
+    # 0002 amended (T261; FR-073a, R-14); rebuilt by 0003 for device changes (T283; FR-022a)
     "household_audit_records": {
-        "checks": {"ck_household_audit_records_action", "ck_household_audit_records_target_type"},
+        "checks": {
+            "ck_household_audit_records_action",
+            "ck_household_audit_records_target_type",
+            "ck_household_audit_records_actor_type",
+            "ck_household_audit_records_actor_identity",
+            "ck_household_audit_records_actor_has_source_ip",
+            "ck_household_audit_records_hash_version",
+            "ck_household_audit_records_hash_version_1_is_parent",
+        },
         "unique": [{"parent_id", "seq"}],
         "fks": {("parent_id", "users", "CASCADE")},
         "triggers": {"household_audit_records_no_update", "household_audit_records_no_delete"},
+        "columns": {"actor_type", "actor_device_id", "hash_version"},
+        "not_null": {"actor_type", "hash_version"},
+    },
+    # 0003 (T088, T283; data-model.md §3.3)
+    "enrollment_codes": {
+        "checks": {"ck_enrollment_codes_expires_after_created"},
+        "unique": [{"code_hash"}],
+        "fks": {
+            ("child_id", "children", "CASCADE"),
+            ("parent_id", "children", "CASCADE"),
+            ("consumed_device_id", "devices", "SET NULL"),
+        },
+        "triggers": set(),
+        "columns": {"consent_at", "created_at", "consent_text_version", "revoked_at"},
+        "not_null": {"consent_at", "created_at", "consent_text_version"},
+    },
+    "devices": {
+        "checks": {"ck_devices_status", "ck_devices_name_length"},
+        "unique": [{"fingerprint_hmac"}],  # partial: ACTIVE devices only
+        "fks": {
+            ("child_id", "children", "CASCADE"),
+            ("parent_id", "children", "CASCADE"),
+            ("consent_by_user_id", "users", "CASCADE"),
+        },
+        "triggers": set(),
+        "columns": {
+            "consent_at",
+            "consent_text_version",
+            "enrolled_at",
+            "revoked_at",
+            "removed_at",
+        },
+        "not_null": {"consent_at", "consent_text_version", "enrolled_at"},
+    },
+    "device_credentials": {
+        "checks": {"ck_device_credentials_kind", "ck_device_credentials_issued_with_on_access"},
+        "unique": [{"token_hash"}],
+        "fks": {
+            ("device_id", "devices", "CASCADE"),
+            ("replaced_by_id", "device_credentials", "SET NULL"),
+            ("issued_with_id", "device_credentials", "SET NULL"),
+        },
+        "triggers": set(),
+        # issued_with_id: an ACCESS row's REFRESH row of the same pair (grace re-issue, R-10)
+        "columns": {"family_id", "used_at", "rotation_key", "revoked_at", "issued_with_id"},
+    },
+    "device_status": {
+        "checks": {"ck_device_status_reported_state"},
+        "unique": [],
+        "fks": {("device_id", "devices", "CASCADE")},
+        "triggers": set(),
+    },
+    "device_daily_usage": {
+        "checks": {"ck_device_daily_usage_used_sec"},
+        "unique": [],
+        "fks": {("device_id", "devices", "CASCADE"), ("child_id", "children", "CASCADE")},
+        "triggers": set(),
     },
 }
 
 # Columns added to tables created by an earlier revision (T261).
 EXPECTED["sessions"]["columns"] = {"last_used_at"}
 EXPECTED["sessions"]["not_null"] = {"last_used_at"}
+# 0003 adds the security_events.device_id FK deferred from 0001; the triggers survive the rebuild.
+EXPECTED["security_events"]["fks"] = {
+    ("user_id", "users", "SET NULL"),
+    ("device_id", "devices", "SET NULL"),
+}
 
 
 @pytest.fixture
@@ -109,6 +179,20 @@ def test_table_constraints_and_triggers_exist(db: sqlite3.Connection, table: str
     assert not missing, f"{table}: missing columns {missing}"
     nullable = {name for name in expected.get("not_null", set()) if not columns[name][3]}
     assert not nullable, f"{table}: columns must be NOT NULL: {nullable}"
+
+
+def test_a_fingerprint_is_unique_only_among_active_devices(db: sqlite3.Connection) -> None:
+    """A revoked or removed computer can enroll again as a new device (FR-021, US2.20)."""
+    unique_fingerprint = [
+        sql
+        for (sql,) in db.execute(
+            "SELECT sql FROM sqlite_master"
+            " WHERE type='index' AND tbl_name='devices' AND sql IS NOT NULL"
+        )
+        if "UNIQUE" in sql and "fingerprint_hmac" in sql
+    ]
+    assert len(unique_fingerprint) == 1
+    assert "WHERE status = 'ACTIVE'" in unique_fingerprint[0]
 
 
 def test_foreign_key_check_is_clean(db: sqlite3.Connection) -> None:

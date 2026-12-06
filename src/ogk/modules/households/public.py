@@ -1,12 +1,14 @@
 """Public interface of the ``households`` module.
 
-Other modules may import only this module (research R-05, R-33). It answers two questions inside
-the caller's unit of work: who owns a child, and which time zone the child lives in.
+Other modules may import only this module (research R-05, R-33). It answers, inside the caller's
+unit of work: who owns a child, which time zone the child lives in, and the child's own minimal
+profile for the child view (FR-011).
 """
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from typing import Protocol
 
 from ogk.modules.households.infrastructure.repositories import SqlChildRepository
@@ -14,7 +16,15 @@ from ogk.platform.db.uow import UnitOfWork
 from ogk.platform.security.cipher import FieldCipher
 from ogk.shared.domain.value_objects import OwnerScope, ParentScope, TimeZone
 
-__all__ = ["ChildDirectory", "SqlChildDirectory"]
+__all__ = ["ChildDirectory", "ChildProfile", "SqlChildDirectory"]
+
+
+@dataclass(frozen=True, slots=True)
+class ChildProfile:
+    """What the child view shows about the child: the display name and time zone only."""
+
+    display_name: str
+    time_zone: str
 
 
 class ChildDirectory(Protocol):
@@ -25,6 +35,10 @@ class ChildDirectory(Protocol):
     def time_zone_of(
         self, uow: UnitOfWork, scope: OwnerScope, child_id: uuid.UUID
     ) -> TimeZone | None: ...
+
+    def profile_of(
+        self, uow: UnitOfWork, scope: OwnerScope, child_id: uuid.UUID
+    ) -> ChildProfile | None: ...
 
 
 class SqlChildDirectory:
@@ -39,3 +53,11 @@ class SqlChildDirectory:
     ) -> TimeZone | None:
         child = SqlChildRepository(uow.session, self._cipher).get(scope, child_id)
         return None if child is None else child.time_zone
+
+    def profile_of(
+        self, uow: UnitOfWork, scope: OwnerScope, child_id: uuid.UUID
+    ) -> ChildProfile | None:
+        child = SqlChildRepository(uow.session, self._cipher).get(scope, child_id)
+        if child is None:
+            return None
+        return ChildProfile(display_name=child.display_name, time_zone=child.time_zone.name)

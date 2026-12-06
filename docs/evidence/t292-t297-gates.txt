@@ -1,0 +1,22 @@
+# Group (g) gates (2026-12-05): T078/T292 journeys, T294, T295 docs, T297
+# The 13 US2 journeys (tests/acceptance/test_q03_q04_enrollment_revocation.py) were written after
+# the behaviour existed, so they have no RED run; their first runs failed only on test mistakes.
+
+== ruff check
+All checks passed!
+== ruff format --check
+327 files already formatted
+== mypy
+Success: no issues found in 161 source files
+== lint-imports
+Contracts: 15 kept, 0 broken.
+== traceability
+traceability (milestone): OK
+== red markers
+0
+== pytest seed 1
+1206 passed in 135.94s (0:02:15)
+== pytest seed 2
+1206 passed in 166.45s (0:02:46)
+== pytest seed 3
+1206 passed in 157.16s (0:02:37)

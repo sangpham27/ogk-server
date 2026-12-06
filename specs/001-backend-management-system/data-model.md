@@ -174,13 +174,16 @@ or contact data (FR-013).
 | code_hash | HASH | ✔ | UQ; HMAC(index_key, code). The plaintext is never stored |
 | parent_id | UUID | ✔ | **Owner** |
 | child_id | UUID | ✔ | composite FK `(child_id, parent_id)` → children CASCADE |
-| consent_text_version | TEXT | ✔ | the parent's consent was recorded at issue |
+| consent_text_version | TEXT | ✔ | the parent's consent was recorded at issue; must equal `OGK_CONSENT_TEXT_VERSION` |
+| consent_at | TS | ✔ | when the parent acknowledged the consent text, i.e. the code request (FR-019) |
+| created_at | TS | ✔ | |
 | expires_at | TS | ✔ | `created_at + 10 min`; CK `expires_at > created_at` |
 | consumed_at | TS | | |
 | consumed_device_id | UUID | | FK devices SET NULL |
-| revoked_at | TS | | |
+| revoked_at | TS | | set when the child is deleted (US8) or the parent account is disabled (US12) (FR-016a) |
 
-IX `(parent_id, consumed_at, expires_at)` (limits a parent to 3 active codes). Code alphabet:
+IX `(parent_id, consumed_at, expires_at)` (limits a parent to 3 unused, unexpired codes across all
+children; a 4th request is 409 `ENROLLMENT_CODE_LIMIT_REACHED`, FR-016a). Code alphabet:
 Crockford Base32 (no I, L, O, U), 8 characters, from the `secrets` module (32⁸ ≈ 1.1 × 10¹²).
 Retention: deleted 24 h after expiry or consumption.
 
@@ -197,10 +200,10 @@ Retention: deleted 24 h after expiry or consumption.
 | os_version | TEXT | ✔ | |
 | status | TEXT | ✔ | CK `IN ('ACTIVE','DELETION_PENDING','REVOKED','REMOVED')` |
 | consent_by_user_id | UUID | ✔ | FK users CASCADE |
-| consent_at | TS | ✔ | |
-| consent_text_version | TEXT | ✔ | |
+| consent_at | TS | ✔ | copied from `enrollment_codes.consent_at` (code request time) |
+| consent_text_version | TEXT | ✔ | copied from the code |
 | command_seq | INT | ✔ | default 0; incremented per command |
-| enrolled_at | TS | ✔ | |
+| enrolled_at | TS | ✔ | enrollment time, separate from consent |
 | revoked_at / removed_at | TS | | |
 | version | INT | ✔ | |
 
@@ -211,10 +214,17 @@ Lifecycle: `ACTIVE → REVOKED → REMOVED`, or `ACTIVE → REMOVED`, or, when t
 A `DELETION_PENDING` device's credentials are accepted only for token refresh, WebSocket,
 heartbeats (usage ignored), and deletion instructions; other device routes return 403
 `DEVICE_DELETION_PENDING` (FR-079a, R-26).
+Removal withdraws consent: `removed_at` is the withdrawal time, and the `DEVICE_REMOVED` household
+audit record stores `{"status": "REMOVED", "consent": "WITHDRAWN"}` (FR-016a, FR-021). Parent views hide
+`DELETION_PENDING` devices (their child is deleted): they answer 404 like a missing device.
+Refresh reuse moves `ACTIVE → REVOKED` (actor `SYSTEM`). The parent may revoke only an `ACTIVE`
+device (otherwise 409) and remove an `ACTIVE` or `REVOKED` one; removing a `REMOVED` device is 404.
+No transition returns to `ACTIVE`: enrolling the same computer again inserts a new row (FR-021).
+Enrollment is one transaction, so a refusal (409 `DEVICE_ALREADY_ENROLLED`) leaves the code unused.
 
 - **Why removed rows are kept**: for event attribution and deletion tracking.
-- **Purge rule**: the devices job `purge_removed_devices` deletes a row when `removed_at + 90 d <
-  now` **and** every `DeviceReferenceChecker` port (activity, commands, privacy, child_requests;
+- **Purge rule**: the devices job `purge_removed_devices` deletes a `REVOKED` or `REMOVED` row when
+  `coalesce(removed_at, revoked_at) + 90 d < now` (FR-021a) **and** every `DeviceReferenceChecker` port (activity, commands, privacy, child_requests;
   R-33) reports no remaining rows. Normally the references are gone by then through their own
   90-day retention. Otherwise the device is retried on the next run.
 - **No cascade**: because device FKs cascade, the job must never rely on the cascade to delete
@@ -234,10 +244,19 @@ heartbeats (usage ignored), and deletion instructions; other device routes retur
 | rotation_key | TEXT | | the `Idempotency-Key` of the rotating request (R-10 grace re-issue) |
 | replaced_by_id | UUID | | FK device_credentials SET NULL; the successor REFRESH row |
 | revoked_at | TS | | |
+| issued_with_id | UUID | | FK device_credentials SET NULL; ACCESS rows only (CK): the REFRESH row issued in the same pair, so the R-10 grace re-issue revokes exactly the unused successor pair |
 
-IX `(device_id, kind, revoked_at)`. Lookup:
-`token_hash = ? AND revoked_at IS NULL AND expires_at > now`, joined to `devices.status = 'ACTIVE'`.
-Retention: deleted 24 h after expiry or revocation.
+IX `(device_id, kind, revoked_at)`. Lookup finds the row by `token_hash`, joins its device, and
+checks in this order (R-10):
+1. no row → 401;
+2. an expired row → 401 `TOKEN_EXPIRED` (access) or `REFRESH_INVALID` (refresh), even if it is also
+   revoked;
+3. a revoked row, or a device that is not `ACTIVE` → 403 `DEVICE_REVOKED`, except a
+   `DELETION_PENDING` device on its allowed routes (token refresh, heartbeats, deletion
+   instructions; FR-079a);
+4. otherwise authenticated.
+Retention: deleted 24 h after expiry. A revoked row is kept until its `expires_at + 24 h`, so its
+device keeps getting 403 `DEVICE_REVOKED` until then (revocation list, course brief F5, FR-022).
 
 #### `device_status` (1:1 with devices)
 
@@ -594,23 +613,26 @@ Excluded from activity deletion requests.
 
 #### `household_audit_records` (append-only; trigger-protected; hash-chained per household)
 
-Account and child-profile changes made by the parent (FR-073a, R-14).
+Account, child-profile, and device changes (FR-073a, FR-022a, R-14).
 
 | Column | Type | NN | Notes |
 |---|---|---|---|
 | id | UUID | ✔ | PK |
 | parent_id | UUID | ✔ | FK users CASCADE (purge only; trigger requires `status='PURGING'`) |
 | seq | INT | ✔ | UQ `(parent_id, seq)` (chain order) |
-| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED')` |
-| target_type | TEXT | ✔ | CK `IN ('PARENT_ACCOUNT','CHILD')` |
+| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED','ENROLLMENT_CODE_ISSUED','DEVICE_ENROLLED','DEVICE_RENAMED','DEVICE_REVOKED','DEVICE_REMOVED')` (device actions from 0003, FR-022a) |
+| target_type | TEXT | ✔ | CK `IN ('PARENT_ACCOUNT','CHILD','DEVICE','ENROLLMENT_CODE')` |
 | target_id | UUID | ✔ | no FK (survives child deletion) |
-| actor_user_id | UUID | ✔ | the requesting parent |
+| actor_type | TEXT | ✔ | CK `IN ('PARENT','DEVICE','SYSTEM')`; rows written before 0003 become `PARENT`; no default from 0004: every writer states it |
+| actor_user_id | UUID | | the requesting parent; CK set exactly when `actor_type = 'PARENT'` |
+| actor_device_id | UUID | | no FK; CK set exactly when `actor_type = 'DEVICE'` (enrollment) |
 | occurred_at | TS | ✔ | |
-| source_ip_enc | ENC | ✔ | the trusted request IP |
-| previous_value | TEXT | | canonical JSON; NULL for creation. Personal fields (email, display names), every child-profile field (display name, age band, time zone), and secrets appear only as `"[changed]"` |
+| source_ip_enc | ENC | | the trusted request IP. CK `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`: only a system entry (revocation after refresh reuse) may lack it |
+| previous_value | TEXT | | canonical JSON; NULL for creation. Personal fields (email, display names), every child-profile field (display name, age band, time zone), device names, and secrets appear only as `"[changed]"`; device status changes keep both values; pairing codes, fingerprints, and credentials never appear |
 | new_value | TEXT | | same rule; NULL for `CHILD_DELETED`, which holds identifiers only |
 | prev_hash | HASH | ✔ | |
 | record_hash | HASH | ✔ | |
+| hash_version | INT | ✔ | CK `IN (1, 2)`; CK `hash_version = 2 OR actor_type = 'PARENT'`. 1 = US1 formula (rows from before 0003); 2 = every new entry, also hashing `actor_type`, `actor_user_id`, `actor_device_id`; no default from 0004: every writer states it (R-14) |
 
 IX `(parent_id, occurred_at)`. Retention: for the lifetime of the parent account, deleted by the
 account purge like policy audit records. Triggers: no UPDATE; DELETE only while the owner is
@@ -629,7 +651,7 @@ Retention: 365 days (G-2).
 | Column | Type | NN | Notes |
 |---|---|---|---|
 | id | UUID | ✔ | PK |
-| type | TEXT | ✔ | e.g. `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `ACCOUNT_LOCKED`, `LOGOUT`, `PASSWORD_CHANGED`, `RATE_LIMITED`, `ENROLLMENT_SUCCEEDED`, `ENROLLMENT_FAILED`, `DEVICE_REVOKED`, `DEVICE_REMOVED`, `DEVICE_REFRESH_REUSE`, `ACCESS_DENIED`, `CSRF_FAILED`, `LATE_COMMAND_RESULT` |
+| type | TEXT | ✔ | e.g. `LOGIN_SUCCEEDED`, `LOGIN_FAILED`, `ACCOUNT_LOCKED`, `LOGOUT`, `PASSWORD_CHANGED`, `RATE_LIMITED`, `ENROLLMENT_SUCCEEDED`, `ENROLLMENT_FAILED`, `DEVICE_REVOKED`, `DEVICE_REMOVED`, `DEVICE_REFRESH_REUSE`, `DEVICE_REFRESH_INVALID`, `ACCESS_DENIED`, `CSRF_FAILED`, `LATE_COMMAND_RESULT` |
 | user_id | UUID | | FK users SET NULL |
 | device_id | UUID | | FK devices SET NULL |
 | occurred_at | TS | ✔ | IX |
@@ -720,14 +742,15 @@ stateDiagram-v2
 | Deletion tombstones | Until `range_end` + 90 days (independent of request metadata) | `retention_activity` | System only |
 | Deletion journal (file, outside the DB) | 30 days | `retention_operational` | Operator only (ids and ranges, no content) |
 | Policy versions and policy audit | Life of parent account | Account purge | Parent; the child (source IP redacted, G-4) |
-| Household audit (account and child-profile changes) | Life of parent account | Account purge | Parent |
+| Household audit (account, child-profile, and device changes) | Life of parent account | Account purge | Parent |
 | Admin audit | 365 days | `retention_security` | Admin |
 | Security events | 365 days | `retention_security` | Admin (operational); parent sees own sign-in events (optional) |
 | Remote commands | 90 days after terminal | `retention_operational` | Parent |
 | Child requests | Pending: expire after 30 days. Resolved or expired: deleted 90 days later | `retention_operational` and the expiry job | Parent, the child |
 | Deletion requests and instructions | All instructions terminal + 90 days | `retention_operational` | Parent |
 | Deleted child profile (row with erased name) | Until all its devices are revoked or removed (at most 30 days) | `purge_deleted_children` | — |
-| Sessions, credentials, enrollment codes | Expiry + 24 h | `cleanup_auth` | — |
+| Revoked and removed devices | 90 days after revocation or removal, once nothing refers to them (FR-021a) | `purge_removed_devices` | Parent (status filter) |
+| Sessions, credentials, enrollment codes | Expiry + 24 h (revoked device credentials too: kept until their expiry, so they answer 403, F5) | `cleanup_auth` | — |
 | Backups | 7 daily copies | Rotation | Operator only |
 
 ## 6. Migration Plan
@@ -739,12 +762,13 @@ are unchanged.
 | Revision | Content | First needed by |
 |---|---|---|
 | `0001_identity_audit` | users, sessions, security_events (FK to devices added in 0003), admin_audit_records, policy_audit_records, job_leases, audit immutability triggers | Foundational / US1 |
-| `0002_households` | children (with `created_at`, `deleted_at`), household_audit_records and its triggers, `sessions.last_used_at` (added with a batch alter; `sessions` has no triggers). Not yet released: staging stays pinned at `0001` | US1 |
-| `0003_devices` | enrollment_codes, devices (status includes `DELETION_PENDING`), device_credentials, device_status, device_daily_usage. Adds the `security_events.device_id` FK with a batch alter. SQLite rebuilds the table, which drops its triggers, so the migration **re-creates** the `security_events` immutability and retention-window triggers in the same revision | US2 |
-| `0004_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers | US3 |
-| `0005_seed_classification` | ≥ 200 neutral classification rows (data migration) | US4 |
-| `0006_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
-| `0007_commands_requests` | remote_commands, child_requests (mutual FK via `child_request_id`) | US6 |
+| `0002_households` | children (with `created_at`, `deleted_at`), household_audit_records and its triggers, `sessions.last_used_at` (added with a batch alter; `sessions` has no triggers). Deployed on the VPS (2026-12-04); never edited again | US1 |
+| `0003_devices` | enrollment_codes, devices (status includes `DELETION_PENDING`), device_credentials, device_status, device_daily_usage. Adds the `security_events.device_id` FK with a batch alter. SQLite rebuilds the table, which drops its triggers, so the migration **re-creates** the `security_events` immutability and retention-window triggers in the same revision. Also (US2 decisions 2026-12-05): `enrollment_codes.consent_at` and `created_at`; rebuilds `household_audit_records` for FR-022a (new `actor_type`, existing rows `PARENT`; `actor_device_id`; nullable `actor_user_id` and `source_ip_enc` with their CHECKs, including `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`; extended action and target CHECKs) and **re-creates** its immutability and purge triggers; the hash chain of existing rows stays verifiable | US2 |
+| `0004_audit_actor_required` | drops the `actor_type` DEFAULT `'PARENT'` and the `hash_version` DEFAULT 1 on `household_audit_records` (rebuild keeping rows, order, the hash chain, constraints and both triggers): every writer states its actor and hash version (T296) | US2 |
+| `0005_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers | US3 |
+| `0006_seed_classification` | ≥ 200 neutral classification rows (data migration) | US4 |
+| `0007_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
+| `0008_commands_requests` | remote_commands, child_requests (mutual FK via `child_request_id`) | US6 |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.
 

@@ -22,7 +22,14 @@ def test_generated_keys_pass_settings_validation(tmp_path: Path) -> None:
         "OGK_POLICY_SIGNING_KEY",
         "OGK_POLICY_SIGNING_KEY_ID",
     }
-    settings = load_settings({"OGK_ENV": "development", "OGK_DATA_DIR": str(tmp_path), **values})
+    settings = load_settings(
+        {
+            "OGK_ENV": "development",
+            "OGK_DATA_DIR": str(tmp_path),
+            "OGK_CONSENT_TEXT_VERSION": "v1",  # a setting, not key material
+            **values,
+        }
+    )
     assert settings.active_data_key_id in settings.data_key_bytes()
     assert generate_dev_keys()["OGK_INDEX_KEY"] != values["OGK_INDEX_KEY"]
 

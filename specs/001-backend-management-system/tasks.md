@@ -336,41 +336,42 @@ tasks change the behavior that the clarifications superseded. Run them before Ph
 **Goal**: pairing codes, atomic enrollment with recorded consent, device and child-view tokens,
 and revocation that takes effect immediately over REST. The WebSocket half of revocation is verified in US3, when the endpoint exists (R-37).
 
-**Independent test**: quickstart Q3 and Q4 with the simulated agent; spec scenarios US2.1 – US2.7.
+**Independent test**: quickstart Q3 and Q4 with the simulated agent; spec scenarios US2.1 – US2.27 (T292).
 
 ### Tests (RED)
 
-- [ ] T078 [P] [US2] Write journey-level acceptance tests for Q3 (enrollment) and Q4 (revocation), covering US2.1 – US2.7. Target: tests/acceptance/test_q03_q04_enrollment_revocation.py. Deps: T050. ~2h
-- [ ] T079 [P] [US2] Write enrollment contract tests:
+- [X] T078 [P] [US2] Write journey-level acceptance tests for Q3 (enrollment) and Q4 (revocation), covering US2.1 – US2.7 (old numbering; see T292). Target: tests/acceptance/test_q03_q04_enrollment_revocation.py. Deps: T050. ~2h Done 2026-12-05 with T292, in the current numbering US2.1 – US2.27 (tests/acceptance/test_q03_q04_enrollment_revocation.py).
+- [X] T079 [P] [US2] Write enrollment contract tests:
   - code format, at most 3 active codes, consent required;
   - `/device/enrollments` returns the uniform 400 `PAIRING_CODE_INVALID`, 409 `DEVICE_ALREADY_ENROLLED`, or 429;
   - the response fields, including the signing key.
 
   Target: tests/api/devices/test_enrollment.py. Deps: T051. ~3h
-- [ ] T080 [P] [US2] Write device management contract tests: get, rename (version), revoke, remove, the child's device list, and 404 across households. Target: tests/api/devices/test_device_management.py. Deps: T051. ~2h
-- [ ] T081 [P] [US2] Write pairing-code and device-lifecycle domain tests: the Crockford alphabet, normalization, the 10-minute boundary, single use, and `ACTIVE → REVOKED → REMOVED`. Target: tests/unit/devices/test_pairing_and_lifecycle.py. Deps: T002. ~2h
-- [ ] T082 [P] [US2] Write the concurrent enrollment race test: 10 threads using one code produce exactly one success (SC-002). Target: tests/concurrency/test_enrollment_race.py. Deps: T050. ~2h
-- [ ] T083 [P] [US2] Write device token tests:
+- [X] T080 [P] [US2] Write device management contract tests: get, rename (version), revoke, remove, the child's device list, and 404 across households. Target: tests/api/devices/test_device_management.py. Deps: T051. ~2h
+- [X] T081 [P] [US2] Write pairing-code and device-lifecycle domain tests: the Crockford alphabet, normalization, the 10-minute boundary, single use, and `ACTIVE → REVOKED → REMOVED`. Target: tests/unit/devices/test_pairing_and_lifecycle.py. Deps: T002. ~2h
+- [X] T082 [P] [US2] Write the concurrent enrollment race test: 10 threads using one code produce exactly one success (SC-002). Target: tests/concurrency/test_enrollment_race.py. Deps: T050. ~2h
+- [X] T083 [P] [US2] Write device token tests:
   - access tokens expire after 15 min;
   - refresh rotates the token;
   - reuse revokes the family and records `DEVICE_REFRESH_REUSE`;
   - fingerprint binding;
   - refresh is limited to 30 requests per 10 minutes per device (L1, R-09);
-  - a revoked device receives 403 (FR-020 – FR-022).
+  - a revoked device receives 403 (FR-020 – FR-022);
+  - a refresh token expires 90 days after issue, and each refresh issues one with a fresh 90 days (US2.24).
 
   Target: tests/security/test_device_tokens.py. Deps: T050. ~3h
-- [ ] T084 [P] [US2] Write durable refresh-retry tests (R-10):
+- [X] T084 [P] [US2] Write durable refresh-retry tests (R-10):
   - the same key within 60 s with an unused successor returns a fresh pair, and the successor is revoked;
   - this works across app re-creation;
   - after 60 s, with a different key, or once the successor has been used, the result is `REFRESH_REUSED`.
 
   Target: tests/security/test_refresh_grace_reissue.py. Deps: T050. ~2h
-- [ ] T085 [P] [US2] Write child-view token tests: issued only through a device token, isolated route families in both directions, 15 min TTL, `/child-view/me`, and revocation ends child-view access (FR-011). Target: tests/security/test_child_view_tokens.py. Deps: T050. ~2h
-- [ ] T086 [P] [US2] Write port-invocation tests for revocation: a fake `DeviceConnectionTerminator` and a fake `DeviceLifecycleListener` are each called exactly once after commit with the device id, and never after a rollback (D1). Target: tests/unit/devices/test_revocation_ports.py. Deps: T002. ~1h
+- [X] T085 [P] [US2] Write child-view token tests: issued only through a device token, isolated route families in both directions, 15 min TTL, `/child-view/me`, and revocation ends child-view access (FR-011). Target: tests/security/test_child_view_tokens.py. Deps: T050. ~2h Done 2026-12-05: 11 tests (issue only through a device ACCESS token; route families isolated both ways; 15 min TTL with 200 at 14:59 and 401 at 15:00; `/child-view/me`; revoke and remove end child-view access; only hashes stored).
+- [X] T086 [P] [US2] Write port-invocation tests for revocation: a fake `DeviceConnectionTerminator` and a fake `DeviceLifecycleListener` are each called exactly once after commit with the device id, and never after a rollback (D1). Target: tests/unit/devices/test_revocation_ports.py (written as tests/integration/devices/test_revocation_ports.py: it needs the database to show the call happens after commit). Deps: T002. ~1h
 ### Implementation (GREEN)
 
-- [ ] T087 [P] [US2] Implement the simulated-agent foundation: HTTP and WS transports, a hook for verifying the pinned signing key, and a local state store holding tokens, an event queue with stable `event_id`s, executed command ids, local tombstones, and the applied revision. Add a CLI entry point. Target: tests/agent_sim/client.py, tests/agent_sim/state.py, tests/agent_sim/__main__.py. Deps: T050. ~5h
-- [ ] T088 [US2] Write migration `0003_devices`. Target: migrations/versions/0003_devices.py. Deps: T066. ~4h
+- [X] T087 [P] [US2] Implement the simulated-agent foundation: HTTP and WS transports, a hook for verifying the pinned signing key, and a local state store holding tokens, an event queue with stable `event_id`s, executed command ids, local tombstones, and the applied revision. Add a CLI entry point. Target: tests/agent_sim/client.py, tests/agent_sim/state.py, tests/agent_sim/__main__.py. Deps: T050. ~5h Done 2026-12-05: HTTP and WebSocket transports (the WS one tested against a stand-in endpoint until the gateway, US3), `PolicyVerifier` (pinned Ed25519 key, own device id, anti-rollback; passes the Contract Pack golden vectors), an atomic JSON state store (tokens, event queue with stable `event_id`s, executed command ids, tombstones, applied revision) and `python -m tests.agent_sim` (tests/sim_agent/test_agent_foundation.py).
+- [X] T088 [US2] Write migration `0003_devices`. Target: migrations/versions/0003_devices.py. Deps: T066. ~4h
   - **Fields** (data-model.md):
     - `enrollment_codes.code_hash`, `enrollment_codes.parent_id`, `enrollment_codes.child_id`, `enrollment_codes.consent_text_version`, `enrollment_codes.expires_at`, `enrollment_codes.consumed_at`, `enrollment_codes.consumed_device_id`, `enrollment_codes.revoked_at`;
     - `devices.parent_id`, `devices.child_id`, `devices.fingerprint_hmac`, `devices.name`, `devices.agent_version`, `devices.os_version`, `devices.status`, `devices.consent_by_user_id`, `devices.consent_at`, `devices.consent_text_version`, `devices.command_seq`, `devices.enrolled_at`, `devices.revoked_at`, `devices.removed_at`, `devices.version`;
@@ -380,26 +381,26 @@ and revocation that takes effect immediately over REST. The WebSocket half of re
   - **Constraints**: the partial UQ on `devices.fingerprint_hmac` and the composite FK `(child_id, parent_id)`.
   - **Also**: add the `security_events.device_id` FK deferred from T044 with a batch alter, and **re-create** the `security_events` immutability and retention-window triggers dropped by the SQLite table rebuild (M2). Extend T052 (schema-at-head) to assert them.
 
-- [ ] T089 [P] [US2] Implement the devices domain to pass T081: the Device aggregate, `EnrollmentCode`, `PairingCode`, `Fingerprint`, and `DeviceCredential` (kinds, families, rotation and grace rules). Target: src/ogk/modules/devices/domain/. Deps: T081, T034. ~4h
-- [ ] T090 [US2] Implement devices infrastructure: scoped repositories, and a token lookup joined to an `ACTIVE` device. Target: src/ogk/modules/devices/infrastructure/. Deps: T089, T088. ~4h
-- [ ] T091 [US2] Implement `IssueEnrollmentCode`, `EnrollDevice` (atomic code consumption, registration, consent, credentials, and a security event), `AuthenticateDevice`, and `AuthenticateChildView`, to pass T079 and T082. Target: src/ogk/modules/devices/application/. Deps: T090, T045, T040. ~4h
-- [ ] T092 [US2] Implement `RefreshDeviceTokens` (rotation, reuse detection, the persisted `rotation_key` grace re-issue, and the limit of 30 requests per 10 minutes per device) and `IssueChildViewToken`, to pass T083 – T085. Target: src/ogk/modules/devices/application/tokens.py. Deps: T091. ~4h
-- [ ] T093 [US2] Implement `RevokeDevice` and `RemoveDevice`, `RenameDevice`, and list and get (D1, R-33):
+- [X] T089 [P] [US2] Implement the devices domain to pass T081: the Device aggregate, `EnrollmentCode`, `PairingCode`, `Fingerprint`, and `DeviceCredential` (kinds, families, rotation and grace rules). Target: src/ogk/modules/devices/domain/. Deps: T081, T034. ~4h
+- [X] T090 [US2] Implement devices infrastructure: scoped repositories, and a token lookup joined to an `ACTIVE` device. Target: src/ogk/modules/devices/infrastructure/. Deps: T089, T088. ~4h Done 2026-12-05: scoped repositories (groups a-f) and the CHILD_VIEW token lookup joined to an `ACTIVE` device (group h).
+- [X] T091 [US2] Implement `IssueEnrollmentCode`, `EnrollDevice` (atomic code consumption, registration, consent, credentials, and a security event), `AuthenticateDevice`, and `AuthenticateChildView`, to pass T079 and T082. Target: src/ogk/modules/devices/application/. Deps: T090, T045, T040. ~4h Done 2026-12-05: `AuthenticateChildView` added in group (h) (src/ogk/modules/devices/application/child_view.py); the rest in groups (b)-(c).
+- [X] T092 [US2] Implement `RefreshDeviceTokens` (rotation, reuse detection, the persisted `rotation_key` grace re-issue, and the limit of 30 requests per 10 minutes per device) and `IssueChildViewToken`, to pass T083 – T085. Target: src/ogk/modules/devices/application/tokens.py. Deps: T091. ~4h Done 2026-12-05: `IssueChildViewToken` (CHILD_VIEW credential, 15 min, hash only) passes T085.
+- [ ] T093 [US3] Implement `RevokeDevice` and `RemoveDevice`, `RenameDevice`, and list and get (D1, R-33): Status 2026-12-05: rename, revoke, remove, list and get are done, with both ports and their no-op bindings (T080, T086, T285 pass); `DeviceDirectory` in `devices/public.py` remains, for its first consumer (US3/US6). Checked 2026-12-05 (group h): no US2 code consumes it, so it stays open. Re-tagged US2 → US3 on 2026-12-05: its first consumer is T110's `DeviceScopeReader` (device ownership, status and child; R-33); the next command `seq` is first read by US6 (T158 onward). The US2 parts above were delivered and verified in US2.
   - revoke and remove revoke every credential inside the transaction;
   - after commit they call the consumer-owned `DeviceConnectionTerminator` and `DeviceLifecycleListener` ports, which are defined here;
   - `devices/public.py` exposes `DeviceDirectory` (ownership, status, next command `seq`);
   - a no-op terminator is bound until the gateway adapter exists (T122).
 
   Must pass T080 and T086. The real socket close is verified by T119 at T122. Target: src/ogk/modules/devices/application/revoke_remove.py, src/ogk/modules/devices/application/ports.py, src/ogk/modules/devices/public.py. Deps: T092, T086. ~3h
-- [ ] T094 [US2] Implement the device routers and register the Bearer device and child-view `PrincipalResolver`s:
+- [X] T094 [US2] Implement the device routers and register the Bearer device and child-view `PrincipalResolver`s: Status 2026-12-05: done. The Bearer device and child-view `PrincipalResolver`s are registered in `register_business_resolvers`; the authorization matrix now runs with real device and child-view tokens.
   - the parent device routes;
   - `/device/enrollments`, `/device/tokens/refresh`, `/device/child-view-tokens`;
   - `/child-view/me`.
 
   Target: src/ogk/modules/devices/presentation/. Deps: T093, T039. ~5h
-- [ ] T095 [US2] Extend `cleanup_auth` to expired credentials and enrollment codes. Target: src/ogk/modules/devices/application/cleanup.py. Deps: T091, T076. ~1h
-- [ ] T096 [US2] Extend the simulated agent over REST: enroll, persist tokens, refresh with `Idempotency-Key` and grace retry, and handle 403 `DEVICE_REVOKED` with a local wipe. Target: tests/agent_sim/client.py. Deps: T087, T094. ~2h
-- [ ] T097 [US2] Write and pass the simulated-agent REST integration test (enroll → refresh → revoke → 403 → local wipe). Wire US2 in bootstrap and mark it `done` in the manifest with the milestone-mode gates green. Target: tests/sim_agent/test_enroll_and_refresh.py. Deps: T096. ~2h
+- [X] T095 [US2] Extend `cleanup_auth` to expired credentials and enrollment codes. Target: src/ogk/modules/devices/application/cleanup.py. Deps: T091, T076. ~1h Done 2026-12-05 with T289's rule: credentials are deleted 24 h after expiry, revoked or not; pairing codes 24 h after expiry or use (src/ogk/modules/devices/application/cleanup.py, run inside `cleanup_auth`; tests/integration/devices/test_device_cleanup.py).
+- [X] T096 [US2] Extend the simulated agent over REST: enroll, persist tokens, refresh with `Idempotency-Key` and grace retry, and handle 403 `DEVICE_REVOKED` with a local wipe. Target: tests/agent_sim/client.py. Deps: T087, T094. ~2h Done 2026-12-05: enroll, persisted tokens, refresh with `Idempotency-Key` and the lost-response retry, transparent refresh on 401 TOKEN_EXPIRED, child-view token for the Tray UI, and a local wipe on 403 `DEVICE_REVOKED`.
+- [X] T097 [US2] Write and pass the simulated-agent REST integration test (enroll → refresh → revoke → 403 → local wipe). Wire US2 in bootstrap and mark it `done` in the manifest with the milestone-mode gates green. Target: tests/sim_agent/test_enroll_and_refresh.py. Deps: T096. ~2h Done 2026-12-05: tests/sim_agent/test_enroll_and_refresh.py (enroll → refresh → lost-response retry → child-view → revoke → 403 → wipe → re-enroll as a new device; refresh after revoke; removed device offline 10 days). US2 manifest status: see tests/traceability/manifest.yml.
 
 **Checkpoint (M1)**: a parent provisions, signs in, creates a child, and enrolls the simulated
 agent. Revocation is immediate.
@@ -419,7 +420,7 @@ audit record, pushed over WebSocket, and reconciled through heartbeats.
 - [ ] T098 [P] [US3] Write journey-level acceptance tests for the integrated skeleton M-S and for Q5 (push, fetch, verify, with latency measured and recorded), Q6 (conflict and invalid input), and Q7 (anti-rollback), covering US3.1 – US3.10. Target: tests/acceptance/test_q05_q07_policies.py. Deps: T050. ~3h
 - [ ] T099 [P] [US3] Write policy contract tests:
   - publish returns 201 with `warnings` and `affected_devices`;
-  - 409 `POLICY_VERSION_CONFLICT` includes `current_version`;
+  - 409 `VERSION_CONFLICT` includes `current_version`;
   - 422 returns field paths;
   - versions list and get;
   - device override create (`expected_version` 0), remove, and get.
@@ -439,7 +440,7 @@ audit record, pushed over WebSocket, and reconciled through heartbeats.
 - [ ] T106 [P] [US3] Write the audit actor and IP test (C1, FR-073, US3.10), parameterized over all four age bands, each of which must start from the FR-034 default profile: the default policy created by `CreateChild` is audited with the requesting parent as actor and the trusted request IP; `SYSTEM` is never used for a request-triggered change; the child, the policy, and the audit row commit or roll back together. Target: tests/integration/audit/test_audit_actor_ip.py. Deps: T050. ~1h
 ### Implementation (GREEN)
 
-- [ ] T107 [US3] Write migration `0004_policies`, seeding `exempted_resources` from the Contract Pack baseline (T016). Target: migrations/versions/0004_policies.py. Deps: T088, T016. ~5h
+- [ ] T107 [US3] Write migration `0005_policies`, seeding `exempted_resources` from the Contract Pack baseline (T016). Target: migrations/versions/0005_policies.py. Deps: T088, T016. ~5h
   - **Fields** (data-model.md):
     - `domain_categories.code`, `domain_categories.label` (seed the 6 rows);
     - `domain_classifications.domain`, `domain_classifications.category_code`, `domain_classifications.updated_by_user_id`;
@@ -545,7 +546,7 @@ exemptions that cannot be overridden.
   - the `/domain-categories` and `/domain-classifications/{domain}` routers.
 
   Target: src/ogk/modules/classification/. Deps: T131, T107. ~5h
-- [ ] T135 [US4] Write migration `0005_seed_classification` with at least 200 neutral rows for data-model.md domain_classifications.domain and domain_classifications.category_code. Target: migrations/versions/0005_seed_classification.py. Deps: T107. ~3h
+- [ ] T135 [US4] Write migration `0006_seed_classification` with at least 200 neutral rows for data-model.md domain_classifications.domain and domain_classifications.category_code. Target: migrations/versions/0006_seed_classification.py. Deps: T107. ~3h
 - [ ] T136 [US4] Extend the validator to pass T130 and T132: app rules, domain rules, and exemption conflicts and warnings, for data-model.md policy_domain_rules.domain and policy_domain_rules.include_subdomains. Target: src/ogk/modules/policies/domain/validator.py. Deps: T130, T132, T108. ~3h
 - [ ] T137 [US4] Extend the compiler:
   - `applications`, `domains`, and `categories` with domain lists resolved through `ClassificationReader`;
@@ -592,7 +593,7 @@ against tombstones and retention. This phase introduces the *minimal* tombstone 
 
 ### Implementation (GREEN)
 
-- [ ] T146 [US5] Write migration `0006_activity_privacy`. The chain is linear, so it follows 0005 (M1). Target: migrations/versions/0006_activity_privacy.py. Deps: T107, T135. ~4h
+- [ ] T146 [US5] Write migration `0007_activity_privacy` (numbered 0006 until T296 added 0004). The chain is linear, so it follows 0006 (M1). Target: migrations/versions/0007_activity_privacy.py. Deps: T107, T135. ~4h
   - **Fields** (data-model.md):
     - `activity_events.ts`, `activity_events.device_id`, `activity_events.child_id`, `activity_events.type`, `activity_events.subject`, `activity_events.duration_sec`, `activity_events.policy_id`;
     - `event_sync_records.device_id`, `event_sync_records.event_id`, `event_sync_records.outcome`, `event_sync_records.event_ts`, `event_sync_records.activity_event_id`, `event_sync_records.received_at`;
@@ -637,7 +638,7 @@ and recorded** against the 5 s target.
 
 ### Implementation (GREEN)
 
-- [ ] T161 [US6] Write migration `0007_commands_requests`. Target: migrations/versions/0007_commands_requests.py. Deps: T146. ~3h
+- [ ] T161 [US6] Write migration `0008_commands_requests` (numbered 0007 until T296 added 0004). Target: migrations/versions/0008_commands_requests.py. Deps: T146. ~3h
   - **Fields** (data-model.md):
     - `remote_commands.parent_id`, `remote_commands.device_id`, `remote_commands.type`, `remote_commands.grant_minutes`, `remote_commands.seq`, `remote_commands.status`, `remote_commands.origin`, `remote_commands.issued_by_user_id`, `remote_commands.child_request_id`, `remote_commands.idempotency_key`, `remote_commands.request_hash`, `remote_commands.expires_at`, `remote_commands.delivered_at`, `remote_commands.acknowledged_at`, `remote_commands.completed_at`, `remote_commands.failure_code`, `remote_commands.superseded_by_id`, `remote_commands.version`;
     - `child_requests.parent_id`, `child_requests.child_id`, `child_requests.device_id`, `child_requests.type`, `child_requests.domain`, `child_requests.status`, `child_requests.decided_by_user_id`, `child_requests.decided_at`, `child_requests.decision_note`, `child_requests.idempotency_key`, `child_requests.request_hash`, `child_requests.version`.
@@ -914,8 +915,8 @@ days; and no admin access to household data.
 
 ## Final Phase: Polish, Integration, and Release
 
-- [ ] T235 [P] Write removed-device purge tests (G2): a device is purged only after `removed_at + 90 d` **and** when every `DeviceReferenceChecker` reports no references; otherwise it is retried; referencing data is never deleted early through the cascade. Target: tests/integration/devices/test_removed_device_purge.py. Deps: T050. ~1h
-- [ ] T236 Implement the `purge_removed_devices` job and the `DeviceReferenceChecker` adapters in activity, commands, privacy, and child_requests, to pass T235. Target: src/ogk/modules/devices/application/purge_removed.py. Deps: T235, T207, T190, T167. ~3h
+- [ ] T235 [P] Write removed-device purge tests (G2): a device is purged only after `removed_at + 90 d` **and** when every `DeviceReferenceChecker` reports no references; otherwise it is retried; referencing data is never deleted early through the cascade. Target: tests/integration/devices/test_removed_device_purge.py. Deps: T050. ~1h Status 2026-12-05: the purge rule, retries and the never-cascade rule are tested in tests/api/devices/test_device_list_and_purge.py (T288) with a fake checker; what remains is a test per real adapter.
+- [ ] T236 Implement the `purge_removed_devices` job and the `DeviceReferenceChecker` adapters in activity, commands, privacy, and child_requests, to pass T235. Target: src/ogk/modules/devices/application/purge_removed.py. Deps: T235, T207, T190, T167. ~3h Status 2026-12-05: the job and the port exist (src/ogk/modules/devices/application/purge.py, not purge_removed.py; T289); what remains is the four adapters and binding them in `bootstrap.PORT_BINDINGS`.
 - [ ] T237 [P] Write key rotation tests (research R-36):
   - `reencrypt` rewrites only mutable encrypted columns and handles key ids;
   - a crash mid-batch resumes cleanly, and a second run is a no-op;
@@ -1009,8 +1010,8 @@ tests do not depend on T257.
 - **Technical dependency chain** (the longest effort-weighted chain of explicit `Deps:`): T001 → T002 → T018 → T030 → T035 → T036 → T041 → T047 → T049 → T257 → T066 → T088 → T107 → T109 → T110 → T148 → T150 → T216 → T217 → T240 → T248 → T249 → T253 → T256. That is **87 h**. It was 74 h before T257, which builds on the app factory and health endpoints.
 - **For one developer, elapsed time is bound by total effort (668 h), not by this chain.** The
   chain matters only for ordering and for the external hand-offs.
-- **The migration chain is linear**: T044 (0001) → T066 (0002) → T088 (0003) → T107 (0004) →
-  T135 (0005) → T146 (0006) → T161 (0007). There are no later revisions: the P-1 and P-2 values are in 0001 and 0007, so no table rebuild is needed (M1, M2). Cloud health-only staging stays at the approved revision, initially 0001 (T257).
+- **The migration chain is linear**: T044 (0001) → T066 (0002) → T088 (0003) → T296 (0004) →
+  T107 (0005) → T135 (0006) → T146 (0007) → T161 (0008). There are no later revisions: the P-1 and P-2 values are in 0001 and 0008, so no table rebuild is needed (M1, M2). T296's 0004 (2026-12-05) moved the later revisions up by one. Cloud health-only staging stays at the approved revision, initially 0001 (T257).
 - **Integration-critical hand-offs**: T017 (Contract Pack, week 1) → T117 (M-S) → T127 (WebSocket
   and push measured) → T170 (commands measured) → T255 (real agent, PENDING).
 
@@ -1175,15 +1176,18 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-011 | T092, T091, T094 | T085, T205 |
 | FR-012 | T074, T075 | T059, T056 |
 | FR-013 | T072, T074 | T061, T059 |
-| FR-014 | T093, T094 | T080, T078 |
+| FR-014 | T093, T094 | T080, T078, T288, T292 |
 | FR-015 | T110 | T099, T098 |
 | FR-016 | T089, T091 | T079, T081 |
+| FR-016a | T283, T289, T295 | T284, T292 |
 | FR-017 | T089 | T081, T078 |
 | FR-018 | T091 | T082, T078 |
-| FR-019 | T091 | T079, T078 |
-| FR-020 | T092 | T083, T084 |
-| FR-021 | T093 | T080, T119 |
-| FR-022 | T093, T122 | T083, T086, T119 |
+| FR-019 | T091, T289 | T079, T078, T284, T292 |
+| FR-020 | T092, T289 | T083, T084, T286, T292 |
+| FR-021 | T093, T289 | T080, T119, T285, T288, T292 |
+| FR-021a | T289, T236 | T288, T235 |
+| FR-022 | T093, T095, T122, T289 | T083, T086, T119, T286, T292 |
+| FR-022a | T283, T289 | T287, T292 |
 | FR-023 | T108 | T102, T098 |
 | FR-024 | T108 | T102 |
 | FR-025 | T108 | T103 |
@@ -1238,7 +1242,7 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-072 | T217 | T215 |
 | FR-073 | T045, T110, T113, T234 | T027, T104, T106, T233 |
 | FR-073a | T261, T264, T272 | T263, T272 |
-| FR-074 | T044 | T027, T173 |
+| FR-074 | T044, T297 | T027, T173, T297 |
 | FR-075 | T174, T234 | T172, T233 |
 | FR-076 | T045, T069 | T062, T171 |
 | FR-076a | T175, T232 | T173 |
@@ -1380,3 +1384,40 @@ LOW). No behaviour changes, so US1 stays `done`.
 - [X] T279 [US1] Write a lock-in test that the raw database file and its write-ahead log contain no readable client address (UTF-8 or UTF-16) after a sign-in, a password change, a child create, and an admin provisioning, and record that it passes at once. Per NFR-003 (partial; finding G1). Target: tests/integration/identity/test_no_plaintext_pii.py. Deps: —. ~0.5h
 - [X] T280 [P] [US1] Update step 4 of docs/deployment/client-ip.md: every audited change, parent or admin, with no resolvable client IP is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. Per the spec edge case "Account or child-profile change without a client address", R-14 (partial; finding G2). Target: docs/deployment/client-ip.md. Deps: —. ~0.25h
 - [X] T281 [P] [US1] Note on the FR-010 rows of the spec.md traceability table and the tasks.md Requirement Traceability Matrix that disabling and re-enabling parent accounts is delivered by User Story 12 (FR-087; T226, T220). Do not change US12 tasks. Per FR-010 (partial; finding G3). Target: specs/001-backend-management-system/spec.md, specs/001-backend-management-system/tasks.md. Deps: —. ~0.25h
+
+## Phase 17: User Story 2 analysis decisions
+
+Added 2026-12-05 by `/speckit-analyze` (User Story 2 only; decisions in spec.md "Session
+2026-12-05", research R-10 and R-14, data-model.md, Contract Pack v1.2.0). Everything here lands
+before T097 marks US2 `done`. All schema changes go into the unreleased `0003_devices`; `0002` is
+deployed and never edited.
+
+- [X] T283 [US2] Extend migration `0003_devices` (T088), RED first through T052 schema-at-head. Deps: T088. ~4h
+  - **Fields** (data-model.md): `enrollment_codes.consent_at`, `enrollment_codes.created_at`; rebuild `household_audit_records` with `household_audit_records.actor_type` (rows written before 0003 become `PARENT`), `household_audit_records.actor_device_id`, a nullable `household_audit_records.actor_user_id` and `household_audit_records.source_ip_enc`, and the extended `household_audit_records.action` and `household_audit_records.target_type` CHECKs.
+  - **Constraints**: CHECK `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`; `actor_user_id` set exactly for `PARENT`, `actor_device_id` exactly for `DEVICE`. Re-create the table's immutability and purge triggers dropped by the rebuild.
+  - **Tests**: a `PARENT` and a `DEVICE` entry without a source IP are each rejected by the database (IntegrityError from a raw INSERT, bypassing the application); a `SYSTEM` entry without one is accepted. Upgrading a 0002 database holding US1 audit rows keeps `ogk audit verify` green; downgrade tested.
+  - Target: migrations/versions/0003_devices.py, tests/integration/platform/test_schema_at_head.py, tests/integration/audit/test_household_audit_actor_check.py.
+- [X] T284 [P] [US2] (RED) Write pairing-code and consent tests: a code request for a child of another household gets the same 404 as one for a non-existent child, and no code; a parent holds at most 3 unused, unexpired codes across children, and a 4th request is 409 `ENROLLMENT_CODE_LIMIT_REACHED` with no code; a consent version other than `OGK_CONSENT_TEXT_VERSION` is 422 `VALIDATION_FAILED` with no code; `consent_at` is the request time and is copied to the device, with `enrolled_at` separate (US2.2, US2.3, US2.4, US2.5, US2.26; FR-016a, FR-019). Target: tests/api/devices/test_codes_and_consent.py. Deps: T051. ~2h
+- [X] T285 [P] [US2] (RED) Write device lifecycle tests: revoking a non-ACTIVE device is 409 and changes nothing; removal works from ACTIVE and REVOKED; removing a REMOVED device is 404; enrolling a REVOKED or REMOVED computer creates a new device and leaves the old row unchanged; enrolling while the old device is ACTIVE is 409 `DEVICE_ALREADY_ENROLLED` with the remove-first message, and the code stays unused; after removal it succeeds (US2.9, US2.18 – US2.20, US2.25; FR-021). Target: tests/api/devices/test_device_lifecycle_rules.py. Deps: T051. ~2h
+- [X] T286 [P] [US2] (RED) Write credential and revocation-list tests: refresh reuse marks the device REVOKED, with a `SYSTEM` household audit record without a source IP; a wrong fingerprint is 401 `REFRESH_INVALID` with a `DEVICE_REFRESH_INVALID` security event, and the current refresh token still works; a revoked or removed device's old access and refresh tokens get 403 `DEVICE_REVOKED` two days later and until they would have expired, then 401 (US2.11, US2.12, US2.27; FR-020, FR-022). Target: tests/security/test_device_revocation_list.py. Deps: T050. ~2h
+- [X] T287 [P] [US2] (RED) Write device audit tests: code issued, enrolled, renamed, revoked, and removed each write one household audit record with actor type, source IP, and the changed fields; status changes keep old and new values; device names appear only as `"[changed]"`; the raw database and WAL contain no pairing code, fingerprint, or token; the chain verifies with US1 and device records mixed; with no client IP, code request, rename, revoke, remove, and enrollment are 503 `CLIENT_ADDRESS_UNAVAILABLE` and nothing changes, including the code (US2.21 – US2.23; FR-022a). Includes the household hash versions (R-14, decided 2026-12-05): `hash_version` 1 for the rows from before 0003, 2 for every new entry with the actor fields hashed; a version-2 entry whose actor fields are altered, or relabelled as version 1, breaks verification, and version-1 entries still verify (written with the 0003 amendment: tests/integration/audit/test_household_audit_hash_version.py, tests/integration/platform/test_migration_0003.py). Target: tests/integration/audit/test_device_audit.py. Deps: T050. ~3h
+- [X] T288 [P] [US2] (RED) Write device list and purge tests: without a filter the list shows ACTIVE and REVOKED devices, REMOVED only with the filter; `purge_removed_devices` deletes REVOKED and REMOVED rows 90 days after the change once no data refers to them (US2.19; FR-021a). Target: tests/api/devices/test_device_list_and_purge.py. Deps: T051. ~1.5h Status 2026-12-05: done. The purge tests use a fake `DeviceReferenceChecker`; the real adapters are T236.
+- [X] T289 [US2] (GREEN) Implement the decisions to pass T283 – T288 and the T083 expiry bullet: the 3-code limit and the `OGK_CONSENT_TEXT_VERSION` setting, the consent copy, lifecycle guards, reuse → REVOKED, the fingerprint-mismatch path, the revocation-list lookup and credential retention, household audit writes for devices, the list default, and the purge rule. This overrides T095's rule for revoked credentials: they are no longer deleted 24 h after revocation but kept until `expires_at + 24 h` (revocation list, FR-022). Target: src/ogk/modules/devices/, src/ogk/modules/audit/, src/ogk/platform/config.py. Deps: T283 – T288, T093. ~6h Done 2026-12-05: the purge job is src/ogk/modules/devices/application/purge.py (registered as `purge_removed_devices`); the `DeviceReferenceChecker` port is declared and bound to no checkers until T236.
+- [ ] T290 [US8] Revoke the child's unused pairing codes (`enrollment_codes.revoked_at`) in the child-deletion transaction, RED first (FR-016a). Target: src/ogk/modules/devices/, tests/integration/privacy/test_child_deletion_codes.py. Deps: T267, T289. ~1h
+- [ ] T291 [US12] Revoke the parent's unused pairing codes when the account is disabled, RED first (FR-016a). Target: src/ogk/modules/identity/application/account_lifecycle.py, tests/api/identity/test_disable_enable.py. Deps: T226, T289. ~1h
+- [X] T292 [US2] Extend the acceptance journeys to US2.1 – US2.27, and quickstart Q3 and Q4 to expiry, reuse, the revocation list, and re-enrollment after removal. Target: tests/acceptance/test_q03_q04_enrollment_revocation.py, specs/001-backend-management-system/quickstart.md. Deps: T078, T289. ~2h Done 2026-12-05: 13 journeys. Access tokens are checked through the devices service until an agent route accepts them (US3), and the WebSocket close with 4403 (US2.18) is T122. Written after the implementation, so not RED first.
+- [X] T293 [P] [US2] Update PRIVACY.md (the consent record and its withdrawal by removal, device rows in household audit, 90-day retention of revoked and removed devices) and SECURITY.md (refresh reuse revokes the device; the revocation list). Target: PRIVACY.md, SECURITY.md. Deps: T289. ~1h
+- [X] T294 [US2] Update the tasks.md Requirement Traceability Matrix for FR-016a, FR-019 – FR-022, FR-021a, and FR-022a. Deps: T289. ~0.5h Done 2026-12-05; FR-074 also lists T297.
+- [X] T295 [US2] Make `OGK_CONSENT_TEXT_VERSION` a required, validated setting, RED first: a test that startup with the variable missing, or not matching `^v[0-9]+(\.[0-9]+)?$`, is refused with a clear message naming the variable (never its value) and exit status 78, so systemd does not restart it; confirm it fails first. Then add the setting and the check, and document it in `.env.example`, docs/deployment/vps.md step 5 (the settings generator writes it), and the "Updating to a new release" procedure: add the variable to `/etc/ogk/ogk.env` **before** switching `current` to a release that contains US2, or the restart is refused (FR-016a, US2.26). Target: src/ogk/platform/config.py, tests/unit/platform/test_config.py, .env.example, docs/deployment/vps.md. Deps: T289. ~1.5h Done 2026-12-05: the setting and its RED tests (tests/unit/platform/test_config.py, tests/integration/platform/test_serve_refusal.py) came with group (b), commit 6a1ac17; the generator in vps.md step 5 and item 3 of "Updating to a new release" now.
+- [X] T296 [US2] After T289, drop the `actor_type` DEFAULT `'PARENT'` on `household_audit_records` in a new migration (0003 keeps it so writers from before 0003 stay valid), RED first: a test that an insert without `actor_type` is rejected, confirmed failing at 0003; every writer then states its actor. The rebuild keeps rows, order, the hash chain, the constraints, and both triggers; downgrade restores the default (FR-022a, R-14). Target: migrations/versions/, src/ogk/modules/audit/infrastructure/models.py, tests/integration/audit/test_household_audit_actor_check.py, tests/integration/platform/test_schema_at_head.py. Deps: T289. ~2h Done 2026-12-05: migrations/versions/0004_audit_actor_required.py (rebuild without the `actor_type` default and, at the user's request, without `hash_version`'s default of 1: every writer states both; RED: a PARENT insert without `hash_version` is rejected); tests/integration/platform/test_migration_0004.py; the later planned revisions moved up by one (0005_policies ... 0008_commands_requests).
+- [X] T297 [US2] Add the `ogk audit verify` command, RED first: it checks every household's audit hash chain and prints counts only (households checked, records checked, breaks), never IDs, values, or addresses; exit status 0 when all chains verify, non-zero on any break or read error. Add it to docs/deployment/vps.md's post-update checks in "Updating to a new release" (FR-074, R-14). Target: src/ogk/modules/audit/, src/ogk/cli.py, tests/integration/audit/test_audit_verify_cli.py, docs/deployment/vps.md. Deps: T283. ~2h
+- [ ] T298 [US2] Deployment rehearsal before the US2 release goes to the VPS: copy the latest VPS backup to the workstation (the source file is only read, never changed), run `alembic upgrade` 0002 → 0003 on a copy, check row counts per table before and after and that every household chain verifies (T297), record counts only in docs/evidence/, then delete the copy and the downloaded backup. Deps: T289, T295, T297. ~1h
+- [ ] T299 [US2] Add nginx per-address rate limits for `/api/v1/device/tokens/refresh` and `/api/v1/device/enrollments` in deploy/vps/nginx-ogk.conf (a `limit_req_zone` on `$binary_remote_addr`, set above the app's own limits so these only catch floods), answering 429 in the app's error format through the existing `@ogk_proxy_rate_limited` location, like the password-hashing locations. Check with `nginx -t` and a scripted burst; done with the deployment group of the US2 release. Deps: T092, T298. ~1h
+
+## Phase 18: Convergence
+
+Added 2026-12-06 by `/speckit-converge` (User Story 2 only, HEAD 9af755b; finding F1, MEDIUM,
+cross-cutting). Scheduled as a separate change after the US2 deploy and before User Story 3. It
+does not affect US2's `done` status.
+
+- [ ] T300 Add Pydantic response models (`response_model`) to every router in all modules, matching contracts/openapi.yaml, so no route returns a bare `dict`; the contract tests must still pass, with the response schemas unchanged per Constitution IV (partial). Target: src/ogk/modules/*/presentation/. Deps: T298. ~6h

@@ -1,0 +1,6 @@
+# T087, T096, T097: simulated agent, RED (tests/agent_sim moved aside, 2026-12-05)
+E   ModuleNotFoundError: No module named 'tests.agent_sim'
+E   ModuleNotFoundError: No module named 'tests.agent_sim'
+ERROR tests/sim_agent/test_agent_foundation.py
+ERROR tests/sim_agent/test_enroll_and_refresh.py
+2 errors in 0.25s

@@ -2,8 +2,8 @@
 
 The expected outcome of each cell is derived from the structured ``x-authorization`` object of the
 operation in contracts/openapi.yaml (P-3), so the matrix grows by itself as stories register
-routes. A route whose principal kind has no credential factory here fails the test until one is
-added (devices: US2, child view: US10).
+routes. Each principal kind has a credential factory: sessions sign in; the device is enrolled
+for parent A's child, and the child-view token is issued through that device (US2).
 """
 
 from __future__ import annotations
@@ -46,6 +46,8 @@ EXAMPLE_BODIES: dict[str, dict[str, Any]] = {
     "updateMe": {"display_name": "Matrix"},
     "createChild": {"display_name": "Matrix", "age_band": "UNDER_6", "time_zone": "UTC"},
     "updateChild": {"version": 1},
+    "createEnrollmentCode": {"consent_acknowledged": True, "consent_text_version": "v1"},
+    "renameDevice": {"name": "Matrix", "version": 1},
 }
 
 
@@ -74,15 +76,14 @@ class World:
     child_id: str
     target_parent_id: str
     emails: dict[str, str]
+    bearers: dict[str, str]
 
     def credentials(self, principal: str) -> tuple[dict[str, str], dict[str, str]]:
         """Headers with and without the CSRF token, for a fresh credential of ``principal``."""
         if principal == "none":
             return {}, {}
         if principal in ("device", "child_view"):
-            # These route families do not exist yet; a random bearer must never pass a session
-            # route. Their positive cells need a real credential factory (see module docstring).
-            bearer = {"Authorization": f"Bearer {uuid.uuid4().hex}{uuid.uuid4().hex}"}
+            bearer = {"Authorization": f"Bearer {self.bearers[principal]}"}
             return bearer, bearer
         session = sign_in(self.app, self.emails[principal], PASSWORD)
         return session.headers(), session.headers(csrf=False)
@@ -96,6 +97,25 @@ def world(business_app: Any, bclient: TestClient) -> World:
     active_parent(business_app, bclient, admin, "b@example.com")
     session_a = sign_in(business_app, a.email, a.password)
     child_id = create_child(bclient, session_a).json()["id"]
+    code = bclient.post(
+        f"{API}/children/{child_id}/enrollment-codes",
+        json=EXAMPLE_BODIES["createEnrollmentCode"],
+        headers=session_a.headers(),
+    ).json()["code"]
+    enrolled = bclient.post(
+        f"{API}/device/enrollments",
+        json={
+            "pairing_code": code,
+            "device_fingerprint": "fp-authorization-matrix-01",
+            "device_name": "Matrix PC",
+            "agent_version": "1.0.0",
+            "os_version": "Windows 11",
+        },
+    ).json()
+    child_view = bclient.post(
+        f"{API}/device/child-view-tokens",
+        headers={"Authorization": f"Bearer {enrolled['access_token']}"},
+    ).json()["token"]
     target, _ = provision_parent(bclient, admin, "target@example.com")
     return World(
         app=business_app,
@@ -103,6 +123,7 @@ def world(business_app: Any, bclient: TestClient) -> World:
         child_id=child_id,
         target_parent_id=str(target),
         emails={"parent": a.email, "other_parent": "b@example.com", "admin": admin_account.email},
+        bearers={"device": enrolled["access_token"], "child_view": child_view},
     )
 
 
@@ -136,9 +157,10 @@ def concrete(path: str, world: World) -> tuple[str, bool]:
 
 def code_of(response: Any) -> str | None:
     try:
-        return response.json().get("error", {}).get("code")
+        body = response.json()
     except ValueError:
         return None
+    return body.get("error", {}).get("code") if isinstance(body, dict) else None
 
 
 Check = Callable[[Any], str | None]
@@ -202,10 +224,6 @@ def test_every_cell_of_the_authorization_matrix(world: World) -> None:
         for principal in PRINCIPALS:
             path, owned = concrete(template, world)
             outcome = expected(principal, auth, names_resource=owned)
-            kind = principal if principal in ("device", "child_view") else "session"
-            if outcome == "allowed" and auth["access"] != "public" and kind != "session":
-                failures.append(f"{method} {template}: no credential factory for {kind}")
-                continue
             headers, _ = world.credentials(principal)
             r = world.client.request(method, f"{API}{path}", json=body, headers=headers)
             problem = check(outcome, owned and principal == "parent")(r)
@@ -223,7 +241,9 @@ def test_every_csrf_protected_operation_refuses_a_missing_token(world: World) ->
         operation = operations[(method, template)]
         auth = operation["x-authorization"]
         if not auth["csrf"]:
-            assert method == "GET" or auth["access"] == "public", (method, template)
+            # Without CSRF: reads, public routes, and bearer-only routes (no cookie to forge).
+            bearer_only = "session" not in auth["principals"]
+            assert method == "GET" or auth["access"] == "public" or bearer_only, (method, template)
             continue
         for principal in ("parent", "admin"):
             if expected(principal, auth) != "allowed":
@@ -244,4 +264,13 @@ def test_the_operations_marked_public_are_the_documented_ones(business_app: Any)
         for route in registered_routes(business_app)
         if operations[route]["x-authorization"]["access"] == "public"
     )
-    assert public == [("GET", "/health/live"), ("GET", "/health/ready"), ("POST", "/auth/login")]
+    # Adding a public route is deliberate. /device/enrollments: the agent has no credential yet;
+    # it presents a pairing code and is rate limited per address (US2.8). /device/tokens/refresh:
+    # the refresh token is the credential, bound to the device and its fingerprint (R-10).
+    assert public == [
+        ("GET", "/health/live"),
+        ("GET", "/health/ready"),
+        ("POST", "/auth/login"),
+        ("POST", "/device/enrollments"),
+        ("POST", "/device/tokens/refresh"),
+    ]
