@@ -103,3 +103,12 @@ After the smoke test (server, as ogk; counts only)
 Result: US2 release e7794b292d12 is running on the VPS with database revision 0004.
 Downtime 6.27 s. No rollback was needed; the pre-update backup ogk-20261206T093254Z.sqlite3
 is kept.
+
+Step 12 (end password-free sudo), 2026-12-06
+  /etc/sudoers.d/90-ogk-setup held only the ogkadmin NOPASSWD rule; removed.
+  sudo -k; sudo -n true -> "sudo: a password is required"; sudo -l -n -> the same. ogk active.
+  visudo -c could not run afterwards without the password (vps.md step 12 ran them as separate
+  sudo commands); the operator ran it with the password: every remaining file parsed OK,
+  90-ogk-setup gone, and sudo asked for and accepted the password.
+  vps.md step 12 now removes the file and runs visudo -c in one `sudo sh -c` while the rule
+  still applies.

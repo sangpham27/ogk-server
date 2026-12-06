@@ -528,11 +528,15 @@ household and its device records, with 0 breaks.
 Done last, after step 11:
 
 ```sh
-sudo rm /etc/sudoers.d/90-ogk-setup
-sudo visudo -c                     # every remaining file: parsed OK
-sudo -k                            # forget the cached sudo login
+# One root shell while the password-free rule still applies: once the file is gone,
+# a separate `sudo visudo -c` would itself ask for the password.
+sudo sh -c 'rm /etc/sudoers.d/90-ogk-setup && visudo -c'   # every remaining file: parsed OK
+sudo -k                            # forget any cached sudo login
 sudo -n true                       # expect: "sudo: a password is required"
 ```
+
+If `visudo -c` reports an error, fix it from the still-open session or the provider's console
+before logging out.
 
 Keep the SSH session open until a fresh login confirms that `sudo` asks for the password and
 accepts it. That way a mistake can't lock the operator out.
