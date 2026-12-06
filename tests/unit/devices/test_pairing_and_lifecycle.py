@@ -13,6 +13,7 @@ import random
 import uuid
 
 import pytest
+
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
 from ogk.modules.devices.domain.pairing import (
     ALPHABET,
@@ -21,7 +22,6 @@ from ogk.modules.devices.domain.pairing import (
     PairingCode,
     PairingCodeInvalid,
 )
-
 from ogk.shared.domain.errors import Conflict, NotFound
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("FR-016", "FR-017", "FR-018", "FR-021")]

@@ -11,6 +11,7 @@ import datetime as dt
 import uuid
 
 import pytest
+
 from ogk.modules.devices.domain.credentials import (
     ACCESS_TTL,
     REFRESH_TTL,
@@ -19,7 +20,6 @@ from ogk.modules.devices.domain.credentials import (
 )
 from ogk.modules.devices.domain.device import Device
 from ogk.modules.devices.domain.fingerprint import Fingerprint
-
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
 from ogk.modules.devices.domain.pairing import EnrollmentCode
 from ogk.shared.domain.errors import Conflict, InvalidValue, NotFound
