@@ -1413,3 +1413,11 @@ deployed and never edited.
 - [X] T297 [US2] Add the `ogk audit verify` command, RED first: it checks every household's audit hash chain and prints counts only (households checked, records checked, breaks), never IDs, values, or addresses; exit status 0 when all chains verify, non-zero on any break or read error. Add it to docs/deployment/vps.md's post-update checks in "Updating to a new release" (FR-074, R-14). Target: src/ogk/modules/audit/, src/ogk/cli.py, tests/integration/audit/test_audit_verify_cli.py, docs/deployment/vps.md. Deps: T283. ~2h
 - [ ] T298 [US2] Deployment rehearsal before the US2 release goes to the VPS: copy the latest VPS backup to the workstation (the source file is only read, never changed), run `alembic upgrade` 0002 → 0003 on a copy, check row counts per table before and after and that every household chain verifies (T297), record counts only in docs/evidence/, then delete the copy and the downloaded backup. Deps: T289, T295, T297. ~1h
 - [ ] T299 [US2] Add nginx per-address rate limits for `/api/v1/device/tokens/refresh` and `/api/v1/device/enrollments` in deploy/vps/nginx-ogk.conf (a `limit_req_zone` on `$binary_remote_addr`, set above the app's own limits so these only catch floods), answering 429 in the app's error format through the existing `@ogk_proxy_rate_limited` location, like the password-hashing locations. Check with `nginx -t` and a scripted burst; done with the deployment group of the US2 release. Deps: T092, T298. ~1h
+
+## Phase 18: Convergence
+
+Added 2026-12-06 by `/speckit-converge` (User Story 2 only, HEAD 9af755b; finding F1, MEDIUM,
+cross-cutting). Scheduled as a separate change after the US2 deploy and before User Story 3. It
+does not affect US2's `done` status.
+
+- [ ] T300 Add Pydantic response models (`response_model`) to every router in all modules, matching contracts/openapi.yaml, so no route returns a bare `dict`; the contract tests must still pass, with the response schemas unchanged per Constitution IV (partial). Target: src/ogk/modules/*/presentation/. Deps: T298. ~6h
