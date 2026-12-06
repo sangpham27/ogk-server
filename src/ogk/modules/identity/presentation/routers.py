@@ -8,13 +8,21 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ogk.modules.identity.application.services import IdentityServices
 from ogk.modules.identity.domain.model import User
+from ogk.modules.identity.presentation.responses import (
+    ParentAccount,
+    ParentAccountPage,
+    ParentProfile,
+    ParentProvisioned,
+    SessionInfo,
+    TemporaryPassword,
+)
 from ogk.platform.web.auth_guards import SESSION_COOKIE, SessionPrincipal, require_session
 from ogk.platform.web.pagination import DEFAULT_LIMIT, Cursor, CursorCodec, InvalidCursor, Limit
 from ogk.platform.web.request_context import RequestContext, get_request_context
@@ -56,38 +64,42 @@ class ParentProvisionRequest(Strict):
 
 def _session_info(
     user_id: uuid.UUID, role: str, csrf: str, expires: dt.datetime, must_change: bool
-) -> dict[str, Any]:
-    return {
-        "user_id": str(user_id),
-        "role": role,
-        "csrf_token": csrf,
-        "expires_at": api_timestamp(expires),
-        "must_change_password": must_change,
-    }
+) -> SessionInfo:
+    return SessionInfo.model_validate(
+        {
+            "user_id": user_id,
+            "role": role,
+            "csrf_token": csrf,
+            "expires_at": api_timestamp(expires),
+            "must_change_password": must_change,
+        }
+    )
 
 
-def _profile(user: User) -> dict[str, Any]:
-    return {"id": str(user.id), "email": user.email.value, "display_name": user.display_name}
+def _profile(user: User) -> ParentProfile:
+    return ParentProfile(id=user.id, email=user.email.value, display_name=user.display_name)
 
 
-def _account(user: User) -> dict[str, Any]:
+def _account(user: User) -> ParentAccount:
     """Account metadata only; never household data (contract ``ParentAccount``)."""
-    return {
-        "id": str(user.id),
-        "email": user.email.value,
-        "display_name": user.display_name,
-        "status": user.status.value,
-        "must_change_password": user.must_change_password,
-        "locked_until": optional_timestamp(user.locked_until),
-        "created_at": api_timestamp(user.created_at),
-    }
+    return ParentAccount.model_validate(
+        {
+            "id": user.id,
+            "email": user.email.value,
+            "display_name": user.display_name,
+            "status": user.status.value,
+            "must_change_password": user.must_change_password,
+            "locked_until": optional_timestamp(user.locked_until),
+            "created_at": api_timestamp(user.created_at),
+        }
+    )
 
 
 def build_auth_router(services: IdentityServices) -> APIRouter:
     router = APIRouter(tags=["auth"])
 
     @router.post("/auth/login")
-    def login(body: LoginRequest, response: Response, context: Context) -> dict[str, Any]:
+    def login(body: LoginRequest, response: Response, context: Context) -> SessionInfo:
         result = services.login.execute(
             email=body.email, password=body.password, source_ip=context.client_ip
         )
@@ -118,7 +130,7 @@ def build_auth_router(services: IdentityServices) -> APIRouter:
         return response
 
     @router.get("/auth/session")
-    def get_session(principal: AnySession) -> dict[str, Any]:
+    def get_session(principal: AnySession) -> SessionInfo:
         view = services.get_session.execute(session_id=principal.session_id)
         return _session_info(
             view.user_id,
@@ -142,13 +154,11 @@ def build_auth_router(services: IdentityServices) -> APIRouter:
         return Response(status_code=204)
 
     @router.get("/parents/me", tags=["parents"])
-    def get_me(principal: ParentSession) -> dict[str, Any]:
+    def get_me(principal: ParentSession) -> ParentProfile:
         return _profile(services.get_profile.execute(user_id=principal.user_id))
 
     @router.patch("/parents/me", tags=["parents"])
-    def update_me(
-        body: ProfileUpdate, principal: ParentSession, context: Context
-    ) -> dict[str, Any]:
+    def update_me(body: ProfileUpdate, principal: ParentSession, context: Context) -> ParentProfile:
         user = services.update_profile.execute(
             context.audit_context(principal.user_id, "PARENT"),
             user_id=principal.user_id,
@@ -165,22 +175,24 @@ def build_admin_router(services: IdentityServices, cursors: CursorCodec) -> APIR
     @router.post("/parents", status_code=201)
     def create_parent(
         body: ParentProvisionRequest, principal: AdminSession, context: Context
-    ) -> dict[str, Any]:
+    ) -> ParentProvisioned:
         # Idempotency-Key is deliberately ignored here (R-31).
         audit = context.audit_context(principal.user_id, "ADMIN")
         provisioned = services.provision_parent.execute(
             audit, email=body.email, display_name=body.display_name
         )
-        return {
-            **_account(provisioned.account),
-            "temporary_password": provisioned.temporary_password,
-            "temporary_password_expires_at": api_timestamp(provisioned.expires_at),
-        }
+        return ParentProvisioned.model_validate(
+            {
+                **_account(provisioned.account).model_dump(),
+                "temporary_password": provisioned.temporary_password,
+                "temporary_password_expires_at": api_timestamp(provisioned.expires_at),
+            }
+        )
 
     @router.get("/parents")
     def list_parents(
         _admin: AdminSession, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None
-    ) -> dict[str, Any]:
+    ) -> ParentAccountPage:
         after = _decode_position(cursors, cursor)
         users, more = services.list_parents.execute(after=after, limit=limit)
         next_cursor = (
@@ -188,18 +200,20 @@ def build_admin_router(services: IdentityServices, cursors: CursorCodec) -> APIR
             if more and users
             else None
         )
-        return {"items": [_account(u) for u in users], "next_cursor": next_cursor}
+        return ParentAccountPage.model_validate(
+            {"items": [_account(u) for u in users], "next_cursor": next_cursor}
+        )
 
     @router.post("/parents/{parent_id}/temporary-password")
     def reset_temporary_password(
         parent_id: uuid.UUID, principal: AdminSession, context: Context
-    ) -> dict[str, Any]:
+    ) -> TemporaryPassword:
         audit = context.audit_context(principal.user_id, "ADMIN")
         issued = services.reset_temporary_password.execute(audit, parent_id=parent_id)
-        return {
-            "temporary_password": issued.temporary_password,
-            "expires_at": api_timestamp(issued.expires_at),
-        }
+        return TemporaryPassword(
+            temporary_password=issued.temporary_password,
+            expires_at=api_timestamp(issued.expires_at),
+        )
 
     return router
 

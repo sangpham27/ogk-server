@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ogk.modules.households.application.services import HouseholdsServices
-from ogk.modules.households.domain.child import AgeBand, Child, ChildChanges
+from ogk.modules.households.domain import child as domain
+from ogk.modules.households.domain.child import AgeBand, ChildChanges
+from ogk.modules.households.presentation.responses import Child, ChildPage
 from ogk.platform.web.auth_guards import SessionPrincipal, require_session
 from ogk.platform.web.idempotency import (
     HEADER,
@@ -47,15 +49,15 @@ class ChildUpdate(BaseModel):
     version: int = Field(ge=1)
 
 
-def child_view(child: Child) -> dict[str, Any]:
-    return {
-        "id": str(child.id),
-        "display_name": child.display_name,
-        "age_band": child.age_band.value,
-        "time_zone": child.time_zone.name,
-        "version": child.version,
-        "created_at": api_timestamp(child.created_at),
-    }
+def child_view(child: domain.Child) -> Child:
+    return Child(
+        id=child.id,
+        display_name=child.display_name,
+        age_band=child.age_band,
+        time_zone=child.time_zone.name,
+        version=child.version,
+        created_at=api_timestamp(child.created_at),
+    )
 
 
 def build_children_router(services: HouseholdsServices, cursors: CursorCodec) -> APIRouter:
@@ -64,7 +66,7 @@ def build_children_router(services: HouseholdsServices, cursors: CursorCodec) ->
     @router.get("")
     def list_children(
         principal: ParentSession, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None
-    ) -> dict[str, Any]:
+    ) -> ChildPage:
         scope = ParentScope(principal.user_id)
         children, more = services.list_children.execute(
             scope, after=_decode(cursors, cursor), limit=limit
@@ -75,7 +77,9 @@ def build_children_router(services: HouseholdsServices, cursors: CursorCodec) ->
             if more and last
             else None
         )
-        return {"items": [child_view(c) for c in children], "next_cursor": next_cursor}
+        return ChildPage.model_validate(
+            {"items": [child_view(c) for c in children], "next_cursor": next_cursor}
+        )
 
     @router.post("", status_code=201)
     def create_child(
@@ -84,7 +88,7 @@ def build_children_router(services: HouseholdsServices, cursors: CursorCodec) ->
         response: Response,
         context: Context,
         idempotency_key: Annotated[str | None, Header(alias=HEADER)] = None,
-    ) -> dict[str, Any]:
+    ) -> Child:
         key = parse_key(idempotency_key)
         digest = request_hash(body.model_dump(mode="json"))
         created = services.create_child.execute(
@@ -103,13 +107,13 @@ def build_children_router(services: HouseholdsServices, cursors: CursorCodec) ->
         return child_view(created.child)
 
     @router.get("/{child_id}")
-    def get_child(child_id: uuid.UUID, principal: ParentSession) -> dict[str, Any]:
+    def get_child(child_id: uuid.UUID, principal: ParentSession) -> Child:
         return child_view(services.get_child.execute(ParentScope(principal.user_id), child_id))
 
     @router.patch("/{child_id}")
     def update_child(
         child_id: uuid.UUID, body: ChildUpdate, principal: ParentSession, context: Context
-    ) -> dict[str, Any]:
+    ) -> Child:
         changes = ChildChanges(
             display_name=body.display_name,
             age_band=None if body.age_band is None else body.age_band.value,

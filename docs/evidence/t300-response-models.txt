@@ -1,0 +1,61 @@
+T300: Pydantic response models on every router (Constitution IV)
+Date: 2026-12-06. Branch chore/t300-response-models from main f36502f. Python 3.12,
+FastAPI 0.165.0, Pydantic 2.14.4.
+
+Scope
+  25 routes under /api/v1: 22 answer JSON and now declare a response model named like their
+  contracts/openapi.yaml schema; 3 answer 204 with no body and declare none
+  (POST /auth/logout, POST /auth/password, DELETE /devices/{device_id}).
+  Models: identity SessionInfo, ParentProfile, ParentAccount, ParentProvisioned,
+  ParentAccountPage, TemporaryPassword; households Child, ChildPage; devices EnrollmentCode,
+  TokenPair, EnrollmentResult, Device (with DeviceConsent, DeviceConnectivity), ChildViewToken,
+  ChildViewProfile; platform HealthStatus (/health/live, /health/ready incl. its 503).
+  contracts/openapi.yaml and the Contract Pack are unchanged (git diff against main: none).
+  Timestamps stay strings from api_timestamp, so the wire format is unchanged.
+
+Contract fields not produced yet (left out of the models, listed in the test with their story)
+  Child.device_count                              no story assigned yet (open note in tasks.md)
+  Device.connectivity.latest_effective_revision   User Story 3 (policy publishing, effective_revision)
+  Declaring them now would emit null, which those contract types do not allow.
+
+RED: tests/api/test_response_models.py against the routers on main (src/ stashed)
+  FAILED test_every_json_route_declares_the_contract_response_model
+         (22 routes: "no response model")
+  FAILED test_a_field_outside_the_contract_never_reaches_the_client[child]
+  FAILED ...[child-page]
+  FAILED ...[parent-profile]
+  FAILED ...[session-info]
+  FAILED ...[parent-account-page]
+  FAILED ...[device]
+  FAILED ...[device-list]
+  FAILED ...[token-pair]
+         (each body builder returned one extra field, and it reached the client)
+  FAILED test_a_body_missing_a_contract_field_is_a_500_that_echoes_nothing
+         (without a model the incomplete body was served as 200)
+  10 failed
+
+GREEN: the same file with the models
+  10 passed
+  - the structure test compares each model with its schema: every required field present,
+    nothing outside the contract, nested objects (Device.consent, Device.connectivity, page
+    items, allOf in ParentProvisioned and EnrollmentResult) checked the same way
+  - the injected field is dropped from every answer
+  - a body missing "version" answers 500 INTERNAL in the ErrorResponse format; the child id
+    is not echoed, and the log line carries the exception type only
+
+Gates (scripts/check_gates.py, ruff with --no-cache)
+  ruff check: all checks passed; ruff format: clean
+  mypy: no issues in 167 source files
+  import contracts: 15 kept, 0 broken
+  red markers: none
+  tests: 1260 passed (1250 before + 10 new)
+  traceability (milestone): OK
+  tests/api, tests/contract_pack, tests/security with -W error and random order:
+    seed 1: 284 passed; seed 2: 284 passed; seed 3: 284 passed
+  rerun after the review edits (US3 note, open note, T301): all gates passed, 1260 passed
+
+Noted, not changed (outside T300)
+  An unhandled 500 is answered outside the request-id middleware: its body has request_id but
+  the response has no X-Request-ID header. This was already so (test_web_primitives checks the
+  body only); the new 500 test checks the body the same way.
+  Recorded as backlog task T301 (tasks.md, Phase 19).
