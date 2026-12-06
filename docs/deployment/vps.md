@@ -491,6 +491,38 @@ systemctl show ogk -p MemoryPeak
 
 Record both at the end of `docs/evidence/vps-us1.txt`, with the release commit.
 
+### User Story 2 smoke test
+
+`scripts/vps_smoke_us2.py` runs after every update to a release with User Story 2 (item 6 of
+"Updating to a new release"), from the repository root. It drives the simulated agent in
+`tests/agent_sim`, so it needs the development environment, not only the standard library.
+- The host and the admin e-mail are arguments; nothing is hard-coded. The operator types the
+  admin password at its prompt; it is never echoed or stored.
+- It creates one parent `smoke-us2-<run>@example.test` with one child, and nothing else.
+- Every request goes over **one kept-alive connection**, and the run fails if it had to
+  reconnect (see above).
+- It prints PASS/FAIL lines without tokens, passwords, codes, ids, e-mail addresses or the host,
+  and appends them to `--evidence`. The agent's state lives in a temporary folder deleted at the
+  end.
+
+```sh
+PYTHONPATH=. python scripts/vps_smoke_us2.py --base https://<host> \
+  --admin-email <admin-email> --evidence docs/evidence/vps-us2.txt
+```
+
+It checks, in order:
+1. US1 sign-in still works: the existing administrator, then the new parent after changing the
+   temporary password.
+2. A pairing code with another consent text version is 422; with `v1` it is 201.
+3. The simulated agent enrolls; the used code is 400 `PAIRING_CODE_INVALID`.
+4. Refresh rotates the tokens, also after a lost response retried with the same
+   `Idempotency-Key`; a child-view token works on `GET /child-view/me`.
+5. The parent revokes the device. The agent's next call is 403 `DEVICE_REVOKED` and it wipes its
+   state, and the old refresh token is 403 `DEVICE_REVOKED`. The parent then removes the device.
+
+Afterwards, run `ogk audit verify` again (item 6): the chain now includes the new parent's
+household and its device records, with 0 breaks.
+
 ## Step 12 — end password-free sudo
 
 Done last, after step 11:
@@ -536,7 +568,8 @@ accepts it. That way a mistake can't lock the operator out.
    ```
 
    On any break, or "could not be read", stop and investigate before parents use the release;
-   if the update caused it, roll back as below.
+   if the update caused it, roll back as below. Then run the User Story 2 smoke test
+   (step 11, `scripts/vps_smoke_us2.py`) and `ogk audit verify` once more.
 
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
