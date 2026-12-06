@@ -35,12 +35,15 @@ uv run ogk audit verify                    # every household audit chain; prints
 ## Testing and quality gates
 
 ```bash
-uv run ruff check . && uv run ruff format --check .
-uv run mypy
-uv run lint-imports
-uv run pytest -m "not perf and not e2e_agent"        # random order (pytest-randomly)
-uv run python scripts/check_traceability.py --mode milestone
+uv run python scripts/check_gates.py            # CI's quality gates, in CI's order
+uv run python scripts/check_gates.py --quick    # without the test suite and traceability
 ```
+
+The script runs ruff with `--no-cache`, mypy, `lint-imports`, a red-marker check, the tests
+(`-m "not perf and not e2e_agent"`, random order, writing the traceability report) and the
+milestone traceability check, and stops at the first failure. Run ruff by hand with `--no-cache`
+too: a stale `.ruff_cache` can report "All checks passed!" for an import-order error that CI's
+fresh run catches. CI also runs the migrations up/down/up and a dependency audit.
 
 - **Test-first workflow**: tests are written first and tagged `@pytest.mark.red(story="USn")`. CI runs
   them as strict expected failures: an unexpected pass fails the build. A finished story has no
