@@ -508,6 +508,8 @@ audit record, pushed over WebSocket, and reconciled through heartbeats.
 - [ ] T126 [US3] Implement the shared performance measurement harness (repeated trials, wall-clock timing, percentiles, and a JSON report artifact), reused by every perf test (U2). Target: tests/perf/harness.py. Deps: T124. ~3h
 - [ ] T127 [US3] Write the propagation measurement with the simulated agent: 20 trials, values written to a report artifact, asserting the 60 s target (SC-003, simulated **only**; the real-agent validation is T255). Target: tests/perf/test_policy_propagation.py. Deps: T126. ~1h
 
+**Note (from T300, 2026-12-06)**: add `latest_effective_revision` to the `Device` response model (src/ogk/modules/devices/presentation/responses.py, `DeviceConnectivity`) and remove it from the known-exception list (`NOT_YET_PRODUCED` in tests/api/test_response_models.py).
+
 **Checkpoint (M2, MVP)**: US1 – US3 are independently green. A signed policy reaches the
 simulated agent.
 
@@ -1420,4 +1422,12 @@ Added 2026-12-06 by `/speckit-converge` (User Story 2 only, HEAD 9af755b; findin
 cross-cutting). Scheduled as a separate change after the US2 deploy and before User Story 3. It
 does not affect US2's `done` status.
 
-- [ ] T300 Add Pydantic response models (`response_model`) to every router in all modules, matching contracts/openapi.yaml, so no route returns a bare `dict`; the contract tests must still pass, with the response schemas unchanged per Constitution IV (partial). Target: src/ogk/modules/*/presentation/. Deps: T298. ~6h
+- [X] T300 Add Pydantic response models (`response_model`) to every router in all modules, matching contracts/openapi.yaml, so no route returns a bare `dict`; the contract tests must still pass, with the response schemas unchanged per Constitution IV (partial). Target: src/ogk/modules/*/presentation/. Deps: T298. ~6h Done 2026-12-06: every JSON route declares a response model named like its openapi.yaml schema (`presentation/responses.py` per module, `platform/web/responses.py` for `HealthStatus`); undeclared fields are dropped and a body missing a required field is 500 `INTERNAL`; openapi.yaml unchanged; `Device.connectivity.latest_effective_revision` is added with User Story 3 and `Child.device_count` has no story yet (open note below) (tests/api/test_response_models.py; docs/evidence/t300-response-models.txt).
+
+**Open note (T300, 2026-12-06)**: `Child.device_count` is in contracts/openapi.yaml but no story produces it and none is assigned. It stays out of the `Child` response model and in the known-exception list (`NOT_YET_PRODUCED` in tests/api/test_response_models.py) until a story takes it.
+
+## Phase 19: Backlog
+
+Added 2026-12-06 during the T300 review. Pre-existing behaviour, not a T300 regression.
+
+- [ ] T301 Catch-all 500 handler sets the `X-Request-ID` header matching `request_id` in the body; the test asserts header == body value. Today an unhandled error is answered outside the request-id middleware, so the body carries `request_id` but the response has no header (docs/evidence/t300-response-models.txt). Target: src/ogk/platform/web/errors.py, tests/unit/platform/test_web_primitives.py. Deps: none. ~2h

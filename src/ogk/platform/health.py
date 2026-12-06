@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, text
 
 from ogk.platform.db.migrate import find_migrations_dir, required_revision
+from ogk.platform.web.responses import HealthStatus
 
 log = logging.getLogger("ogk.health")
 
@@ -39,12 +40,15 @@ def database_ready(engine: Engine, required: str | None = None) -> bool:
 
 
 @router.get("/live", summary="Liveness probe")
-def live() -> dict[str, str]:
-    return {"status": "ok"}
+def live() -> HealthStatus:
+    return HealthStatus(status="ok")
 
 
 @router.get(
-    "/ready", summary="Readiness probe (database reachable, migrations at head, keys loaded)"
+    "/ready",
+    summary="Readiness probe (database reachable, migrations at head, keys loaded)",
+    response_model=HealthStatus,
+    responses={503: {"model": HealthStatus, "description": "Not ready"}},
 )
 def ready(request: Request) -> JSONResponse:
     container = getattr(request.app.state, "container", None)

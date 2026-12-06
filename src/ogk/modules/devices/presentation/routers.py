@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import base64
 import uuid
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
@@ -25,8 +25,16 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from ogk.modules.devices.application.child_view import ChildViewIdentity
 from ogk.modules.devices.application.manage_devices import DeviceDetails
 from ogk.modules.devices.application.services import DevicesServices
-from ogk.modules.devices.application.tokens import TokenPair
+from ogk.modules.devices.application.tokens import TokenPair as IssuedTokens
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
+from ogk.modules.devices.presentation.responses import (
+    ChildViewProfile,
+    ChildViewToken,
+    Device,
+    EnrollmentCode,
+    EnrollmentResult,
+    TokenPair,
+)
 from ogk.platform.web.auth_guards import (
     ChildViewPrincipal,
     DevicePrincipal,
@@ -43,7 +51,7 @@ from ogk.shared.domain.value_objects import ParentScope
 ParentSession = Annotated[SessionPrincipal, Depends(require_session("PARENT"))]
 Context = Annotated[RequestContext, Depends(get_request_context)]
 DeviceToken = Annotated[DevicePrincipal, Depends(require_device)]
-ChildViewToken = Annotated[ChildViewPrincipal, Depends(require_child_view)]
+ChildViewBearer = Annotated[ChildViewPrincipal, Depends(require_child_view)]
 
 
 HEARTBEAT_INTERVAL_SEC = 60
@@ -65,14 +73,14 @@ class RefreshRequest(BaseModel):
     device_fingerprint: str = Field(min_length=16, max_length=128)
 
 
-def token_pair(tokens: TokenPair) -> dict[str, Any]:
-    return {
-        "access_token": tokens.access_token,
-        "access_expires_at": api_timestamp(tokens.access_expires_at),
-        "refresh_token": tokens.refresh_token,
-        "refresh_expires_at": api_timestamp(tokens.refresh_expires_at),
-        "server_time": api_timestamp(tokens.server_time),
-    }
+def token_pair(tokens: IssuedTokens) -> TokenPair:
+    return TokenPair(
+        access_token=tokens.access_token,
+        access_expires_at=api_timestamp(tokens.access_expires_at),
+        refresh_token=tokens.refresh_token,
+        refresh_expires_at=api_timestamp(tokens.refresh_expires_at),
+        server_time=api_timestamp(tokens.server_time),
+    )
 
 
 class EnrollmentCodeRequest(BaseModel):
@@ -100,21 +108,21 @@ def build_enrollment_router(
         body: EnrollmentCodeRequest,
         principal: ParentSession,
         context: Context,
-    ) -> dict[str, Any]:
+    ) -> EnrollmentCode:
         issued = services.issue_code.execute(
             ParentScope(principal.user_id),
             context.audit_context(principal.user_id, "PARENT"),
             child_id,
             consent_text_version=body.consent_text_version,
         )
-        return {
-            "code": issued.code.display,
-            "expires_at": api_timestamp(issued.record.expires_at),
-            "child_id": str(issued.record.child_id),
-        }
+        return EnrollmentCode(
+            code=issued.code.display,
+            expires_at=api_timestamp(issued.record.expires_at),
+            child_id=issued.record.child_id,
+        )
 
     @router.post("/device/enrollments", status_code=201, tags=["device"])
-    def enroll_device(body: EnrollmentRequest, context: Context) -> dict[str, Any]:
+    def enroll_device(body: EnrollmentRequest, context: Context) -> EnrollmentResult:
         enrolled = services.enroll.execute(
             pairing_code=body.pairing_code,
             fingerprint=body.device_fingerprint,
@@ -123,25 +131,25 @@ def build_enrollment_router(
             os_version=body.os_version,
             source_ip=context.client_ip,
         )
-        return {
-            "device_id": str(enrolled.device.id),
-            "child_id": str(enrolled.device.child_id),
-            "access_token": enrolled.access_token,
-            "access_expires_at": api_timestamp(enrolled.access_expires_at),
-            "refresh_token": enrolled.refresh_token,
-            "refresh_expires_at": api_timestamp(enrolled.refresh_expires_at),
-            "server_time": api_timestamp(enrolled.server_time),
-            "policy_signing_public_key": public_key,
-            "signing_key_id": signing_key_id,
-            "heartbeat_interval_sec": HEARTBEAT_INTERVAL_SEC,
-        }
+        return EnrollmentResult(
+            device_id=enrolled.device.id,
+            child_id=enrolled.device.child_id,
+            access_token=enrolled.access_token,
+            access_expires_at=api_timestamp(enrolled.access_expires_at),
+            refresh_token=enrolled.refresh_token,
+            refresh_expires_at=api_timestamp(enrolled.refresh_expires_at),
+            server_time=api_timestamp(enrolled.server_time),
+            policy_signing_public_key=public_key,
+            signing_key_id=signing_key_id,
+            heartbeat_interval_sec=HEARTBEAT_INTERVAL_SEC,
+        )
 
     @router.post("/device/tokens/refresh", tags=["device"])
     def refresh_device_tokens(
         body: RefreshRequest,
         context: Context,
         idempotency_key: Annotated[str | None, Header(alias=HEADER)] = None,
-    ) -> dict[str, Any]:
+    ) -> TokenPair:
         tokens = services.refresh.execute(
             device_id=body.device_id,
             refresh_token=body.refresh_token,
@@ -160,10 +168,10 @@ class RenameRequest(BaseModel):
     version: int = Field(ge=1)
 
 
-def device_body(found: DeviceDetails) -> dict[str, Any]:
+def device_body(found: DeviceDetails) -> Device:
     device = found.view.device
     view = found.view
-    return {
+    body = {
         "id": str(device.id),
         "child_id": str(device.child_id),
         "name": device.name,
@@ -188,6 +196,7 @@ def device_body(found: DeviceDetails) -> dict[str, Any]:
             "remaining_today_sec": None,
         },
     }
+    return Device.model_validate(body)
 
 
 def build_device_router(services: DevicesServices) -> APIRouter:
@@ -198,7 +207,7 @@ def build_device_router(services: DevicesServices) -> APIRouter:
         child_id: uuid.UUID,
         principal: ParentSession,
         status: Annotated[Literal["ACTIVE", "REVOKED", "REMOVED"] | None, Query()] = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[Device]:
         found = services.queries.list_for_child(
             ParentScope(principal.user_id),
             child_id,
@@ -207,13 +216,13 @@ def build_device_router(services: DevicesServices) -> APIRouter:
         return [device_body(d) for d in found]
 
     @router.get("/devices/{device_id}")
-    def get_device(device_id: uuid.UUID, principal: ParentSession) -> dict[str, Any]:
+    def get_device(device_id: uuid.UUID, principal: ParentSession) -> Device:
         return device_body(services.queries.get(ParentScope(principal.user_id), device_id))
 
     @router.patch("/devices/{device_id}")
     def rename_device(
         device_id: uuid.UUID, body: RenameRequest, principal: ParentSession, context: Context
-    ) -> dict[str, Any]:
+    ) -> Device:
         renamed = services.rename.execute(
             ParentScope(principal.user_id),
             context.audit_context(principal.user_id, "PARENT"),
@@ -224,9 +233,7 @@ def build_device_router(services: DevicesServices) -> APIRouter:
         return device_body(renamed)
 
     @router.post("/devices/{device_id}/revoke")
-    def revoke_device(
-        device_id: uuid.UUID, principal: ParentSession, context: Context
-    ) -> dict[str, Any]:
+    def revoke_device(device_id: uuid.UUID, principal: ParentSession, context: Context) -> Device:
         revoked = services.revoke.execute(
             ParentScope(principal.user_id),
             context.audit_context(principal.user_id, "PARENT"),
@@ -244,12 +251,12 @@ def build_device_router(services: DevicesServices) -> APIRouter:
         return Response(status_code=204)
 
     @router.post("/device/child-view-tokens", status_code=201, tags=["device", "child-view"])
-    def issue_child_view_token(principal: DeviceToken) -> dict[str, Any]:
+    def issue_child_view_token(principal: DeviceToken) -> ChildViewToken:
         issued = services.issue_child_view.execute(principal.device_id)
-        return {"token": issued.token, "expires_at": api_timestamp(issued.expires_at)}
+        return ChildViewToken(token=issued.token, expires_at=api_timestamp(issued.expires_at))
 
     @router.get("/child-view/me", tags=["child-view"])
-    def child_view_me(principal: ChildViewToken) -> dict[str, Any]:
+    def child_view_me(principal: ChildViewBearer) -> ChildViewProfile:
         found = services.child_view.me(
             ChildViewIdentity(
                 child_id=principal.child_id,
@@ -257,12 +264,12 @@ def build_device_router(services: DevicesServices) -> APIRouter:
                 parent_id=principal.parent_id,
             )
         )
-        return {
-            "child_id": str(found.child_id),
-            "display_name": found.display_name,
-            "device_id": str(found.device_id),
-            "device_name": found.device_name,
-            "time_zone": found.time_zone,
-        }
+        return ChildViewProfile(
+            child_id=found.child_id,
+            display_name=found.display_name,
+            device_id=found.device_id,
+            device_name=found.device_name,
+            time_zone=found.time_zone,
+        )
 
     return router
