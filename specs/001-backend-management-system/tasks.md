@@ -1431,3 +1431,4 @@ does not affect US2's `done` status.
 Added 2026-12-06 during the T300 review. Pre-existing behaviour, not a T300 regression.
 
 - [ ] T301 Catch-all 500 handler sets the `X-Request-ID` header matching `request_id` in the body; the test asserts header == body value. Today an unhandled error is answered outside the request-id middleware, so the body carries `request_id` but the response has no header (docs/evidence/t300-response-models.txt). Target: src/ogk/platform/web/errors.py, tests/unit/platform/test_web_primitives.py. Deps: none. ~2h
+- [ ] T302 `ogk-backup.sh` leaves a `-shm` file next to a kept backup (seen on the VPS: `ogk-20261206T093254Z.sqlite3-shm`). The `integrity_check` must not leave `-wal`/`-shm` files; add a test. Target: deploy/vps/ogk-backup.sh, tests/integration/platform/test_backup_script.py. Deps: none. ~2h
