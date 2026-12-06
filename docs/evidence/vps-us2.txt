@@ -1,0 +1,114 @@
+VPS update to the User Story 2 release (docs/deployment/vps.md, "Updating to a new release")
+Date: 2026-12-06 (UTC). Host shown as <host>. Synthetic data only (@example.test). Production-like.
+
+Release
+  main e7794b2 (merges PR #11 US2, #12 local gates, #13 nginx device limits)
+  REV e7794b292d12, built locally from a clean worktree of origin/main
+  sha256 (first 16 hex), local build = server copy:
+    ogk-src.tar.gz                      48c7f18569763b59
+    requirements.txt                    1b3baf423f6089b4  (same as the a7bfbc1 build)
+    ogk_server-0.1.0-py3-none-any.whl   188e6d324f78eb22
+  previous release kept for rollback: /opt/ogk/releases/cd099e092238 (US1)
+
+Item 1: install without switching
+  /opt/ogk/releases/e7794b292d12 created; venv installed with --require-hashes, wheel --no-deps
+  migrations in the release: 0001 0002 0003 0004; alembic heads: 0004 (head)
+  current still -> /opt/ogk/releases/cd099e092238, ogk active
+
+Item 2: pre-update backup
+  ogk-20261206T093254Z.sqlite3  180224 bytes  sha256 6350a9cb6b086075...
+  revision 0002, PRAGMA integrity_check: ok
+  ogk-backup.service Result=success, exit 0
+
+Item 3: consent text version (count only, value never printed)
+  before: grep -c '^OGK_CONSENT_TEXT_VERSION=' -> 0
+  appended OGK_CONSENT_TEXT_VERSION='v1' (file ended with a newline)
+  after: count 1, exact-line match 1; /etc/ogk/ogk.env still 640 root:ogk; ogk still active
+
+Items 4-5: stop, switch, migrate 0002 -> 0004, start (UTC)
+  09:33:15.218 stop ogk
+  09:33:15.447 is-active: inactive
+  09:33:15.476 current -> /opt/ogk/releases/e7794b292d12
+  09:33:15.480 alembic upgrade head (as ogk, EnvironmentFile=/etc/ogk/ogk.env)
+  09:33:16.862 alembic exit 0; alembic current: 0004 (head)
+  09:33:18.212 start ogk
+  09:33:21.487 /api/v1/health/ready through nginx (polled every 0.5 s): 200 {"status":"ok"}
+  Downtime, stop to first 200 through nginx: 6.27 s (migration 1.4 s). NRestarts=0.
+
+Item 6: checks
+  from the operator's machine: GET https://<host>/api/v1/health/ready -> 200 {"status":"ok"}
+  readlink /opt/ogk/current -> /opt/ogk/releases/e7794b292d12
+  ogk audit verify (as ogk, key stays on the VPS):
+    households checked: 2, records checked: 3, breaks: 0   (exit 0)
+  journal since start: 0 lines at priority err or worse
+
+  Rows per table, pre-update backup (0002) -> live after the update (0004):
+    admin_audit_records         3 -> 3
+    alembic_version             1 -> 1
+    children                    1 -> 1
+    household_audit_records     3 -> 3
+    job_leases                  1 -> 2   (the maintenance job's lease, written after start)
+    policy_audit_records        0 -> 0
+    security_events           124 -> 124
+    sessions                    9 -> 9
+    users                       4 -> 4
+    device_credentials, device_daily_usage, device_status, devices, enrollment_codes:
+                                new in 0003, 0 rows
+
+US2 smoke test: scripts/vps_smoke_us2.py (vps.md step 11), run by the operator from their
+machine over one kept-alive connection; its report is appended below.
+us2 smoke  run e11ab59d  started 2026-12-06T11:14:50Z  base https://<host>
+  [PASS] US1: the existing administrator signs in  (200)
+  [PASS] US1: GET /auth/session with that session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in with the temporary password  (200)
+  [PASS] parent changes the password (204)  (204)
+  [PASS] US1: the parent signs in with the new password  (200)
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a code with another consent text version is 422  (422 VALIDATION_FAILED)
+  [PASS] a code with consent v1 is 201  (201)
+  [PASS] the code has 8 characters (shown as XXXX-XXXX)
+  [PASS] the agent enrolls (201) and stores its identity and pinned signing key
+  [PASS] the used code is refused with 400 PAIRING_CODE_INVALID  (400 PAIRING_CODE_INVALID)
+  [PASS] refresh rotates the refresh token
+  [PASS] a lost-response retry with the same Idempotency-Key gets a fresh pair
+  [PASS] the re-issued pair refreshes again (no lockout)
+  [PASS] child-view token works on GET /child-view/me  (200)
+  [PASS] the parent sees the device ACTIVE  (200)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] the agent's next call is 403 DEVICE_REVOKED
+  [PASS] the agent wiped its state (only 'removed by parent' kept)
+  [PASS] the old refresh token answers 403 DEVICE_REVOKED  (403 DEVICE_REVOKED)
+  [PASS] the parent sees the device REVOKED  (200)
+  [PASS] the parent removes the device (204)  (204)
+  [PASS] every request went over one connection  (1 connection(s))
+  agent state folder deleted: True
+us2 smoke: all checks passed
+
+Note: 24 PASS lines in total. The run reports one connection, so the per-address limits
+(app and nginx) saw a single client.
+
+After the smoke test (server, as ogk; counts only)
+  ogk audit verify: households checked: 3, records checked: 9, breaks: 0   (exit 0)
+  household audit records written by run e11ab59d (action, actor): 6
+    CHILD_CREATED PARENT, PASSWORD_CHANGED PARENT, ENROLLMENT_CODE_ISSUED PARENT,
+    DEVICE_ENROLLED DEVICE, DEVICE_REVOKED PARENT, DEVICE_REMOVED PARENT
+  rows now: users 5, children 2, enrollment_codes 1, devices 1 (REMOVED), device_credentials 11,
+    household_audit_records 9, admin_audit_records 4, security_events 132
+  the 422 consent request created no code (enrollment_codes 1)
+  journal since the update: 0 lines at priority err or worse; NRestarts=0
+  service memory: current 76 MiB, peak 139 MiB since the restart
+  current -> /opt/ogk/releases/e7794b292d12, ogk active
+
+Result: US2 release e7794b292d12 is running on the VPS with database revision 0004.
+Downtime 6.27 s. No rollback was needed; the pre-update backup ogk-20261206T093254Z.sqlite3
+is kept.
+
+Step 12 (end password-free sudo), 2026-12-06
+  /etc/sudoers.d/90-ogk-setup held only the ogkadmin NOPASSWD rule; removed.
+  sudo -k; sudo -n true -> "sudo: a password is required"; sudo -l -n -> the same. ogk active.
+  visudo -c could not run afterwards without the password (vps.md step 12 ran them as separate
+  sudo commands); the operator ran it with the password: every remaining file parsed OK,
+  90-ogk-setup gone, and sudo asked for and accepted the password.
+  vps.md step 12 now removes the file and runs visudo -c in one `sudo sh -c` while the rule
+  still applies.
