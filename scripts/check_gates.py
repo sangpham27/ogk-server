@@ -7,6 +7,12 @@ Ruff runs with ``--no-cache``: a stale ``.ruff_cache`` once hid an import-order 
 fresh run reported (PR #11). A test file had been linted before the modules it imports existed;
 ruff sorted those imports as third-party and reused the cached result after the modules appeared.
 
+Red markers (approved 2026-12-07) are allowed only for the one story whose status in
+tests/traceability/manifest.yml is ``in_progress``; at most one story may be in progress, a story
+cannot be ``done`` while a marker for it remains, and each marker names the open task in tasks.md
+that will turn it green: ``@pytest.mark.red(story="US3", task="T326")``. tests/conftest.py runs
+red tests as strict expected failures, so an unexpected pass fails the run.
+
 The test run writes the traceability report the last gate reads. CI's migration up/down/up and
 dependency audit stay in CI. The first failing gate stops the run with its exit status.
 """
@@ -19,11 +25,19 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
 RED_MARKER = re.compile(r"^\s*(@pytest\.mark\.red\(|pytestmark\b.*\bmark\.red\()")
+RED_STORY = re.compile(r"\bstory\s*=\s*[\"'](US\d+)[\"']")
+RED_TASK = re.compile(r"\btask\s*=\s*[\"'](T\d{3})[\"']")
+TASK_LINE = re.compile(r"^- \[( |x|X)\] (T\d{3})\b", re.MULTILINE)
+MANIFEST = Path("tests") / "traceability" / "manifest.yml"
+TASKS = Path("specs") / "001-backend-management-system" / "tasks.md"
 REPORT = ".traceability.json"
 
 Runner = Callable[[Sequence[str], dict[str, str] | None], int]
@@ -45,14 +59,63 @@ GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
 SLOW = {"tests", "traceability"}
 
 
-def red_markers(root: Path = ROOT) -> list[str]:
-    """``file:line`` of every ``@pytest.mark.red(...)`` left in the tests."""
+@dataclass(frozen=True)
+class RedMarker:
+    where: str  # file:line
+    story: str | None
+    task: str | None
+
+
+def red_markers(root: Path = ROOT) -> list[RedMarker]:
+    """Every ``@pytest.mark.red(...)`` left in the tests, with the story and task it names."""
     found = []
     for path in sorted((root / "tests").rglob("*.py")):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if RED_MARKER.match(line):
-                found.append(f"{path.relative_to(root).as_posix()}:{number}")
+                story, task = RED_STORY.search(line), RED_TASK.search(line)
+                found.append(
+                    RedMarker(
+                        f"{path.relative_to(root).as_posix()}:{number}",
+                        story.group(1) if story else None,
+                        task.group(1) if task else None,
+                    )
+                )
     return found
+
+
+def red_marker_problems(root: Path = ROOT) -> list[str]:
+    """Why the red markers left in the tests break the rules (module docstring); empty if none."""
+    stories = yaml.safe_load((root / MANIFEST).read_text(encoding="utf-8"))["stories"]
+    status = {name: str(entry["status"]) for name, entry in stories.items()}
+    tasks = {
+        task: mark != " "
+        for mark, task in TASK_LINE.findall((root / TASKS).read_text(encoding="utf-8"))
+    }
+    problems = []
+    in_progress = sorted(name for name, value in status.items() if value == "in_progress")
+    if len(in_progress) > 1:
+        problems.append(f"more than one story is in_progress: {', '.join(in_progress)}")
+    for marker in red_markers(root):
+        if marker.story is None:
+            problems.append(f'{marker.where}: names no story (story="USn")')
+        elif status.get(marker.story) == "done":
+            problems.append(f"{marker.where}: {marker.story} is done but this red marker remains")
+        elif status.get(marker.story) != "in_progress":
+            state = status.get(marker.story, "not in the manifest")
+            problems.append(
+                f"{marker.where}: {marker.story} is {state};"
+                " red markers are allowed only for the story in_progress"
+            )
+        if marker.task is None:
+            problems.append(f'{marker.where}: names no task (task="Tnnn") to turn it green')
+        elif marker.task not in tasks:
+            problems.append(f"{marker.where}: {marker.task} is not in tasks.md")
+        elif tasks[marker.task]:
+            problems.append(
+                f"{marker.where}: {marker.task} is ticked, but its test is still red;"
+                " turn it green and remove the marker"
+            )
+    return problems
 
 
 def _run(argv: Sequence[str], env: dict[str, str] | None) -> int:
@@ -68,10 +131,10 @@ def main(argv: Sequence[str] | None = None, runner: Runner = _run) -> int:
             continue
         print(f"== {name}", flush=True)
         if name == "red markers":
-            left = red_markers()
-            for where in left:
-                print(f"  red marker left: {where}")
-            status = 1 if left else 0
+            problems = red_marker_problems()
+            for problem in problems:
+                print(f"  {problem}")
+            status = 1 if problems else 0
         else:
             env = {**os.environ, "OGK_TRACEABILITY_REPORT": REPORT} if name == "tests" else None
             status = runner(command, env)

@@ -4,7 +4,8 @@
 - ``migrated_db``: copies a database migrated to head once per session into the test's data dir.
 - ``fake_clock`` / ``ids``: deterministic time and identifiers.
 - ``app`` / ``client``: the real application with ``https://testserver`` so Secure cookies work.
-- ``@pytest.mark.red(story="USn")`` tests are strict expected failures (a pass fails the run).
+- ``@pytest.mark.red(story="USn", task="Tnnn")`` tests are strict expected failures (a pass
+  fails the run), allowed only for the story in progress until task Tnnn (scripts/check_gates.py).
 - ``@pytest.mark.req(...)`` ids are validated against spec.md, and a traceability report is written
   when ``OGK_TRACEABILITY_REPORT`` is set (consumed by scripts/check_traceability.py).
 """
@@ -48,7 +49,15 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         red = item.get_closest_marker("red")
         if red is not None:
             story = red.kwargs.get("story") or (red.args[0] if red.args else "?")
-            item.add_marker(pytest.mark.xfail(strict=True, reason=f"RED test for {story}"))
+            task = red.kwargs.get("task")
+            if not task:
+                raise pytest.UsageError(
+                    f"{item.nodeid}: a red marker names the task that turns it green (task=...)"
+                )
+            # Strict: an unexpected pass fails the run (scripts/check_gates.py, red markers).
+            item.add_marker(
+                pytest.mark.xfail(strict=True, reason=f"RED test for {story} until {task}")
+            )
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:

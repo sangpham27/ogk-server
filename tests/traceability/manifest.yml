@@ -1,5 +1,6 @@
 # Milestone requirement manifest (research R-34; tasks T054).
-# status: pending | in_progress | done. Update a story's status at its checkpoint.
+# status: pending | in_progress | done. Update a story's status at its checkpoint. At most one
+# story is in_progress; red markers are allowed only for it (scripts/check_gates.py).
 # Requirements of `done` stories need a passing, non-red test tagged @pytest.mark.req(...).
 # `external` items are verified outside the backend (real agent, client apps) and may stay pending
 # in release mode; they are listed in the release checklist.
@@ -12,7 +13,7 @@ stories:
     status: done
     requirements: [FR-014, FR-016, FR-016a, FR-017, FR-018, FR-019, FR-020, FR-021, FR-021a, FR-022, FR-022a]
   US3:
-    status: pending
+    status: in_progress
     requirements: [FR-015, FR-023, FR-024, FR-025, FR-026, FR-027, FR-038, FR-039, FR-040, FR-041, FR-042, FR-043, FR-044, FR-089, FR-090, FR-091, FR-092, FR-093, FR-094, FR-095, FR-096, FR-097, FR-098, FR-099, FR-100, SC-015, SC-016, SC-017, SC-018, SC-019]
   US4:
     status: pending

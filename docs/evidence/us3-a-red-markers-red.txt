@@ -1,0 +1,27 @@
+# Red-marker rules (gate change approved 2026-12-07): RED before the change
+# Command: pytest -q -W error -p no:randomly tests/unit/test_red_marker_rules.py -rf --tb=line
+# Reasons: check_gates.red_marker_problems does not exist yet; the xfail reason does not name the
+# GREEN task; a red marker without task= is accepted. (strict=True already holds.)
+
+tests\unit\test_red_marker_rules.py:145: AttributeError: module 'scripts.check_gates' has no attribute 'red_marker_problems'
+E   AssertionError: assert 'T326' in 'RED test for US3'
+tests\unit\test_red_marker_rules.py:172: AssertionError: assert 'T326' in 'RED test for US3'
+E   Failed: DID NOT RAISE UsageError
+tests\unit\test_red_marker_rules.py:176: Failed: DID NOT RAISE UsageError
+=========================== short test summary info ===========================
+FAILED tests/unit/test_red_marker_rules.py::test_no_marker_is_always_fine - A...
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_for_the_story_in_progress_naming_an_open_task_is_allowed
+FAILED tests/unit/test_red_marker_rules.py::test_the_module_level_form_is_read_too
+FAILED tests/unit/test_red_marker_rules.py::test_at_most_one_story_may_be_in_progress
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_for_a_pending_story_is_refused
+FAILED tests/unit/test_red_marker_rules.py::test_a_story_cannot_be_done_while_its_marker_remains
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_must_name_its_story_and_task[@pytest.mark.red(story="US3")\n-names no task]
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_must_name_its_story_and_task[@pytest.mark.red(task="T326")\n-names no story]
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_must_name_its_story_and_task[@pytest.mark.red("US3")\n-names no story]
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_naming_an_unknown_task_is_refused
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_naming_a_ticked_task_is_refused
+FAILED tests/unit/test_red_marker_rules.py::test_the_gate_fails_on_any_problem
+FAILED tests/unit/test_red_marker_rules.py::test_the_repository_follows_the_rules
+FAILED tests/unit/test_red_marker_rules.py::test_a_red_test_is_a_strict_expected_failure
+FAILED tests/unit/test_red_marker_rules.py::test_a_red_test_without_its_task_is_a_collection_error
+15 failed in 0.67s

@@ -1,0 +1,27 @@
+# User Story 3, group (a): T098 committed RED under the red-marker rules (gate change approved 2026-12-07)
+# 2026-12-07, branch feat/us3-policies, Python 3.12, from the repository root. US3 is in_progress.
+# GREEN for the rule tests (tests/unit/test_red_marker_rules.py); RED evidence: us3-a-red-markers-red.txt.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+355 files already formatted
+== mypy
+Success: no issues found in 169 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1327 passed, 10 xfailed in 164.40s (0:02:44)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1327 passed, 10 xfailed in 158.33s (0:02:38)
+== seed 2
+1327 passed, 10 xfailed in 159.22s (0:02:39)
+== seed 3
+1327 passed, 10 xfailed in 159.47s (0:02:39)

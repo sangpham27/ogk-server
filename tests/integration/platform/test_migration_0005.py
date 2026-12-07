@@ -558,6 +558,10 @@ def test_policy_versions_are_immutable(at_0005: Path) -> None:
             db.execute("UPDATE policy_versions SET weekday_quota_min = 0")
         with pytest.raises(sqlite3.IntegrityError, match="immutable"):
             db.execute("DELETE FROM policy_versions")
+        # Only PURGING opens the delete; a disabled account is not being purged (FR-087, FR-088).
+        db.execute("UPDATE users SET status = 'DISABLED' WHERE id = ?", (parent_id,))
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            db.execute("DELETE FROM policy_versions")
         db.execute("UPDATE users SET status = 'PURGING' WHERE id = ?", (parent_id,))
         db.execute("DELETE FROM policy_versions")  # allowed while the owner is being purged
         assert db.execute("SELECT count(*) FROM policy_versions").fetchone()[0] == 0
