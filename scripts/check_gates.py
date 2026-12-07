@@ -20,6 +20,7 @@ dependency audit stay in CI. The first failing gate stops the run with its exit 
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import subprocess
@@ -27,14 +28,12 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeGuard
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
-RED_MARKER = re.compile(r"^\s*(@pytest\.mark\.red\(|pytestmark\b.*\bmark\.red\()")
-RED_STORY = re.compile(r"\bstory\s*=\s*[\"'](US\d+)[\"']")
-RED_TASK = re.compile(r"\btask\s*=\s*[\"'](T\d{3})[\"']")
 TASK_LINE = re.compile(r"^- \[( |x|X)\] (T\d{3})\b", re.MULTILINE)
 MANIFEST = Path("tests") / "traceability" / "manifest.yml"
 TASKS = Path("specs") / "001-backend-management-system" / "tasks.md"
@@ -66,21 +65,47 @@ class RedMarker:
     task: str | None
 
 
+def _is_red(node: ast.AST) -> TypeGuard[ast.Attribute]:
+    """``pytest.mark.red`` or ``mark.red`` (``from pytest import mark``), however it is spelled
+    across lines."""
+    if not (isinstance(node, ast.Attribute) and node.attr == "red"):
+        return False
+    owner = node.value
+    return (isinstance(owner, ast.Attribute) and owner.attr == "mark") or (
+        isinstance(owner, ast.Name) and owner.id == "mark"
+    )
+
+
+def _keyword(call: ast.Call | None, name: str) -> str | None:
+    for keyword in call.keywords if call else ():
+        if keyword.arg == name and isinstance(keyword.value, ast.Constant):
+            value = keyword.value.value
+            return value if isinstance(value, str) else None
+    return None
+
+
 def red_markers(root: Path = ROOT) -> list[RedMarker]:
-    """Every ``@pytest.mark.red(...)`` left in the tests, with the story and task it names."""
+    """Every red marker in the tests, with the story and task it names.
+
+    The files are parsed, so a marker split over several lines, inside a ``pytestmark`` list or
+    spelled ``mark.red`` is found, and text that only quotes a marker (a docstring) is not.
+    """
     found = []
     for path in sorted((root / "tests").rglob("*.py")):
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if RED_MARKER.match(line):
-                story, task = RED_STORY.search(line), RED_TASK.search(line)
+        where = path.relative_to(root).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=where)
+        calls = {id(n.func): n for n in ast.walk(tree) if isinstance(n, ast.Call)}
+        for node in ast.walk(tree):
+            if _is_red(node):
+                call = calls.get(id(node))  # None for a bare ``@pytest.mark.red``
                 found.append(
                     RedMarker(
-                        f"{path.relative_to(root).as_posix()}:{number}",
-                        story.group(1) if story else None,
-                        task.group(1) if task else None,
+                        f"{where}:{node.lineno}",
+                        _keyword(call, "story"),
+                        _keyword(call, "task"),
                     )
                 )
-    return found
+    return sorted(found, key=lambda m: (m.where.rsplit(":", 1)[0], int(m.where.rsplit(":", 1)[1])))
 
 
 def red_marker_problems(root: Path = ROOT) -> list[str]:

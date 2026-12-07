@@ -11,6 +11,7 @@ The rules (approved 2026-12-07, User Story 3 group a), checked by ``scripts/chec
 from __future__ import annotations
 
 from pathlib import Path
+from textwrap import dedent
 from typing import Any
 
 import pytest
@@ -56,6 +57,11 @@ def problems(tmp_path: Path, **kwargs: Any) -> list[str]:
 
 
 IN_PROGRESS = {"US2": "done", "US3": "in_progress", "US4": "pending"}
+FUNCTION = dedent(
+    """\
+    def test_x() -> None: ...
+    """
+)
 
 
 # ----------------------------------------------------------------------------- allowed
@@ -111,7 +117,7 @@ def test_a_story_cannot_be_done_while_its_marker_remains(tmp_path: Path) -> None
     ],
 )
 def test_a_marker_must_name_its_story_and_task(tmp_path: Path, line: str, expected: str) -> None:
-    tests = {"test_a.py": line}
+    tests = {"test_a.py": line + FUNCTION}
     found = problems(tmp_path, statuses=IN_PROGRESS, tasks={"T326": False}, tests=tests)
     assert any(expected in p for p in found), found
 
@@ -129,6 +135,71 @@ def test_a_marker_naming_a_ticked_task_is_refused(tmp_path: Path) -> None:
     (found,) = problems(tmp_path, statuses=IN_PROGRESS, tasks={"T326": True}, tests=tests)
     assert "T326" in found
     assert "ticked" in found
+
+
+NO_TASK = 'names no task (task="Tnnn") to turn it green'
+
+
+def test_a_marker_split_over_several_lines_is_still_checked(tmp_path: Path) -> None:
+    source = dedent(
+        """\
+        @pytest.mark.red(
+            story="US3",
+        )
+        def test_x() -> None: ...
+        """
+    )
+    found = problems(
+        tmp_path, statuses=IN_PROGRESS, tasks={"T326": False}, tests={"test_a.py": source}
+    )
+    assert found == [f"tests/test_a.py:1: {NO_TASK}"]
+
+
+def test_a_marker_inside_a_module_level_list_is_checked(tmp_path: Path) -> None:
+    source = dedent(
+        """\
+        pytestmark = [
+            pytest.mark.unit,
+            pytest.mark.red(
+                story="US4",
+                task="T326",
+            ),
+        ]
+        """
+    )
+    found = problems(
+        tmp_path, statuses=IN_PROGRESS, tasks={"T326": False}, tests={"test_a.py": source}
+    )
+    assert len(found) == 1
+    assert found[0].startswith("tests/test_a.py:3: US4 is pending")
+
+
+def test_a_marker_named_by_an_alias_or_a_bare_import_is_checked(tmp_path: Path) -> None:
+    source = dedent(
+        """\
+        from pytest import mark
+
+
+        @mark.red(story="US3")
+        def test_x() -> None: ...
+        """
+    )
+    found = problems(
+        tmp_path, statuses=IN_PROGRESS, tasks={"T326": False}, tests={"test_a.py": source}
+    )
+    assert found == [f"tests/test_a.py:4: {NO_TASK}"]
+
+
+def test_text_that_only_mentions_a_marker_is_ignored(tmp_path: Path) -> None:
+    source = dedent(
+        '''\
+        """How to mark a test:
+
+        @pytest.mark.red(story="US9")
+        """
+        '''
+    )
+    assert problems(tmp_path, statuses=IN_PROGRESS, tasks={}, tests={"test_a.py": source}) == []
 
 
 def test_the_gate_fails_on_any_problem(
@@ -149,7 +220,9 @@ def test_the_repository_follows_the_rules() -> None:
 class FakeItem:
     def __init__(self, **red: str) -> None:
         self.nodeid = "tests/test_a.py::test_x"
-        self._markers = [pytest.mark.red(**red).mark]
+        # A marker object for the collection hook, not a marker on a test: built by name so the
+        # red-marker gate does not count it.
+        self._markers = [getattr(pytest.mark, "red")(**red).mark]  # noqa: B009
         self.added: list[Any] = []
 
     def iter_markers(self, name: str) -> list[Any]:

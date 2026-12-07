@@ -1,0 +1,18 @@
+# Red-marker gate parsed with ast (approved 2026-12-07): RED with the line-based parser
+# Command: pytest -q -W error -p no:randomly tests/unit/test_red_marker_rules.py -rf --tb=line
+# A marker split over lines or inside a pytestmark list, or named via `from pytest import mark`,
+# escapes the line-based check; a marker only quoted in a string is reported as a real one
+# (which is also why the repository check fails here: the new tests quote markers).
+
+E   assert ['tests/unit/...urn it green'] == []
+      
+      Left contains 4 more items, first extra item: 'tests/unit/test_red_marker_rules.py:141: names no story (story="USn")'
+      Use -v to get more diff
+tests\unit\test_red_marker_rules.py:211: assert ['tests/unit/...urn it green'] == []
+=========================== short test summary info ===========================
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_split_over_several_lines_is_still_checked
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_inside_a_module_level_list_is_checked
+FAILED tests/unit/test_red_marker_rules.py::test_a_marker_named_by_an_alias_or_a_bare_import_is_checked
+FAILED tests/unit/test_red_marker_rules.py::test_text_that_only_mentions_a_marker_is_ignored
+FAILED tests/unit/test_red_marker_rules.py::test_the_repository_follows_the_rules
+5 failed, 14 passed in 0.84s
