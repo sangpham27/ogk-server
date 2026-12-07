@@ -283,7 +283,8 @@ The online flag is derived, not stored: `ws_connected OR last_heartbeat_at > now
 
 IX `(child_id, local_date)`.
 
-- **Accepted local dates**: today − 7 d … today + 1 d in the child's local time.
+- **Accepted local dates**: today − 7 d … today + 1 d in the child's local time. Entries dated
+  outside are silently dropped, not refused (agent-sync-protocol §6, R-45).
 - **Writes**: upsert with
   `ON CONFLICT(device_id, local_date) DO UPDATE SET used_sec = max(used_sec, excluded.used_sec)`,
   which makes repeated or reordered reports idempotent.

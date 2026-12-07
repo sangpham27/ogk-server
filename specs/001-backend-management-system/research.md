@@ -735,7 +735,7 @@ items that need *team confirmation* (not blockers) are collected in §9.
   |---|---|
   | Offline backfill | A heartbeat carries `usage` for today plus `usage_backfill[]` for ≤ 7 previous local dates. Older days are not recovered (spec assumption) |
   | Deduplication | The value is cumulative per (device, local_date), and the server stores `max(existing, reported)`. A repeated or reordered heartbeat cannot double-count, and an older lower value cannot lower the stored value |
-  | Validation | `local_date` must be within [child-local today − 7 d, today + 1 d] (clock-skew tolerance), and `0 ≤ used_sec ≤ 86 400` |
+  | Validation | `local_date` within [child-local today − 7 d, today + 1 d] (clock-skew tolerance) is stored, and other dates are silently dropped; `0 ≤ used_sec ≤ 86 400`, otherwise 422 (R-45) |
   | Retention | Rows whose `local_date` is older than 90 days are deleted. Backfill for a date older than 90 days is discarded |
   | Deletion | See R-26 (usage rule) |
   | Restore | See R-32 |
@@ -1437,11 +1437,14 @@ decisions are kept, except where R-39 changes how one US2 audit entry is written
   in the heartbeat transaction.
 - **Local date**: computed in the child's time zone (`zoneinfo`, DST-safe).
 - **Window and validation**:
-  - accepted local dates run from today − 7 to today + 1;
+  - accepted local dates run from today − 7 to today + 1; an entry dated outside that window is
+    **silently dropped** and the rest of the heartbeat is stored (agent-sync-protocol §6; decided
+    2026-12-07, the contract wins);
   - `used_sec` must be 0–86 400;
   - `usage_backfill` holds at most 7 entries (the contract schema).
-  - Any invalid entry rejects the **whole heartbeat** with `422 VALIDATION_FAILED`: nothing from
-    it is stored, connectivity included (FR-095).
+  - An invalid value (negative, above 86 400, or more than 7 backfill entries) rejects the
+    **whole heartbeat** with `422 VALIDATION_FAILED`: nothing from it is stored, connectivity
+    included (FR-095).
   - Dates with a deletion tombstone are dropped silently (R-26, from US8).
 - **Agent recovery from 422** (risk: one bad usage entry must never block policy sync): the
   whole-heartbeat 422 is kept as the contract says. The agent drops the entries named in

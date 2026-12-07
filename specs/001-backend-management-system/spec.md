@@ -182,6 +182,10 @@ Windows agent and the client applications and is out of scope here.
 - Q: Who is the actor of the automatic revocation after refresh reuse? → A: The device, with its
   source address when one is resolvable and origin `refresh-reuse`; system changes no request
   triggered record their origin (constitution 1.1.0; FR-022a, US2.21, FR-090, FR-100).
+- Q: What happens to a usage entry dated outside today − 7 … today + 1? → A: The contract wins
+  (agent-sync-protocol §6): it is silently dropped and the rest of the heartbeat is stored;
+  negative values or values above 86 400 s still refuse the whole heartbeat with 422
+  (FR-095, US3.19).
 - Q: What screen time does the default profile allow? → A: Weekday 120 minutes, weekend 180
   minutes, restricted 22:00–06:00 every day in the child's time zone, with Age-inappropriate
   blocked and SafeSearch on; the same for new children and the backfill (FR-089, FR-090).
@@ -554,9 +558,11 @@ appears in the dashboard view, and the audit log holds old/new values.
     days, **Then** the server accepts at most 7 entries, for local dates from
     today − 7 to today + 1 in the child's time zone (+1 for time-zone skew), and is
     idempotent per (device, day).
-19. **Given** implausible usage (more than 86400 s per day, a date before
-    today − 7 or after today + 1 in the child's time zone, a negative value),
-    **Then** the server rejects that entry with 422 and stores none of it.
+19. **Given** implausible usage (more than 86400 s per day, or a negative value),
+    **Then** the server rejects the heartbeat with 422 and stores nothing from it;
+    **given** an entry dated before today − 7 or after today + 1 in the child's
+    time zone, **then** that entry is silently dropped and the rest of the
+    heartbeat is accepted (agent-sync-protocol §6).
 
 **G. Offline behavior**
 20. **Given** a device that cannot reach the server, for any length of time,
@@ -1104,8 +1110,10 @@ each heading for traceability.
   (backfill): at most 7 entries per report, for local dates from 7 days before to 1 day after the
   child's current local date (the extra day absorbs time-zone skew), idempotent per device and
   day.
-- **FR-095**: A usage entry above 86400 seconds, negative, or dated outside the window of FR-094
-  (before today − 7 or after today + 1 in the child's time zone) MUST be refused with 422, and nothing from that report MUST be stored.
+- **FR-095**: A usage entry above 86400 seconds or negative MUST be refused with 422, and nothing
+  from that report MUST be stored. A usage entry dated outside the window of FR-094 (before
+  today − 7 or after today + 1 in the child's time zone) MUST be silently dropped, and the rest of
+  the report MUST be accepted (agent-sync-protocol §6).
 
 #### Application Control (input FR-005)
 
