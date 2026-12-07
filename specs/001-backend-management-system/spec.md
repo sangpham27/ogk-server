@@ -141,9 +141,12 @@ Windows agent and the client applications and is out of scope here.
   record with the actor (the parent, the device, or the system), time, encrypted source address,
   and the changed fields. Status changes keep their old and new values; device names are recorded
   only as "changed"; a pairing code, fingerprint or credential is never recorded (FR-022a).
-- Q: Which audit entries may lack a source address? → A: Only those with the system as actor (the
-  automatic revocation after refresh reuse, which must never be refused). The database enforces
-  it: an entry by a parent or a device without a source address is rejected (FR-022a).
+- Q: Which audit entries may lack a source address? → A: Only the automatic revocation after
+  refresh reuse, which must never be refused, and (from constitution 1.1.0) system changes no
+  request triggered. *Amended 2026-12-07 (constitution 1.1.0)*: the reuse revocation is recorded
+  with the device as actor, its source address when one is resolvable, and origin
+  `refresh-reuse`; it is no longer a system entry. The database enforces it: any other entry by
+  a parent or a device without a source address is rejected (FR-022a).
 - Q: What happens to the device when a rotated refresh credential is reused? → A: The device
   becomes REVOKED. Enrolling the same computer while its old identity is still ACTIVE is refused
   with 409 DEVICE_ALREADY_ENROLLED, whose message tells the parent to remove the old device first
@@ -170,6 +173,18 @@ Windows agent and the client applications and is out of scope here.
   list when a device is removed")? → A: Credentials of a revoked or removed device are kept, as
   hashes, until they would have expired, so presenting one returns 403 DEVICE_REVOKED, not
   "unknown"; the agent then wipes its cache (FR-022, US2.27).
+
+### Session 2026-12-07 (User Story 3 plan decisions)
+
+- Q: How fast must a device on heartbeat only hold a new policy? → A: By the first heartbeat
+  after publication plus the fetch; a device with a real-time connection within seconds (at most
+  60 s). No contract or constitution change (US3.14, FR-098, SC-015; research R-44).
+- Q: Who is the actor of the automatic revocation after refresh reuse? → A: The device, with its
+  source address when one is resolvable and origin `refresh-reuse`; system changes no request
+  triggered record their origin (constitution 1.1.0; FR-022a, US2.21, FR-090, FR-100).
+- Q: What screen time does the default profile allow? → A: Weekday 120 minutes, weekend 180
+  minutes, restricted 22:00–06:00 every day in the child's time zone, with Age-inappropriate
+  blocked and SafeSearch on; the same for new children and the backfill (FR-089, FR-090).
 
 ### Session 2026-12-07 (User Story 3 clarifications)
 
@@ -410,10 +425,12 @@ every change is audited.
 *Audit and data protection*
 
 21. **Given** any of: a pairing code issued, a device enrolled, renamed, revoked (by the parent, or
-    by the system after refresh reuse) or removed, **When** it completes, **Then** a household
-    audit record stores the actor (parent, device or system), time, encrypted source IP (absent
-    only for the system) and the changed fields: status changes with old and new values, device
-    names only as "changed", and never the pairing code, fingerprint or any credential.
+    automatically after refresh reuse) or removed, **When** it completes, **Then** a household
+    audit record stores the actor (parent, device or system), time, encrypted source IP and the
+    changed fields: status changes with old and new values, device names only as "changed", and
+    never the pairing code, fingerprint or any credential. The revocation after refresh reuse is
+    recorded with the device as actor, its source IP when one is resolvable (otherwise none), and
+    origin `refresh-reuse` (*amended 2026-12-07, constitution 1.1.0*).
 22. **Given** the raw database file, **When** it is inspected, **Then** pairing codes, refresh and
     access credentials and device fingerprints appear only as hashes.
 23. **Given** a parent change in this story (code request, rename, revoke, remove) or an
@@ -515,8 +532,9 @@ appears in the dashboard view, and the audit log holds old/new values.
     fetches the new version.
 14. **Given** a device has no WebSocket, **When** it sends its next heartbeat
     (every 60 s), **Then** the heartbeat response tells it a newer revision
-    exists; measured end to end, the device holds the new version within 60 s
-    of publish in both paths.
+    exists, and the device holds the new version by the first heartbeat after
+    publication plus the fetch. A device with a WebSocket holds it within
+    seconds (US3.13, at most 60 s).
 15. **Given** a device with an open WebSocket is revoked or removed, **When**
     the revocation commits, **Then** the server closes the socket with close
     code 4403 immediately and refuses reconnection (completes US2.18, T119/T122).
@@ -1028,7 +1046,10 @@ each heading for traceability.
 - **FR-022a**: Every pairing-code issue and every device enrollment, rename, revocation, and
   removal MUST produce a household audit record with actor (parent, device, or system),
   timestamp, source network address, and the changed fields with previous and new values, saved
-  together with the change (course brief F4). Only a system action may lack the source address,
+  together with the change (course brief F4). The automatic revocation after refresh reuse MUST
+  be recorded with the device as actor, its source address when one is resolvable, and origin
+  `refresh-reuse`, and MUST never be refused for lack of an address. Otherwise only a system
+  change no request triggered (with its origin, constitution 1.1.0) may lack the source address,
   and the database MUST reject any other record without one. Device names MUST be recorded only
   as "changed"; pairing codes, fingerprints, and credentials MUST never be recorded.
 
@@ -1038,10 +1059,13 @@ each heading for traceability.
   weekdays and weekends, each a whole number of minutes from 0 to 1440.
 - **FR-089**: When a child profile is created, System MUST create the child's policy version 1 in
   the same transaction, from the 6–11 default profile whatever the age band (FR-034), and audit it
-  with the requesting parent as actor (FR-073).
+  with the requesting parent as actor (FR-073). The default profile's screen-time part is: weekday
+  quota 120 minutes, weekend quota 180 minutes, and a schedule that restricts 22:00–06:00 every
+  day in the child's time zone (all other slots permitted).
 - **FR-090**: The change that introduces policies MUST give every existing child without a policy
-  a default policy version 1, audited with the system as actor and no source address. Running it
-  again MUST create nothing new.
+  a default policy version 1 with the same default profile as FR-089, audited with the system as
+  actor, no source address, and its origin (the migration revision `migration:0005_policies` and
+  the run timestamp, constitution 1.1.0). Running it again MUST create nothing new.
 - **FR-024**: Parents MUST be able to configure a weekly schedule of 7 days × 48 half-hour slots,
   each slot marked as permitted or restricted, given as 336 values, Monday first, interpreted in
   the child's time zone. Changing the child's time zone MUST re-anchor the schedule to the new
@@ -1145,9 +1169,10 @@ each heading for traceability.
   authorized commands and deletion instructions.
 - **FR-098**: After a policy change commits, System MUST notify every affected ACTIVE device that
   holds a real-time connection with `policy.updated`, carrying only the new effective revision,
-  never the policy. A device without a real-time connection learns of it from its next heartbeat
-  (FR-043). In both paths the device MUST hold the new version within 60 seconds of publication
-  (NFR-011). No notification MUST be sent to a device revoked before or concurrently with the
+  never the policy; such a device MUST hold the new version within 60 seconds of publication
+  (NFR-011). A device without a real-time connection learns of it from its next heartbeat
+  (FR-043) and MUST hold the new version by the first heartbeat after publication plus the
+  fetch. No notification MUST be sent to a device revoked before or concurrently with the
   change (revocation wins).
 - **FR-099**: The real-time channel MUST accept a device only with a valid, unexpired device access
   credential presented in a request header, never in the URL. When a device is revoked or removed,
@@ -1266,7 +1291,9 @@ each heading for traceability.
   previous and new values, audited per the existing audit design (data-model.md). A policy change
   whose request has no resolvable client address MUST be refused with 503
   `CLIENT_ADDRESS_UNAVAILABLE` and nothing stored (R-14). Only a change with no triggering request
-  (the backfill of FR-090) MAY be recorded with the system as actor and no address.
+  (the backfill of FR-090) MAY be recorded with the system as actor and no address, and it MUST
+  record its origin instead (migration revision or job name, plus the run timestamp; constitution
+  1.1.0).
 - **FR-074**: Audit records MUST NOT be modifiable or deletable through any system function.
 - **FR-075**: Parents MUST be able to review the policy history of their children; children MUST be
   able to review the history of policies that apply to them, with source network addresses redacted
@@ -1578,8 +1605,11 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   acceptance test before release.
 - **SC-014**: After a purge, zero records belonging to the purged household remain (other than
   unlinked security events), and 100% of the household's device credentials are refused.
-- **SC-015**: In 20 consecutive trials for each path, a device with a real-time connection and a
-  device on heartbeat only both hold a newly published policy within 60 seconds of publication.
+- **SC-015**: In 20 consecutive trials for each path: a device with a real-time connection holds a
+  newly published policy within 60 seconds of publication in every trial (expected: a few
+  seconds); a device on heartbeat only holds it after its first heartbeat following publication
+  plus the fetch, in every trial (never a later heartbeat), so at most one heartbeat interval
+  (60 s) plus the fetch time.
 - **SC-016**: 100% of delivered policy documents altered by one byte (any position) fail
   verification on the simulated agent, which keeps its last valid policy in every case.
 - **SC-017**: After the policies change is applied to a database with existing children, 100% of

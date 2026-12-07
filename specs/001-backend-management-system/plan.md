@@ -1,12 +1,12 @@
 # Implementation Plan: OpenGuard Kids Backend Management System
 
-**Branch**: `001-backend-management-system` (spec directory; work currently on `main`) | **Date**: 2026-11-29 | **Spec**: [spec.md](./spec.md)
+**Branch**: `001-backend-management-system` (spec directory; User Story 3 planned on `feat/us3-policies`) | **Date**: 2026-11-29, User Story 3 update 2026-12-07 | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `specs/001-backend-management-system/spec.md`
 
 **Companion artifacts**:
 
-- [research.md](./research.md): decisions and ADRs R-01 … R-30.
+- [research.md](./research.md): decisions and ADRs R-01 … R-48 (User Story 3: §6d, R-39 – R-48).
 - [data-model.md](./data-model.md): ER diagram, tables, and state machines.
 - [contracts/openapi.yaml](./contracts/openapi.yaml)
 - [contracts/websocket-protocol.md](./contracts/websocket-protocol.md)
@@ -93,7 +93,7 @@ NEEDS CLARIFICATION remains.**
 
 *GATE: must pass before Phase 0 research and again after Phase 1 design.*
 
-### Pre-design gate (evaluated against constitution v1.0.0)
+### Pre-design gate (evaluated against constitution v1.0.0; User Story 3 re-checked against v1.1.0)
 
 | # | Principle | Gate | Status |
 |---|---|---|---|
@@ -108,7 +108,7 @@ NEEDS CLARIFICATION remains.**
 | IX | Device communication & enrollment | TLS ≥ 1.2, 8-character single-use code with 10 min lifetime, brute-force protection, consent recorded, 60 s heartbeat, pinning documented | **PASS**: agent-sync-protocol |
 | X | Idempotency | Event-level idempotency, partial-batch rules, validation, out-of-order tolerance | **PASS**: R-23, R-24 |
 | XI | Command reliability | WebSocket delivery, required fields, lifecycle, no duplicate execution, expiry, restart-safe, 5 s target | **PASS**: R-22 |
-| XII | Audit & observability | Five-field audit, tamper protection, child history, JSON logs with redaction, separated stores, health checks | **PASS**: R-14, R-15 |
+| XII | Audit & observability | Five-field audit, tamper protection, child history, JSON logs with redaction, separated stores, health checks; from 1.1.0, system changes record their origin and `SYSTEM` is never request-triggered | **PASS**: R-14, R-15. US3 (2026-12-07): first **FAILED** on 1.0.0 (the US3.2 backfill has no request IP), resolved by the approved amendment 1.1.0 (R-39) |
 | XIII | Test-first | pytest suites listed; critical tests written before implementation; isolated databases; no real children | **PASS**: §Testing |
 | XIV | Performance & reliability | Targets budgeted and tested; bounded sizes; idempotent background jobs; commit before acknowledgement | **PASS**: the heartbeat-only path is noted in R-20 |
 | XV | Configuration & dependencies | Validated settings, `.env.example`, `pyproject.toml` + `uv.lock`, documented dependencies | **PASS**: research §7 |
@@ -848,7 +848,7 @@ Re-evaluated after Phase 1 (data model and contracts):
 | IX | Enrollment sequence, uniform code errors, rate limit, consent fields, heartbeat contract, pinning section | **PASS** |
 | X | Per-event outcomes, batch-level error rules, out-of-order tolerance, deletion-aware ingestion | **PASS** |
 | XI | Command state machine, seq and supersession, type-specific expiry, restart recovery, 5 s budget | **PASS** |
-| XII | Three separate append-only stores, hash chain, triggers, JSON logs with redaction, health checks | **PASS** |
+| XII | Three separate append-only stores, hash chain, triggers, JSON logs with redaction, health checks. US3: all policy history in one child-readable chain; `SYSTEM` + origin only for the 0005 backfill; refresh-reuse as `DEVICE`; enforcement test (R-39, R-40) | **PASS** (v1.1.0) |
 | XIII | Testing strategy, FR → test map, traceability enforcement | **PASS** |
 | XIV | Targets stated as acceptance targets with design estimates, to be validated by SC-003 and SC-004 (simulated agent, then real agent); bounded limits; idempotent jobs; commit-before-acknowledgement | **PASS** |
 | XV | Dependency table with purposes, `.env.example`, startup validation | **PASS** |
@@ -912,7 +912,116 @@ plus tasks.md.
 The architecture is unchanged: 12 modules, synchronous SQLAlchemy, SQLite WAL, a single worker,
 and Ed25519. The constitution is unchanged.
 
+## User Story 3 Design Update (2026-12-07)
+
+**Input**:
+- spec.md US3 as rewritten and clarified on 2026-12-07 (scenarios US3.1 – US3.23, FR-089 –
+  FR-100, SC-015 – SC-019);
+- Contract Pack v1.3.1.
+
+US1 and US2 decisions are kept. The one approved exception is the refresh-reuse audit actor
+(R-39). Details and alternatives are in research §6d (R-39 – R-48); table changes are in
+data-model §3.4, §3.9 and §6.
+
+### Constitution amendment 1.1.0 (approved 2026-12-07)
+
+**What changed** (XII): a change no request triggered (a migration, a scheduled job) records
+`SYSTEM`, no source IP, and its origin (revision id or job name, plus the run time). `SYSTEM` is
+never used for request-triggered changes, and a test enforces this.
+
+**Named exception**: the refresh-reuse revocation records the device as actor, its IP when known,
+and origin `refresh-reuse`.
+
+**Why**: the US3.2 backfill is the first policy change no request triggers, and constitution
+1.0.0 XII required a source IP for every policy change. R-14 had reserved this case for an
+amendment.
+
+**Pending follow-ups** (Sync Impact Report):
+- spec.md: ✅ done 2026-12-07 (FR-022a, US2.21, the 2026-12-05 clarification, FR-090, FR-100);
+- tasks.md: three new items (the actor change, the origin columns, the enforcement test).
+
+### Decisions
+
+| # | Area | Decision | Research |
+|---|---|---|---|
+| 1 | Migration | Everything in **`0005_policies`**: the policy tables and `device_policy_state`, the audit-table rebuilds (origin columns, hash versions), and as its last step the **idempotent default-policy backfill** for live children without a policy. No later revision is renumbered | R-41, data-model §6 |
+| 2 | Default policy | Created in the `CreateChild` transaction through `households.ChildPolicyInitializer`. Profile v1: quotas 120 (weekday) / 180 (weekend) minutes, 22:00–06:00 restricted every day, `AGE_INAPPROPRIATE` blocked, SafeSearch on, no rules. The backfill embeds a frozen copy, and a test pins both to these values | R-41 |
+| 3 | Device policy state | Created lazily by `policies` (`effective_revision = 1`) on first fetch, heartbeat or bump. No backfill rows; `devices` does not depend on `policies` | R-41 |
+| 4 | Audit store | **All** policy history goes in `policy_audit_records`, including the backfill (`SYSTEM` + origin): one chain the child can read (FR-075, XII). Full snapshots of old and new values. `503 CLIENT_ADDRESS_UNAVAILABLE` before any write. The household chain keeps account, child and device changes. `ogk audit verify` covers both chains | R-39, R-40 |
+| 5 | Signing | Canonical JSON; Ed25519 with `OGK_POLICY_SIGNING_KEY`; `signing_key_id` from `OGK_POLICY_SIGNING_KEY_ID`. Compiled at most once per revision and cached under a revision guard. `ETag: "rev-<n>"`; `If-None-Match` gives `304`. A key rotation raises every revision. Golden vectors v1.3.1 are reproduced byte for byte | R-42 |
+| 6 | WebSocket | `/api/v1/device/ws`, header-only auth, one connection per device (`4409`). A loop-owned registry for a single worker and one replica. `policy.updated` is sent from `on_commit`. `4403` comes from the gateway adapter replacing the US2 no-op (T119, T122). Ping 30 s / pong 20 s; 64 KiB frames; queue of 8, overflow closes with `1011`. Memory is checked at 300 sockets ≤ 64 MiB RSS | R-43 |
+| 7 | Heartbeat fallback | Unchanged protocol (60 s, `sync_required`). Bound decided 2026-12-07: WebSocket path within seconds (≤ 60 s); heartbeat-only path **by the first heartbeat after publication plus the fetch** (US3.14, FR-098, SC-015). No contract or constitution change | R-44 |
+| 8 | Usage | Per device and local day in the child's time zone; window today − 7 … today + 1; max-merge. One invalid entry gives `422` for the whole heartbeat; the agent drops the entries named in `details[].field` and retries at once, so usage never blocks policy sync. `used_today_sec`, `remaining_today_sec` and `latest_effective_revision` per device; the Dashboard computes the labelled sum | R-45 |
+| 9 | Concurrency | `BEGIN IMMEDIATE`; conditional version update gives `409 VERSION_CONFLICT` with `current_version`. Revisions are only ever `+1`, and only for ACTIVE devices. Revoke wins in both commit orders | R-46 |
+| 10 | Deployment | nginx WebSocket location with Upgrade/Connection and 120 s timeouts. The **shared header include** keeps the `X-Forwarded-For` overwrite, because a location that sets headers drops the inherited ones. Plus an upgrade rate-limit zone, a migration rehearsal on a VPS-side copy of the backup (acceptance: `ogk audit verify` before and after, household chain counts unchanged, policy chain = the backfill records, 0 breaks on both; an explicit evidence item), and `scripts/vps_smoke_us3.py` (one HTTP connection plus one WebSocket) | R-47 |
+| 11 | Tests | RED first per area. Simulated-agent WebSocket transport, usage reporter and one-byte mutation at every position. The 60 s checks use event waits (WebSocket path) and a virtual clock (heartbeat path), with no real sleeps. Race tests with barriers; revision property test; migration tests from 0004 | R-48 |
+
+### Flow: publish and revoke race (revoke wins)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Parent (publish)
+    participant Q as Parent (revoke)
+    participant DB as SQLite (single writer)
+    participant GW as device_gateway (loop)
+    participant A as Agent
+    par serialized by BEGIN IMMEDIATE
+        P->>DB: publish: version +1, audit, bump ACTIVE devices
+        Q->>DB: revoke: status REVOKED, tokens revoked, audit
+    end
+    alt revoke committed first
+        Note over DB: publish sees REVOKED: no bump, no notification
+        DB-)GW: on_commit(revoke): mark revoked, close 4403
+    else publish committed first
+        DB-)GW: on_commit(publish): policy.updated queued
+        DB-)GW: on_commit(revoke): mark revoked, close 4403
+        Note over GW,A: sends after the revoke mark are dropped; fetch → 403
+    end
+```
+
+### Module impact
+
+- **policies**: as in the module catalog, plus:
+  - `ChildPolicyInitializer` (implements the households port);
+  - lazy `device_policy_state`;
+  - the compile cache guard;
+  - `latest_revision_for(device)` for heartbeats.
+- **device_gateway**:
+  - the WebSocket endpoint, registry and `notify_policy_updated`;
+  - the `DeviceConnectionTerminator` adapter (binding replaces the US2 no-op);
+  - the heartbeat `usage` / `usage_backfill` path.
+- **audit**:
+  - `AuditContext.system(origin, run_at)`;
+  - origin columns, household hash version 3, policy hash formula;
+  - `verify` covers policy chains.
+- **devices**:
+  - the refresh-reuse revocation becomes actor `DEVICE` with the IP when known and origin
+    `refresh-reuse`;
+  - `latest_effective_revision`, `used_today_sec` and `remaining_today_sec` in the `Device`
+    response (from the policies and usage read ports).
+- **households**: `CreateChild` calls `ChildPolicyInitializer` in its transaction.
+
+### US3 risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Heartbeat-only path exceeds 60 s in the worst case (R-44) | Low after the decision | Bound restated in spec (first heartbeat plus fetch); tests assert both paths |
+| One invalid usage entry rejects the whole heartbeat (`422`) | High: a buggy agent entry could block policy sync | Contract kept; agent drops the entries named in `details[].field` and retries at once; agent_sim test: invalid entry plus publish still ends on the new version (R-45, R-48) |
+| Default limits reach existing children at the backfill (120 / 180 min, 22:00–06:00) | Medium: enrolled children get limits without a parent action | Same profile as new children by decision; visible in the parent's policy view; the parent relaxes it with one publish; release note |
+| nginx location drops the inherited `X-Forwarded-For` overwrite | High: spoofable client IP in audit records | Shared header include, config test, smoke check of the audited source IP |
+| Migration 0005 rebuilds two audit tables on live data | High: a broken chain or lost triggers | Precondition (policy audit empty), trigger re-creation asserted by the schema-at-head test, rehearsal on a VPS-side backup copy with `ogk audit verify` before and after (counts unchanged, 0 breaks, evidence item), rollback = restore the backup |
+| Backfill default drifts from the domain default | Medium: two different v1 profiles | Frozen copy plus a test pinning it to the domain constant at the time of writing |
+| WebSocket memory on the 1 GiB VPS | Medium | Bounded queues, 300-socket RSS test, `MemoryMax=600M` unchanged |
+| `on_commit` posting from worker threads to the loop | Medium: lost or late notifications | Heartbeat fallback; tests force both race orders |
+| Spec and tasks out of sync with the amendment and renumbered US3 scenarios | Medium | Sync Impact Report follow-ups; `/speckit-tasks` regenerates US3 |
+
 ## Readiness for `/speckit-tasks`
+
+> **User Story 3 (2026-12-07)**: design complete (R-39 – R-48), and constitution gates pass
+> on v1.1.0. R-44 is decided and the amendment follow-ups are applied to spec.md. Ready for
+> `/speckit-tasks`, which regenerates the US3 phase, including the stale US3.x references and
+> the three tasks.md follow-ups of the amendment.
 
 > **Superseded for implementation**: tasks.md exists. All analysis findings are resolved or
 > approved. Confirm readiness by re-running `/speckit-analyze`.

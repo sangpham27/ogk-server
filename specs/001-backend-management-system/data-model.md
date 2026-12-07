@@ -289,6 +289,14 @@ IX `(child_id, local_date)`.
   which makes repeated or reordered reports idempotent.
 - **Tombstones**: reports for tombstoned dates are discarded (R-26).
 - **Retention**: 90 days. Included in deletion requests and purge.
+- **Validation** (US3, R-45): `used_sec` 0–86 400 and `usage_backfill` ≤ 7 entries. One invalid
+  entry rejects the whole heartbeat (422) and nothing from it is stored.
+- **Read model** (`Device.connectivity`, R-45):
+  - `used_today_sec`: the row for the child's current local date, or `null`;
+  - `remaining_today_sec`: max(0, the governing version's weekday or weekend quota × 60 +
+    granted extra (0 until US6) − used).
+
+  Values are per device; the Dashboard computes the labelled sum across devices.
 
 ### 3.4 Policies
 
@@ -307,7 +315,18 @@ IX `(child_id, local_date)`.
 
 UQ partial `(child_id) WHERE scope='CHILD' AND retired_at IS NULL`.
 UQ partial `(device_id) WHERE scope='DEVICE' AND retired_at IS NULL`.
-A child-scope policy is created together with the child (default profile, TA-09).
+A child-scope policy is created together with the child (default profile, TA-09), in the same
+transaction through `households.ChildPolicyInitializer` (R-41). Children that existed before
+migration 0005 receive theirs from the 0005 backfill (R-41). Default profile v1:
+
+- quotas: weekday 120, weekend 180 minutes;
+- schedule: 22:00–06:00 restricted every day in the child's time zone; each day is
+  `000000000000111111111111111111111111111111110000`, repeated 7 times;
+- `AGE_INAPPROPRIATE` blocked, other categories allowed;
+- SafeSearch on;
+- no rules.
+
+The backfill uses a frozen copy of this profile; a test pins both to these values (R-41).
 
 #### `policy_versions` (immutable; UPDATE always blocked by trigger; DELETE allowed only when the owning user is `PURGING` or the owning override's device is `REMOVED` and being purged)
 
@@ -380,6 +399,15 @@ A version always contains all 6 rows (validated). `UNCLASSIFIED` defaults to ALL
 
 Invariant: `effective_revision` only increases. All updates use
 `SET effective_revision = effective_revision + 1`.
+
+- **Creation**: `policies` creates the row lazily with `effective_revision = 1`, the first time
+  it needs it: a policy fetch, a heartbeat revision compare, or a publish bump. Devices
+  enrolled before US3 therefore need no backfill, and `devices` does not depend on
+  `policies` (R-41).
+- **Bumps**: a bump applies only to devices the `DeviceScopeReader` reports ACTIVE in the
+  same transaction (R-46).
+- **ETag**: `"rev-<effective_revision>"` (R-42). The compiled document is cached under a
+  guard on `effective_revision`.
 
 ### 3.5 Classification and Exemptions
 
@@ -593,15 +621,33 @@ lifecycle.
 | action | TEXT | ✔ | CK `IN ('POLICY_CREATED','POLICY_PUBLISHED','OVERRIDE_CREATED','OVERRIDE_REMOVED','DATASET_CHANGED')`. `DATASET_CHANGED` is included from migration 0001 (P-1); no rebuild, which preserves the triggers: one row per affected household, actor is the admin, `child_id` is the affected child, and `policy_id` is that child's child-scope policy |
 | policy_version | INT | | |
 | actor_user_id | UUID | | |
-| actor_role | TEXT | ✔ | CK `IN ('PARENT','ADMIN','SYSTEM')`. A request-triggered change (including the default policy created by `CreateChild`) records the requesting user. `SYSTEM` only for changes with no triggering request; none exist in v1 (R-14) |
+| actor_role | TEXT | ✔ | CK `IN ('PARENT','ADMIN','SYSTEM')`. A request-triggered change (including the default policy created by `CreateChild`) records the requesting user. `SYSTEM` only for changes no request triggered (constitution 1.1.0, R-39); in v1 that is the 0005 backfill |
 | occurred_at | TS | ✔ | |
-| source_ip_enc | ENC | | the trusted request IP. CK `actor_role = 'SYSTEM' OR source_ip_enc IS NOT NULL` |
+| source_ip_enc | ENC | | the trusted request IP. CK `(actor_role = 'SYSTEM') = (source_ip_enc IS NULL)` |
+| origin | TEXT | | from 0005. CK `(actor_role = 'SYSTEM') = (origin IS NOT NULL)`; the migration revision or job, e.g. `migration:0005_policies` (R-39) |
+| origin_run_at | TS | | from 0005. CK `(origin IS NULL) = (origin_run_at IS NULL)`; when the migration or job ran |
 | previous_value | TEXT | | canonical JSON of the previous version content (NULL for created) |
 | new_value | TEXT | | canonical JSON |
 | prev_hash | HASH | ✔ | |
 | record_hash | HASH | ✔ | |
+| hash_version | INT | ✔ | from 0005. CK `IN (1)`; formula 1 covers every column but the hashes, including `actor_role`, `actor_user_id`, `origin`, `origin_run_at` (R-40) |
 
 IX `(child_id, occurred_at)`. Retention: for the lifetime of the parent account (FR-076a).
+
+- **Scope** (R-40): every policy change, the only policy history, read by both the parent and
+  the child view:
+  - `POLICY_CREATED`: at child creation (parent, IP) and by the 0005 backfill (`SYSTEM`,
+    origin);
+  - `POLICY_PUBLISHED`: child policy, or an override republish with `device_id`;
+  - `OVERRIDE_CREATED` and `OVERRIDE_REMOVED`.
+
+  A child time-zone change is a household record, not a policy record.
+- **Values**: full canonical-JSON snapshots of the policy content. An override removal stores
+  `{"governed_by": {"policy_id": …, "version": …}}` as `new_value`.
+- **0005 rebuild**: the table has had no writer before US3. Migration 0005 aborts if it holds
+  any row, rebuilds it with the three new columns and CHECKs, and re-creates both triggers.
+- **Address**: a policy write without a resolvable client IP is refused with
+  `503 CLIENT_ADDRESS_UNAVAILABLE` before anything is written.
 Excluded from activity deletion requests.
 
 - **Purge order**: the purge deletes these rows explicitly while the owner's `status = 'PURGING'`,
@@ -625,18 +671,28 @@ Account, child-profile, and device changes (FR-073a, FR-022a, R-14).
 | target_id | UUID | ✔ | no FK (survives child deletion) |
 | actor_type | TEXT | ✔ | CK `IN ('PARENT','DEVICE','SYSTEM')`; rows written before 0003 become `PARENT`; no default from 0004: every writer states it |
 | actor_user_id | UUID | | the requesting parent; CK set exactly when `actor_type = 'PARENT'` |
-| actor_device_id | UUID | | no FK; CK set exactly when `actor_type = 'DEVICE'` (enrollment) |
+| actor_device_id | UUID | | no FK; CK set exactly when `actor_type = 'DEVICE'` (enrollment; from 0005 also the refresh-reuse revocation) |
 | occurred_at | TS | ✔ | |
-| source_ip_enc | ENC | | the trusted request IP. CK `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`: only a system entry (revocation after refresh reuse) may lack it |
+| source_ip_enc | ENC | | the trusted request IP. Until 0005: CK `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`. From 0005, for `hash_version = 3`: absent only for `SYSTEM`, or for `DEVICE` + `DEVICE_REVOKED` + origin `refresh-reuse` when no address was resolvable (constitution 1.1.0, R-39) |
+| origin | TEXT | | from 0005. For `hash_version = 3`: required for `SYSTEM` (migration or job), `refresh-reuse` for the reuse revocation, otherwise NULL |
+| origin_run_at | TS | | from 0005. CK `(origin IS NULL) = (origin_run_at IS NULL)` |
 | previous_value | TEXT | | canonical JSON; NULL for creation. Personal fields (email, display names), every child-profile field (display name, age band, time zone), device names, and secrets appear only as `"[changed]"`; device status changes keep both values; pairing codes, fingerprints, and credentials never appear |
 | new_value | TEXT | | same rule; NULL for `CHILD_DELETED`, which holds identifiers only |
 | prev_hash | HASH | ✔ | |
 | record_hash | HASH | ✔ | |
-| hash_version | INT | ✔ | CK `IN (1, 2)`; CK `hash_version = 2 OR actor_type = 'PARENT'`. 1 = US1 formula (rows from before 0003); 2 = every new entry, also hashing `actor_type`, `actor_user_id`, `actor_device_id`; no default from 0004: every writer states it (R-14) |
+| hash_version | INT | ✔ | CK `IN (1, 2, 3)`; CK `hash_version = 2 OR actor_type = 'PARENT'` extended to allow 3. 1 = US1 formula (rows from before 0003); 2 = rows from 0003 until 0005, also hashing `actor_type`, `actor_user_id`, `actor_device_id`; 3 = every entry from 0005, also hashing `origin` and `origin_run_at`; no default: every writer states it (R-14, R-39) |
 
 IX `(parent_id, occurred_at)`. Retention: for the lifetime of the parent account, deleted by the
 account purge like policy audit records. Triggers: no UPDATE; DELETE only while the owner is
 `PURGING`.
+
+- **Refresh-reuse revocation** (R-39, from 0005): recorded as `actor_type = 'DEVICE'` with
+  `actor_device_id` set to the revoked device, the source IP when one is resolvable, and
+  origin `refresh-reuse`. It is never refused for lack of an address.
+- **Legacy rows**: `SYSTEM` rows written before 0005 (hash version 2, no origin) are kept
+  unchanged and verify with formula 2. The new CHECKs apply to `hash_version = 3` only.
+- **0005 rebuild**: a batch rebuild keeps rows, order and the chain, and re-creates both
+  triggers.
 
 #### `admin_audit_records` (append-only)
 
@@ -765,7 +821,7 @@ are unchanged.
 | `0002_households` | children (with `created_at`, `deleted_at`), household_audit_records and its triggers, `sessions.last_used_at` (added with a batch alter; `sessions` has no triggers). Deployed on the VPS (2026-12-04); never edited again | US1 |
 | `0003_devices` | enrollment_codes, devices (status includes `DELETION_PENDING`), device_credentials, device_status, device_daily_usage. Adds the `security_events.device_id` FK with a batch alter. SQLite rebuilds the table, which drops its triggers, so the migration **re-creates** the `security_events` immutability and retention-window triggers in the same revision. Also (US2 decisions 2026-12-05): `enrollment_codes.consent_at` and `created_at`; rebuilds `household_audit_records` for FR-022a (new `actor_type`, existing rows `PARENT`; `actor_device_id`; nullable `actor_user_id` and `source_ip_enc` with their CHECKs, including `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`; extended action and target CHECKs) and **re-creates** its immutability and purge triggers; the hash chain of existing rows stays verifiable | US2 |
 | `0004_audit_actor_required` | drops the `actor_type` DEFAULT `'PARENT'` and the `hash_version` DEFAULT 1 on `household_audit_records` (rebuild keeping rows, order, the hash chain, constraints and both triggers): every writer states its actor and hash version (T296) | US2 |
-| `0005_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers | US3 |
+| `0005_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed from the Contract Pack baseline), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers. Audit (R-39, R-40): rebuilds `policy_audit_records` (aborts unless empty; adds `origin`, `origin_run_at`, `hash_version` and the actor and address CHECKs) and `household_audit_records` (adds `origin`, `origin_run_at`, `hash_version` 3 and the version-3 CHECKs), re-creating every trigger on both. Last step: the idempotent **default-policy backfill** for every live child without a child policy, with one `SYSTEM` `POLICY_CREATED` record per child (origin `migration:0005_policies`), chained per household with a frozen copy of the default profile and the hash formula (R-41). Rehearsed on a copy of the VPS backup before deployment (R-47) | US3 |
 | `0006_seed_classification` | ≥ 200 neutral classification rows (data migration) | US4 |
 | `0007_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
 | `0008_commands_requests` | remote_commands, child_requests (mutual FK via `child_request_id`) | US6 |
