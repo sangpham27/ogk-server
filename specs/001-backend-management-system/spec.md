@@ -171,6 +171,23 @@ Windows agent and the client applications and is out of scope here.
   hashes, until they would have expired, so presenting one returns 403 DEVICE_REVOKED, not
   "unknown"; the agent then wipes its cache (FR-022, US2.27).
 
+### Session 2026-12-07 (User Story 3 clarifications)
+
+- Q: What should a device enforce after it has been unable to reach the server for a long time? →
+  A: It keeps enforcing the last valid signed policy indefinitely, with exemptions always
+  reachable; losing the network never relaxes enforcement. There is no offline mode and no N, and
+  the signed document gains no field (agent-sync-protocol §5 rule 5, §9; US3.20, FR-096).
+- Q: For the filtering parts of a policy, what does User Story 3 build and what waits for User
+  Story 4? → A: US3 accepts, validates, stores and signs the full policy content the contract
+  requires: rule formats as defined in the contract schema, the 500 and 1000 rule limits, all six
+  categories, SafeSearch and exemption conflicts. US4 owns the classification dataset and category
+  lookups, its own acceptance scenarios, and what the filtering rules mean for enforcement. Until
+  US4 seeds the dataset, each category's domain list in the signed document may be empty. No
+  contract change (FR-026).
+- Q: Should daily time budgets per category (for example games at most 45 minutes a day) be part
+  of version 1? → A: No. They stay an Optional Enhancement, built only after all mandatory
+  requirements; contract v1.3.1 is unchanged.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Parent accounts, authentication, child profiles, and household isolation (Priority: P1)
@@ -522,11 +539,11 @@ appears in the dashboard view, and the audit log holds old/new values.
     **Then** the server rejects that entry with 422 and stores none of it.
 
 **G. Offline behavior**
-20. **Given** a device has not reached the server for more than N days, **When**
-    it enforces policy, **Then** it applies the mode [NEEDS CLARIFICATION:
-    fail-open or fail-closed, and the value of N] carried in the signed policy
-    document (`offline_mode`, `offline_grace_days`), so the server decides and
-    the agent only follows.
+20. **Given** a device that cannot reach the server, for any length of time,
+    **When** it enforces policy, **Then** it keeps enforcing the last valid
+    signed policy, with exemptions always reachable; losing the network never
+    relaxes enforcement, and the document carries no offline mode
+    (agent-sync-protocol §5 rule 5, §9).
 
 **H. Audit (F4)**
 21. **Given** any policy or override publish, **Then** the audit records actor,
@@ -549,12 +566,16 @@ appears in the dashboard view, and the audit log holds old/new values.
   guarantees 60 s.
 
 #### Scope Notes
-- [NEEDS CLARIFICATION: filter scope] Suggested: US3 stores, validates the shape
-  of, and signs the whole policy document including `applications`, `domains`,
-  `categories`, `safesearch_enabled`; the meaning and enforcement of filtering
-  belong to US4.
-- [NEEDS CLARIFICATION: category budgets] F1 "SHOULD" (e.g. games 45 min/day)
-  is not in Contract v1.3.0. Suggested: out of scope for v1.
+- Filter scope (clarified 2026-12-07): US3 accepts, validates, stores and signs
+  the whole policy content including `applications`, `domains`, `categories` and
+  `safesearch_enabled` (rule formats per the contract schema, rule limits, all six
+  categories, exemption conflicts). The classification dataset and category
+  lookups, the US4 acceptance scenarios, and the meaning of filtering for
+  enforcement belong to US4. Until US4 seeds the dataset, category domain lists in
+  the signed document may be empty.
+- Category budgets (clarified 2026-12-07): the F1 "SHOULD" (e.g. games
+  45 min/day) is out of scope for v1. It stays an Optional Enhancement, built
+  only after all mandatory requirements, and is not in the contract.
 - Open item for `/speckit-plan` (audit storage): the backfill in US3.2 records a
   SYSTEM actor in the household audit chain (SYSTEM is allowed there since
   migration 0004); parent publishes and override changes use
@@ -1032,7 +1053,9 @@ each heading for traceability.
   hold at most 500 application rules and 1000 domain rules, and a field the policy format does not
   define MUST be refused. An invalid policy MUST be answered 422 with one detail entry per invalid
   field (`field`: the field path; `issue`: a machine-readable issue code), and nothing MUST be
-  stored.
+  stored. In User Story 3 this covers the whole policy content, filtering included (application
+  and domain rule formats as the contract schema defines them, all six categories, SafeSearch);
+  the classification dataset and the meaning of filtering rules belong to User Story 4.
 - **FR-091**: Publishing content identical to the current version MUST be handled like any other
   publication: it creates a new version and an audit record and is answered 201.
 - **FR-092**: Only the parent who owns the child MUST be able to change its policies. A request
@@ -1101,9 +1124,10 @@ each heading for traceability.
   integrity information MUST be an Ed25519 signature over the canonical document, verifiable with
   the public key the device received at enrollment (Contract Pack v1); a document altered by even
   one byte MUST fail verification, and the agent then keeps its last valid policy.
-- **FR-096**: The signed document MUST carry the behaviour the agent applies after a long time
-  without reaching the server (mode and number of days), so that the server decides it and the
-  agent only follows. The values are open (US3.20).
+- **FR-096**: While a device cannot reach the server, for any length of time, the agent MUST keep
+  enforcing the last valid signed policy, with exempted resources always reachable; losing the
+  network MUST NOT relax enforcement. The signed document carries no offline mode or grace period
+  (agent-sync-protocol §5 rule 5, §9).
 - **FR-041**: A publication based on an outdated version MUST be refused as a conflict rather than
   overwrite a newer change: 409 `VERSION_CONFLICT`, with the current version in the first detail
   entry's context.
@@ -1579,8 +1603,7 @@ planning.
 - **Prolonged offline operation**: The agent keeps enforcing the last valid published policy it
   holds, including its exempted resources (FR-038); the backend takes no special action other than
   delivering the newest version and any pending commands and deletion instructions on reconnection.
-  What the agent does after more than N days offline is set by the signed document (FR-096); the
-  mode and N are open (US3.20).
+  This holds for any length of time offline (FR-096, US3.20).
 - **Usage backfill**: Devices report usage for up to 7 previous days on reconnection; usage for
   days a device was offline longer than that is not recovered.
 - **Offline status timeout**: A device is shown offline after 180 seconds (3 missed heartbeats).
