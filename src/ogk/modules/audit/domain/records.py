@@ -33,8 +33,21 @@ def _s(value: uuid.UUID | None) -> str | None:
     return None if value is None else str(value)
 
 
+def _t(value: UtcInstant | None) -> str | None:
+    return None if value is None else value.isoformat()
+
+
+POLICY_HASH_V1 = 1  # the policy chain's only formula (migration 0005, R-40)
+
+
 @dataclass(frozen=True, slots=True)
 class PolicyAuditRecord:
+    """One policy change in a household's policy chain (R-40).
+
+    Hash version 1 covers every column but the hashes: who acted (``actor_role``,
+    ``actor_user_id``), the origin of a system change, the version and both timestamps.
+    """
+
     id: uuid.UUID
     parent_id: uuid.UUID
     seq: int
@@ -51,8 +64,16 @@ class PolicyAuditRecord:
     new_value: str | None
     prev_hash: bytes
     record_hash: bytes = b""
+    origin: str | None = None
+    origin_run_at: UtcInstant | None = None
+    hash_version: int = POLICY_HASH_V1
+    created_at: UtcInstant | None = None
 
     def hash_fields(self) -> dict[str, Any]:
+        if self.hash_version != POLICY_HASH_V1:
+            raise ValueError(f"unknown policy audit hash version {self.hash_version}")
+        if self.created_at is None:
+            raise ValueError("a policy audit record states when it was stored")
         return {
             "id": str(self.id),
             "parent_id": str(self.parent_id),
@@ -68,6 +89,10 @@ class PolicyAuditRecord:
             "source_ip": self.source_ip,
             "previous_value": self.previous_value,
             "new_value": self.new_value,
+            "origin": self.origin,
+            "origin_run_at": _t(self.origin_run_at),
+            "hash_version": self.hash_version,
+            "created_at": self.created_at.isoformat(),
         }
 
     def computed_hash(self) -> bytes:
@@ -106,7 +131,8 @@ class AdminAuditRecord:
 
 
 HOUSEHOLD_HASH_V1 = 1  # US1 formula; rows written before migration 0003 (PARENT only)
-HOUSEHOLD_HASH_V2 = 2  # every new entry: the US1 formula plus the actor fields (R-14)
+HOUSEHOLD_HASH_V2 = 2  # rows from 0003 to 0005: the US1 formula plus the actor fields (R-14)
+HOUSEHOLD_HASH_V3 = 3  # every new entry from 0005: version 2 plus the origin (R-39)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -114,12 +140,14 @@ class HouseholdAuditRecord:
     """An account, child-profile, or device change in one household (FR-073a, FR-022a).
 
     The actor is the parent (``actor_user_id``), a device (``actor_device_id``), or the system
-    (neither). ``hash_version`` selects the hash formula (research R-14):
+    (neither). ``hash_version`` selects the hash formula (research R-14, R-39):
 
     - 1: the US1 formula. It covers ``actor_user_id`` but not ``actor_type`` or
       ``actor_device_id``, so it is valid for PARENT entries only (the database enforces it).
-    - 2: the US1 formula plus ``actor_type``, ``actor_user_id`` and ``actor_device_id``. Every
-      new entry uses it, so rewriting who acted breaks the chain, for parent entries too.
+    - 2: the US1 formula plus ``actor_type``, ``actor_user_id`` and ``actor_device_id``, so
+      rewriting who acted breaks the chain, for parent entries too (rows from 0003 to 0005).
+    - 3: version 2 plus ``origin`` and ``origin_run_at``. Every new entry uses it. Versions 1
+      and 2 have no origin.
     """
 
     id: uuid.UUID
@@ -138,8 +166,14 @@ class HouseholdAuditRecord:
     prev_hash: bytes
     hash_version: int
     record_hash: bytes = b""
+    origin: str | None = None
+    origin_run_at: UtcInstant | None = None
 
     def hash_fields(self) -> dict[str, Any]:
+        if self.hash_version != HOUSEHOLD_HASH_V3 and (
+            self.origin is not None or self.origin_run_at is not None
+        ):
+            raise ValueError("only hash version 3 records an origin")
         fields: dict[str, Any] = {
             "id": str(self.id),
             "parent_id": str(self.parent_id),
@@ -157,12 +191,15 @@ class HouseholdAuditRecord:
             if self.actor_type != "PARENT":
                 raise ValueError("hash version 1 is valid for PARENT entries only")
             return fields
-        if self.hash_version != HOUSEHOLD_HASH_V2:
+        if self.hash_version not in {HOUSEHOLD_HASH_V2, HOUSEHOLD_HASH_V3}:
             raise ValueError(f"unknown household audit hash version {self.hash_version}")
         fields["actor_type"] = self.actor_type
         fields["actor_device_id"] = (
             None if self.actor_device_id is None else str(self.actor_device_id)
         )
+        if self.hash_version == HOUSEHOLD_HASH_V3:
+            fields["origin"] = self.origin
+            fields["origin_run_at"] = _t(self.origin_run_at)
         return fields
 
     def computed_hash(self) -> bytes:
@@ -221,7 +258,11 @@ class AuditStore(Protocol):
     def household_records(self, parent_id: uuid.UUID) -> list[HouseholdAuditRecord]: ...
 
     def household_parent_ids(self) -> list[uuid.UUID]:
-        """Every household that has at least one audit entry."""
+        """Every household that has at least one household audit entry."""
+        ...
+
+    def policy_parent_ids(self) -> list[uuid.UUID]:
+        """Every household that has at least one policy audit entry."""
         ...
 
     def last_admin_hash(self) -> bytes | None: ...

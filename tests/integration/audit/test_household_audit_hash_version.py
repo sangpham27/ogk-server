@@ -1,9 +1,11 @@
-"""Household audit hash versions (tasks T287; research R-14; FR-022a, FR-074).
+"""Household audit hash versions (tasks T287, T304; research R-14, R-39; FR-022a, FR-074).
 
 Version 1 is the US1 formula: it covers ``actor_user_id`` but not ``actor_type`` or
 ``actor_device_id``. It stays valid for the rows written before 0003, which are all PARENT
-entries. Every new entry is version 2, whose hash also covers ``actor_type``, ``actor_user_id``
-and ``actor_device_id``: rewriting who acted breaks the chain, for parent entries too.
+entries. Version 2 (rows from 0003 to 0005) also covers ``actor_type``, ``actor_user_id`` and
+``actor_device_id``: rewriting who acted breaks the chain, for parent entries too. Every new entry
+is version 3, which also covers ``origin`` and ``origin_run_at``
+(test_audit_origin_and_policy_chain.py).
 
 The append-only trigger is dropped in these tests only to simulate tampering with the file.
 """
@@ -115,14 +117,14 @@ def append_device_entry(app: Any, db: sqlite3.Connection, parent_id: uuid.UUID) 
     return str(record.id)
 
 
-def test_new_entries_use_version_2_and_verify(
+def test_new_entries_use_version_3_and_verify(
     business_app: Any, parent: Session, db: sqlite3.Connection
 ) -> None:
     versions = db.execute(
         "SELECT DISTINCT hash_version FROM household_audit_records WHERE parent_id = ?",
         (str(parent.user_id),),
     ).fetchall()
-    assert versions == [(2,)]
+    assert versions == [(3,)]
     assert verifies(business_app, parent.user_id)
 
 
@@ -153,7 +155,7 @@ def test_a_device_entry_with_another_device_breaks_the_chain(
     assert not verifies(business_app, parent.user_id)
 
 
-def test_relabelling_a_version_2_entry_as_version_1_breaks_the_chain(
+def test_relabelling_a_new_entry_as_version_1_breaks_the_chain(
     business_app: Any, parent: Session, db: sqlite3.Connection
 ) -> None:
     tamper(

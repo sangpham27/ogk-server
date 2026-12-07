@@ -55,8 +55,10 @@ Research R-10; FR-022.
 - Only hashes are stored: SHA-256 of each token and HMAC of each pairing code and fingerprint.
 - **Refresh reuse revokes the device.** Every refresh rotates the token. Presenting an already
   used refresh token (outside the 60-second retry grace for a lost response) revokes all of the
-  device's credentials, moves an ACTIVE device to REVOKED, records a `SYSTEM` household audit
-  entry and a security event, and answers 401 `REFRESH_REUSED`. The agent must be enrolled again.
+  device's credentials, moves an ACTIVE device to REVOKED, records a household audit entry with
+  the device as actor, the request's address when one is known and origin `refresh-reuse`, plus a
+  security event, and answers 401 `REFRESH_REUSED`. A request without a resolvable address is
+  still revoked, never refused. The agent must be enrolled again.
 - A refresh token presented for another device, or with another fingerprint, is refused with 401
   and a security event, and revokes nothing.
 - **Revocation list.** A revoked credential is kept until 24 hours after it expires. Until then it

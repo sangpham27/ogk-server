@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
 from sqlalchemy import select
@@ -67,10 +68,10 @@ class SqlAuditStore:
                 new_value=record.new_value,
                 prev_hash=record.prev_hash,
                 record_hash=record.record_hash,
-                # The policy chain's only formula (migration 0005, R-40). The origin columns and
-                # the formula that covers them arrive with the policy-chain writer (T307).
-                hash_version=1,
-                created_at=record.occurred_at.value,
+                origin=record.origin,
+                origin_run_at=_value(record.origin_run_at),
+                hash_version=record.hash_version,
+                created_at=_value(record.created_at or record.occurred_at),
             )
         )
         self._s.flush()
@@ -99,6 +100,10 @@ class SqlAuditStore:
                 new_value=r.new_value,
                 prev_hash=r.prev_hash,
                 record_hash=r.record_hash,
+                origin=r.origin,
+                origin_run_at=_instant(r.origin_run_at),
+                hash_version=r.hash_version,
+                created_at=UtcInstant(r.created_at),
             )
             for r in rows
         ]
@@ -146,12 +151,18 @@ class SqlAuditStore:
                 prev_hash=record.prev_hash,
                 record_hash=record.record_hash,
                 hash_version=record.hash_version,
+                origin=record.origin,
+                origin_run_at=_value(record.origin_run_at),
             )
         )
         self._s.flush()
 
     def household_parent_ids(self) -> list[uuid.UUID]:
         query = select(HouseholdAuditRow.parent_id).distinct().order_by(HouseholdAuditRow.parent_id)
+        return list(self._s.scalars(query))
+
+    def policy_parent_ids(self) -> list[uuid.UUID]:
+        query = select(PolicyAuditRow.parent_id).distinct().order_by(PolicyAuditRow.parent_id)
         return list(self._s.scalars(query))
 
     def household_records(self, parent_id: uuid.UUID) -> list[HouseholdAuditRecord]:
@@ -184,6 +195,8 @@ class SqlAuditStore:
             prev_hash=r.prev_hash,
             hash_version=r.hash_version,
             record_hash=r.record_hash,
+            origin=r.origin,
+            origin_run_at=_instant(r.origin_run_at),
         )
 
     def add_admin_record(self, record: AdminAuditRecord) -> None:
@@ -219,3 +232,11 @@ class SqlAuditStore:
             )
         )
         self._s.flush()
+
+
+def _value(instant: UtcInstant | None) -> dt.datetime | None:
+    return None if instant is None else instant.value
+
+
+def _instant(value: dt.datetime | None) -> UtcInstant | None:
+    return None if value is None else UtcInstant(value)

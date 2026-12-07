@@ -1,0 +1,46 @@
+# User Story 3, group (b): T304-T308 GREEN (constitution 1.1.0 follow-ups), 2026-12-07
+# Branch feat/us3-policies, Python 3.12, from the repository root. RED: us3-b-red.txt.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+363 files already formatted
+== mypy
+Success: no issues found in 169 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1388 passed, 10 xfailed in 211.07s (0:03:31)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1388 passed, 10 xfailed in 170.42s (0:02:50)
+== seed 2
+1388 passed, 10 xfailed in 188.15s (0:03:08)
+== seed 3
+1388 passed, 10 xfailed in 189.11s (0:03:09)
+
+## US2 refresh reuse (deployed behaviour change): pytest -v, acceptance Q3/Q4, sim_agent, security token suites
+tests/acceptance/test_q03_q04_enrollment_revocation.py::test_a_reused_refresh_token_revokes_the_device PASSED
+tests/acceptance/test_q03_q04_enrollment_revocation.py::test_q4_list_rename_revoke_remove_and_enroll_again PASSED
+tests/sim_agent/test_enroll_and_refresh.py::test_enroll_refresh_revoke_wipe_and_enroll_again PASSED
+tests/sim_agent/test_enroll_and_refresh.py::test_a_reused_refresh_token_revokes_the_device_and_the_agent_wipes[with-address] PASSED
+tests/sim_agent/test_enroll_and_refresh.py::test_a_reused_refresh_token_revokes_the_device_and_the_agent_wipes[without-address] PASSED
+tests/security/test_device_revocation_list.py::test_reuse_revokes_the_device_with_a_device_audit_record PASSED
+tests/security/test_device_revocation_list.py::test_reuse_without_a_client_address_still_revokes_the_device PASSED
+tests/security/test_device_revocation_list.py::test_a_wrong_fingerprint_records_an_event_and_revokes_nothing PASSED
+tests/security/test_device_revocation_list.py::test_an_old_refresh_token_learns_of_the_revocation_until_it_would_have_expired[revoked] PASSED
+tests/security/test_device_revocation_list.py::test_an_old_access_token_learns_of_the_revocation_until_it_expires[revoked] PASSED
+tests/security/test_device_tokens.py::test_reusing_a_refresh_token_revokes_the_device PASSED
+tests/security/test_device_tokens.py::test_reuse_touches_no_other_device PASSED
+tests/security/test_refresh_grace_reissue.py::test_a_retry_with_the_same_key_gets_a_fresh_pair_and_revokes_the_lost_one PASSED
+tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[after_60_s] PASSED
+tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[different_key] PASSED
+tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[no_key] PASSED
+tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[successor_used] PASSED
+============================= 62 passed in 12.52s =============================

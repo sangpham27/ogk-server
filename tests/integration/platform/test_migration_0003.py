@@ -457,8 +457,9 @@ def test_downgrade_refuses_once_a_version_2_entry_exists(
 def test_records_written_by_the_us1_application_stay_verifiable_at_head(
     business_app: Any, bclient: TestClient, settings: Settings
 ) -> None:
-    """Real US1 flows at head write version-2 entries; their chains verify, and the downgrade
-    refuses rather than leave entries that 0002 could not verify."""
+    """Real US1 flows at head write current-version entries (3 from 0005, R-39); their chains
+    verify, and the downgrade refuses rather than leave entries that an older schema could not
+    verify. 0005 is the first to refuse now (hash version 3 rows), before anything changes."""
     admin_account = bootstrap_admin(business_app)
     admin = sign_in(business_app, admin_account.email, admin_account.password)
     account = active_parent(business_app, bclient, admin, "pat@example.test", "Pat")
@@ -473,12 +474,11 @@ def test_records_written_by_the_us1_application_stay_verifiable_at_head(
     assert len(rows) >= 3
     with connect(path) as db:
         versions = {v for (v,) in db.execute("SELECT hash_version FROM household_audit_records")}
-    assert versions == {2}
+    assert versions == {3}
     assert all(verify_all_chains(settings, path))
 
-    with pytest.raises(Exception, match="household_audit_records"):
+    with pytest.raises(Exception, match=r"household_audit_records holds .* hash version 3"):
         downgrade(path, "0002")
-    # 0004 downgrades (it only restores a default); 0003 then refuses before changing anything.
-    assert revision(path) == "0003"
+    assert revision(path) == "0005"
     assert household_rows(path) == rows
     assert security_rows(path) == events

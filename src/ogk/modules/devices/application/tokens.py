@@ -16,9 +16,11 @@ Checks, in order:
    the ``Idempotency-Key`` and the successor.
 7. A used token is accepted again only for the grace re-issue (same key, within 60 s, successor
    unused): the unused successor pair is revoked and a fresh pair issued. Any other repeat is
-   reuse: every credential of the device is revoked, an ACTIVE device becomes REVOKED with a
-   ``SYSTEM`` household audit record, a ``DEVICE_REFRESH_REUSE`` event is recorded, and the answer
-   is 401 REFRESH_REUSED.
+   reuse: every credential of the device is revoked, an ACTIVE device becomes REVOKED, a
+   ``DEVICE_REFRESH_REUSE`` event is recorded, and the answer is 401 REFRESH_REUSED. The
+   revocation is audited with the device as actor, the request's address when one is resolvable,
+   and origin ``refresh-reuse`` (constitution 1.1.0, R-39). It is never refused for lack of an
+   address: revocation protects the child.
 
 Refusals that record something commit first and are raised afterwards.
 """
@@ -38,12 +40,11 @@ from ogk.modules.devices.domain.lifecycle import DeviceStatus
 from ogk.modules.devices.domain.repositories import CredentialHolder
 from ogk.platform.db.uow import UnitOfWork
 from ogk.platform.ratelimit import SlidingWindowRateLimiter
-from ogk.shared.domain.audit_context import AuditContext
+from ogk.shared.domain.audit_context import REFRESH_REUSE, AuditContext
 from ogk.shared.domain.errors import DomainError, PermissionDenied, RateLimited, Unauthenticated
 
 REFRESH_LIMIT = 30
 REFRESH_WINDOW_SECONDS = 600
-SYSTEM = AuditContext(actor_user_id=None, actor_role="SYSTEM", source_ip=None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,7 +232,7 @@ class RefreshDeviceTokens:
             devices.save(device.revoke(now))
             ctx.audit.record_household_change(
                 uow,
-                SYSTEM,
+                AuditContext.device(device.id, source_ip, origin=REFRESH_REUSE, run_at=now),
                 parent_id=device.parent_id,
                 action="DEVICE_REVOKED",
                 target_type="DEVICE",

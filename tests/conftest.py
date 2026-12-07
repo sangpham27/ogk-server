@@ -6,6 +6,8 @@
 - ``app`` / ``client``: the real application with ``https://testserver`` so Secure cookies work.
 - ``@pytest.mark.red(story="USn", task="Tnnn")`` tests are strict expected failures (a pass
   fails the run), allowed only for the story in progress until task Tnnn (scripts/check_gates.py).
+- In the API, security, acceptance and simulated-agent suites, a request-triggered change audited
+  as ``SYSTEM`` fails the test (tests/_support/system_actor_guard.py; constitution XII, T305).
 - ``@pytest.mark.req(...)`` ids are validated against spec.md, and a traceability report is written
   when ``OGK_TRACEABILITY_REPORT`` is set (consumed by scripts/check_traceability.py).
 """
@@ -29,14 +31,29 @@ from ogk.platform.config import Settings, load_settings
 from ogk.platform.ids import SequentialIdGenerator
 from ogk.platform.security.keys_cli import generate_dev_keys
 from tests._support.db import migrate
+from tests._support.system_actor_guard import SystemActorGuard
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "specs" / "001-backend-management-system" / "spec.md"
 REQ_PATTERN = re.compile(r"\*\*((?:FR|NFR|SC)-\d{3}a?)\*\*")
 START = dt.datetime(2026, 11, 29, 8, 0, tzinfo=dt.UTC)
 
+# Every write in these suites is triggered by a request, so none may be audited as SYSTEM (T305).
+REQUEST_SUITES = frozenset({"api", "security", "acceptance", "sim_agent"})
+
 _KNOWN_REQS: set[str] = set(REQ_PATTERN.findall(SPEC.read_text(encoding="utf-8")))
 _REPORT: list[dict[str, Any]] = []
+
+
+@pytest.fixture(autouse=True)
+def _no_system_actor_in_requests(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Constitution XII (1.1.0): SYSTEM is never request-triggered (tasks T305)."""
+    parts = Path(str(request.node.path)).resolve().relative_to(ROOT).parts
+    if len(parts) > 1 and parts[0] == "tests" and parts[1] in REQUEST_SUITES:
+        with SystemActorGuard():
+            yield
+    else:
+        yield
 
 
 # --------------------------------------------------------------------- markers and reporting

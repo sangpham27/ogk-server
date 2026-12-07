@@ -561,14 +561,16 @@ accepts it. That way a mistake can't lock the operator out.
    (`sudo ln -sfn /opt/ogk/releases/<rev> /opt/ogk/current`), and run step 6.
 5. Start it again: `sudo systemctl start ogk`.
 6. Check it. The readiness path is `/api/v1/health/ready`; `/health/ready` is a 404. From the
-   User Story 2 release on, also verify every household's audit hash chain; it prints counts
-   only, and its exit status is 0 only when every chain verifies:
+   User Story 2 release on, also verify every household's audit hash chains (from User Story 3,
+   household and policy chains, one line each); it prints counts only, and its exit status is 0
+   only when every chain verifies:
 
    ```sh
    curl -s https://<host>/api/v1/health/ready      # {"status":"ok"}
    readlink /opt/ogk/current                       # /opt/ogk/releases/<rev>
    sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk      -p EnvironmentFile=/etc/ogk/ogk.env -p WorkingDirectory=/var/lib/ogk      /opt/ogk/current/venv/bin/ogk audit verify
-   # households checked: N, records checked: M, breaks: 0
+   # household audit: households checked: N, records checked: M, breaks: 0
+   # policy audit: households checked: P, records checked: Q, breaks: 0   (from User Story 3)
    ```
 
    On any break, or "could not be read", stop and investigate before parents use the release;

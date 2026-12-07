@@ -7,14 +7,16 @@ surveillance data; callers pass only policy content and identifiers.
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, TypeVar
 
 from ogk.modules.audit.domain.records import (
     GENESIS_HASH,
-    HOUSEHOLD_HASH_V2,
+    HOUSEHOLD_HASH_V3,
+    POLICY_HASH_V1,
     AdminAuditRecord,
     AuditStore,
     HouseholdAuditRecord,
@@ -63,9 +65,17 @@ class AuditRecorderService:
         previous_value: Mapping[str, Any] | None,
         new_value: Mapping[str, Any] | None,
     ) -> uuid.UUID:
+        """Record a policy change in the household's policy chain (R-40).
+
+        The actor is the requesting parent or administrator with the request's address, or
+        ``SYSTEM`` with its origin (a migration or job). Devices never change policies.
+        """
+        if ctx.actor_role == "DEVICE":
+            raise ValueError("policy changes are recorded for parents, administrators or SYSTEM")
         store = self._store(uow)
         last = store.last_policy_record(parent_id)
         seq, prev_hash = (1, GENESIS_HASH) if last is None else (last[0] + 1, last[1])
+        now = UtcInstant(self._clock.now())
         record = PolicyAuditRecord(
             id=self._ids.new_id(),
             parent_id=parent_id,
@@ -77,11 +87,15 @@ class AuditRecorderService:
             policy_version=policy_version,
             actor_user_id=ctx.actor_user_id,
             actor_role=ctx.actor_role,
-            occurred_at=UtcInstant(self._clock.now()),
+            occurred_at=now,
             source_ip=ctx.source_ip,
             previous_value=to_json_text(previous_value),
             new_value=to_json_text(new_value),
             prev_hash=prev_hash,
+            origin=ctx.origin,
+            origin_run_at=_instant(ctx.origin_run_at),
+            hash_version=POLICY_HASH_V1,
+            created_at=now,
         )
         record = _with_hash(record)
         store.add_policy_record(record)
@@ -131,23 +145,26 @@ class AuditRecorderService:
         previous_value: Mapping[str, Any] | None,
         new_value: Mapping[str, Any] | None,
     ) -> uuid.UUID:
-        """Record a change in one household (FR-073a, FR-022a).
+        """Record a change in one household (FR-073a, FR-022a; constitution 1.1.0, R-39).
 
-        The actor is the parent of the request, or ``SYSTEM`` for a change no request of the
-        household triggered (the revocation after refresh reuse); a system entry names no user
-        and may have no source address. Protected fields may only carry the ``"[changed]"``
-        marker, and a ``CHILD_DELETED`` record holds identifiers only, so no child data survives
-        the child in an audit record.
+        The actor is the parent of the request; a device of the household, for a change its own
+        request triggered (enrollment, the refresh-reuse revocation); or ``SYSTEM`` with its
+        origin, for a change no request triggered (a migration or job), with no address. The
+        context guarantees each actor's address and origin rules. Protected fields may only carry
+        the ``"[changed]"`` marker, and a ``CHILD_DELETED`` record holds identifiers only, so no
+        child data survives the child in an audit record.
         """
+        actor: tuple[str, uuid.UUID | None, uuid.UUID | None]
         if ctx.actor_role == "SYSTEM":
-            actor_type, actor_user_id = "SYSTEM", None
-        elif ctx.actor_user_id is None or not ctx.source_ip:
-            raise ValueError("household changes require an actor and a source IP")
+            actor = ("SYSTEM", None, None)
+        elif ctx.actor_role == "DEVICE":
+            actor = ("DEVICE", None, ctx.actor_device_id)
         else:
-            actor_type, actor_user_id = "PARENT", ctx.actor_user_id
+            actor = ("PARENT", ctx.actor_user_id, None)
         return self._household(
             uow,
-            actor=(actor_type, actor_user_id, None),
+            actor=actor,
+            origin=(ctx.origin, _instant(ctx.origin_run_at)),
             source_ip=ctx.source_ip,
             parent_id=parent_id,
             action=action,
@@ -174,12 +191,9 @@ class AuditRecorderService:
 
         The actor is the device; the source address is that of the device's request.
         """
-        if not source_ip:
-            raise ValueError("device changes require the request's source IP")
-        return self._household(
+        return self.record_household_change(
             uow,
-            actor=("DEVICE", None, device_id),
-            source_ip=source_ip,
+            AuditContext.device(device_id, source_ip),
             parent_id=parent_id,
             action=action,
             target_type=target_type,
@@ -193,6 +207,7 @@ class AuditRecorderService:
         uow: UnitOfWork,
         *,
         actor: tuple[str, uuid.UUID | None, uuid.UUID | None],
+        origin: tuple[str | None, UtcInstant | None],
         source_ip: str | None,
         parent_id: uuid.UUID,
         action: str,
@@ -224,7 +239,9 @@ class AuditRecorderService:
             previous_value=to_json_text(previous_value),
             new_value=to_json_text(new_value),
             prev_hash=prev_hash,
-            hash_version=HOUSEHOLD_HASH_V2,
+            hash_version=HOUSEHOLD_HASH_V3,
+            origin=origin[0],
+            origin_run_at=origin[1],
         )
         record = _with_hash(record)
         store.add_household_record(record)
@@ -261,15 +278,14 @@ class AuditRecorderService:
         return verify_chain(records)
 
     def verify_household_chains(self, uow: UnitOfWork) -> ChainReport:
-        """Every household's chain (``ogk audit verify``, T297): counts only."""
+        """Every household's household chain (``ogk audit verify``, T297): counts only."""
         store = self._store_factory(uow, self._cipher)
-        households = records = breaks = 0
-        for parent_id in store.household_parent_ids():
-            chain = store.household_records(parent_id)
-            households += 1
-            records += len(chain)
-            breaks += 0 if verify_chain(chain) else 1
-        return ChainReport(households=households, records=records, breaks=breaks)
+        return _report(store.household_records(p) for p in store.household_parent_ids())
+
+    def verify_policy_chains(self, uow: UnitOfWork) -> ChainReport:
+        """Every household's policy chain (``ogk audit verify``, T307; R-40): counts only."""
+        store = self._store_factory(uow, self._cipher)
+        return _report(store.policy_records(p) for p in store.policy_parent_ids())
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,6 +295,21 @@ class ChainReport:
     households: int
     records: int
     breaks: int
+
+
+def _report(
+    chains: Iterable[list[PolicyAuditRecord] | list[HouseholdAuditRecord]],
+) -> ChainReport:
+    households = records = breaks = 0
+    for chain in chains:
+        households += 1
+        records += len(chain)
+        breaks += 0 if verify_chain(chain) else 1
+    return ChainReport(households=households, records=records, breaks=breaks)
+
+
+def _instant(value: dt.datetime | None) -> UtcInstant | None:
+    return None if value is None else UtcInstant(value)
 
 
 def _with_hash(record: R) -> R:

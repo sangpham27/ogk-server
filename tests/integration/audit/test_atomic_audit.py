@@ -121,7 +121,7 @@ def test_hash_covers_plaintext_not_ciphertext(env) -> None:  # type: ignore[no-u
 def test_non_system_actor_requires_source_ip() -> None:
     with pytest.raises(ValueError, match="source IP"):
         AuditContext(actor_user_id=uuid.uuid4(), actor_role="PARENT", source_ip=None)
-    AuditContext(actor_user_id=None, actor_role="SYSTEM", source_ip=None)
+    AuditContext.system("job:test", NOW)  # SYSTEM carries its origin instead (R-39, T304)
 
 
 def test_database_check_rejects_parent_record_without_ip(env) -> None:  # type: ignore[no-untyped-def]

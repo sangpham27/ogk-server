@@ -1,12 +1,13 @@
-"""Device audit (tasks T287; FR-022a, FR-073a, R-14; US2.21 - US2.23).
+"""Device audit (tasks T287, T306; FR-022a, FR-073a, R-14, R-39; US2.21 - US2.23).
 
 - Every pairing-code issue, enrollment, rename, revocation and removal writes one household audit
   entry with its actor, source address and changed fields. Enrollment is done by the *device*
-  (``actor_type = 'DEVICE'``, its id, the enrolling request's address); the reuse revocation by
-  ``SYSTEM`` (no address); the others by the parent.
+  (``actor_type = 'DEVICE'``, its id, the enrolling request's address); the reuse revocation also
+  by the device, with origin ``refresh-reuse`` (constitution 1.1.0, R-39; it was ``SYSTEM``
+  before); the others by the parent.
 - Status changes keep old and new values; device names appear only as ``"[changed]"``.
-- Every new entry uses hash version 2, and a household chain mixing US1, parent, device and
-  system entries verifies.
+- Every new entry uses hash version 3 (from migration 0005), and a household chain mixing US1,
+  parent and device entries verifies.
 - The raw database and its WAL never contain a pairing code, fingerprint, or token.
 
 The 503 CLIENT_ADDRESS_UNAVAILABLE cases are in the route tests: code request
@@ -85,7 +86,7 @@ def test_enrollment_is_recorded_with_the_device_as_actor(
     assert enrolled["actor_type"] == "DEVICE"
     assert enrolled["actor_device_id"] == device.device_id
     assert enrolled["actor_user_id"] is None
-    assert enrolled["hash_version"] == 2
+    assert enrolled["hash_version"] == 3
     assert enrolled["previous_value"] is None
     assert json.loads(enrolled["new_value"]) == {
         "status": "ACTIVE",
@@ -109,7 +110,7 @@ def test_every_device_change_is_one_entry_with_its_actor(
     assert remove(bclient, home, first.device_id).status_code == 204
     _, second = enroll_device(bclient, home)
     rotated(second, refresh(bclient, second))
-    assert refresh(bclient, second).status_code == 401  # reuse: the system revokes it
+    assert refresh(bclient, second).status_code == 401  # reuse: the device is revoked
 
     rows = entries(db, home.session.user_id)
     summary = [
@@ -117,15 +118,17 @@ def test_every_device_change_is_one_entry_with_its_actor(
         for r in rows
     ]
     assert summary == [
-        ("ENROLLMENT_CODE_ISSUED", "PARENT", True, 2),
-        ("DEVICE_ENROLLED", "DEVICE", True, 2),
-        ("DEVICE_RENAMED", "PARENT", True, 2),
-        ("DEVICE_REVOKED", "PARENT", True, 2),
-        ("DEVICE_REMOVED", "PARENT", True, 2),
-        ("ENROLLMENT_CODE_ISSUED", "PARENT", True, 2),
-        ("DEVICE_ENROLLED", "DEVICE", True, 2),
-        ("DEVICE_REVOKED", "SYSTEM", False, 2),
+        ("ENROLLMENT_CODE_ISSUED", "PARENT", True, 3),
+        ("DEVICE_ENROLLED", "DEVICE", True, 3),
+        ("DEVICE_RENAMED", "PARENT", True, 3),
+        ("DEVICE_REVOKED", "PARENT", True, 3),
+        ("DEVICE_REMOVED", "PARENT", True, 3),
+        ("ENROLLMENT_CODE_ISSUED", "PARENT", True, 3),
+        ("DEVICE_ENROLLED", "DEVICE", True, 3),
+        ("DEVICE_REVOKED", "DEVICE", True, 3),
     ]
+    assert [r["origin"] for r in rows] == [None] * 7 + ["refresh-reuse"]
+    assert rows[-1]["actor_device_id"] == second.device_id
     values = {r["action"]: (r["previous_value"], r["new_value"]) for r in rows[:5]}
     assert [json.loads(v) for v in values["DEVICE_REVOKED"]] == [
         {"status": "ACTIVE"},
@@ -140,7 +143,7 @@ def test_every_device_change_is_one_entry_with_its_actor(
         assert name not in stored  # names only as "[changed]"
 
 
-def test_a_chain_mixing_us1_parent_device_and_system_entries_verifies(
+def test_a_chain_mixing_us1_parent_and_device_entries_verifies(
     business_app: Any, bclient: TestClient, home: Household, db: sqlite3.Connection
 ) -> None:
     assert change_password(bclient, home.session, PASSWORD, NEW_PASSWORD).status_code == 204
@@ -153,7 +156,7 @@ def test_a_chain_mixing_us1_parent_device_and_system_entries_verifies(
         "SELECT action, actor_type FROM household_audit_records WHERE parent_id = ?",
         (str(home.session.user_id),),
     ).fetchall()
-    assert {r["actor_type"] for r in rows} == {"PARENT", "DEVICE", "SYSTEM"}
+    assert {r["actor_type"] for r in rows} == {"PARENT", "DEVICE"}  # no SYSTEM (R-39)
     assert "PASSWORD_CHANGED" in {r["action"] for r in rows}
     container = business_app.state.container
     assert container.uow.run(

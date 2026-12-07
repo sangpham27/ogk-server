@@ -108,10 +108,12 @@ def cmd_maintenance_run(args: argparse.Namespace) -> int:
 
 
 def cmd_audit_verify(args: argparse.Namespace) -> int:  # noqa: ARG001 - no options
-    """Verify every household's audit hash chain (FR-074, R-14; tasks T297).
+    """Verify every household's household and policy audit chains (FR-074, R-14, R-40; T297,
+    T307).
 
-    Prints counts only, never an id, a value, or an address. Exit status: 0 when every chain
-    verifies, 1 on any break, 2 when the records cannot be read.
+    Prints counts only, one line per kind of chain, never an id, a value, or an address. Exit
+    status: 0 when every chain verifies, 1 on a break in either kind, 2 when the records cannot be
+    read.
     """
     from ogk.bootstrap import build_container  # noqa: PLC0415
 
@@ -122,20 +124,25 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:  # noqa: ARG001 - no opti
             print("audit verify needs the full exposure profile", file=sys.stderr)
             return EXIT_CONFIG
         try:
-            report = container.uow.run(business.audit.verify_household_chains, write=False)
-        except Exception:  # noqa: BLE001 - any read or decryption failure; no detail is printed
-            print(
-                "audit verify failed: the household audit records could not be read",
-                file=sys.stderr,
+            audit = business.audit
+            reports = container.uow.run(
+                lambda uow: {
+                    "household": audit.verify_household_chains(uow),
+                    "policy": audit.verify_policy_chains(uow),
+                },
+                write=False,
             )
+        except Exception:  # noqa: BLE001 - any read or decryption failure; no detail is printed
+            print("audit verify failed: the audit records could not be read", file=sys.stderr)
             return 2
     finally:
         container.engine.dispose()
-    print(
-        f"households checked: {report.households}, records checked: {report.records},"
-        f" breaks: {report.breaks}"
-    )
-    return 0 if report.breaks == 0 else 1
+    for kind, report in reports.items():
+        print(
+            f"{kind} audit: households checked: {report.households},"
+            f" records checked: {report.records}, breaks: {report.breaks}"
+        )
+    return 0 if all(r.breaks == 0 for r in reports.values()) else 1
 
 
 def cmd_admin_create(
@@ -200,7 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
     audit = sub.add_parser("audit", help="audit records").add_subparsers(
         dest="audit_command", required=True
     )
-    audit_verify = audit.add_parser("verify", help="verify every household's audit hash chain")
+    audit_verify = audit.add_parser("verify", help="verify every household's audit hash chains")
     audit_verify.set_defaults(func=cmd_audit_verify)
 
     maint = sub.add_parser("maintenance", help="background jobs").add_subparsers(
