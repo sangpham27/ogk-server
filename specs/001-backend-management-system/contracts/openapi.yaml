@@ -575,6 +575,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /children/{child_id}/policy/versions/{version}:
     get:
       tags: [policies]
@@ -607,6 +608,7 @@ paths:
       responses:
         '204': { description: Override removed }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /devices/{device_id}/policy/versions:
     post:
       tags: [policies]
@@ -623,6 +625,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /domain-categories:
     get:
       tags: [policies]

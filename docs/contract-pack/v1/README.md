@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.0
+# OpenGuard Kids Contract Pack v1.3.1
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,12 @@ this.
 
 ## Revision notes
 
+- **v1.3.1 (2026-12-07)**: **Dashboard**: `POST /children/{child_id}/policy/versions`,
+  `POST /devices/{device_id}/policy/versions`, and `DELETE /devices/{device_id}/policy` now
+  declare `503 CLIENT_ADDRESS_UNAVAILABLE`: a policy change is audited with its source address,
+  so a request with no resolvable client IP is refused and nothing changes (R-14). Handle it as for
+  the other audited changes (v1.1.3). The policy routes are not served yet (User Story 3).
+  Additive; no other change.
 - **v1.3.0 (2026-12-05)**: **one code for every version conflict.** **Dashboard**: a stale
   write is answered `409 VERSION_CONFLICT`, with the current version in
   `error.details[0].context.current_version`, for the child profile
