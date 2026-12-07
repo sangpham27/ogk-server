@@ -130,9 +130,10 @@ def test_database_check_rejects_parent_record_without_ip(env) -> None:  # type: 
         uow.session.execute(
             text(
                 "INSERT INTO policy_audit_records (id, parent_id, seq, child_id, policy_id, "
-                "action, actor_role, occurred_at, prev_hash, record_hash, created_at) "
+                "action, actor_role, occurred_at, prev_hash, record_hash, hash_version, "
+                "created_at) "
                 "VALUES (:id, :p, 1, :c, :pol, "
-                "'POLICY_CREATED', 'PARENT', :ts, x'00', x'00', :ts)"
+                "'POLICY_CREATED', 'PARENT', :ts, x'00', x'00', 1, :ts)"
             ),
             {
                 "id": str(uuid.uuid4()),

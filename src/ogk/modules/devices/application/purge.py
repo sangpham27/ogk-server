@@ -33,7 +33,12 @@ HANDLED_BY_PURGE: Mapping[str, str] = {
     "device_credentials": "the purge waits until none remain (deleted by cleanup_auth)",
     "device_daily_usage": "the purge waits until none remain (90-day retention)",
     "device_status": "deleted explicitly by the purge, with the device",
+    "device_policy_state": "derived state of the device, deleted with it by the cascade",
     "enrollment_codes": "SET NULL; codes are deleted 24 h after use, long before the purge",
+    "policies": (
+        "the device's override, if any, goes with it by the cascade, with its versions;"
+        " the policy audit records keep its history (data-model.md §3.4)"
+    ),
     "security_events": "SET NULL is the allowed pseudonymization; the events are kept",
 }
 """Every other table with a foreign key to ``devices`` needs a bound ``DeviceReferenceChecker``

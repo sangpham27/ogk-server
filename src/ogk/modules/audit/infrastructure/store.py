@@ -67,6 +67,9 @@ class SqlAuditStore:
                 new_value=record.new_value,
                 prev_hash=record.prev_hash,
                 record_hash=record.record_hash,
+                # The policy chain's only formula (migration 0005, R-40). The origin columns and
+                # the formula that covers them arrive with the policy-chain writer (T307).
+                hash_version=1,
                 created_at=record.occurred_at.value,
             )
         )

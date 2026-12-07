@@ -1,0 +1,34 @@
+# User Story 3, group (a): GREEN gates for T303 and T107 (migration 0005, schema part)
+# 2026-12-07, branch feat/us3-policies, Python 3.12, from the repository root.
+# Tree: the commit of this group. The T098 acceptance journeys (tests/acceptance/test_q05_q07_policies.py)
+# are not in it: they must stay red(story="US3") until group (j), and the red-marker gate and
+# tests/unit/test_check_gates.py refuse any red marker left, so they wait for a decision.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+353 files already formatted
+== mypy
+Success: no issues found in 169 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1312 passed in 163.29s (0:02:43)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1312 passed in 159.66s (0:02:39)
+== seed 2
+1312 passed in 169.00s (0:02:48)
+== seed 3
+1312 passed in 157.96s (0:02:37)
+
+## alembic upgrade head, then alembic check, on a fresh database
+No new upgrade operations detected.
+
+## Downgrades: only in tests, on pytest temporary databases (never against the VPS).

@@ -329,7 +329,7 @@ migration 0005 receive theirs from the 0005 backfill (R-41). Default profile v1:
 
 The backfill uses a frozen copy of this profile; a test pins both to these values (R-41).
 
-#### `policy_versions` (immutable; UPDATE always blocked by trigger; DELETE allowed only when the owning user is `PURGING` or the owning override's device is `REMOVED` and being purged)
+#### `policy_versions` (immutable; UPDATE always blocked by trigger; DELETE refused while the owning policy exists, except while the owning user is `PURGING`, so a version goes only with its policy: the account purge, or the child or device purge cascade)
 
 | Column | Type | NN | Notes |
 |---|---|---|---|
@@ -342,6 +342,12 @@ The backfill uses a frozen copy of this profile; a test pins both to these value
 | safesearch_enabled | BOOL | ✔ | |
 | content_hash | HASH | ✔ | SHA-256 of the canonical content JSON |
 | created_by_user_id | UUID | | FK users SET NULL |
+| created_at | TS | ✔ | `PolicyView.created_at` (contract) |
+
+The delete trigger (0005, T107) checks that the policy row still exists: in the child purge and
+the removed-device purge, SQLite deletes the policy before its versions through the cascade, so
+the purges work while a direct delete is still refused (tests/integration/platform/
+test_migration_0005.py).
 
 Warning thresholds (10, 5, 1 minutes) and the 60 s grace period are constants of policy schema
 v1, emitted in the compiled document (FR-025) and not stored per row.
@@ -387,7 +393,7 @@ A version always contains all 6 rows (validated). `UNCLASSIFIED` defaults to ALL
 | Column | Type | NN | Notes |
 |---|---|---|---|
 | device_id | UUID | ✔ | PK, FK devices CASCADE |
-| policy_id | UUID | ✔ | FK policies RESTRICT; the governing policy (override if active, otherwise the child policy) |
+| policy_id | UUID | ✔ | FK policies NO ACTION (checked at the end of the statement): the governing policy (override if active, otherwise the child policy) cannot be deleted on its own, but goes with its child in one statement (RESTRICT would block the child purge) |
 | policy_version | INT | ✔ | |
 | effective_revision | INT | ✔ | CK `>= 1`; **monotonic** (R-18) |
 | classification_revision | INT | ✔ | input snapshot |
