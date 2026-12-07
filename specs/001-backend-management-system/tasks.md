@@ -6,12 +6,12 @@ description: "Dependency-ordered implementation tasks for the OpenGuard Kids bac
 
 **Input**: Design documents in `specs/001-backend-management-system/`. The sources are:
 
-- plan.md and research.md (decisions R-01 … R-32, ADR-0001 … ADR-0016);
+- plan.md and research.md (decisions R-01 … R-48, ADR-0001 … ADR-0022);
 - data-model.md;
 - contracts/openapi.yaml, contracts/websocket-protocol.md, contracts/agent-sync-protocol.md;
-- quickstart.md (Q1 … Q21);
-- spec.md (US1 … US12, FR-001 … FR-088, NFR-001 … NFR-016, SC-001 … SC-014);
-- the constitution, v1.0.0.
+- quickstart.md (Q1 … Q21, Q5a – Q5c, §9);
+- spec.md (US1 … US12, FR-001 … FR-100, NFR-001 … NFR-016, SC-001 … SC-019);
+- the constitution, v1.1.0 (User Story 3 phase regenerated 2026-12-07).
 
 **Owner**: all tasks belong to **Developer 2**, the single backend developer.
 
@@ -409,38 +409,33 @@ agent. Revocation is immediate.
 
 ## Phase 5: User Story 3: Screen-time policy authoring and distribution (Priority: P1) 🎯 MVP
 
-**Goal**: versioned, validated, signed, anti-rollback policies, published atomically with their
-audit record, pushed over WebSocket, and reconciled through heartbeats.
+**Regenerated 2026-12-07** by `/speckit-tasks` from the rewritten and clarified US3 (spec
+US3.1 – US3.23, FR-089 – FR-100, SC-015 – SC-019), plan.md "User Story 3 Design Update",
+research R-39 – R-48, and constitution 1.1.0. IDs T098 – T127 are kept with updated content;
+new tasks are T303 – T333. T093 (US2 phase, re-tagged US3) stays where it is and is done in
+group (e).
 
-**Independent test**: quickstart Q5 – Q7; spec scenarios US3.1 – US3.9. Propagation is
-**measured and recorded** against the 60 s target.
+**Goal**: versioned, validated, signed, anti-rollback policies with a default for every child,
+published atomically with their audit record, pushed over WebSocket, and reconciled through
+heartbeats that also carry per-device usage.
 
-### Tests (RED)
+**Independent test**: quickstart Q5, Q5a, Q5b, Q5c, Q6 and Q7 with the simulated agent; spec
+scenarios US3.1 – US3.23 (T098). US3.23 (child-view policy and history) gets minimal read-only
+routes here (T332, T333), extended later by T138 (US4) and T174 (US7). Propagation is measured on both paths
+(SC-015).
 
-- [ ] T098 [P] [US3] Write journey-level acceptance tests for the integrated skeleton M-S and for Q5 (push, fetch, verify, with latency measured and recorded), Q6 (conflict and invalid input), and Q7 (anti-rollback), covering US3.1 – US3.10. Target: tests/acceptance/test_q05_q07_policies.py. Deps: T050. ~3h
-- [ ] T099 [P] [US3] Write policy contract tests:
-  - publish returns 201 with `warnings` and `affected_devices`;
-  - 409 `VERSION_CONFLICT` includes `current_version`;
-  - 422 returns field paths;
-  - versions list and get;
-  - device override create (`expected_version` 0), remove, and get.
+**Groups**: (a) – (k) are implemented in order. Inside a group every RED task comes before the
+GREEN task that cites it. Each group ends with a **gate run**:
+`scripts/check_gates.py` (ruff, format, mypy, import contracts, contract drift, red markers,
+traceability milestone) and the full suite on seeds 1, 2 and 3, with the RED output and the gate
+output saved as `docs/evidence/us3-<group>-red.txt` and `docs/evidence/us3-<group>-gates.txt`
+(counts only; no local paths).
 
-  Target: tests/api/policies/test_publish_and_override.py. Deps: T051. ~3h
-- [ ] T100 [P] [US3] Write device-side contract tests for `/device/policy` (signed envelope, ETag and 304, 403 when revoked) and `/device/heartbeats` (result fields, usage validation). Target: tests/api/device/test_policy_and_heartbeat.py. Deps: T051. ~3h
-- [ ] T101 [P] [US3] Write canonical JSON property tests with hypothesis: output is deterministic, keys are sorted, strings are NFC, and floats are rejected (FR-040). Target: tests/unit/policies/test_canonical_json.py. Deps: T002. ~2h
-- [ ] T102 [P] [US3] Write validator tests: the schedule has exactly 336 slots of `0` or `1`, quotas are 0–1440, all six categories are present, and the limits of 500 and 1000 rules hold. Target: tests/unit/policies/test_validator.py. Deps: T002. ~2h
-- [ ] T103 [P] [US3] Write effective-policy tests:
-  - the revision rises strictly across every sequence of override switches (FR-039, FR-042);
-  - the document contains `device_id`, the 10/5/1 thresholds, the 60 s grace period, `exemptions[]`, and the precedence order;
-  - the backend serializer and signer reproduce the Contract Pack v1 golden vectors byte for byte (T015).
+### Group (a): acceptance journeys and migration 0005 schema
 
-  Target: tests/unit/policies/test_effective_policy.py. Deps: T002, T015. ~3h
-- [ ] T104 [P] [US3] Write the publish race test: two threads produce one 201 and one 409, with exactly one audit record (FR-041, SC-007). Target: tests/concurrency/test_publish_conflict.py. Deps: T050. ~1h
-- [ ] T105 [P] [US3] Write heartbeat-usage persistence tests (FR-027, FR-028, R-25): max-merge, out-of-order reports, the date window today − 7 to today + 1, and independent values per device. Target: tests/integration/devices/test_daily_usage.py. Deps: T050. ~2h
-- [ ] T106 [P] [US3] Write the audit actor and IP test (C1, FR-073, US3.10), parameterized over all four age bands, each of which must start from the FR-034 default profile: the default policy created by `CreateChild` is audited with the requesting parent as actor and the trusted request IP; `SYSTEM` is never used for a request-triggered change; the child, the policy, and the audit row commit or roll back together. Target: tests/integration/audit/test_audit_actor_ip.py. Deps: T050. ~1h
-### Implementation (GREEN)
-
-- [ ] T107 [US3] Write migration `0005_policies`, seeding `exempted_resources` from the Contract Pack baseline (T016). Target: migrations/versions/0005_policies.py. Deps: T088, T016. ~5h
+- [ ] T098 [P] [US3] (RED) Write journey-level acceptance tests for the integrated skeleton M-S and for quickstart Q5 (WebSocket and heartbeat-only paths), Q5a (signed delivery, ETag and 304), Q5b (default policy and backfill), Q5c (usage and the 422 recovery), Q6 (conflict, invalid input, 503 without a client IP) and Q7 (anti-rollback and the revoke race), covering US3.1 – US3.23, tagged `red(story="US3")` until group (j). Target: tests/acceptance/test_q05_q07_policies.py. Deps: T050. ~4h
+- [ ] T303 [P] [US3] (RED) Write migration 0005 schema tests on a database at 0004 holding children, devices, household audit rows and one legacy `SYSTEM` row: every new table and partial UQ exists at head; the `policy_versions` immutability triggers and both audit tables' immutability and purge triggers are re-created after the rebuilds; the CHECKs on `data-model.md policy_audit_records.actor_role`, `policy_audit_records.source_ip_enc`, `policy_audit_records.origin`, `policy_audit_records.origin_run_at`, `policy_audit_records.hash_version`, `household_audit_records.origin`, `household_audit_records.origin_run_at` and `household_audit_records.hash_version` reject bad raw INSERTs (IntegrityError, bypassing the application); the upgrade aborts when `policy_audit_records` holds any row; household rows, order and chains are unchanged and `ogk audit verify` stays green; downgrade then upgrade round-trips (R-39, R-40, R-41). Extend T052 schema-at-head. Target: tests/integration/platform/test_migration_0005.py, tests/integration/platform/test_schema_at_head.py. Deps: T296. ~3h
+- [ ] T107 [US3] (GREEN) Write migration `0005_policies` (schema part; the backfill step is T311), seeding `exempted_resources` from the Contract Pack baseline (T016), to pass T303. Target: migrations/versions/0005_policies.py. Deps: T303, T296, T016. ~6h
   - **Fields** (data-model.md):
     - `domain_categories.code`, `domain_categories.label` (seed the 6 rows);
     - `domain_classifications.domain`, `domain_classifications.category_code`, `domain_classifications.updated_by_user_id`;
@@ -452,66 +447,170 @@ audit record, pushed over WebSocket, and reconciled through heartbeats.
     - `policy_domain_rules.policy_version_id`, `policy_domain_rules.action`, `policy_domain_rules.domain`, `policy_domain_rules.include_subdomains`, `policy_domain_rules.reason`;
     - `policy_category_settings.policy_version_id`, `policy_category_settings.category_code`, `policy_category_settings.action`;
     - `device_policy_state.device_id`, `device_policy_state.policy_id`, `device_policy_state.policy_version`, `device_policy_state.effective_revision`, `device_policy_state.classification_revision`, `device_policy_state.exemption_revision`, `device_policy_state.compiled_revision`, `device_policy_state.compiled_document`, `device_policy_state.signature`, `device_policy_state.signing_key_id`.
-  - **Triggers**: `policy_versions` immutability. Extend T052.
-- [ ] T108 [US3] Implement the policies domain to pass T101 – T103:
-  - value objects `WeeklySchedule`, `ScreenTimeQuota`, `CategorySettings`, `ExemptionSet`;
-  - `PolicyValidator` for the screen-time and category parts;
-  - `CanonicalJson`;
-  - `EffectivePolicyCompiler` for screen time, the category action map, exemptions, and precedence.
+  - **Audit rebuilds** (constitution 1.1.0 follow-up "origin columns"; R-39, R-40): rebuild `policy_audit_records` (abort unless empty) with `policy_audit_records.origin`, `policy_audit_records.origin_run_at`, `policy_audit_records.hash_version` and the `policy_audit_records.actor_role` / `policy_audit_records.source_ip_enc` CHECKs; rebuild `household_audit_records` with `household_audit_records.origin`, `household_audit_records.origin_run_at`, the extended `household_audit_records.hash_version` CHECK and the version-3 `household_audit_records.source_ip_enc` rule. Keep rows, order and chains; re-create every trigger on both tables.
+  - **Triggers**: `policy_versions` immutability.
 
-  Target: src/ogk/modules/policies/domain/. Deps: T101, T102, T103, T034. ~7h
-- [ ] T109 [US3] Implement policies infrastructure:
-  - copy-on-write version repository;
-  - the conditional `current_version` bump;
-  - the `device_policy_state.effective_revision` increment (always `+ 1`);
+**Gate (a)**: T303 green; T098 red as expected.
+
+### Group (b): constitution 1.1.0 audit follow-ups
+
+- [ ] T304 [P] [US3] (RED) Write audit-core tests: `AuditContext.system(origin, run_at)` is the only way to build a `SYSTEM` context and requires both values; household hash version 3 covers `origin` and `origin_run_at` (altering either, or relabelling a v3 row as v2, breaks verification; v1 and v2 rows still verify); the policy-chain hash formula (version 1) covers every column but the hashes; `ogk audit verify` reports household and policy chains together, counts only, and exits non-zero on a break in either (R-39, R-40; FR-100, SC-017). Target: tests/integration/audit/test_audit_origin_and_policy_chain.py, tests/integration/audit/test_audit_verify_cli.py. Deps: T107. ~3h
+- [ ] T305 [P] [US3] (RED) Write the enforcing test for constitution 1.1.0 "SYSTEM is never request-triggered": a test fixture installs an insert listener on both audit tables for the whole API, security, acceptance and simulated-agent suites, and fails any request whose transaction writes an audit row with actor `SYSTEM`; a static check fails if `AuditContext.system(` is called outside `migrations/` and the scheduled-job modules (an AST scan of `src/`). Confirm it fails first by temporarily routing one request-triggered write through `SYSTEM` in a test double (FR-100, XII). Target: tests/architecture/test_system_actor_not_request_triggered.py, tests/conftest.py. Deps: T304. ~2h
+- [ ] T306 [P] [US3] (RED) Write the refresh-reuse audit test. Constitution 1.1.0 (R-39, approved 2026-12-07) names the refresh-reuse revocation as the one exception recorded with the device as actor, so T286's expectation changes from `SYSTEM` to `DEVICE` because the principle changed, not to make a test pass: after refresh reuse the device is REVOKED and the household audit record has `actor_type = 'DEVICE'`, `actor_device_id` = the device, the request's source IP when resolvable, origin `refresh-reuse` with `origin_run_at`, `hash_version` 3; with no resolvable client IP the revocation still happens and the record has no source IP; no `SYSTEM` record is written (FR-022a, US2.21). Update the matching T286 assertion in the same commit. Target: tests/security/test_device_revocation_list.py, tests/integration/audit/test_device_audit.py. Deps: T304. ~1.5h
+- [ ] T307 [US3] (GREEN) Implement the audit-core changes to pass T304 and T305: `AuditContext.system(origin, run_at)` and a device context carrying an optional origin; writers fill `household_audit_records.origin`, `household_audit_records.origin_run_at` and `household_audit_records.hash_version` 3 (data-model.md); the policy-chain writer and hash formula for `policy_audit_records` (data-model.md `policy_audit_records.hash_version`); `ogk audit verify` over both chains. Target: src/ogk/modules/audit/, src/ogk/cli.py. Deps: T304, T305, T107. ~4h
+- [ ] T308 [US3] (GREEN) Change the US2 refresh-reuse revocation to the device actor with the IP when known and origin `refresh-reuse`, removing the module-level `SYSTEM` context from `devices/application/tokens.py`, to pass T306 and keep T083, T084, T286 green (FR-022a). Update SECURITY.md's refresh-reuse line. Target: src/ogk/modules/devices/application/tokens.py, SECURITY.md. Deps: T306, T307. ~1.5h
+
+**Gate (b)**: T304 – T306 green; no `SYSTEM` record from any request in the whole suite.
+
+### Group (c): policies domain, canonical JSON and signing vectors
+
+- [ ] T101 [P] [US3] (RED) Write canonical JSON property tests with hypothesis: output is deterministic, keys are sorted, strings are NFC, and floats are rejected (FR-040, R-17). Target: tests/unit/policies/test_canonical_json.py. Deps: T002. ~2h
+- [ ] T102 [P] [US3] (RED) Write validator tests: the schedule is exactly 336 slots of `0` or `1`; quotas are 0–1440; unknown fields are rejected; all six categories are present; the limits of 500 application and 1000 domain rules hold; rule formats follow the contract schema; a block rule on an exempt resource is `EXEMPTION_CONFLICT` and a wildcard covering one gives warning `EXEMPTION_PRESERVED`; every failure yields one `details[]` entry with `field` and `issue` (US3.3, US3.4, US3.7; FR-023 – FR-026, FR-038). Target: tests/unit/policies/test_validator.py. Deps: T002. ~3h
+- [ ] T103 [P] [US3] (RED) Write effective-policy tests:
+  - the revision rises strictly across every sequence of override switches (FR-039, FR-042, FR-097);
+  - the document contains `device_id`, `warning_thresholds_min` [10, 5, 1], `grace_period_sec` 60, `exemptions[]`, the precedence order, and no offline mode (US3.3, US3.20, FR-025, FR-096);
+  - the backend serializer and signer reproduce the Contract Pack v1.3.1 golden vectors byte for byte (T015, R-42).
+
+  Target: tests/unit/policies/test_effective_policy.py. Deps: T002, T015. ~3h
+- [ ] T309 [P] [US3] (RED) Write the default-profile test: the domain default equals the decided values (weekday 120, weekend 180 minutes; each day `000000000000111111111111111111111111111111110000` repeated 7 times, i.e. 22:00–06:00 restricted; `AGE_INAPPROPRIATE` blocked, other categories allowed; SafeSearch on; no rules) for every age band (US3.1, FR-034, FR-089; R-41). The frozen copy used by the backfill is pinned to the same values in T310. Target: tests/unit/policies/test_default_profile.py. Deps: T002. ~1h
+- [ ] T108 [US3] (GREEN) Implement the policies domain to pass T101 – T103 and T309:
+  - value objects `WeeklySchedule`, `ScreenTimeQuota`, `CategorySettings`, `ExemptionSet`;
+  - `PolicyValidator` for the full content the contract requires (US3 validates and signs everything; US4 owns the dataset);
+  - `CanonicalJson`;
+  - `EffectivePolicyCompiler` for screen time, the category action map, exemptions, thresholds, grace period and precedence;
+  - the `DEFAULT_PROFILE` constant.
+
+  Target: src/ogk/modules/policies/domain/. Deps: T101, T102, T103, T309, T034. ~7h
+
+**Gate (c)**.
+
+### Group (d): persistence, lazy device state and the backfill
+
+- [ ] T310 [P] [US3] (RED) Write the backfill tests on a database at 0004 holding live children, a deletion-pending child and devices: after upgrade every live child has exactly one child-scope policy v1 with the default profile, the deletion-pending child none; each has one `POLICY_CREATED` record in `policy_audit_records` with `actor_role = 'SYSTEM'`, no source IP, origin `migration:0005_policies` and `origin_run_at`, chained per household; `ogk audit verify` reports 0 breaks on both chains; running the backfill function a second time creates 0 versions and 0 records; the frozen default in the migration equals the T309 values; no `device_policy_state` row is created (US3.2; FR-090, SC-017; R-41). Target: tests/integration/platform/test_migration_0005_backfill.py. Deps: T107, T307. ~3h
+- [ ] T109 [US3] (GREEN) Implement policies infrastructure:
+  - copy-on-write version repository and the conditional `policies.current_version` bump (data-model.md);
+  - the `device_policy_state.effective_revision` increment, always `+ 1`, only for devices reported ACTIVE in the same transaction (R-46);
   - an exemption repository;
-  - an Ed25519 `PolicySigner` adapter.
+  - an Ed25519 `PolicySigner` adapter with `OGK_POLICY_SIGNING_KEY` and `OGK_POLICY_SIGNING_KEY_ID`.
 
   Target: src/ogk/modules/policies/infrastructure/. Deps: T108, T107, T032. ~5h
-- [ ] T110 [US3] Implement policies use cases to pass T099, T104 (ADR-0008, ADR-0009):
-  - `PublishChildPolicy`, `PublishDeviceOverride`, `RemoveDeviceOverride`: each atomic with its audit record and revision bump, then `on_commit` notify;
+- [ ] T114 [US3] (GREEN; replaces the earlier "initialize in `EnrollDevice`", superseded by R-41) Create the `device_policy_state` row lazily in `policies`, with `device_policy_state.effective_revision` = 1 (data-model.md), the first time a fetch, a heartbeat revision compare or a publish bump needs it; `devices` gains no dependency on `policies` (import contracts stay green). Covered by T100, T315 and T103. Target: src/ogk/modules/policies/infrastructure/device_policy_state.py. Deps: T109. ~1h
+- [ ] T311 [US3] (GREEN) Add the default-policy backfill as the last step of `0005_policies`, to pass T310: live children without a child policy get v1 from a frozen copy of the default profile and one `SYSTEM` `POLICY_CREATED` record built with `AuditContext.system("migration:0005_policies", run_at)` semantics and a frozen copy of the policy hash formula; idempotent through `WHERE NOT EXISTS`; needs neither the data key nor the signing key (R-41). Target: migrations/versions/0005_policies.py. Deps: T310, T109. ~3h
+
+**Gate (d)**: includes `alembic check` and upgrade, downgrade, re-upgrade of a copy of a 0004 database with US1 and US2 chains.
+
+### Group (e): authoring, publishing, overrides and their audit
+
+- [ ] T099 [P] [US3] (RED) Write policy contract tests:
+  - publish returns 201 with `version`, `effective_revision`, `warnings` and `affected_devices`; identical content is a new version and 201 (US3.3, FR-091);
+  - 409 `VERSION_CONFLICT` with `details[0].context.current_version` (US3.5);
+  - 422 with `field` and `issue` (US3.4, US3.7);
+  - another household's child or device is 404; a child-view token is 401; nothing is audited (US3.6, FR-092);
+  - versions list and get; device override create (`expected_version` 0), remove and get (US3.8);
+  - each of the three write routes is 503 `CLIENT_ADDRESS_UNAVAILABLE` with nothing stored when no client IP resolves (US3.22).
+
+  Target: tests/api/policies/test_publish_and_override.py. Deps: T051. ~4h
+- [ ] T104 [P] [US3] (RED) Write the publish race test: two threads produce one 201 and one 409, with exactly one audit record (FR-041, SC-007; R-46). Target: tests/concurrency/test_publish_conflict.py. Deps: T050. ~1h
+- [ ] T106 [P] [US3] (RED) Write the audit actor and IP test (C1, FR-073, FR-089, US3.1), parameterized over all four age bands, each starting from the default profile (T309): the default policy created by `CreateChild` is audited in `policy_audit_records` with the requesting parent as actor and the trusted request IP; never `SYSTEM`; the child, the policy and the audit row commit or roll back together; with no client IP child creation is 503 and nothing is stored. Target: tests/integration/audit/test_audit_actor_ip.py. Deps: T050. ~1.5h
+- [ ] T312 [P] [US3] (RED) Write policy-audit tests: every child-policy publish and override set or removal writes one `policy_audit_records` row with actor, time, encrypted source IP, child, device (overrides), and full canonical-JSON snapshots in `policy_audit_records.previous_value` and `policy_audit_records.new_value` (data-model.md); an override removal stores `{"governed_by": {...}}` as the new value; the chain verifies with mixed actions; a child time-zone change writes a household record, not a policy record (US3.21; FR-100, SC-007; R-40). Target: tests/integration/audit/test_policy_audit.py. Deps: T307. ~2h
+**T093** (US2 phase, tagged US3) is completed in this group: `DeviceDirectory` in `devices/public.py` for its first consumer, T111.
+- [ ] T110 [US3] (GREEN) Implement policies use cases to pass T099, T104 and T312 (ADR-0008, ADR-0009, R-46):
+  - `PublishChildPolicy`, `PublishDeviceOverride`, `RemoveDeviceOverride`: each atomic with its policy-audit record and revision bump under `BEGIN IMMEDIATE`, then `on_commit` notify (a no-op until T123);
+  - client IP resolved before any write, else 503;
   - `GetPolicy`, `ListPolicyVersions`, `GetDevicePolicyView`;
-  - `GetSignedDevicePolicy` with a lazy compile cache;
-  - `create_default_policy` and `initialize_device_policy_state` in `public.py`;
-  - the consumer-owned `DeviceScopeReader` port (device ownership, status, and child) used by override and device-policy queries (R-33).
+  - the consumer-owned `DeviceScopeReader` port (device ownership, status and child; R-33).
 
-  Target: src/ogk/modules/policies/application/ and src/ogk/modules/policies/public.py. Deps: T109, T045. ~7h
-- [ ] T111 [US3] Implement the devices adapter for `policies.DeviceScopeReader` and bind it in bootstrap, to pass T099 (override) and T053. Target: src/ogk/modules/devices/infrastructure/policy_scope_adapter.py. Deps: T110, T093. ~1h
-- [ ] T112 [US3] Implement the policies routers `/children/{id}/policy*`, `/devices/{id}/policy*`, and `/device/policy` (ETag and `If-None-Match`). Target: src/ogk/modules/policies/presentation/. Deps: T110, T094. ~4h
-- [ ] T113 [US3] Bind `households.ChildPolicyInitializer` (a port owned by households and implemented by policies, R-33), so `CreateChild` creates the default policy v1 in the same transaction. Must pass T106. Target: src/ogk/modules/households/application/create_child.py and src/ogk/modules/policies/infrastructure/child_policy_initializer.py. Deps: T110, T074, T106. ~2h
-  - **Default policy**: the TA-09 baseline, with `AGE_INAPPROPRIATE` blocked and SafeSearch on.
-  - **Audit** (C1, FR-073): the requesting parent is the actor, with the trusted request IP taken from `AuditContext`.
-- [ ] T114 [US3] Make `EnrollDevice` initialize `device_policy_state` (revision 1) in the same transaction. Target: src/ogk/modules/devices/application/enroll_device.py. Deps: T110, T091. ~1h
-- [ ] T115 [US3] Implement `RecordHeartbeatState` to pass T105: the status overwrite, the `device_daily_usage.used_sec` max-merge upsert, and the date-window validation for `device_daily_usage.local_date` (data-model.md). Target: src/ogk/modules/devices/application/record_heartbeat.py. Deps: T105, T093. ~2h
-- [ ] T116 [US3] Implement `ProcessHeartbeat` (device state, latest revision, `sync_required`) and the REST `/device/heartbeats` fallback, to pass T100. Target: src/ogk/modules/device_gateway/application/heartbeat.py and src/ogk/modules/device_gateway/presentation/rest_fallback.py. Deps: T115, T110, T094. ~3h
-- [ ] T117 [US3] Extend the simulated agent over REST: verify the signature against the Contract Pack key fixture and the `device_id`, enforce anti-rollback, apply the policy, run the REST heartbeat loop, and fetch when `sync_required` is set. Target: tests/agent_sim/client.py. Deps: T116, T096. ~2h
-**Checkpoint (M-S, integrated skeleton)**: an admin provisions a parent, the parent logs in and creates a child (default policy audited with the parent and IP), the simulated agent enrolls, sends REST heartbeats, and fetches and verifies a signed policy. Every security mechanism these features need is active. This is the first end-to-end integration point for the agent team (R-37).
+  Target: src/ogk/modules/policies/application/, src/ogk/modules/policies/public.py. Deps: T109, T114, T045, T307, T099, T104, T312. ~7h
+- [ ] T111 [US3] (GREEN) Implement the devices adapter for `policies.DeviceScopeReader` on top of T093's `DeviceDirectory` and bind it in bootstrap, to pass T099 (override) and T053. Target: src/ogk/modules/devices/infrastructure/policy_scope_adapter.py. Deps: T110, T093. ~1h
+- [ ] T112 [US3] (GREEN) Implement the parent policy routers `/children/{id}/policy*` and `/devices/{id}/policy*` with response models matching contracts/openapi.yaml (T300 rule), to pass T099. `/device/policy` is T314. Target: src/ogk/modules/policies/presentation/. Deps: T110, T094. ~3h
+- [ ] T113 [US3] (GREEN) Bind `households.ChildPolicyInitializer` (a port owned by households and implemented by policies, R-33), so `CreateChild` creates the default policy v1 with its parent-and-IP audit record in the same transaction, to pass T106. Target: src/ogk/modules/households/application/create_child.py, src/ogk/modules/policies/infrastructure/child_policy_initializer.py. Deps: T110, T074, T106. ~2h
 
-### WebSocket path (after M-S)
+- [ ] T332 [P] [US3] (RED) Write child-view policy contract tests (US3.23; FR-011, FR-075): `GET /child-view/policy` returns the `PolicyView` shape for the token's own child (the policy governing that device: override if active, else the child policy); `GET /child-view/policy-history` returns a `PolicyAuditPage` of that child's `policy_audit_records` only, paginated with `limit` and `cursor`, `source_ip: null` on every entry, including the backfill's `SYSTEM` entry; a parent session or device token is 401 on both; no route parameter can reach another child; both are read-only (no audit record written). Target: tests/api/policies/test_child_view_policy_minimal.py. Deps: T051, T312. ~2h
+- [ ] T333 [US3] (GREEN) Implement minimal read-only `GET /child-view/policy` (screen-time, categories, SafeSearch and rules as stored; no reasons or exemption texts yet) and `GET /child-view/policy-history` (own child, IP redacted, contract pagination), with response models matching `PolicyView` and `PolicyAuditPage`, to pass T332. T138 (US4) later adds reasons and exemptions; T174 (US7) later moves the history query into the audit query use cases and adds the parent route. Target: src/ogk/modules/policies/presentation/child_view.py, src/ogk/modules/policies/application/child_view.py. Deps: T332, T110, T094. ~2.5h
 
-- [ ] T118 [P] [US3] Write WebSocket handshake and protocol tests:
-  - Bearer upgrade; an invalid token gets 401 with no upgrade; a query-string token is rejected;
+**Gate (e)**: T099, T104, T106, T312, T332 green; T305 still green.
+
+### Group (f): signed delivery
+
+- [ ] T100 [P] [US3] (RED) Write device-side contract tests for `/device/policy`: the signed envelope verifies with the key returned at enrollment; `ETag: "rev-<n>"` and `If-None-Match` gives 304; a revoked device gets 403 `DEVICE_REVOKED`; a device never receives another child's or household's policy; a key rotation raises every device's revision so the ETag changes with the bytes (US3.10, US3.12; FR-044; R-42). Target: tests/api/device/test_device_policy.py. Deps: T051. ~2h
+- [ ] T313 [P] [US3] (RED) Write the one-byte mutation test: for a compiled and signed document, the simulated agent rejects a copy altered at **every** byte position (and in the signature) and keeps its last valid policy in every case; it also rejects a document with a lower or equal revision (US3.9, US3.11; SC-016, SC-018 agent side). Target: tests/sim_agent/test_policy_integrity.py. Deps: T087. ~1.5h
+- [ ] T314 [US3] (GREEN) Implement `GetSignedDevicePolicy` with the compile-and-sign cache guarded by `device_policy_state.compiled_revision` (data-model.md) and the `/device/policy` route with `ETag` and `If-None-Match`, to pass T100. Target: src/ogk/modules/policies/application/signed_policy.py, src/ogk/modules/policies/presentation/device_policy.py. Deps: T110, T094, T100. ~3h
+- [ ] T117 [US3] (GREEN) Extend the simulated agent over REST: verify the signature against the enrollment key and the `device_id`, enforce anti-rollback, apply the policy, run the REST heartbeat loop, and fetch when `sync_required` is set; keep enforcing the last valid policy while offline (`offline_long` profile, FR-096). Must pass T313. Target: tests/agent_sim/client.py, tests/agent_sim/state.py. Deps: T314, T096, T313. ~2h
+
+**Gate (f)**.
+
+### Group (g): heartbeats, usage and the Device read model
+
+- [ ] T105 [P] [US3] (RED) Write heartbeat-usage persistence tests (FR-027, FR-028, FR-093, FR-094, R-25, R-45): max-merge of `device_daily_usage.used_sec`, out-of-order reports, `device_daily_usage.local_date` in the child's time zone including a DST day (data-model.md), the window today − 7 to today + 1, at most 7 backfill entries, and independent values per device. Target: tests/integration/devices/test_daily_usage.py. Deps: T050. ~2h
+- [ ] T315 [P] [US3] (RED) Write `/device/heartbeats` contract tests: result fields `sync_required` and `latest_effective_revision` against the device's revision; `usage` and `usage_backfill` accepted (US3.14, US3.17, US3.18); one entry above 86 400 s, negative, or outside the window makes the whole heartbeat 422 `VALIDATION_FAILED` with `details[].field` naming the entry, and nothing from it is stored, connectivity included (US3.19, FR-095). Target: tests/api/device/test_heartbeat.py. Deps: T051. ~2h
+- [ ] T316 [P] [US3] (RED) Write Device read-model tests: `Device.connectivity.latest_effective_revision`, `used_today_sec` (`null` without a row for today) and `remaining_today_sec` (quota of the governing version for that weekday or weekend day minus used, floored at 0) per device; values for two devices of one child are independent (US3.17, FR-093; R-45). Remove `("Device.connectivity", "latest_effective_revision")` from `NOT_YET_PRODUCED` in tests/api/test_response_models.py so the structure check expects it. Target: tests/api/devices/test_device_connectivity.py, tests/api/test_response_models.py. Deps: T051. ~1.5h
+- [ ] T317 [P] [US3] (RED) Write the simulated-agent 422 recovery test: the agent queues one invalid backfill entry, the parent publishes, the heartbeat gets 422; the agent drops exactly the entries named in `details[].field`, retries at once, gets `sync_required`, fetches and holds the new version; the valid entries are stored. A buggy usage entry never blocks policy sync (plan risk; R-45, R-48). Target: tests/sim_agent/test_usage_422_recovery.py. Deps: T087. ~1.5h
+- [ ] T115 [US3] (GREEN) Implement `RecordHeartbeatState` to pass T105: the status overwrite, the `device_daily_usage.used_sec` max-merge upsert, and the window validation of `device_daily_usage.local_date` (data-model.md). Target: src/ogk/modules/devices/application/record_heartbeat.py. Deps: T105, T093. ~2h
+- [ ] T116 [US3] (GREEN) Implement `ProcessHeartbeat` (whole-heartbeat validation first, then device state, usage, latest revision through the policies read port, `sync_required`) and the REST `/device/heartbeats` route, to pass T315. Target: src/ogk/modules/device_gateway/application/heartbeat.py, src/ogk/modules/device_gateway/presentation/rest_fallback.py. Deps: T115, T110, T094, T315. ~3h
+- [ ] T318 [US3] (GREEN) Add `latest_effective_revision` to the `Device` response model (`DeviceConnectivity`) and fill `used_today_sec` and `remaining_today_sec` from the policies and usage read ports, to pass T316 and the response-model structure test; this closes the T300 open note for this field (`Child.device_count` stays in the list). Target: src/ogk/modules/devices/presentation/responses.py, src/ogk/modules/devices/application/. Deps: T316, T116. ~2h
+- [ ] T319 [US3] (GREEN) Extend the simulated agent with the usage reporter (injectable clock) and the 422 drop-and-retry, to pass T317. Target: tests/agent_sim/client.py, tests/agent_sim/usage.py. Deps: T317, T117, T116. ~1.5h
+
+**Gate (g)**.
+
+**Checkpoint (M-S, integrated skeleton)**: an admin provisions a parent, the parent logs in and
+creates a child (default policy audited with the parent and IP), the simulated agent enrolls,
+sends REST heartbeats with usage, and fetches and verifies a signed policy. This is the first
+end-to-end integration point for the agent team (R-37).
+
+### Group (h): WebSocket channel, push and close 4403
+
+- [ ] T118 [P] [US3] (RED) Write WebSocket handshake and protocol tests:
+  - Bearer upgrade; an invalid or expired token gets 401 with no upgrade; a query-string token is rejected (US3.16, FR-099);
   - `hello`;
   - a second connection replaces the first with `4409`;
-  - binary, oversize, or unknown-key frames get `4400`;
+  - binary, oversize (over 64 KiB), or unknown-key frames get `4400`;
   - the inbound rate limit closes with `4429`;
   - `auth.expiring`, `auth.refresh`, and `4401` on expiry.
 
   Target: tests/ws/test_ws_handshake.py. Deps: T050. ~4h
-- [ ] T119 [P] [US3] Write a test that revocation closes the open socket with `4403` and that REST requests get 403 at the same moment (verifies FR-022 on the WebSocket). Target: tests/ws/test_revocation_closes_socket.py. Deps: T050. ~1h
-- [ ] T120 [P] [US3] Write WebSocket tests for `heartbeat`, `heartbeat.ack` (`sync_required`), and the `policy.updated` push after commit. Target: tests/ws/test_heartbeat_and_policy_push.py. Deps: T050. ~2h
-- [ ] T121 [P] [US3] Implement the `ConnectionRegistry`: owned by the event loop, one connection per device, `close(device_id, code)`, a revoked flag, and token-expiry tracking. Target: src/ogk/modules/device_gateway/registry.py. Deps: T047. ~3h
-- [ ] T122 [US3] Implement the WebSocket endpoint to pass T118 and T119: header-authenticated upgrade, `hello`, envelope validation, frame and rate limits, ping, `auth.refresh` and `auth.expiring`, close codes, and graceful shutdown. Also provide the gateway adapter for `devices.DeviceConnectionTerminator` (close with `4403`) and bind it in bootstrap in place of the no-op (D1). Target: src/ogk/modules/device_gateway/presentation/ws.py and src/ogk/modules/device_gateway/adapters.py. Deps: T121, T093, T094. ~6h
-- [ ] T123 [US3] Add the WebSocket `heartbeat` handler (the same `ProcessHeartbeat` use case) and the `policy.updated` push through `on_commit`, exposing `notify_policy_updated` in the gateway `public.py`, to pass T120. Target: src/ogk/modules/device_gateway/application/heartbeat.py. Deps: T122, T116. ~2h
-- [ ] T124 [US3] Extend the simulated agent with WebSocket connect and reconnect backoff, `policy.updated` handling, WebSocket heartbeats, and a local wipe on close `4403`. Target: tests/agent_sim/client.py. Deps: T123, T117. ~3h
-- [ ] T125 [US3] Write and pass the offline policy synchronization test: publish twice while offline; on reconnect only the latest arrives and no lower revision is ever applied. Target: tests/sim_agent/test_policy_sync.py. Deps: T124. ~1h
-- [ ] T126 [US3] Implement the shared performance measurement harness (repeated trials, wall-clock timing, percentiles, and a JSON report artifact), reused by every perf test (U2). Target: tests/perf/harness.py. Deps: T124. ~3h
-- [ ] T127 [US3] Write the propagation measurement with the simulated agent: 20 trials, values written to a report artifact, asserting the 60 s target (SC-003, simulated **only**; the real-agent validation is T255). Target: tests/perf/test_policy_propagation.py. Deps: T126. ~1h
+- [ ] T119 [P] [US3] (RED) Write the revocation test: revoke or remove closes the open socket with `4403` as the revocation commits, REST requests get 403 at the same moment, and reconnection is refused (US3.15, US2.18; FR-022, FR-099, SC-019). Target: tests/ws/test_revocation_closes_socket.py. Deps: T050. ~1h
+- [ ] T120 [P] [US3] (RED) Write WebSocket tests for `heartbeat`, `heartbeat.ack` (`sync_required`), and the `policy.updated` push after commit carrying only `effective_revision`, never before the commit and never after a rollback (US3.13, FR-098). Target: tests/ws/test_heartbeat_and_policy_push.py. Deps: T050. ~2h
+- [ ] T320 [P] [US3] (RED) Write the publish-against-revoke race test with a barrier in the `on_commit` hooks, in both commit orders: revoke first gives no bump and no notification; publish first may notify while ACTIVE, and after the revocation commits 0 `policy.updated` reach the device, the socket closes `4403` and a fetch is 403 (US3.15, edge case "Concurrent publish and revoke"; FR-098, SC-019; R-46). Target: tests/concurrency/test_publish_vs_revoke.py. Deps: T050. ~2h
+- [ ] T121 [P] [US3] (GREEN) Implement the `ConnectionRegistry`: owned by the event loop, one connection per device, `close(device_id, code)`, a revoked flag that drops later sends, token-expiry tracking, and an outgoing queue of 8 whose overflow closes with `1011` (R-43). Target: src/ogk/modules/device_gateway/registry.py. Deps: T047. ~3h
+- [ ] T122 [US3] (GREEN) Implement the WebSocket endpoint `/api/v1/device/ws` to pass T118 and T119: header-authenticated upgrade, `hello`, envelope validation, frame and rate limits, `auth.refresh` and `auth.expiring`, close codes, graceful shutdown (`1001`), and `ogk serve` WebSocket settings (ping 30 s, pong timeout 20 s, max frame 64 KiB). Also provide the gateway adapter for `devices.DeviceConnectionTerminator` (close with `4403`) and bind it in bootstrap in place of the no-op (D1; completes US2.18). Target: src/ogk/modules/device_gateway/presentation/ws.py, src/ogk/modules/device_gateway/adapters.py, src/ogk/cli.py. Deps: T121, T093, T094, T118, T119. ~6h
+- [ ] T123 [US3] (GREEN) Add the WebSocket `heartbeat` handler (the same `ProcessHeartbeat` use case) and the `policy.updated` push through `on_commit`, exposing `notify_policy_updated` in the gateway `public.py` and binding it in place of T110's no-op, to pass T120 and T320. Target: src/ogk/modules/device_gateway/application/heartbeat.py, src/ogk/modules/device_gateway/public.py. Deps: T122, T116, T120, T320. ~2h
+- [ ] T124 [US3] (GREEN) Extend the simulated agent with WebSocket connect, reconnect backoff `min(60 s, 1 s × 2^n) ± 20 %`, `policy.updated` handling, WebSocket heartbeats, and a local wipe on close `4403`. Target: tests/agent_sim/client.py. Deps: T123, T117. ~3h
 
-**Note (from T300, 2026-12-06)**: add `latest_effective_revision` to the `Device` response model (src/ogk/modules/devices/presentation/responses.py, `DeviceConnectivity`) and remove it from the known-exception list (`NOT_YET_PRODUCED` in tests/api/test_response_models.py).
+**Gate (h)**.
+
+### Group (i): propagation, monotonic revisions and capacity
+
+- [ ] T125 [US3] (RED, then green with T124) Write and pass the offline policy synchronization test: publish twice while the agent is offline; on reconnect only the latest arrives, no lower revision is ever applied, and while offline the last valid policy stays enforced (US3.20, FR-096). Target: tests/sim_agent/test_policy_sync.py. Deps: T124. ~1h
+- [ ] T126 [US3] Implement the shared performance measurement harness (repeated trials, wall-clock and virtual timing, percentiles, and a JSON report artifact), reused by every perf test (U2). Target: tests/perf/harness.py. Deps: T124. ~3h
+- [ ] T127 [US3] (SC-015, WebSocket path) Write the propagation measurement with the simulated agent on WebSocket: 20 trials, publish then wait on the push event (bounded at 5 s, no sleeps), fetch and verify; each trial asserted at ≤ 60 s and the values written to the report artifact (US3.13; SC-015; SC-003 and NFR-011 simulated **only**, the real-agent validation is T255). Target: tests/perf/test_policy_propagation.py. Deps: T126. ~1.5h
+- [ ] T321 [US3] (SC-015, heartbeat-only path) Write the heartbeat-path timing test with an injectable clock driving both the simulated agent's heartbeat scheduler and the server `Clock`: 20 trials with the publish at varied offsets inside the 60 s interval; each asserts that the **first** heartbeat after publication returns `sync_required` and the agent holds the new version after that fetch, never a later heartbeat, so ≤ one interval plus the fetch (US3.14; FR-098, SC-015; R-44). Target: tests/perf/test_policy_propagation_heartbeat.py. Deps: T126, T319. ~2h
+- [ ] T322 [P] [US3] (RED) Write the revision property test (hypothesis): random sequences of child publishes, override sets and removals, child time-zone changes and device revocations; a device's `effective_revision` never decreases, every change that alters an ACTIVE device's document raises it by exactly one, revoked devices are never bumped, and the simulated agent accepts 0 documents with a lower or equal revision (US3.8, US3.9, edge case "Time zone change"; FR-097, SC-018). Target: tests/property/test_effective_revision_monotonic.py. Deps: T110. ~2h
+- [ ] T323 [US3] (GREEN) Raise the revision of the child's ACTIVE devices when the child's time zone changes: a households-owned `ChildTimeZoneChanged` port implemented by policies, called in the `UpdateChild` transaction (R-33), to pass T322. Target: src/ogk/modules/households/application/, src/ogk/modules/policies/infrastructure/. Deps: T322, T110. ~2h
+- [ ] T324 [US3] Write the WebSocket memory check in the performance suite: 300 open sockets with heartbeats add at most 64 MiB RSS to one worker, and every queue stays bounded (R-43; plan risk "WebSocket memory on the 1 GiB VPS"). Target: tests/perf/test_ws_memory.py. Deps: T126, T122. ~2h
+
+**Gate (i)**: includes the performance suite once, with the report artifacts saved as evidence.
+
+### Group (j): documentation, traceability and story done
+
+- [ ] T325 [P] [US3] Update PRIVACY.md (policy audit records and their child visibility, per-device usage days, the backfill `SYSTEM` record), SECURITY.md (policy signing key and rotation, WebSocket header authentication and 4403), and docs/deployment/client-ip.md (policy writes are 503 without a client IP; the WebSocket location keeps the address overwrite). Target: PRIVACY.md, SECURITY.md, docs/deployment/client-ip.md. Deps: T314, T122. ~1.5h
+- [ ] T326 [US3] Turn T098 green (remove its red markers), refresh the Requirement Traceability Matrix rows for FR-089 – FR-100 and SC-015 – SC-019 with the final test files, mark US3 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q05_q07_policies.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us3-j-gates.txt. Deps: T098 – T127, T303 – T325, T332, T333. ~1.5h
+
+**Gate (j)**: US3 `done`; zero red markers for US3.
 
 **Checkpoint (M2, MVP)**: US1 – US3 are independently green. A signed policy reaches the
-simulated agent.
+simulated agent over WebSocket and over heartbeats.
+
+### Group (k): deployment of the US3 release (each VPS step needs explicit approval)
+
+- [ ] T327 [P] [US3] (RED) Write the nginx configuration test: every `location` in deploy/vps/nginx-ogk.conf that sets any `proxy_set_header` includes the shared header file; the shared file overwrites `X-Forwarded-For` with `$remote_addr` and clears `Forwarded` and `X-Real-IP`; the WebSocket location exists with `proxy_http_version 1.1`, `Upgrade` and `Connection` headers, 120 s read and send timeouts, and a `limit_req` zone. Target: tests/integration/platform/test_nginx_config.py. Deps: —. ~1.5h
+- [ ] T328 [US3] (GREEN) Add the WebSocket location `= /api/v1/device/ws` and the upgrade rate-limit zone, and move the proxy header set into one shared include used by every location that sets headers, to pass T327 (R-47). On the VPS (approved step): back up the config, `nginx -t`, `nginx -T` check that every location keeps the address overwrite, reload. Target: deploy/vps/nginx-ogk.conf, deploy/vps/ogk-proxy-headers.conf, docs/deployment/vps.md. Deps: T327. ~1.5h
+- [ ] T329 [US3] Write `scripts/vps_smoke_us3.py` like the US2 script (host and admin email as arguments, password through `getpass`, `@example.test` data only, exactly one HTTP connection plus one WebSocket): child created with v1; enroll; WebSocket with the header token; publish, `policy.updated`, fetch, verify with the enrollment key; 304 on `If-None-Match`; heartbeat usage in the device view; override set and removed with the revision rising; revoke, close `4403` and 403; wipe. Test it offline against the in-process app, like T299's smoke test (R-47). Target: scripts/vps_smoke_us3.py, tests/sim_agent/test_vps_smoke_us3.py. Deps: T326. ~3h
+- [ ] T330 [US3] Migration 0005 rehearsal **on the VPS**, as for T298 (private `mktemp -d` folder owned by `ogk`, mode 700, under /var/tmp; `systemd-run` with the service's settings, overriding only `OGK_DATABASE_PATH` and `OGK_DATA_DIR`; the data key never leaves the VPS): copy the latest backup; run `ogk audit verify` with the **current** release on the copy (before); `alembic upgrade head` with the new release; `ogk audit verify` again (after); acceptance: household chain household and record counts unchanged, policy chain = exactly the backfill records (one per live child without a policy, 0 before), 0 breaks on both; children without a child policy = 0; legacy `SYSTEM` household rows counted; upgrade duration recorded; a second upgrade is a no-op; delete the folder. Evidence item: section "Migration 0005 rehearsal" in docs/evidence/vps-us3.txt (counts only; no host, no paths). Deps: T326. ~1.5h
+- [ ] T331 [US3] Update the VPS to the US3 release per docs/deployment/vps.md "Updating to a new release" (backup, install, migrate, switch, restart; rollback = restore the pre-update backup, never `alembic downgrade`), then readiness through nginx, `ogk audit verify`, and `scripts/vps_smoke_us3.py`; record the outcome in docs/evidence/vps-us3.txt (no host, no local paths). Deps: T328, T329, T330. ~2h
+
+**Note (US3.23)**: T333 delivers minimal `/child-view/policy` and `/child-view/policy-history`.
+T138 (US4) extends the first with reasons and exemptions (verified by T129); T174 (US7) extends
+the second into the shared audit query use cases (verified by T172). Neither may break T332.
 
 ---
 
@@ -1028,13 +1127,14 @@ These run in parallel only for a team. A single developer runs them in any order
 ### Parallel example: User Story 3
 
 ```bash
-# RED tests in parallel:
+# Group (c) RED tests in parallel:
 Task: "T101 canonical JSON property tests in tests/unit/policies/test_canonical_json.py"
 Task: "T102 validator tests in tests/unit/policies/test_validator.py"
 Task: "T103 effective-policy tests in tests/unit/policies/test_effective_policy.py"
-Task: "T104 publish race in tests/concurrency/test_publish_conflict.py"
-Task: "T105 daily usage tests in tests/integration/devices/test_daily_usage.py"
-# then GREEN sequentially: T107 → T108 → T109 → T110 → T112 …
+Task: "T309 default-profile test in tests/unit/policies/test_default_profile.py"
+# then GREEN: T108
+# Group (e) RED tests in parallel: T099, T104, T106, T312, T332; then GREEN T110 → T111 → T112 → T113 → T333
+# Group (h) RED tests in parallel: T118, T119, T120, T320; T121 [P] alongside; then T122 → T123 → T124
 ```
 
 ---
@@ -1093,7 +1193,7 @@ developer's effort.
 | Staging safeguards (post-M0) | T257 | 6 | 152 | 4.3 | — |
 | US1 | T055–T077 | 61 | 213 | 6.1 | **M1a** |
 | US2 | T078–T097 | 57 | 270 | 7.7 | **M1** |
-| US3 | T098–T127 | 85 | 355 | 10.1 | **M-S** at T117, **M2 (MVP)** at end |
+| US3 | T098–T127 | 85 | 355 | 10.1 | **M-S** at T117, **M2 (MVP)** at end (regenerated 2026-12-07: T098–T127 and T303–T333, about 152 h; see the note below) |
 | US4 | T128–T139 | 29 | 384 | 11.0 | — |
 | US5 | T140–T153 | 36 | 420 | 12.0 | — |
 | US6 | T154–T170 | 41 | 461 | 13.2 | **M3** |
@@ -1104,6 +1204,10 @@ developer's effort.
 | US11 | T212–T218 | 18 | 571 | 16.3 | — |
 | US12 | T219–T234 | 36 | 607 | 17.3 | **M5** |
 | Final | T235–T256 | 61 | 668 | 19.1 | **M6** (external items PENDING) |
+
+**Note (2026-12-07)**: the US3 regeneration (61 tasks, about 152 h instead of 85 h) adds the
+constitution 1.1.0 audit follow-ups, the backfill, the usage read model, two-path propagation
+timing and the VPS deployment group; the cumulative columns above are the original baseline.
 
 ### Milestones under option A
 
@@ -1175,11 +1279,11 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-008 | T039, T070, T094 | T055, T025 |
 | FR-009 | T073, T074, T090 | T064, T055 |
 | FR-010 | T069, T070, T071, T272; disable and re-enable with US12: T226 | T058, T063, T056, T271, T272; T220 |
-| FR-011 | T092, T091, T094 | T085, T205 |
+| FR-011 | T092, T091, T094, T333 | T085, T205, T332 |
 | FR-012 | T074, T075 | T059, T056 |
 | FR-013 | T072, T074 | T061, T059 |
 | FR-014 | T093, T094 | T080, T078, T288, T292 |
-| FR-015 | T110 | T099, T098 |
+| FR-015 | T110, T112 | T099, T098 |
 | FR-016 | T089, T091 | T079, T081 |
 | FR-016a | T283, T289, T295 | T284, T292 |
 | FR-017 | T089 | T081, T078 |
@@ -1189,12 +1293,12 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-021 | T093, T289 | T080, T119, T285, T288, T292 |
 | FR-021a | T289, T236 | T288, T235 |
 | FR-022 | T093, T095, T122, T289 | T083, T086, T119, T286, T292 |
-| FR-022a | T283, T289 | T287, T292 |
+| FR-022a | T283, T289, T307, T308 | T287, T292, T306 |
 | FR-023 | T108 | T102, T098 |
-| FR-024 | T108 | T102 |
+| FR-024 | T108 | T102, T309 |
 | FR-025 | T108 | T103 |
 | FR-026 | T108, T110 | T099, T102 |
-| FR-027 | T115, T200 | T105, T198 |
+| FR-027 | T115, T318, T200 | T105, T316, T198 |
 | FR-028 | T115, T200 | T105, T197 |
 | FR-029 | T136 | T130, T128 |
 | FR-030 | T136 | T130 |
@@ -1206,12 +1310,12 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-036 | T137 | T128 |
 | FR-037 | T136, T138 | T129 |
 | FR-038 | T108, T136, T137, T139 | T132, T103, T241 |
-| FR-039 | T109, T110 | T103, T098 |
-| FR-040 | T108, T109 | T101, T103 |
+| FR-039 | T109, T110 | T103, T322, T098 |
+| FR-040 | T108, T109, T314 | T101, T103, T313 |
 | FR-041 | T110 | T104, T099 |
-| FR-042 | T110 | T103, T098 |
-| FR-043 | T116 | T100, T120 |
-| FR-044 | T112 | T100, T055 |
+| FR-042 | T110, T114 | T103, T322, T098 |
+| FR-043 | T116, T123 | T315, T120, T321 |
+| FR-044 | T314 | T100, T055 |
 | FR-045 | T115, T199 | T198 |
 | FR-046 | T199 | T198, T197 |
 | FR-047 | T199 | T198 |
@@ -1244,8 +1348,8 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-072 | T217 | T215 |
 | FR-073 | T045, T110, T113, T234 | T027, T104, T106, T233 |
 | FR-073a | T261, T264, T272 | T263, T272 |
-| FR-074 | T044, T297 | T027, T173, T297 |
-| FR-075 | T174, T234 | T172, T233 |
+| FR-074 | T044, T297, T307 | T027, T173, T297, T304 |
+| FR-075 | T333, T174, T234 | T332, T172, T233 |
 | FR-076 | T045, T069 | T062, T171 |
 | FR-076a | T175, T232 | T173 |
 | FR-077 | T033, T045 | T062, T246 |
@@ -1260,6 +1364,18 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-086 | T049 | T046 |
 | FR-087 | T226 | T220, T219 |
 | FR-088 | T227, T228 | T222, T223 |
+| FR-089 | T108, T113 | T309, T106, T098 |
+| FR-090 | T311 | T310, T330 |
+| FR-091 | T110 | T099 |
+| FR-092 | T110, T112 | T099 |
+| FR-093 | T115, T116, T318 | T105, T315, T316 |
+| FR-094 | T115, T116 | T105, T315 |
+| FR-095 | T116, T319 | T315, T317 |
+| FR-096 | T108, T117 | T103, T125 |
+| FR-097 | T109, T110, T323 | T103, T322, T099 |
+| FR-098 | T110, T116, T123 | T120, T320, T127, T321 |
+| FR-099 | T121, T122 | T118, T119 |
+| FR-100 | T107, T110, T307, T311 | T312, T099, T305, T310 |
 
 ### Non-functional requirements
 
@@ -1275,7 +1391,7 @@ Format: requirement → implementation tasks / verification tasks.
 | NFR-008 | T096, T152, T168 | T244 |
 | NFR-009 | T163, T188 | T159, T243 |
 | NFR-010 | T036, T045 | T021, T104, T204 |
-| NFR-011 | T116 | T127, T255 (**PENDING**) |
+| NFR-011 | T116, T123 | T127, T321, T255 (**PENDING**) |
 | NFR-012 | T165 | T170, T255 (**PENDING**) |
 | NFR-013 | T038, T151 | T023, T141, T247 |
 | NFR-014 | T054 | T248, T256 |
@@ -1292,7 +1408,7 @@ Format: requirement → implementation tasks / verification tasks.
 | SC-004 | T170 (simulated), T255 (**PENDING**) |
 | SC-005 | T144 |
 | SC-006 | T215 |
-| SC-007 | T104, T171 |
+| SC-007 | T104, T312, T171 |
 | SC-008 | T180 |
 | SC-008a | T173 |
 | SC-009 | T181, T183 |
@@ -1301,6 +1417,11 @@ Format: requirement → implementation tasks / verification tasks.
 | SC-012 | T132, T241 |
 | SC-013 | T054, T248 |
 | SC-014 | T222 |
+| SC-015 | T127 (WebSocket path), T321 (heartbeat-only path) |
+| SC-016 | T313, T100 |
+| SC-017 | T310, T303, T330 (VPS copy) |
+| SC-018 | T322, T103, T313 |
+| SC-019 | T119, T320 |
 
 ### User stories, accepted decisions, and validation scenarios
 
@@ -1310,7 +1431,7 @@ Format: requirement → implementation tasks / verification tasks.
 | G-1 (disable, enable, purge) | T226 – T228 / T219, T220, T222, T223 |
 | G-2 (admin audit 365 d) | T232 / T225 |
 | G-3 (90 d operational retention; independent tombstones) | T167, T190, T209, T146 / T160, T180 |
-| G-4 (child-view IP redaction) | T174 / T172 |
+| G-4 (child-view IP redaction) | T333, T174 / T332, T172 |
 | G-5 (heartbeat usage as screen-time source) | T115, T191, T216 / T105, T181, T214 |
 | G-6 (409 for an inactive device; request stays pending) | T207 / T203 |
 | R-02 single instance | T042 / T022 |
@@ -1322,13 +1443,16 @@ Format: requirement → implementation tasks / verification tasks.
 | R-37 JIT and integrated skeleton M-S | T055, T087, T121, T122 (placement) / T098 |
 | R-38 / ADR-0021 Option A staging safeguards (STG-4, STG-6) | T257 / T257 (its tests are written first) |
 | C1 audit actor and IP | T038, T044, T045, T113 / T023, T027, T106 |
+| Constitution 1.1.0 (R-39): origin columns, refresh-reuse as DEVICE, SYSTEM never request-triggered | T107, T307, T308 / T303, T304, T305, T306 |
+| US3.23 child-view policy and history (minimal) | T333 / T332, T098 |
+| R-47 US3 deployment (nginx WebSocket location, rehearsal, smoke) | T328, T329, T330, T331 / T327 |
 | G2 removed-device purge | T236 / T235 |
 | P-1 (approved) dataset-change household audit | T234 / T233 |
 | P-2 (approved) pending-request expiry | T211 / T210 |
 | P-3 (approved, applied to openapi.yaml) structured x-authorization | contract / T055, T239 |
 | P-4 (approved option A) schedule | Workload section / — |
 | R-32 journal and restore | T187, T194 / T182, T183, T254 |
-| Q1 – Q21, Q17a | Q1 and Q2 T056; Q3 and Q4 T078; Q5 – Q7 T098; Q8 T128; Q9 T140; Q10 and Q11 T154; Q12 T171; Q13 and Q19 T177; Q14 T197; Q15 T201; Q16 T212; Q17, Q17a, and Q18 T219; Q20 T241; Q21 T242 |
+| Q1 – Q21, Q17a | Q1 and Q2 T056; Q3 and Q4 T078; Q5, Q5a – Q5c, Q6 and Q7 T098; Q8 T128; Q9 T140; Q10 and Q11 T154; Q12 T171; Q13 and Q19 T177; Q14 T197; Q15 T201; Q16 T212; Q17, Q17a, and Q18 T219; Q20 T241; Q21 T242 |
 
 **Coverage check**:
 

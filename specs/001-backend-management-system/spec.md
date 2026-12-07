@@ -594,10 +594,11 @@ appears in the dashboard view, and the audit log holds old/new values.
 - Category budgets (clarified 2026-12-07): the F1 "SHOULD" (e.g. games
   45 min/day) is out of scope for v1. It stays an Optional Enhancement, built
   only after all mandatory requirements, and is not in the contract.
-- Open item for `/speckit-plan` (audit storage): the backfill in US3.2 records a
-  SYSTEM actor in the household audit chain (SYSTEM is allowed there since
-  migration 0004); parent publishes and override changes use
-  `policy_audit_records`. Any data-model.md change is made in the plan, not here.
+- Audit storage (decided in `/speckit-plan`, 2026-12-07; research R-40): all
+  policy history, including the US3.2 backfill, is recorded in
+  `policy_audit_records`. The backfill records are `SYSTEM` with no source IP and
+  origin `migration:0005_policies` plus the run timestamp (constitution 1.1.0);
+  parent publishes and override changes record the parent and the request IP.
 
 #### Out of Scope
 - Emergency commands (lock now, unlock, +15 min): the commands story, although
