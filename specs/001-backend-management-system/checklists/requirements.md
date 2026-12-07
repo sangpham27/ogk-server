@@ -54,7 +54,7 @@
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`
 - Iteration 4 (2026-11-29, post-analysis remediation):
   - FR-073 clarified: the request-triggered actor and IP are recorded, never invented (C1).
-  - New acceptance scenario US3.10.
+  - New acceptance scenario US3.10 (old numbering; now US3.1).
   - SC-002 split into a backend part and an external hands-on-time part (L2).
   - No requirement was removed or weakened.
   - Proposals P-1 (dataset-change audit), P-2 (pending-request expiry), and P-3 (structured

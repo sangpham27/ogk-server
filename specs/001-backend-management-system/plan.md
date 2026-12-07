@@ -238,8 +238,10 @@ The common transaction rule is that one write use case equals one `UnitOfWork` (
   - `OwnerScope` value objects, shared from `ogk/shared/domain`.
 - **Use cases**: `CreateChild`, `UpdateChild`, `GetChild`, `ListChildren`.
 - **Ports**: `ChildRepository`.
-- **Dependencies**: → `policies` (`create_default_policy(uow, child)`); → `audit`
-  (`POLICY_CREATED`, with the requesting parent as actor and the trusted request IP; C1, R-14).
+- **Dependencies**: owns the `ChildPolicyInitializer` port, implemented by `policies` and called in
+  `CreateChild`'s transaction (R-33, R-41; `households` is below `policies` in the layer order, so
+  it never imports it); → `audit` (`POLICY_CREATED` is written by `policies`, with the requesting
+  parent as actor and the trusted request IP; C1, R-14).
 - **Transactions**: `CreateChild` inserts the child, policy v1, and an audit record atomically.
 - **Endpoints**: `/children`, `/children/{id}`.
 - **Tests**: ownership (404 for another household), concurrency (version conflict), and data
@@ -271,7 +273,9 @@ The common transaction rule is that one write use case equals one `UnitOfWork` (
     `/devices/{id}/revoke`;
   - `/device/enrollments`, `/device/tokens/refresh`, `/device/child-view-tokens`.
 - **Dependencies**:
-  - → `policies` (`initialize_device_policy_state`);
+  - no dependency on `policies` for policy state: `policies` creates `device_policy_state` lazily
+    on first use (R-41); `devices` reads revisions and quotas only through `policies.public`
+    for the `Device` read model (T318);
   - → `audit` (security events);
   - → `privacy` (mark instructions `UNCONFIRMABLE` on revoke or remove);
   - → `commands` (fail open commands on remove);
@@ -897,7 +901,7 @@ plus tasks.md.
 | Finding | Status | Where |
 |---|---|---|
 | K1 capacity | RESOLVED: option A approved (P-4) | Technical Context, Roadmap, tasks.md |
-| C1 audit actor and IP | RESOLVED | R-14, data-model `policy_audit_records`, spec FR-073 and US3.10 |
+| C1 audit actor and IP | RESOLVED | R-14, data-model `policy_audit_records`, spec FR-073 and US3.1 |
 | C2 dataset-change history | RESOLVED: P-1 approved; spec FR-073, FR-075, US7.7 | research P-1, tasks.md |
 | D1, D2 dependencies and cycles | RESOLVED | R-33, Module dependency graph, tasks.md |
 | Q1 progressive gates | RESOLVED | R-34, tasks.md DoD and CI |
@@ -992,7 +996,9 @@ sequenceDiagram
   - the `DeviceConnectionTerminator` adapter (binding replaces the US2 no-op);
   - the heartbeat `usage` / `usage_backfill` path.
 - **audit**:
-  - `AuditContext.system(origin, run_at)`;
+  - `AuditContext.system(origin, run_at)` and the `DEVICE` actor (refresh-reuse only without an IP);
+  - the child-view policy-history query and route (T333), exposed through `audit/public.py`;
+    `policies` never reads `policy_audit_records` directly (import contracts, `.importlinter`);
   - origin columns, household hash version 3, policy hash formula;
   - `verify` covers policy chains.
 - **devices**:

@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.1
+# OpenGuard Kids Contract Pack v1.3.2
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,10 @@ this.
 
 ## Revision notes
 
+- **v1.3.2 (2026-12-07)**: **Agent**: `agent-sync-protocol.md` §6 adds handling guidance for a
+  heartbeat answered `422 VALIDATION_FAILED`: drop the usage entries named in `details[].field`
+  and resend at once, so a bad usage entry never blocks policy sync. Guidance only; no new code,
+  field or route.
 - **v1.3.1 (2026-12-07)**: **Dashboard**: `POST /children/{child_id}/policy/versions`,
   `POST /devices/{device_id}/policy/versions`, and `DELETE /devices/{device_id}/policy` now
   declare `503 CLIENT_ADDRESS_UNAVAILABLE`: a policy change is audited with its source address,

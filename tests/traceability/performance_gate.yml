@@ -7,6 +7,12 @@ required:
   - task: T127
     story: US3
     test: tests/perf/test_policy_propagation.py
+  - task: T321
+    story: US3
+    test: tests/perf/test_policy_propagation_heartbeat.py
+  - task: T324
+    story: US3
+    test: tests/perf/test_ws_memory.py
   - task: T170
     story: US6
     test: tests/perf/test_command_latency.py

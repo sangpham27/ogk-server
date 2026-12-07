@@ -453,7 +453,8 @@ every change is audited.
 A parent defines, per child, when and how long the child may use the PC (weekly
 schedule + daily quotas), optionally overrides it for one specific device, and
 the server delivers a signed, versioned policy to every ACTIVE device of that
-child within 60 seconds. Devices report time used so the parent sees remaining
+child: within 60 s over WebSocket; by the first heartbeat after publication plus
+the fetch otherwise. Devices report time used so the parent sees remaining
 quota. Every change is audited with old and new values.
 
 **Why this priority**: F1/F2 are the core purpose of the system. Without a
@@ -461,7 +462,8 @@ policy, an enrolled device (US2) has nothing to enforce.
 
 **Independent Test**: Using only the API and the agent simulator (tests/agent_sim):
 create a child, enroll a simulated device, publish a policy change, and verify the
-device receives the new signed policy within 60 s (WebSocket or heartbeat), the
+device receives the new signed policy within 60 s over WebSocket, or by the first
+heartbeat after publication plus the fetch otherwise, the
 signature verifies with the key pinned at enrollment, usage reported by heartbeat
 appears in the dashboard view, and the audit log holds old/new values.
 
@@ -580,8 +582,8 @@ appears in the dashboard view, and the audit log holds old/new values.
 - DST or day boundary: usage day is computed in the child's time zone.
 - Concurrent publish and revoke: revoke wins; no `policy.updated` is sent to a
   revoked device.
-- Server restart: devices reconnect the WebSocket with backoff; heartbeat still
-  guarantees 60 s.
+- Server restart: devices reconnect the WebSocket with backoff; meanwhile a device
+  holds a new policy by the first heartbeat after publication plus the fetch.
 
 #### Scope Notes
 - Filter scope (clarified 2026-12-07): US3 accepts, validates, stores and signs
@@ -1151,7 +1153,7 @@ each heading for traceability.
   one byte MUST fail verification, and the agent then keeps its last valid policy.
 - **FR-096**: While a device cannot reach the server, for any length of time, the agent MUST keep
   enforcing the last valid signed policy, with exempted resources always reachable; losing the
-  network MUST NOT relax enforcement. The signed document carries no offline mode or grace period
+  network MUST NOT relax enforcement. The signed document carries no offline mode and no offline grace period
   (agent-sync-protocol §5 rule 5, §9).
 - **FR-041**: A publication based on an outdated version MUST be refused as a conflict rather than
   overwrite a newer change: 409 `VERSION_CONFLICT`, with the current version in the first detail

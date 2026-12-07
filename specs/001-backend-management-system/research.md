@@ -582,7 +582,7 @@ items that need *team confirmation* (not blockers) are collected in §9.
   | **Estimated total** | **≈ 8 s (target ≤ 60 s)** |
 
 - **Heartbeat-only path** (see R-44, resolved 2026-12-07): worst case = 60 s
-  heartbeat interval + fetch + apply ≈ 67 s, which **would exceed 60 s**. SC-003 / NFR-011 are therefore defined and tested for *connected* devices,
+  heartbeat interval + fetch + apply, about 61 s plus the apply time (R-44), which **would exceed 60 s**. SC-003 / NFR-011 are therefore defined and tested for *connected* devices,
   meaning devices with an open WebSocket, as the spec states. Without a socket, the agent should
   reconnect immediately, and protocol guidance says to send heartbeats over the WebSocket.
 - **Alternatives considered**: Shortening the heartbeat to 30 s (rejected: the constitution fixes
@@ -1418,7 +1418,7 @@ decisions are kept, except where R-39 changes how one US2 audit entry is written
 - **Heartbeat-only path**: the interval is fixed at 60 s (Constitution IX; contract
   `next_heartbeat_sec: const 60`). If a publish lands just after a heartbeat, the next one comes
   up to 60 s later, then the fetch and verify add about 1 s. The worst case is therefore
-  **about 61 s plus the agent's apply time**. US3.14 and SC-015 require ≤ 60 s on this path too,
+  **about 61 s plus the agent's apply time**. Before the 2026-12-07 decision, US3.14 and SC-015 required ≤ 60 s on this path too,
   which the protocol cannot guarantee in the worst case. R-20 recorded the same limit before the
   2026-12-07 rewrite.
 - **Decision** (2026-12-07): option (a). The heartbeat-only bound is "by the first heartbeat
