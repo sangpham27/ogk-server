@@ -464,16 +464,18 @@ output saved as `docs/evidence/us3-<group>-red.txt` and `docs/evidence/us3-<grou
 
 ### Group (c): policies domain, canonical JSON and signing vectors
 
-- [ ] T101 [P] [US3] (RED) Write canonical JSON property tests with hypothesis: output is deterministic, keys are sorted, strings are NFC, and floats are rejected (FR-040, R-17). Target: tests/unit/policies/test_canonical_json.py. Deps: T002. ~2h
-- [ ] T102 [P] [US3] (RED) Write validator tests: the schedule is exactly 336 slots of `0` or `1`; quotas are 0–1440; unknown fields are rejected; all six categories are present; the limits of 500 application and 1000 domain rules hold; rule formats follow the contract schema; a block rule on an exempt resource is `EXEMPTION_CONFLICT` and a wildcard covering one gives warning `EXEMPTION_PRESERVED`; every failure yields one `details[]` entry with `field` and `issue` (US3.3, US3.4, US3.7; FR-023 – FR-026, FR-038). Target: tests/unit/policies/test_validator.py. Deps: T002. ~3h
-- [ ] T103 [P] [US3] (RED) Write effective-policy tests:
+- [X] T101 [P] [US3] (RED) Write canonical JSON property tests with hypothesis: output is deterministic, keys are sorted, strings are NFC, and floats are rejected (FR-040, R-17). Target: tests/unit/policies/test_canonical_json.py. Deps: T002. ~2h. Done 2026-12-08: hypothesis properties (deterministic, round trip, sorted keys, no whitespace, NFC raw UTF-8, floats and out-of-subset values refused) and agreement with the Contract Pack reference serializer; the serializer is the shared one (ogk.shared.domain.canonical_json, already used by the audit chains), exposed as policies.domain.canonical. RED: docs/evidence/us3-c-red.txt.
+- [X] T102 [P] [US3] (RED) Write validator tests: the schedule is exactly 336 slots of `0` or `1`; quotas are 0–1440; unknown fields are rejected; all six categories are present; the limits of 500 application and 1000 domain rules hold; rule formats follow the contract schema; a block rule on an exempt resource is `EXEMPTION_CONFLICT` and a wildcard covering one gives warning `EXEMPTION_PRESERVED`; every failure yields one `details[]` entry with `field` and `issue` (US3.3, US3.4, US3.7; FR-023 – FR-026, FR-038). Target: tests/unit/policies/test_validator.py. Deps: T002. ~3h Done 2026-12-08: issue codes listed in policies/domain/validator.py; details sorted by field; a wider domain rule (include_subdomains) covering an exempted domain warns, a rule naming an exempted resource or a host inside a subdomain exemption conflicts.
+- [X] T103 [P] [US3] (RED) Write effective-policy tests:
   - the revision rises strictly across every sequence of override switches (FR-039, FR-042, FR-097);
   - the document contains `device_id`, `warning_thresholds_min` [10, 5, 1], `grace_period_sec` 60, `exemptions[]`, the precedence order, and no offline mode (US3.3, US3.20, FR-025, FR-096);
   - the backend serializer and signer reproduce the Contract Pack v1.3.1 golden vectors byte for byte (T015, R-42).
 
   Target: tests/unit/policies/test_effective_policy.py. Deps: T002, T015. ~3h
-- [ ] T309 [P] [US3] (RED) Write the default-profile test: the domain default equals the decided values (weekday 120, weekend 180 minutes; each day `000000000000111111111111111111111111111111110000` repeated 7 times, i.e. 22:00–06:00 restricted; `AGE_INAPPROPRIATE` blocked, other categories allowed; SafeSearch on; no rules) for every age band (US3.1, FR-034, FR-089; R-41). The frozen copy used by the backfill is pinned to the same values in T310. Target: tests/unit/policies/test_default_profile.py. Deps: T002. ~1h
-- [ ] T108 [US3] (GREEN) Implement the policies domain to pass T101 – T103 and T309:
+
+  Done 2026-12-08: revision property test over random override/publish/dataset/exemption/time-zone sequences; document equals the `policy-basic` vector (exemptions compared in the compiler's (kind, value) order; the vector lists them in another order, arrays being producer-ordered per R-17); all five Contract Pack v1.3.2 vectors reproduced byte for byte (bytes, SHA-256, signatures; tampered fails).
+- [X] T309 [P] [US3] (RED) Write the default-profile test: the domain default equals the decided values (weekday 120, weekend 180 minutes; each day `000000000000111111111111111111111111111111110000` repeated 7 times, i.e. 22:00–06:00 restricted; `AGE_INAPPROPRIATE` blocked, other categories allowed; SafeSearch on; no rules) for every age band (US3.1, FR-034, FR-089; R-41). The frozen copy used by the backfill is pinned to the same values in T310. Target: tests/unit/policies/test_default_profile.py. Deps: T002. ~1h Done 2026-12-08.
+- [X] T108 [US3] (GREEN) Implement the policies domain to pass T101 – T103 and T309:
   - value objects `WeeklySchedule`, `ScreenTimeQuota`, `CategorySettings`, `ExemptionSet`;
   - `PolicyValidator` for the full content the contract requires (US3 validates and signs everything; US4 owns the dataset);
   - `CanonicalJson`;
@@ -481,6 +483,8 @@ output saved as `docs/evidence/us3-<group>-red.txt` and `docs/evidence/us3-<grou
   - the `DEFAULT_PROFILE` constant.
 
   Target: src/ogk/modules/policies/domain/. Deps: T101, T102, T103, T309, T034. ~7h
+
+  Done 2026-12-08: policies/domain/{canonical,content,exemptions,validator,default_profile,effective}.py (`DevicePolicyRevision`, `governing_source`, `EffectivePolicyCompiler`). Domain only; signing stays the platform `PolicySigner` (adapter in T109). Evidence: docs/evidence/us3-c-gates.txt.
 
 **Gate (c)**.
 
