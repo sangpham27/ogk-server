@@ -9,8 +9,11 @@ categories and the exemption baseline, and rebuilds both audit tables (constitut
 - ``household_audit_records`` gains ``origin`` and ``origin_run_at`` and hash version 3, whose
   CHECKs apply to version-3 rows only, so legacy rows (versions 1 and 2) stay valid.
 
-The default-policy backfill is the last step of 0005 but lands with T311 (group d); these tests
-cover the schema only. Downgrades run on throwaway databases only (the VPS never downgrades).
+The default-policy backfill, the last step of 0005 (T311), has its own tests in
+test_migration_0005_backfill.py. Here it means each live child of the fixture already holds a
+child policy after the upgrade, so tests that write policy rows of their own use a child (and a
+device) added after the upgrade. Downgrades run on throwaway databases only (the VPS never
+downgrades).
 """
 
 from __future__ import annotations
@@ -170,6 +173,12 @@ def a_device(path: Path) -> tuple[str, str, str]:
     with connect(path) as db:
         row = db.execute("SELECT parent_id, child_id, id FROM devices LIMIT 1").fetchone()
     return str(row[0]), str(row[1]), str(row[2])
+
+
+def fresh_child_and_device(db: sqlite3.Connection, parent_id: str) -> tuple[str, str]:
+    """A live child and its device added after the upgrade: no backfilled policy."""
+    child_id = add_child(db, uuid.UUID(parent_id))
+    return child_id, add_device(db, uuid.UUID(parent_id), child_id)
 
 
 def next_seq(db: sqlite3.Connection, table: str, parent_id: str) -> int:
@@ -499,8 +508,9 @@ def test_the_household_checks_reject_bad_raw_entries(
 
 # ----------------------------------------------------------------------------- policy tables
 def test_one_active_child_policy_and_one_active_override_per_device(at_0005: Path) -> None:
-    parent_id, child_id, device_id = a_device(at_0005)
+    parent_id, _ = a_parent_and_child(at_0005)
     with connect(at_0005) as db:
+        child_id, device_id = fresh_child_and_device(db, parent_id)
         add_policy(db, parent_id, child_id)
         with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
             add_policy(db, parent_id, child_id)
@@ -523,9 +533,7 @@ def test_a_policy_cannot_point_at_another_households_child(at_0005: Path) -> Non
         (mine, theirs) = db.execute(
             "SELECT DISTINCT parent_id FROM children WHERE deleted_at IS NULL"
         ).fetchall()
-        their_child = db.execute(
-            "SELECT id FROM children WHERE parent_id = ? AND deleted_at IS NULL", (theirs[0],)
-        ).fetchone()[0]
+        their_child, _ = fresh_child_and_device(db, theirs[0])
         with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
             add_policy(db, mine[0], their_child)
 
@@ -542,40 +550,50 @@ def test_a_policy_cannot_point_at_another_households_child(at_0005: Path) -> Non
 def test_the_version_checks_reject_bad_content(
     at_0005: Path, change: dict[str, Any], check: str
 ) -> None:
-    parent_id, child_id = a_parent_and_child(at_0005)
+    parent_id, _ = a_parent_and_child(at_0005)
     with connect(at_0005) as db:
+        child_id, _ = fresh_child_and_device(db, parent_id)
         policy_id = add_policy(db, parent_id, child_id)
         with pytest.raises(sqlite3.IntegrityError, match=f"ck_policy_versions_{check}"):
             add_version(db, policy_id, **change)
 
 
 def test_policy_versions_are_immutable(at_0005: Path) -> None:
-    parent_id, child_id = a_parent_and_child(at_0005)
+    parent_id, _ = a_parent_and_child(at_0005)
     with connect(at_0005) as db:
+        child_id, _ = fresh_child_and_device(db, parent_id)
         policy_id = add_policy(db, parent_id, child_id)
         add_version(db, policy_id)
+        mine = "FROM policy_versions WHERE policy_id = ?"
         with pytest.raises(sqlite3.IntegrityError, match="immutable"):
             db.execute("UPDATE policy_versions SET weekday_quota_min = 0")
         with pytest.raises(sqlite3.IntegrityError, match="immutable"):
-            db.execute("DELETE FROM policy_versions")
+            db.execute(f"DELETE {mine}", (policy_id,))
         # Only PURGING opens the delete; a disabled account is not being purged (FR-087, FR-088).
         db.execute("UPDATE users SET status = 'DISABLED' WHERE id = ?", (parent_id,))
         with pytest.raises(sqlite3.IntegrityError, match="immutable"):
-            db.execute("DELETE FROM policy_versions")
+            db.execute(f"DELETE {mine}", (policy_id,))
         db.execute("UPDATE users SET status = 'PURGING' WHERE id = ?", (parent_id,))
-        db.execute("DELETE FROM policy_versions")  # allowed while the owner is being purged
-        assert db.execute("SELECT count(*) FROM policy_versions").fetchone()[0] == 0
+        db.execute(f"DELETE {mine}", (policy_id,))
+        assert db.execute(f"SELECT count(*) {mine}", (policy_id,)).fetchone()[0] == 0
 
 
-def counts(db: sqlite3.Connection) -> tuple[int, int, int]:
-    tables = ("policies", "policy_versions", "device_policy_state")
-    sql = "SELECT count(*) FROM {}"
-    return tuple(db.execute(sql.format(t)).fetchone()[0] for t in tables)  # type: ignore[return-value]
+def counts(db: sqlite3.Connection, child_id: str) -> tuple[int, int, int]:
+    """The child's policies, their versions and its devices' policy states."""
+    return db.execute(
+        "SELECT (SELECT count(*) FROM policies WHERE child_id = :c),"
+        " (SELECT count(*) FROM policy_versions v JOIN policies p ON p.id = v.policy_id"
+        "  WHERE p.child_id = :c),"
+        " (SELECT count(*) FROM device_policy_state s JOIN devices d ON d.id = s.device_id"
+        "  WHERE d.child_id = :c)",
+        {"c": child_id},
+    ).fetchone()  # type: ignore[no-any-return]
 
 
 def with_override(db: sqlite3.Connection, path: Path) -> tuple[str, str, str]:
     """A child policy and a revoked device's override, one version each, and its device state."""
-    parent_id, child_id, device_id = a_device(path)
+    parent_id, _ = a_parent_and_child(path)
+    child_id, device_id = fresh_child_and_device(db, parent_id)
     add_version(db, add_policy(db, parent_id, child_id))
     override = add_policy(db, parent_id, child_id, scope="DEVICE", device_id=device_id)
     add_version(db, override)
@@ -595,24 +613,26 @@ def test_the_device_purge_takes_its_override_with_it(at_0005: Path) -> None:
     """purge_removed_devices deletes the device row; the override and its versions go with it
     through the cascade, and the child policy stays (FR-021a; devices/application/purge.py)."""
     with connect(at_0005) as db:
-        _, _, device_id = with_override(db, at_0005)
+        _, child_id, device_id = with_override(db, at_0005)
         with pytest.raises(sqlite3.IntegrityError, match="immutable"):
             db.execute("DELETE FROM policy_versions")  # never on their own
         db.execute("DELETE FROM devices WHERE id = ?", (device_id,))
-        assert counts(db) == (1, 1, 0)
+        assert counts(db, child_id) == (1, 1, 0)
 
 
 def test_the_child_purge_takes_every_policy_with_it(at_0005: Path) -> None:
     """purge_deleted_children deletes the child row, with its devices, policies and versions."""
     with connect(at_0005) as db:
         _, child_id, _ = with_override(db, at_0005)
+        assert counts(db, child_id) == (2, 2, 1)
         db.execute("DELETE FROM children WHERE id = ?", (child_id,))
-        assert counts(db) == (0, 0, 0)
+        assert counts(db, child_id) == (0, 0, 0)
 
 
 def test_device_policy_state_keeps_its_governing_policy(at_0005: Path) -> None:
-    parent_id, child_id, device_id = a_device(at_0005)
+    parent_id, _ = a_parent_and_child(at_0005)
     with connect(at_0005) as db:
+        child_id, device_id = fresh_child_and_device(db, parent_id)
         policy_id = add_policy(db, parent_id, child_id)
         db.execute(
             "INSERT INTO device_policy_state (device_id, policy_id, policy_version,"

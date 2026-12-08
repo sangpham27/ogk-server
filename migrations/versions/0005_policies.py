@@ -14,13 +14,23 @@ Schema part of User Story 3 (data-model.md §3.4, §3.5, §3.9; research R-39 - 
   Every row, its order and the hash chain are kept; the new CHECKs apply to version-3 rows only,
   so legacy rows (versions 1 and 2, including SYSTEM rows without an origin) stay valid.
 
-Every trigger of both audit tables is re-created. The default-policy backfill (R-41) is the last
-step of this revision and lands with T311; it is not part of this schema step.
+Every trigger of both audit tables is re-created.
+
+The last step is the default-policy backfill (US3.2, FR-090; R-40, R-41; T311): every live child
+without a child policy gets version 1 of a frozen copy of the default profile and one
+``POLICY_CREATED`` record in ``policy_audit_records``: actor ``SYSTEM``, no address, origin
+``migration:0005_policies`` and ``origin_run_at`` = the start of this upgrade, chained per
+household with a frozen copy of the R-40 hash formula (version 1). It needs neither the data key
+(there is no address to encrypt) nor the signing key (no document is compiled), creates no
+``device_policy_state`` row (that is lazy), leaves the household chain untouched, and is
+idempotent (``WHERE NOT EXISTS`` per child).
 
 The definitions are copied here rather than imported, so this revision stays a fixed snapshot;
 the exemption seed is a frozen copy of docs/contract-pack/v1/exemption-baseline.json (revision 1).
 The downgrade (local throwaway databases only; the VPS rolls back by restoring the backup)
-restores the exact 0004 tables and refuses while an entry exists that 0004 cannot hold.
+restores the exact 0004 tables and refuses while an entry exists that 0004 cannot hold. The
+backfill's own records are the exception: they go with the tables, and a re-upgrade writes them
+again.
 
 Raw SQL justification (Constitution V): SQLite triggers cannot be expressed through SQLAlchemy
 constructs, a rebuilt table loses its triggers, and the precondition checks read row counts.
@@ -32,8 +42,12 @@ Create Date: 2026-12-07 12:00:00.000000
 
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+import json
 import uuid
 from collections.abc import Sequence
+from typing import Any
 
 import sqlalchemy as sa
 from alembic import op
@@ -83,6 +97,31 @@ NEW_TABLES = (  # creation order; dropped in reverse
     "policy_category_settings",
     "device_policy_state",
 )
+
+# ----------------------------------------------------------------------------- default policy
+# A frozen copy of the domain default profile (ogk.modules.policies.domain.default_profile; R-41).
+# A test pins both to the decided values; the domain may change later, this copy may not.
+BACKFILL_ORIGIN = "migration:0005_policies"
+DEFAULT_DAY_SLOTS = "000000000000111111111111111111111111111111110000"  # 22:00-06:00 restricted
+DEFAULT_CONTENT: dict[str, Any] = {
+    "weekday_quota_min": 120,
+    "weekend_quota_min": 180,
+    "schedule_slots": DEFAULT_DAY_SLOTS * 7,
+    "safesearch_enabled": True,
+    "categories": {
+        "EDUCATION": "ALLOW",
+        "ENTERTAINMENT": "ALLOW",
+        "SOCIAL_NETWORKING": "ALLOW",
+        "GAMING": "ALLOW",
+        "AGE_INAPPROPRIATE": "BLOCK",
+        "UNCLASSIFIED": "ALLOW",
+    },
+    "applications": [],
+    "domains": [],
+}
+ISO_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"  # ogk.platform.db.types.UtcDateTime
+POLICY_HASH_V1 = 1
+GENESIS_HASH = bytes(32)
 
 # ----------------------------------------------------------------------------- triggers
 # A version is never changed, and never deleted while its policy exists, except by the account
@@ -712,8 +751,122 @@ def _seed() -> None:
     )
 
 
+# ----------------------------------------------------------------------------- backfill
+def _canonical(value: Any) -> bytes:
+    """A frozen copy of canonical JSON (R-17) for the values written here: ASCII strings,
+    integers, booleans, null, lists and objects. Keys sorted, no whitespace, UTF-8."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def _policy_record_hash(prev_hash: bytes, fields: dict[str, Any]) -> bytes:
+    """A frozen copy of the R-40 policy chain formula, hash version 1:
+    SHA-256(prev_hash || canonical_json(every column but the hashes))."""
+    return hashlib.sha256(prev_hash + _canonical(fields)).digest()
+
+
+def backfill_default_policies(bind: sa.Connection, run_at: dt.datetime) -> int:
+    """Give every live child without a child policy the default v1 and its SYSTEM record;
+    returns how many children were backfilled. Idempotent: a second run creates nothing."""
+    at = run_at.astimezone(dt.UTC).strftime(ISO_FORMAT)
+    new_value = _canonical(DEFAULT_CONTENT).decode("utf-8")
+    content_hash = hashlib.sha256(new_value.encode("utf-8")).digest()
+    no_child_policy = (
+        "NOT EXISTS (SELECT 1 FROM policies p WHERE p.child_id = {child} AND p.scope = 'CHILD'"
+        " AND p.retired_at IS NULL)"
+    )
+    children = bind.exec_driver_sql(
+        "SELECT c.parent_id, c.id FROM children c WHERE c.deleted_at IS NULL AND "  # noqa: S608
+        + no_child_policy.format(child="c.id")
+        + " ORDER BY c.parent_id, c.created_at, c.id"
+    ).fetchall()
+    created = 0
+    for parent_id, child_id in children:
+        policy_id, version_id, record_id = (str(uuid.uuid4()) for _ in range(3))
+        inserted = bind.exec_driver_sql(
+            "INSERT INTO policies (id, parent_id, child_id, scope, device_id, current_version,"
+            " retired_at, updated_at) SELECT ?, ?, ?, 'CHILD', NULL, 1, NULL, ? WHERE "
+            + no_child_policy.format(child="?"),
+            (policy_id, parent_id, child_id, at, child_id),
+        ).rowcount
+        if inserted != 1:  # pragma: no cover - a concurrent writer; the upgrade holds the lock
+            continue
+        bind.exec_driver_sql(
+            "INSERT INTO policy_versions (id, policy_id, version, weekday_quota_min,"
+            " weekend_quota_min, schedule_slots, safesearch_enabled, content_hash,"
+            " created_by_user_id, created_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?, NULL, ?)",
+            (
+                version_id,
+                policy_id,
+                DEFAULT_CONTENT["weekday_quota_min"],
+                DEFAULT_CONTENT["weekend_quota_min"],
+                DEFAULT_CONTENT["schedule_slots"],
+                int(DEFAULT_CONTENT["safesearch_enabled"]),
+                content_hash,
+                at,
+            ),
+        )
+        for code, action in DEFAULT_CONTENT["categories"].items():
+            bind.exec_driver_sql(
+                "INSERT INTO policy_category_settings (policy_version_id, category_code, action)"
+                " VALUES (?, ?, ?)",
+                (version_id, code, action),
+            )
+        last = bind.exec_driver_sql(
+            f"SELECT seq, record_hash FROM {POLICY_AUDIT} WHERE parent_id = ?"  # noqa: S608
+            " ORDER BY seq DESC LIMIT 1",
+            (parent_id,),
+        ).first()
+        seq, prev_hash = (1, GENESIS_HASH) if last is None else (last[0] + 1, bytes(last[1]))
+        fields: dict[str, Any] = {
+            "id": record_id,
+            "parent_id": parent_id,
+            "seq": seq,
+            "child_id": child_id,
+            "policy_id": policy_id,
+            "device_id": None,
+            "action": "POLICY_CREATED",
+            "policy_version": 1,
+            "actor_user_id": None,
+            "actor_role": "SYSTEM",
+            "occurred_at": at,
+            "source_ip": None,
+            "previous_value": None,
+            "new_value": new_value,
+            "origin": BACKFILL_ORIGIN,
+            "origin_run_at": at,
+            "hash_version": POLICY_HASH_V1,
+            "created_at": at,
+        }
+        bind.exec_driver_sql(
+            f"INSERT INTO {POLICY_AUDIT} (id, parent_id, seq, child_id, policy_id, device_id,"  # noqa: S608
+            " action, policy_version, actor_user_id, actor_role, occurred_at, source_ip_enc,"
+            " origin, origin_run_at, previous_value, new_value, prev_hash, record_hash,"
+            " hash_version, created_at)"
+            " VALUES (?, ?, ?, ?, ?, NULL, 'POLICY_CREATED', 1, NULL, 'SYSTEM', ?, NULL, ?, ?,"
+            " NULL, ?, ?, ?, ?, ?)",
+            (
+                record_id,
+                parent_id,
+                seq,
+                child_id,
+                policy_id,
+                at,
+                BACKFILL_ORIGIN,
+                at,
+                new_value,
+                prev_hash,
+                _policy_record_hash(prev_hash, fields),
+                POLICY_HASH_V1,
+                at,
+            ),
+        )
+        created += 1
+    return created
+
+
 # ----------------------------------------------------------------------------- revision
 def upgrade() -> None:
+    run_at = dt.datetime.now(dt.UTC)  # origin_run_at of every backfill record
     rows = _count(f"SELECT count(*) FROM {POLICY_AUDIT}")  # noqa: S608 - fixed name
     if rows:
         raise RuntimeError(
@@ -725,11 +878,16 @@ def upgrade() -> None:
     _seed()
     _replace_policy_audit(version_1=True)
     _rebuild_household(version_3=True)
+    backfill_default_policies(op.get_bind(), run_at)
 
 
 def downgrade() -> None:
-    """Local throwaway databases only. Refuses while 0004 cannot hold an existing audit entry."""
-    policy_rows = _count(f"SELECT count(*) FROM {POLICY_AUDIT}")  # noqa: S608 - fixed name
+    """Local throwaway databases only. Refuses while 0004 cannot hold an existing audit entry;
+    the backfill's own records go with the tables (a re-upgrade writes them again)."""
+    policy_rows = _count(
+        f"SELECT count(*) FROM {POLICY_AUDIT}"  # noqa: S608 - fixed names
+        f" WHERE coalesce(origin, '') <> '{BACKFILL_ORIGIN}'"
+    )
     v3_rows = _count(f"SELECT count(*) FROM {HOUSEHOLD} WHERE hash_version = 3")  # noqa: S608
     if policy_rows or v3_rows:
         raise RuntimeError(
