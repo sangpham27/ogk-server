@@ -1,0 +1,11 @@
+# Refresh route uses RequestContext.device_audit_context (follow-up approved 2026-12-08): RED
+# The new test run against the previous tokens.py/routers.py (stashed only for this run).
+# Command: pytest -q -W error -p no:randomly tests/architecture/test_refresh_reuse_audit_context.py --tb=line
+
+E   assert [235] == []
+tests\architecture\test_refresh_reuse_audit_context.py:43: assert [235] == []
+E   AssertionError: assert [] == [(UUID('0eca9...fresh-reuse')]
+tests\architecture\test_refresh_reuse_audit_context.py:62: AssertionError: assert [] == [(UUID('0eca9...fresh-reuse')]
+FAILED tests/architecture/test_refresh_reuse_audit_context.py::test_the_use_case_builds_no_audit_context_itself
+FAILED tests/architecture/test_refresh_reuse_audit_context.py::test_the_refresh_route_uses_the_shared_request_context_method
+2 failed in 1.29s

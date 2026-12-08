@@ -20,7 +20,9 @@ Checks, in order:
    ``DEVICE_REFRESH_REUSE`` event is recorded, and the answer is 401 REFRESH_REUSED. The
    revocation is audited with the device as actor, the request's address when one is resolvable,
    and origin ``refresh-reuse`` (constitution 1.1.0, R-39). It is never refused for lack of an
-   address: revocation protects the child.
+   address: revocation protects the child. The route supplies that context through
+   ``RequestContext.device_audit_context`` (``reuse_audit``), the one implementation of the rule;
+   this use case only gives it the revocation time and checks it names the revoked device.
 
 Refusals that record something commit first and are raised afterwards.
 """
@@ -30,6 +32,7 @@ from __future__ import annotations
 import datetime as dt
 import hmac
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ogk.modules.devices.application.context import DevicesContext
@@ -45,6 +48,8 @@ from ogk.shared.domain.errors import DomainError, PermissionDenied, RateLimited,
 
 REFRESH_LIMIT = 30
 REFRESH_WINDOW_SECONDS = 600
+# The refresh-reuse audit context for a revocation at the given time (built by the route).
+ReuseAudit = Callable[[uuid.UUID, dt.datetime], AuditContext]
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +148,7 @@ class RefreshDeviceTokens:
         fingerprint: str,
         idempotency_key: str | None,
         source_ip: str | None,
+        reuse_audit: ReuseAudit,
     ) -> TokenPair:
         ctx = self._ctx
         fingerprint_hmac = ctx.fingerprint_hash(Fingerprint(fingerprint).value)
@@ -160,7 +166,12 @@ class RefreshDeviceTokens:
             raise RateLimited(decision.retry_after_seconds)
         outcome = ctx.uow.run(
             lambda uow: self._refresh(
-                uow, token_hash, device_id, fingerprint_hmac, idempotency_key, source_ip
+                uow,
+                token_hash,
+                device_id,
+                fingerprint_hmac,
+                idempotency_key,
+                (source_ip, reuse_audit),
             )
         )
         if isinstance(outcome, DomainError):
@@ -174,9 +185,10 @@ class RefreshDeviceTokens:
         device_id: uuid.UUID,
         fingerprint_hmac: bytes,
         key: str | None,
-        source_ip: str | None,
+        request: tuple[str | None, ReuseAudit],
     ) -> TokenPair | DomainError:
         ctx = self._ctx
+        source_ip, reuse_audit = request
         now = ctx.clock.now()
         credentials = ctx.credentials(uow)
         holder = credentials.find_by_hash(token_hash)  # again, under the write lock
@@ -196,7 +208,7 @@ class RefreshDeviceTokens:
             pair = issue_pair(ctx, uow, device_id=old.device_id, family_id=old.family_id, now=now)
             credentials.save_rotation(old.reissued(pair.refresh.id))
             return pair.tokens
-        self._revoke_after_reuse(uow, holder, now, source_ip)
+        self._revoke_after_reuse(uow, holder, now, (source_ip, reuse_audit))
         return refresh_reused()
 
     def _refusal(  # noqa: PLR0917 - the checks of steps 3 to 5, in order
@@ -222,17 +234,29 @@ class RefreshDeviceTokens:
         return None
 
     def _revoke_after_reuse(
-        self, uow: UnitOfWork, holder: CredentialHolder, now: dt.datetime, source_ip: str | None
+        self,
+        uow: UnitOfWork,
+        holder: CredentialHolder,
+        now: dt.datetime,
+        request: tuple[str | None, ReuseAudit],
     ) -> None:
         ctx = self._ctx
+        source_ip, reuse_audit = request
         ctx.credentials(uow).revoke_all(holder.credential.device_id, now)
         devices = ctx.devices(uow)
         device = devices.get(holder.credential.device_id)
         if device is not None and device.status is DeviceStatus.ACTIVE:
             devices.save(device.revoke(now))
+            audit = reuse_audit(device.id, now)
+            if (audit.actor_role, audit.actor_device_id, audit.origin) != (
+                "DEVICE",
+                device.id,
+                REFRESH_REUSE,
+            ):
+                raise ValueError("the reuse revocation is audited as the revoked device")
             ctx.audit.record_household_change(
                 uow,
-                AuditContext.device(device.id, source_ip, origin=REFRESH_REUSE, run_at=now),
+                audit,
                 parent_id=device.parent_id,
                 action="DEVICE_REVOKED",
                 target_type="DEVICE",
