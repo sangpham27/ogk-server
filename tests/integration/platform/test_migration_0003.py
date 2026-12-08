@@ -21,6 +21,7 @@ import contextlib
 import datetime as dt
 import shutil
 import sqlite3
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -231,6 +232,20 @@ def _verify_through_the_application(settings: Settings, path: Path) -> list[bool
         container.engine.dispose()
 
 
+def remove_soon(path: Path, attempts: int = 20, pause: float = 0.05) -> None:
+    """Remove ``path``, retrying briefly: on Windows another process (a virus scanner, the
+    search indexer) may hold a just-closed file for a moment. Every engine is disposed first."""
+    for attempt in range(attempts):
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(pause)
+        else:
+            return
+
+
 def verify_all_chains(settings: Settings, path: Path) -> list[bool]:
     """Each household's chain, verified by the application.
 
@@ -253,7 +268,7 @@ def verify_all_chains(settings: Settings, path: Path) -> list[bool]:
         return _verify_through_the_application(settings, path)
     finally:
         for leftover in (path.with_name(f"{path.name}-wal"), path.with_name(f"{path.name}-shm")):
-            leftover.unlink(missing_ok=True)
+            remove_soon(leftover)
         shutil.copyfile(snapshot, path)
         snapshot.unlink()
 

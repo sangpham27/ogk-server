@@ -1,0 +1,30 @@
+# Flaky-test fixes: GREEN (2026-12-08). RED: test-flakes-red.txt.
+# 1. Scheduler race: create_app(start_jobs=False) in every test application that drives a fake
+#    clock (tests/conftest.py app and business_app, test_revocation_ports, test_refresh_grace_
+#    reissue); job tests call the job directly. JobRunner.running reports the state. Production
+#    default unchanged (start_jobs=True), covered by a test.
+# 2. WAL teardown: migrations/env.py disposes its engine in a finally block (a refused migration
+#    left a pooled SQLite connection to the garbage collector, holding the -wal file on Windows);
+#    test_migration_0003.verify_all_chains removes the -wal/-shm files with a brief retry.
+
+## 30 runs each under load (no pytest-xdist installed: a loop of single runs, with one busy
+## Python process per logical CPU running alongside)
+load: 16 busy processes (one per logical CPU)
+tests/integration/devices/test_device_cleanup.py::test_the_job_stops_at_a_safe_point_when_cancelled: 30 runs, 30 passed, 0 failed
+tests/integration/platform/test_migration_0003.py::test_downgrade_refuses_once_a_version_2_entry_exists: 30 runs, 30 passed, 0 failed
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+376 files already formatted
+== mypy
+Success: no issues found in 175 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1502 passed, 10 xfailed in 161.83s (0:02:41)
+== traceability
+traceability (milestone): OK
+all gates passed

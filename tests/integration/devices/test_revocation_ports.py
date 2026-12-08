@@ -162,4 +162,6 @@ def _app_with(app: Any, services: DevicesServices) -> Any:
 
     container = app.state.container
     business = dataclasses.replace(container.business, devices=services)
-    return create_app(container.settings, dataclasses.replace(container, business=business))
+    return create_app(
+        container.settings, dataclasses.replace(container, business=business), start_jobs=False
+    )

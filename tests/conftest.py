@@ -153,7 +153,7 @@ def migrated_db(settings: Settings, _migrated_template: Path) -> Path:
 def app(settings: Settings, migrated_db: Path) -> Any:
     from ogk.main import create_app  # noqa: PLC0415 - import after settings exist
 
-    return create_app(settings)
+    return create_app(settings, start_jobs=False)
 
 
 @pytest.fixture
@@ -179,7 +179,11 @@ def business_app(
     from ogk.bootstrap import build_container  # noqa: PLC0415
     from ogk.main import create_app  # noqa: PLC0415
 
-    return create_app(settings, build_container(settings, clock=fake_clock, hasher=fast_hasher))
+    return create_app(
+        settings,
+        build_container(settings, clock=fake_clock, hasher=fast_hasher),
+        start_jobs=False,
+    )
 
 
 @pytest.fixture

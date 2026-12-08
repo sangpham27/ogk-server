@@ -1,0 +1,18 @@
+# Flaky-test fixes: RED (2026-12-08, before the fix)
+# Command: pytest -q -W error -p no:randomly tests/integration/platform/test_test_app_isolation.py --tb=line
+# JobRunner has no 'running' state and the test apps start every job; a refused migration
+# leaves its engine undisposed (0 dispose calls).
+
+E   AttributeError: 'JobRunner' object has no attribute 'running'
+tests\integration\platform\test_test_app_isolation.py:32: AttributeError: 'JobRunner' object has no attribute 'running'
+E   AttributeError: 'JobRunner' object has no attribute 'running'
+tests\integration\platform\test_test_app_isolation.py:36: AttributeError: 'JobRunner' object has no attribute 'running'
+E   AttributeError: 'JobRunner' object has no attribute 'running'
+tests\integration\platform\test_test_app_isolation.py:44: AttributeError: 'JobRunner' object has no attribute 'running'
+E   assert 0 == 1
+tests\integration\platform\test_test_app_isolation.py:67: assert 0 == 1
+FAILED tests/integration/platform/test_test_app_isolation.py::test_the_business_test_app_starts_no_background_job
+FAILED tests/integration/platform/test_test_app_isolation.py::test_the_platform_test_app_starts_no_background_job
+FAILED tests/integration/platform/test_test_app_isolation.py::test_the_application_starts_its_jobs_by_default
+FAILED tests/integration/platform/test_test_app_isolation.py::test_a_refused_migration_still_disposes_its_engine
+4 failed in 1.55s

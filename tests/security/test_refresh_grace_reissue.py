@@ -144,7 +144,9 @@ def _fresh_client(settings: Settings, clock: FakeClock, hasher: Any) -> Iterator
     from ogk.bootstrap import build_container  # noqa: PLC0415
     from ogk.main import create_app  # noqa: PLC0415
 
-    app = create_app(settings, build_container(settings, clock=clock, hasher=hasher))
+    app = create_app(
+        settings, build_container(settings, clock=clock, hasher=hasher), start_jobs=False
+    )
     try:
         with TestClient(app, base_url="https://testserver") as client:
             yield client
