@@ -1088,7 +1088,11 @@ each heading for traceability.
   field (`field`: the field path; `issue`: a machine-readable issue code), and nothing MUST be
   stored. In User Story 3 this covers the whole policy content, filtering included (application
   and domain rule formats as the contract schema defines them, all six categories, SafeSearch);
-  the classification dataset and the meaning of filtering rules belong to User Story 4.
+  the classification dataset and the meaning of filtering rules belong to User Story 4. Text
+  fields in policy content MUST lie in the Basic Multilingual Plane after NFC normalization
+  (issue `UNSUPPORTED_CHARACTER`), and a duplicate rule (an application rule with the same match
+  type and value, or a domain rule for the same domain, as an earlier one) MUST be refused (issue
+  `DUPLICATE`); both are 422 `VALIDATION_FAILED`.
 - **FR-091**: Publishing content identical to the current version MUST be handled like any other
   publication: it creates a new version and an audit record and is answered 201.
 - **FR-092**: Only the parent who owns the child MUST be able to change its policies. A request

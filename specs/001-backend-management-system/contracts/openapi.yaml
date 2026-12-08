@@ -1374,6 +1374,11 @@ components:
     PolicyContent:
       type: object
       additionalProperties: false
+      description: >-
+        Text fields (rule reasons) are stored NFC and must lie in the Basic Multilingual Plane after
+        NFC (issue UNSUPPORTED_CHARACTER); a second application rule with the same match_type and value,
+        or a second domain rule for the same domain, is refused (issue DUPLICATE). Both are 422
+        VALIDATION_FAILED with details[].field the JSON path (Contract Pack v1.3.3, clarification).
       required: [weekday_quota_min, weekend_quota_min, schedule_slots, safesearch_enabled, categories, applications, domains]
       properties:
         weekday_quota_min: { type: integer, minimum: 0, maximum: 1440 }

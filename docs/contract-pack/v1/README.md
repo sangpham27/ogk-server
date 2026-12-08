@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.2
+# OpenGuard Kids Contract Pack v1.3.3
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,11 @@ this.
 
 ## Revision notes
 
+- **v1.3.3 (2026-12-08)**: **Dashboard**: `PolicyContent` documents two validation rules the
+  backend applies: text fields in policy content are limited to the Basic Multilingual Plane after
+  NFC (`details[].issue` `UNSUPPORTED_CHARACTER`), and duplicate rules are refused (`DUPLICATE`).
+  Both are `422 VALIDATION_FAILED` with `details[].field` the JSON path. Documentation
+  clarification; no new code, field or route.
 - **v1.3.2 (2026-12-07)**: **Agent**: `agent-sync-protocol.md` §6 adds handling guidance for a
   heartbeat answered `422 VALIDATION_FAILED`: drop the usage entries named in `details[].field`
   and resend at once, so a bad usage entry never blocks policy sync. Guidance only; no new code,

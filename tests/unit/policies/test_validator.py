@@ -232,7 +232,7 @@ def test_more_rules_are_refused() -> None:
         ({"reason": ""}, [("reason", "LENGTH_1_TO_200")]),
         ({"reason": "r" * 201}, [("reason", "LENGTH_1_TO_200")]),
         ({"reason": "\U0001f3ae games"}, [("reason", "UNSUPPORTED_CHARACTER")]),
-        ({"reason": "𤋮"}, [("reason", "UNSUPPORTED_CHARACTER")]),  # NFC gives U+242EE
+        ({"reason": "\ufa6c"}, [("reason", "UNSUPPORTED_CHARACTER")]),  # NFC gives U+242EE
         (
             {"action": "DENY", "reason": ""},
             [("action", "MUST_BE_ALLOW_OR_BLOCK"), ("reason", "LENGTH_1_TO_200")],
