@@ -27,13 +27,18 @@ from ogk.modules.classification.public import read_system_revisions
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
+from ogk.modules.device_gateway.presentation.ws import build_device_ws_router
+from ogk.modules.device_gateway.public import (
+    ConnectionRegistry,
+    PolicyPushNotifier,
+    SocketTerminator,
+)
 from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
-    NoConnectionTerminator,
     NoLifecycleListener,
 )
 from ogk.modules.devices.application.services import DevicesServices
@@ -71,7 +76,6 @@ from ogk.modules.identity.presentation.routers import build_admin_router, build_
 from ogk.modules.policies.application.context import PoliciesContext
 from ogk.modules.policies.application.ports import (
     DeviceScopeReader,
-    NoPolicyChangeNotifier,
     PolicyChangeNotifier,
 )
 from ogk.modules.policies.application.services import PoliciesServices
@@ -104,16 +108,17 @@ from ogk.platform.web.pagination import CursorCodec
 
 # Port Protocol -> bound implementation. Filled in as modules gain ports (R-33).
 PORT_BINDINGS: dict[type[Any], object] = {
-    # No sockets until the device gateway (User Story 3, T122) binds its adapter.
-    DeviceConnectionTerminator: NoConnectionTerminator(),
+    # The device gateway closes the socket with 4403 (T122). A class: it needs the container's
+    # ConnectionRegistry, so build_business_services constructs it.
+    DeviceConnectionTerminator: SocketTerminator,
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
     # None until activity, commands, privacy and child requests bind theirs (T236).
     DeviceReferenceChecker: (),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
-    # No push until the device gateway (User Story 3, T123) binds policy.updated.
-    PolicyChangeNotifier: NoPolicyChangeNotifier(),
+    # The device gateway pushes policy.updated (T123). A class, like the terminator.
+    PolicyChangeNotifier: PolicyPushNotifier,
     # policies creates the default child policy (T113). A class: it needs the policies context,
     # so build_business_services constructs it with that context.
     ChildPolicyInitializer: DefaultPolicyInitializer,
@@ -171,6 +176,10 @@ def build_business_services(
     signer = PolicySigner(
         settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
     )
+    # The open device sockets (R-21): one registry per container, owned by its event loop.
+    registry = ConnectionRegistry(clock)
+    notifier = cast(type[PolicyPushNotifier], PORT_BINDINGS[PolicyChangeNotifier])
+    terminator = cast(type[SocketTerminator], PORT_BINDINGS[DeviceConnectionTerminator])
     identity = IdentityServices(
         IdentityContext(
             uow=uow,
@@ -192,7 +201,7 @@ def build_business_services(
             system_revisions=lambda u: read_system_revisions(u.session),
             children=SqlChildDirectory(cipher),
             devices=cast(DeviceScopeReader, PORT_BINDINGS[DeviceScopeReader]),
-            notifier=cast(PolicyChangeNotifier, PORT_BINDINGS[PolicyChangeNotifier]),
+            notifier=notifier(registry),
             clock=clock,
             ids=ids,
             audit=audit,
@@ -228,7 +237,7 @@ def build_business_services(
             ids=ids,
             audit=audit,
             consent_text_version=settings.consent_text_version,
-            terminator=cast(DeviceConnectionTerminator, PORT_BINDINGS[DeviceConnectionTerminator]),
+            terminator=terminator(registry),
             lifecycle=cast(DeviceLifecycleListener, PORT_BINDINGS[DeviceLifecycleListener]),
             reference_checkers=cast(
                 tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker]
@@ -256,7 +265,9 @@ def build_business_services(
                 directory=SqlDeviceDirectory(),
                 record=devices.record_heartbeat,
                 policy_facts=policies.facts,
-            )
+                authenticate=devices.authenticate.execute,
+            ),
+            registry,
         ),
     )
 
@@ -336,6 +347,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_children_router(business.households, business.cursors))
     api.include_router(build_device_router(business.devices))
     api.include_router(build_rest_fallback_router(business.gateway))
+    api.include_router(build_device_ws_router(business.gateway))
     api.include_router(
         build_enrollment_router(
             business.devices,

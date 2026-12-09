@@ -72,6 +72,17 @@ def _report(entry: UsageEntry) -> UsageReport:
     return UsageReport(entry.local_date, entry.used_sec)
 
 
+def heartbeat_state(body: Heartbeat) -> HeartbeatState:
+    """The use case's input; the WebSocket ``heartbeat`` payload is the same object (§5.1)."""
+    return HeartbeatState(
+        reported_state=body.state,
+        applied_effective_revision=body.applied_effective_revision,
+        agent_version=body.agent_version,
+        usage=_report(body.usage),
+        backfill=tuple(_report(e) for e in body.usage_backfill),
+    )
+
+
 def build_rest_fallback_router(services: GatewayServices) -> APIRouter:
     router = APIRouter(tags=["device"])
 
@@ -83,13 +94,7 @@ def build_rest_fallback_router(services: GatewayServices) -> APIRouter:
                 child_id=principal.child_id,
                 parent_id=principal.parent_id,
             ),
-            HeartbeatState(
-                reported_state=body.state,
-                applied_effective_revision=body.applied_effective_revision,
-                agent_version=body.agent_version,
-                usage=_report(body.usage),
-                backfill=tuple(_report(e) for e in body.usage_backfill),
-            ),
+            heartbeat_state(body),
         )
         return HeartbeatResult(
             server_time=api_timestamp(outcome.server_time),

@@ -63,6 +63,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
             access_log=False,
             log_config=None,  # keep the JSON handlers installed above
             timeout_graceful_shutdown=10,
+            # Device WebSocket (websocket-protocol.md §2): ping every 30 s, close without a pong
+            # within 20 s, frames of at most 64 KiB.
+            ws_ping_interval=30.0,
+            ws_ping_timeout=20.0,
+            ws_max_size=64 * 1024,
             proxy_headers=bool(settings.trusted_proxies),
             forwarded_allow_ips=",".join(settings.trusted_proxies) or None,
         )

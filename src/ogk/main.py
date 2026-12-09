@@ -92,11 +92,17 @@ def create_app(
             bootstrap.verify_composition(settings, container, application)
             if start_jobs:
                 container.jobs.start()
+            if container.business is not None:
+                container.business.gateway.registry.start()
             log.info("startup", extra={"event": "startup"})
             yield
         finally:
+            gateway = getattr(container.business, "gateway", None)
+            if gateway is not None:
+                # Stop accepting upgrades, close every device socket with 1001, wait <= 5 s.
+                # (A refused staging composition may hold a stand-in without a gateway.)
+                await gateway.registry.shutdown()
             await container.jobs.stop()
-            # The WebSocket registry (device_gateway) closes sockets with 1001 here once it exists.
             container.engine.dispose()
             if lock is not None:
                 lock.release()

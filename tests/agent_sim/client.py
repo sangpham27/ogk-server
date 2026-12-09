@@ -12,9 +12,16 @@ last valid policy, its revision and its ETag untouched. ``heartbeat`` posts the 
 with the applied revision and fetches when the answer says ``sync_required``. Without a network
 both answer ``"offline"`` and the agent keeps enforcing its last valid policy (FR-096).
 
-``WsTransport`` opens the device WebSocket with the access token. The gateway arrives with User
-Story 3; until then it is exercised against a stand-in endpoint. Each transport takes any client
-with the ``httpx.Client`` interface (``fastapi.testclient.TestClient`` is one).
+``WsTransport`` opens the device WebSocket with the access token (T124; websocket-protocol.md):
+``socket()`` reads ``hello``; ``policy.updated`` and a WebSocket heartbeat answered
+``sync_required`` make the agent fetch, verify and apply; ``auth.expiring`` makes it refresh over
+REST and send ``auth.refresh``. A heartbeat refused as ``INVALID_MESSAGE`` is resent over REST,
+where the 422 names the bad entries (§6). After a close (§7): ``4403`` wipes the local state and
+stops; ``4409`` means no reconnection from this instance; ``4400`` waits 30 s, ``4429`` 60 s;
+``4401`` refreshes and reconnects at once; anything else waits ``Backoff``
+(``min(60 s, 1 s x 2^n) +/- 20 %``, reset after 5 minutes of stable connection, §8). Each
+transport takes any client with the ``httpx.Client`` interface (``fastapi.testclient.TestClient``
+is one).
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import json
+import random
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -40,6 +48,15 @@ API = "/api/v1"
 
 class AgentRevoked(Exception):
     """The server answered 403 DEVICE_REVOKED: the agent stopped and wiped its state."""
+
+
+class SocketClosed(Exception):
+    """The server closed the WebSocket; ``retry_after`` is seconds to wait, ``None``: never."""
+
+    def __init__(self, code: int, retry_after: float | None) -> None:
+        self.code = code
+        self.retry_after = retry_after
+        super().__init__(f"closed {code}")
 
 
 class AgentError(Exception):
@@ -105,6 +122,26 @@ class WsTransport:
             yield session
 
 
+class Backoff:
+    """§8: ``min(60 s, 1 s x 2^n) +/- 20 %``; reset after 5 minutes of stable connection."""
+
+    CAP = 60.0
+    STABLE_SEC = 300.0
+
+    def __init__(self, rng: random.Random) -> None:
+        self._rng = rng
+        self._attempt = 0
+
+    def next(self) -> float:
+        base = min(self.CAP, 2.0**self._attempt)
+        self._attempt += 1
+        return base * self._rng.uniform(0.8, 1.2)
+
+    def connected_for(self, seconds: float) -> None:
+        if seconds >= self.STABLE_SEC:
+            self._attempt = 0
+
+
 # ----------------------------------------------------------------------------- policy check
 class PolicyRejected(Exception):
     def __init__(self, reason: str) -> None:
@@ -160,6 +197,8 @@ class SimulatedAgent:
         installer_keys: dict[str, str] | None = None,
         today: Callable[[], dt.date] = dt.date.today,
         usage: UsageReporter | None = None,
+        ws: WsTransport | None = None,
+        rng: random.Random | None = None,
     ) -> None:
         self.http = http
         self.store = store
@@ -168,6 +207,8 @@ class SimulatedAgent:
         self.installer_keys = dict(installer_keys or {})  # key id -> base64 public key
         self.today = today
         self.usage = usage
+        self.ws = ws
+        self.backoff = Backoff(rng or random.Random())  # noqa: S311 - jitter only
 
     def _save(self) -> None:
         self.store.save(self.state)
@@ -321,6 +362,11 @@ class SimulatedAgent:
         return self.sync_policy()
 
     def _send_heartbeat(self, state: str, used_sec: int) -> httpx.Response:
+        body = self.heartbeat_body(state, used_sec)
+        return self.device_request("POST", "/device/heartbeats", json_body=body)
+
+    def heartbeat_body(self, state: str = "ACTIVE", used_sec: int = 0) -> dict[str, Any]:
+        """The heartbeat object, the same over REST and the WebSocket (§5.1)."""
         if self.usage is None:
             usage = {"local_date": self.today().isoformat(), "used_sec": used_sec}
             backfill: list[dict[str, Any]] = []
@@ -334,7 +380,33 @@ class SimulatedAgent:
         }
         if backfill:
             body["usage_backfill"] = backfill
-        return self.device_request("POST", "/device/heartbeats", json_body=body)
+        return body
+
+    # --------------------------------------------------------------- WebSocket (T124)
+    @contextmanager
+    def socket(self) -> Iterator[AgentSocket]:
+        """Open the device WebSocket and read ``hello``."""
+        if self.ws is None or self.state.access_token is None:
+            raise RuntimeError("no WebSocket transport or no access token")
+        with self.ws.open("/device/ws", self.state.access_token) as session:
+            yield AgentSocket(self, session)
+
+    def after_close(self, code: int) -> float | None:
+        """What to do after the server closed the socket (§7): seconds to wait, or ``None``."""
+        if code == 4403:
+            self.state.wipe()
+            self._save()
+            return None
+        if code == 4409:
+            return None
+        if code == 4400:
+            return 30.0
+        if code == 4429:
+            return 60.0
+        if code == 4401:
+            self.refresh()
+            return 0.0
+        return self.backoff.next()
 
     def enforced_policy(self) -> dict[str, Any] | None:
         """What the agent enforces now: the last valid policy, online or not (§5 rule 5)."""
@@ -350,3 +422,77 @@ class SimulatedAgent:
         screen = policy["screen_time"]
         quota = screen["weekend_quota_min"] if weekend else screen["weekday_quota_min"]
         return max(0, int(quota) * 60 - self.usage.used_today())
+
+
+class AgentSocket:
+    """An open device WebSocket of the simulated agent (websocket-protocol.md §5, §6)."""
+
+    def __init__(self, agent: SimulatedAgent, session: WsSession) -> None:
+        self._agent = agent
+        self._session = session
+        hello = self._receive()
+        if hello["type"] != "hello":
+            raise RuntimeError(f"expected hello, got {hello['type']}")
+        self.hello: dict[str, Any] = hello["payload"]
+
+    def _send(self, kind: str, payload: dict[str, Any]) -> str:
+        message_id = str(uuid.uuid4())
+        self._session.send_json(
+            {
+                "type": kind,
+                "id": message_id,
+                "ts": dt.datetime.now(dt.UTC).isoformat().replace("+00:00", "Z"),
+                "payload": payload,
+            }
+        )
+        return message_id
+
+    def _receive(self) -> dict[str, Any]:
+        try:
+            message: dict[str, Any] = self._session.receive_json()
+        except Exception as exc:
+            code = getattr(exc, "code", None)
+            if not isinstance(code, int):
+                raise
+            if code == 4403:
+                raise self._agent._revoked() from None
+            raise SocketClosed(code, self._agent.after_close(code)) from None
+        return message
+
+    def _reply_to(self, message_id: str) -> dict[str, Any]:
+        """Read until the reply to ``message_id``, handling whatever arrives before it."""
+        while True:
+            message = self._receive()
+            if message["payload"].get("in_reply_to") == message_id:
+                return message
+            self.handle(message)
+
+    def heartbeat(self, *, state: str = "ACTIVE", used_sec: int = 0) -> str:
+        """A WebSocket heartbeat; fetches when ``sync_required``. ``in-sync`` otherwise."""
+        reply = self._reply_to(self._send("heartbeat", self._agent.heartbeat_body(state, used_sec)))
+        if reply["type"] == "error":
+            if reply["payload"]["code"] == "INVALID_MESSAGE":
+                return self._agent.heartbeat(state=state, used_sec=used_sec)  # REST names it
+            raise RuntimeError(f"heartbeat refused: {reply['payload']['code']}")
+        if not reply["payload"]["sync_required"]:
+            return "in-sync"
+        return self._agent.sync_policy()
+
+    def pump(self) -> str:
+        """Handle the next server message."""
+        return self.handle(self._receive())
+
+    def handle(self, message: dict[str, Any]) -> str:
+        kind, payload = message["type"], message["payload"]
+        if kind == "policy.updated":
+            if int(payload["effective_revision"]) <= self._agent.state.applied_revision:
+                return "policy-ignored"  # a duplicate or a lower revision (§6.3)
+            return f"policy-{self._agent.sync_policy()}"
+        if kind == "auth.expiring":
+            self._agent.refresh()
+            token = self._agent.state.access_token
+            ok = self._reply_to(self._send("auth.refresh", {"access_token": token}))
+            if ok["type"] != "auth.ok":
+                raise RuntimeError(f"auth.refresh refused: {ok['type']}")
+            return "token-refreshed"
+        return f"ignored-{kind}"

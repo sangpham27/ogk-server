@@ -2,12 +2,32 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
 from ogk.modules.devices.public import DeviceDirectory, RecordHeartbeatState
 from ogk.modules.policies.public import DevicePolicyFacts
 from ogk.platform.clock import Clock
 from ogk.platform.db.uow import UnitOfWorkFactory
+
+
+class AuthenticatedDevice(Protocol):
+    """What ``devices`` answers for a valid access token of an ACTIVE device."""
+
+    @property
+    def device_id(self) -> uuid.UUID: ...
+
+    @property
+    def parent_id(self) -> uuid.UUID: ...
+
+    @property
+    def child_id(self) -> uuid.UUID: ...
+
+    @property
+    def expires_at(self) -> dt.datetime: ...
 
 
 @dataclass(frozen=True)
@@ -17,3 +37,5 @@ class GatewayContext:
     directory: DeviceDirectory
     record: RecordHeartbeatState
     policy_facts: DevicePolicyFacts
+    # ``devices``' access-token check; raises 401 / 403 errors like the REST resolver (R-10).
+    authenticate: Callable[[str], AuthenticatedDevice]

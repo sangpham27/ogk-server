@@ -10,6 +10,7 @@ DEVICE_DELETION_PENDING.
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from dataclasses import dataclass
 
@@ -26,6 +27,7 @@ class DevicePrincipal:
     device_id: uuid.UUID
     parent_id: uuid.UUID
     child_id: uuid.UUID
+    expires_at: dt.datetime  # the access token's first invalid instant (WebSocket expiry, R-21)
 
 
 class AuthenticateDevice:
@@ -63,4 +65,9 @@ class AuthenticateDevice:
             raise PermissionDenied(
                 code="DEVICE_DELETION_PENDING", message="The child of this device is being deleted."
             )
-        return DevicePrincipal(holder.credential.device_id, holder.parent_id, holder.child_id)
+        return DevicePrincipal(
+            holder.credential.device_id,
+            holder.parent_id,
+            holder.child_id,
+            holder.credential.expires_at,
+        )

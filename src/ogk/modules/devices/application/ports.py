@@ -4,8 +4,8 @@ Both are called once the transaction has committed, each exactly once with the d
 never after a rollback. Their adapters belong to the consuming modules:
 
 - ``DeviceConnectionTerminator``: the device gateway closes the device's WebSocket with 4403
-  (User Story 3, T122). Until it exists, ``NoConnectionTerminator`` is bound: there are no
-  sockets to close.
+  and drops every later message to it (``device_gateway.SocketTerminator``, bound since User
+  Story 3, T122). ``NoConnectionTerminator`` remains for tests that compose without sockets.
 - ``DeviceLifecycleListener``: commands end their open commands (T166) and privacy marks open
   deletion instructions unconfirmable (T192). Until then, ``NoLifecycleListener`` is bound.
 

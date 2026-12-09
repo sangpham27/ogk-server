@@ -5,9 +5,9 @@
   top of its ``DeviceDirectory`` (T111), so ``policies`` never imports ``devices``. A publish
   raises the revision only of the devices it reports ACTIVE in the same transaction (R-46).
 - ``PolicyChangeNotifier``: called after commit, once per raised device, with the new effective
-  revision. The device gateway binds the ``policy.updated`` push with T123; until then
-  ``NoPolicyChangeNotifier`` is bound, and a publish never depends on a push adapter.
-  Implementations must not block and must not raise.
+  revision. The device gateway's ``PolicyPushNotifier`` sends ``policy.updated`` (bound since
+  T123); a publish never depends on it (an offline device learns from its heartbeat).
+  ``NoPolicyChangeNotifier`` remains for tests. Implementations must not block and must not raise.
 """
 
 from __future__ import annotations
@@ -55,4 +55,4 @@ class PolicyChangeNotifier(Protocol):
 
 class NoPolicyChangeNotifier:
     def policy_updated(self, device_id: uuid.UUID, effective_revision: int) -> None:  # noqa: ARG002
-        return None  # no WebSocket push before the device gateway (T123)
+        return None  # tests that compose without the device gateway

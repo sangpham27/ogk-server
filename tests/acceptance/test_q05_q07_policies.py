@@ -1,12 +1,12 @@
 """Quickstart M-S, Q5, Q5a - Q5c, Q6 and Q7 as user journeys (task T098; US3.1 - US3.23).
 
-RED per journey until group (j): each depends on User Story 3 routes that land in groups (b) -
-(i). The US3.23 child-view journey is green since group (e) (T333), Q6 since the group (e)
-follow-ups (its audit count reads the table; the parent policy-history route is T174, User Story
-7), Q5a since group (f) (T314), the Q7 override journey since the group (f) follow-ups (audit
-read from the table; the same revision fetched twice is asserted as ignored), M-S and Q5c since
-group (g) (T116, T318); Q5b moved to
-test_q05b_backfill.py when T311 turned it green.
+Every journey is green since group (h). They turned green per journey: US3.23 child view in
+group (e) (T333), Q6 in the group (e) follow-ups (its audit count reads the table; the parent
+policy-history route is T174, User Story 7), Q5a in group (f) (T314), the Q7 override journey in
+the group (f) follow-ups (audit read from the table; the same revision fetched twice is asserted
+as ignored), M-S and Q5c in group (g) (T116, T318), and the Q5 WebSocket journeys and the Q7
+revoke race in group (h) (T122, T123; the revoke answers 200 with the Device body, as the
+contract says). Q5b moved to test_q05b_backfill.py when T311 turned it green.
 Endpoint details live in the contract, security and integration tests; these tests follow what a
 parent, a child and an agent do. Timing (SC-015) is measured by T127 and T321 under tests/perf;
 here the propagation paths are checked for order and content only, on the virtual clock.
@@ -52,7 +52,6 @@ pytestmark = [
 ]
 # Red per journey: each turns green with T326, group (j), unless marked otherwise. The US3.23
 # child-view journey is green since T333 (group e).
-RED = pytest.mark.red(story="US3", task="T326")
 
 TZ = ZoneInfo("Europe/Berlin")  # the child's time zone (tests._support.accounts.create_child)
 DAY = "000000000000" + "1" * 32 + "0000"  # default profile: 22:00 - 06:00 restricted (R-41)
@@ -262,7 +261,6 @@ def test_ms_integrated_skeleton(
 
 
 # ----------------------------------------------------------------------------- Q5, Q5a
-@RED
 @pytest.mark.req("FR-015", "FR-023", "FR-025", "FR-039", "FR-043", "SC-015")
 def test_q5_publish_reaches_the_device_over_websocket_and_heartbeat(
     bclient: TestClient, home: Household, fake_clock: FakeClock
@@ -302,7 +300,6 @@ def test_q5_publish_reaches_the_device_over_websocket_and_heartbeat(
     assert (again.status_code, again.json()["policy"]["version"]) == (201, 3)
 
 
-@RED
 def test_q5_websocket_handshake_requires_a_header_token(
     bclient: TestClient, home: Household
 ) -> None:
@@ -537,7 +534,6 @@ def test_q7_override_anti_rollback_and_audit(
     assert any(e["previous_value"] and e["new_value"] for e in published)
 
 
-@RED
 @pytest.mark.req("SC-019")
 def test_q7_revoke_wins_over_publish(bclient: TestClient, home: Household) -> None:
     """US3.15 / SC-019: after the revoke commits, no policy.updated; the socket closes 4403."""
@@ -545,7 +541,7 @@ def test_q7_revoke_wins_over_publish(bclient: TestClient, home: Household) -> No
     apply(bclient, agent)
     with bclient.websocket_connect(f"{API}/device/ws", headers=agent.headers()) as ws:
         assert ws.receive_json()["type"] == "hello"
-        assert revoke(bclient, home, agent.device_id).status_code == 204
+        assert revoke(bclient, home, agent.device_id).status_code == 200  # Device body (contract)
         published = publish(bclient, home, 1, content(weekday_quota_min=45))
         assert published.status_code == 201
         assert agent.device_id not in {d["device_id"] for d in published.json()["affected_devices"]}
