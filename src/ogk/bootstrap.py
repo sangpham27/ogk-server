@@ -61,7 +61,10 @@ from ogk.modules.devices.presentation.routers import (
 )
 from ogk.modules.devices.public import SqlDeviceDirectory
 from ogk.modules.households.application.context import HouseholdsContext
-from ogk.modules.households.application.ports import ChildPolicyInitializer
+from ogk.modules.households.application.ports import (
+    ChildPolicyInitializer,
+    ChildTimeZoneChanged,
+)
 from ogk.modules.households.application.services import HouseholdsServices
 from ogk.modules.households.infrastructure.repositories import SqlChildRepository
 from ogk.modules.households.presentation.routers import build_children_router
@@ -89,6 +92,7 @@ from ogk.modules.policies.infrastructure.device_policy_state import (
 )
 from ogk.modules.policies.infrastructure.exemptions import SqlExemptionRepository
 from ogk.modules.policies.infrastructure.repositories import SqlPolicyRepository
+from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZoneListener
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
 from ogk.modules.policies.presentation.device_policy import build_device_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
@@ -124,6 +128,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     # policies creates the default child policy (T113). A class: it needs the policies context,
     # so build_business_services constructs it with that context.
     ChildPolicyInitializer: DefaultPolicyInitializer,
+    # policies raises the child's devices when the time zone changes (T323). A class, likewise.
+    ChildTimeZoneChanged: PolicyTimeZoneListener,
 }
 
 # Background jobs that health-only staging may run. Adding one needs a new approval (STG-4).
@@ -211,6 +217,7 @@ def build_business_services(
         )
     )
     initializer = cast(type[DefaultPolicyInitializer], PORT_BINDINGS[ChildPolicyInitializer])
+    listener = cast(type[PolicyTimeZoneListener], PORT_BINDINGS[ChildTimeZoneChanged])
     households = HouseholdsServices(
         HouseholdsContext(
             uow=uow,
@@ -219,6 +226,7 @@ def build_business_services(
             ids=ids,
             audit=audit,
             policy_initializer=initializer(policies.ctx),
+            time_zone_changed=listener(policies.ctx),
         )
     )
     if settings.consent_text_version is None:  # validated settings always have it here

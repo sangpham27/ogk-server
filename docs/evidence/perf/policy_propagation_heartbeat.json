@@ -1,0 +1,139 @@
+{
+  "clock": "virtual",
+  "created_at": "2026-12-09T17:06:18+00:00",
+  "description": "publish -> the first heartbeat after it delivers the new version (no socket)",
+  "name": "policy_propagation_heartbeat",
+  "platform": "Windows",
+  "python": "3.12.15",
+  "summary": {
+    "limit": 60.0,
+    "max": 59.0,
+    "min": 1.0,
+    "n": 20,
+    "p50": 28.0,
+    "p95": 56.0
+  },
+  "trials": [
+    {
+      "offset_sec": 1,
+      "revision": 2,
+      "trial": 1,
+      "value": 59.0
+    },
+    {
+      "offset_sec": 4,
+      "revision": 3,
+      "trial": 2,
+      "value": 56.0
+    },
+    {
+      "offset_sec": 7,
+      "revision": 4,
+      "trial": 3,
+      "value": 53.0
+    },
+    {
+      "offset_sec": 10,
+      "revision": 5,
+      "trial": 4,
+      "value": 50.0
+    },
+    {
+      "offset_sec": 13,
+      "revision": 6,
+      "trial": 5,
+      "value": 47.0
+    },
+    {
+      "offset_sec": 16,
+      "revision": 7,
+      "trial": 6,
+      "value": 44.0
+    },
+    {
+      "offset_sec": 19,
+      "revision": 8,
+      "trial": 7,
+      "value": 41.0
+    },
+    {
+      "offset_sec": 22,
+      "revision": 9,
+      "trial": 8,
+      "value": 38.0
+    },
+    {
+      "offset_sec": 25,
+      "revision": 10,
+      "trial": 9,
+      "value": 35.0
+    },
+    {
+      "offset_sec": 28,
+      "revision": 11,
+      "trial": 10,
+      "value": 32.0
+    },
+    {
+      "offset_sec": 32,
+      "revision": 12,
+      "trial": 11,
+      "value": 28.0
+    },
+    {
+      "offset_sec": 35,
+      "revision": 13,
+      "trial": 12,
+      "value": 25.0
+    },
+    {
+      "offset_sec": 38,
+      "revision": 14,
+      "trial": 13,
+      "value": 22.0
+    },
+    {
+      "offset_sec": 41,
+      "revision": 15,
+      "trial": 14,
+      "value": 19.0
+    },
+    {
+      "offset_sec": 44,
+      "revision": 16,
+      "trial": 15,
+      "value": 16.0
+    },
+    {
+      "offset_sec": 47,
+      "revision": 17,
+      "trial": 16,
+      "value": 13.0
+    },
+    {
+      "offset_sec": 50,
+      "revision": 18,
+      "trial": 17,
+      "value": 10.0
+    },
+    {
+      "offset_sec": 53,
+      "revision": 19,
+      "trial": 18,
+      "value": 7.0
+    },
+    {
+      "offset_sec": 56,
+      "revision": 20,
+      "trial": 19,
+      "value": 4.0
+    },
+    {
+      "offset_sec": 59,
+      "revision": 21,
+      "trial": 20,
+      "value": 1.0
+    }
+  ],
+  "unit": "s"
+}

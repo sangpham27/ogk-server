@@ -1,0 +1,23 @@
+# User Story 3, group (i): RED for T322 (and its focused time-zone tests), 2026-12-10, on top
+# of 0bcb9ec. Branch feat/us3-policies, Python 3.12, from the repository root. Each file run on
+# its own: pytest -q -p no:randomly -p no:cacheprovider --tb=line -rf <file>
+# Cause: a child's time-zone change raises no device revision and pushes nothing (T323 missing).
+
+== tests/property/test_effective_revision_monotonic.py
+Falsifying example: ops=[('timezone',)]
+E   AssertionError: (('timezone',), [1, 1, 1], [1, 1, 1])
+E   assert [1, 1, 1] == [2, 2, 2]
+FAILED tests/property/test_effective_revision_monotonic.py::test_effective_revisions_only_go_up
+1 failed
+
+== tests/api/policies/test_time_zone_change.py
+E   assert 1 == (1 + 1)
+E   AssertionError: assert ('heartbeat.a...ion': 1, ...}) == ('policy.upda...revision': 2})
+FAILED tests/api/policies/test_time_zone_change.py::test_a_time_zone_change_raises_each_active_device_by_one
+FAILED tests/api/policies/test_time_zone_change.py::test_the_change_is_pushed_after_commit
+2 failed, 2 passed
+(The 2 passing tests lock in existing behaviour: another field or the same zone raises nothing,
+and the read model's usage day already follows the child's current zone.)
+
+# Lock-in tasks that passed at once, without a RED phase: T125 (tests/sim_agent/
+# test_policy_sync.py, 5 tests), T127, T321 and T324 (tests/perf, -m perf, 3 tests).

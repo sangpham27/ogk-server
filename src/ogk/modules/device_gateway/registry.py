@@ -85,6 +85,10 @@ class Connection:
         self.has_mail.set()
         return True
 
+    @property
+    def queued(self) -> int:
+        return len(self._outbox)
+
     def take(self) -> str | None:
         if not self._outbox:
             self.has_mail.clear()
@@ -209,6 +213,13 @@ class ConnectionRegistry:
         if connection is None or connection.revoked:
             return False
         return connection.post(self.envelope(kind, payload))
+
+    def connection_count(self) -> int:
+        return len(self._connections)
+
+    def largest_queue(self) -> int:
+        """The longest outbox among open connections (never above 8)."""
+        return max((c.queued for c in self._connections.values()), default=0)
 
     def posted(self, device_id: uuid.UUID) -> int:
         """Messages accepted for the device's open connection after ``hello`` (0 without one)."""

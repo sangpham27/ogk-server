@@ -80,6 +80,10 @@ class UpdateChild:
                 "time_zone": child.time_zone,
             }
             changed = {field: CHANGED for field in before if before[field] != after[field]}
+            if "time_zone" in changed:  # the devices' documents re-anchor their schedule
+                ctx.time_zone_changed.time_zone_changed(
+                    uow, parent_id=scope.parent_id, child_id=child.id
+                )
             ctx.audit.record_household_change(
                 uow,
                 audit,
