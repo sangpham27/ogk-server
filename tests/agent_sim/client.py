@@ -17,7 +17,9 @@ both answer ``"offline"`` and the agent keeps enforcing its last valid policy (F
 ``sync_required`` make the agent fetch, verify and apply; ``auth.expiring`` makes it refresh over
 REST and send ``auth.refresh``. A heartbeat refused as ``INVALID_MESSAGE`` is resent over REST,
 where the 422 names the bad entries (§6). After a close (§7): ``4403`` wipes the local state and
-stops; ``4409`` means no reconnection from this instance; ``4400`` waits 30 s, ``4429`` 60 s;
+stops, and so does a handshake refused with ``DEVICE_REVOKED``; ``4409`` means no reconnection
+from this instance; ``4400`` and ``1009`` (a frame over 64 KiB closed by the transport, Contract
+Pack v1.3.7) wait 30 s, ``4429`` 60 s;
 ``4401`` refreshes and reconnects at once; anything else waits ``Backoff``
 (``min(60 s, 1 s x 2^n) +/- 20 %``, reset after 5 minutes of stable connection, §8). Each
 transport takes any client with the ``httpx.Client`` interface (``fastapi.testclient.TestClient``
@@ -388,8 +390,22 @@ class SimulatedAgent:
         """Open the device WebSocket and read ``hello``."""
         if self.ws is None or self.state.access_token is None:
             raise RuntimeError("no WebSocket transport or no access token")
-        with self.ws.open("/device/ws", self.state.access_token) as session:
+        opened = self.ws.open("/device/ws", self.state.access_token)
+        try:
+            session = opened.__enter__()
+        except Exception as exc:
+            # A refused handshake is HTTP 401 with the error body (§3); DEVICE_REVOKED means the
+            # same as the REST 403: stop and wipe (agent-sync-protocol §9).
+            if _refusal_code(exc) == "DEVICE_REVOKED":
+                raise self._revoked() from None
+            raise
+        try:
             yield AgentSocket(self, session)
+        except BaseException as exc:
+            if not opened.__exit__(type(exc), exc, exc.__traceback__):
+                raise
+        else:
+            opened.__exit__(None, None, None)
 
     def after_close(self, code: int) -> float | None:
         """What to do after the server closed the socket (§7): seconds to wait, or ``None``."""
@@ -399,7 +415,7 @@ class SimulatedAgent:
             return None
         if code == 4409:
             return None
-        if code == 4400:
+        if code in (4400, 1009):  # protocol violation; 1009: frame over 64 KiB (v1.3.7)
             return 30.0
         if code == 4429:
             return 60.0
@@ -422,6 +438,17 @@ class SimulatedAgent:
         screen = policy["screen_time"]
         quota = screen["weekend_quota_min"] if weekend else screen["weekday_quota_min"]
         return max(0, int(quota) * 60 - self.usage.used_today())
+
+
+def _refusal_code(exc: BaseException) -> str | None:
+    """The error code of a refused WebSocket handshake (an HTTP response), if it is one."""
+    if not isinstance(getattr(exc, "status_code", None), int):
+        return None
+    try:
+        body = exc.json()  # type: ignore[attr-defined]
+    except (AttributeError, ValueError):
+        return None
+    return body.get("error", {}).get("code") if isinstance(body, dict) else None
 
 
 class AgentSocket:

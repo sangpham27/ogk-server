@@ -22,7 +22,7 @@ through REST. Losing the socket therefore delays the agent but never loses or co
 |---|---|
 | TLS | ≥ 1.2, server SPKI pinned by the agent (agent-sync-protocol §2) |
 | Frames | UTF-8 JSON **text** frames only; binary frames → close `4400` |
-| Max frame | 64 KiB (`4400` if exceeded) |
+| Max frame | 64 KiB (`4400` if exceeded; the server's transport may instead close a larger frame with `1009` before the application reads it, v1.3.7) |
 | Connections per device | 1. A new connection closes the older one with `4409` |
 | Inbound rate | ≤ 20 messages per 10 s per connection; excess → `error RATE_LIMITED`, sustained → close `4429` |
 | Server ping | WebSocket ping every 30 s; the connection is closed if no pong arrives within 20 s |
@@ -208,6 +208,7 @@ before it confirms (agent-sync-protocol §8). An unrecognized `scope` value is h
 |---|---|---|
 | 1000 / 1001 | Normal close / server shutdown | Reconnect with backoff |
 | 1011 | Server error | Reconnect with backoff |
+| 1009 | Frame over 64 KiB, closed by the transport (v1.3.7) | Exactly as `4400`: log a local diagnostic, reconnect after 30 s |
 | 4400 | Protocol violation | Log a local diagnostic, reconnect after 30 s |
 | 4401 | Access token expired or invalid | Refresh the token, then reconnect |
 | 4403 | Device revoked, removed, or household purged | **Stop.** Delete cached activity events, usage history, request drafts, and credentials (agent-sync-protocol §9); show "device removed by parent" |

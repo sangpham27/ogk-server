@@ -29,6 +29,7 @@ from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
 from ogk.modules.device_gateway.presentation.ws import build_device_ws_router
 from ogk.modules.device_gateway.public import (
+    CLOCK_SKEW,
     ConnectionRegistry,
     PolicyPushNotifier,
     SocketTerminator,
@@ -42,6 +43,7 @@ from ogk.modules.devices.application.ports import (
     NoLifecycleListener,
 )
 from ogk.modules.devices.application.services import DevicesServices
+from ogk.modules.devices.domain.credentials import ACCESS_TTL
 from ogk.modules.devices.infrastructure.policy_scope_adapter import DevicePolicyScopeAdapter
 from ogk.modules.devices.infrastructure.repositories import (
     SqlCredentialRepository,
@@ -177,7 +179,7 @@ def build_business_services(
         settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
     )
     # The open device sockets (R-21): one registry per container, owned by its event loop.
-    registry = ConnectionRegistry(clock)
+    registry = ConnectionRegistry(clock, revoked_ttl=ACCESS_TTL + CLOCK_SKEW)
     notifier = cast(type[PolicyPushNotifier], PORT_BINDINGS[PolicyChangeNotifier])
     terminator = cast(type[SocketTerminator], PORT_BINDINGS[DeviceConnectionTerminator])
     identity = IdentityServices(

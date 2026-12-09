@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.6
+# OpenGuard Kids Contract Pack v1.3.7
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,10 @@ this.
 
 ## Revision notes
 
+- **v1.3.7 (2026-12-09)**: **Agent**: `websocket-protocol.md` §2 and §7: a frame over 64 KiB
+  may be closed with `1009` by the server's transport (its frame cap is 64 KiB) before the
+  application can answer `4400`; the agent treats `1009` exactly like `4400`. Documentation
+  only; no new message, field or route.
 - **v1.3.6 (2026-12-09)**: **Agent**: `agent-sync-protocol.md` §6, heartbeat 422 guidance: when
   today's `usage` is named in `details[].field`, the agent clamps the reported value into
   0–86 400 and resends at once; it never resets or lowers its local counter and keeps enforcing

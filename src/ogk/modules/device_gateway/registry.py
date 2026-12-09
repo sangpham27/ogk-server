@@ -8,10 +8,13 @@ websocket-protocol.md §2, §7, §9, §10).
   another thread, and it wakes the loop at once.
 - **One connection per device.** Registering a second connection closes the older one with
   ``4409`` ("replaced by a newer connection"); the newer one stays.
-- **Revocation.** ``terminate`` marks the device revoked for the life of the process, closes its
-  socket with ``4403`` and discards what was queued; every later post to that device is dropped
-  and a registration for it is refused, so nothing reaches a revoked device after its revocation
-  committed, whatever order the hooks of concurrent transactions run in (R-46).
+- **Revocation.** ``terminate`` marks the device revoked, closes its socket with ``4403`` and
+  discards what was queued; every later post to that device is dropped and a registration for it
+  is refused, so nothing reaches a revoked device after its revocation committed, whatever order
+  the hooks of concurrent transactions run in (R-46). The mark is kept only while an access token
+  issued before the revocation could still be valid: the access lifetime (15 min) plus 2 min of
+  clock skew. After that the handshake's database check alone refuses the device, and ``sweep``
+  evicts the mark, so the set stays bounded by the revocations of the last 17 minutes.
 - **Outgoing queue.** At most 8 messages wait per connection; a 9th closes it with ``1011``.
 - **Token expiry.** ``sweep`` (every second, and from tests through the loop) sends
   ``auth.expiring`` once, 60 s before the access token expires, and closes with ``4401`` at
@@ -50,6 +53,8 @@ CLOSE_RATE_LIMITED = 4429
 OUTBOX_LIMIT = 8
 EXPIRING_LEAD = dt.timedelta(seconds=60)
 SWEEP_INTERVAL_SEC = 1.0
+CLOCK_SKEW = dt.timedelta(minutes=2)
+DEFAULT_REVOKED_TTL = dt.timedelta(minutes=15) + CLOCK_SKEW  # composed from ACCESS_TTL
 SHUTDOWN_WAIT_SEC = 5.0
 
 
@@ -101,10 +106,11 @@ class Connection:
 
 
 class ConnectionRegistry:
-    def __init__(self, clock: Clock) -> None:
+    def __init__(self, clock: Clock, *, revoked_ttl: dt.timedelta = DEFAULT_REVOKED_TTL) -> None:
         self._clock = clock
+        self._revoked_ttl = revoked_ttl
         self._connections: dict[uuid.UUID, Connection] = {}
-        self._revoked: set[uuid.UUID] = set()
+        self._revoked: dict[uuid.UUID, dt.datetime] = {}  # device id -> mark expiry
         self._loop: asyncio.AbstractEventLoop | None = None
         self._loop_thread: int | None = None
         # One entry per running application lifespan, newest last. Production has one loop;
@@ -169,13 +175,22 @@ class ConnectionRegistry:
         )
 
     def is_revoked(self, device_id: uuid.UUID) -> bool:
-        return device_id in self._revoked
+        until = self._revoked.get(device_id)
+        return until is not None and self._clock.now() < until
+
+    def revoked_count(self) -> int:
+        """Revocation marks held in memory (bounded by the TTL)."""
+        return len(self._revoked)
+
+    def _evict(self, now: dt.datetime) -> None:
+        for device_id in [d for d, until in self._revoked.items() if now >= until]:
+            del self._revoked[device_id]
 
     def register(self, connection: Connection) -> bool:
         """False (and nothing registered) for a revoked device or during shutdown."""
         self._bind_loop()
         connection.loop = asyncio.get_running_loop()
-        if not self._accepting or connection.device_id in self._revoked:
+        if not self._accepting or self.is_revoked(connection.device_id):
             return False
         older = self._connections.get(connection.device_id)
         if older is not None:
@@ -188,7 +203,7 @@ class ConnectionRegistry:
             del self._connections[connection.device_id]
 
     def post(self, device_id: uuid.UUID, kind: str, payload: dict[str, Any]) -> bool:
-        if device_id in self._revoked:
+        if self.is_revoked(device_id):
             return False
         connection = self._connections.get(device_id)
         if connection is None or connection.revoked:
@@ -206,6 +221,7 @@ class ConnectionRegistry:
 
     def sweep(self) -> None:
         now = self._clock.now()
+        self._evict(now)
         for connection in list(self._connections.values()):
             if now >= connection.token_expires_at:
                 connection.close(CLOSE_UNAUTHORIZED)
@@ -221,7 +237,9 @@ class ConnectionRegistry:
                 )
 
     def _terminate(self, device_id: uuid.UUID) -> None:
-        self._revoked.add(device_id)
+        now = self._clock.now()
+        self._evict(now)
+        self._revoked[device_id] = now + self._revoked_ttl
         connection = self._connections.pop(device_id, None)
         if connection is not None:
             connection.revoked = True

@@ -7,6 +7,6 @@ adapters below to the ``devices`` and ``policies`` ports.
 from __future__ import annotations
 
 from ogk.modules.device_gateway.adapters import PolicyPushNotifier, SocketTerminator
-from ogk.modules.device_gateway.registry import ConnectionRegistry
+from ogk.modules.device_gateway.registry import CLOCK_SKEW, ConnectionRegistry
 
-__all__ = ["ConnectionRegistry", "PolicyPushNotifier", "SocketTerminator"]
+__all__ = ["CLOCK_SKEW", "ConnectionRegistry", "PolicyPushNotifier", "SocketTerminator"]

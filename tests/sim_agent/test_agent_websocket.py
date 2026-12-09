@@ -5,8 +5,10 @@ FR-099; websocket-protocol.md §3, §5 - §9; agent-sync-protocol §9).
 - ``policy.updated`` makes the agent fetch, verify and apply; a WebSocket heartbeat answered
   ``sync_required`` does the same; ``auth.expiring`` makes it refresh over REST and send
   ``auth.refresh``.
-- Close codes (§7): ``4403`` stops the agent and wipes its local state; ``4409`` (replaced) means
-  no reconnection from this instance; ``4400`` waits 30 s, ``4429`` 60 s; ``4401`` refreshes and
+- A handshake refused with 401 ``DEVICE_REVOKED`` wipes the local state like the REST 403.
+- Close codes (§7): ``4403`` stops the agent and wipes its local state; ``4409`` (replaced)
+  means no reconnection from this instance; ``4400`` waits 30 s, and so does ``1009`` (a frame
+  over 64 KiB closed by the transport, Contract Pack v1.3.7); ``4429`` 60 s; ``4401`` refreshes and
   reconnects at once; anything else reconnects with backoff ``min(60 s, 1 s x 2^n) +/- 20 %``,
   reset after 5 minutes of stable connection (§8).
 """
@@ -75,7 +77,7 @@ def test_backoff_doubles_up_to_60_s_with_20_percent_jitter() -> None:
 
 @pytest.mark.parametrize(
     ("code", "expected"),
-    [(4409, None), (4400, 30.0), (4429, 60.0), (4401, 0.0)],
+    [(4409, None), (4400, 30.0), (1009, 30.0), (4429, 60.0), (4401, 0.0)],
 )
 def test_what_the_agent_does_after_a_close(
     agent: SimulatedAgent, code: int, expected: float | None
@@ -134,6 +136,19 @@ def test_4403_stops_the_agent_and_wipes_its_state(
         assert revoke(bclient, home, str(agent.state.device_id)).status_code == 200
         with pytest.raises(AgentRevoked):
             sock.pump()
+    assert agent.state.removed_by_parent is True
+    assert agent.state.access_token is None
+    assert agent.state.policy_cache is None
+    assert StateStore(tmp_path / "agent.json").load().device_id is None
+
+
+def test_a_handshake_refused_as_revoked_wipes_the_state_like_rest(
+    bclient: TestClient, home: Household, agent: SimulatedAgent, tmp_path: Path
+) -> None:
+    assert agent.sync_policy() == "applied"
+    assert revoke(bclient, home, str(agent.state.device_id)).status_code == 200
+    with pytest.raises(AgentRevoked), agent.socket():
+        pass  # pragma: no cover - the upgrade is refused
     assert agent.state.removed_by_parent is True
     assert agent.state.access_token is None
     assert agent.state.policy_cache is None
