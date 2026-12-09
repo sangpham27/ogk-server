@@ -612,6 +612,7 @@ end-to-end integration point for the agent team (R-37).
 
 - [ ] T325 [P] [US3] Update PRIVACY.md (policy audit records and their child visibility, per-device usage days, the backfill `SYSTEM` record), SECURITY.md (policy signing key and rotation, WebSocket header authentication and 4403), and docs/deployment/client-ip.md (policy writes are 503 without a client IP; the WebSocket location keeps the address overwrite). Target: PRIVACY.md, SECURITY.md, docs/deployment/client-ip.md. Deps: T314, T122. ~1.5h
 - [ ] T326 [US3] Turn T098 green (remove its red markers), refresh the Requirement Traceability Matrix rows for FR-089 – FR-100 and SC-015 – SC-019 with the final test files, mark US3 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q05_q07_policies.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us3-j-gates.txt. Deps: T098 – T127, T303 – T325, T332, T333. ~1.5h
+  Note 2026-12-09 (group (e) follow-ups): the Q6 journey is green (valid wildcard `school.example` over a synthetic exemption; its audit count reads `policy_audit_records`), so its red marker was removed; 7 journeys stay red.
 
 **Gate (j)**: US3 `done`; zero red markers for US3.
 
@@ -675,6 +676,7 @@ exemptions that cannot be overridden.
 
   Must pass T128 and T133. Target: src/ogk/modules/policies/domain/compiler.py. Deps: T136, T134. ~3h
 - [ ] T138 [US4] Implement `/child-view/policy`: the readable policy with reasons and exemptions (FR-031, FR-037). Target: src/ogk/modules/policies/presentation/child_view.py. Deps: T137, T094. ~2h
+  Note 2026-12-09 (group (e) follow-ups): when exemptions are produced, remove `("PolicyView", "exemptions")` from `NOT_YET_PRODUCED` in tests/api/test_response_models.py, so T300 checks the field.
 - [ ] T139 [US4] Make the simulated agent keep exemptions reachable in every lock state and fall back to the installer baseline when the cache is invalid (agent-sync §5 rule 6). Target: tests/agent_sim/client.py. Deps: T137, T117. ~2h
 
 ---
@@ -811,6 +813,7 @@ verification, and security-event retention of 365 days. Recording has been atomi
 
   Target: tests/integration/audit/test_verify_and_retention.py. Deps: T050. ~2h
 - [ ] T174 [US7] Implement audit query use cases for the parent scope and the child-view scope (IP redacted), and the routers `/children/{id}/policy-history` and `/child-view/policy-history`, to pass T171 and T172. Target: src/ogk/modules/audit/application/ and src/ogk/modules/audit/presentation/. Deps: T172, T045, T094. ~3h
+  Note 2026-12-09 (group (e) follow-ups): the child-view part already exists (T333, audit/application/policy_history.py); T174 adds the parent scope and route. Also own the parent policy-history assertion taken out of the T098 Q6 journey: after a foreign household's publish attempt on this child (404), the parent's `/children/{id}/policy-history` lists exactly the 3 records of this child (created, 2, 3), with `source_ip` set. Q6 now counts the rows in `policy_audit_records` instead. The T098 M-S and Q7 journeys also read the parent route; that must be resolved before T326 (reported 2026-12-09).
 - [ ] T175 [US7] Implement the `retention_security` job for security events older than 365 days, deleted inside the trigger's retention window. Must pass T173. Target: src/ogk/modules/audit/application/retention.py. Deps: T173, T041. ~1h
 - [ ] T176 [US7] Implement the `ogk audit verify` CLI command, which recomputes every household chain, to pass T173. Target: src/ogk/cli.py. Deps: T173, T045. ~2h
 - [ ] T278 [US7] Add the parent's read route for household audit records (FR-073a; added 2026-12-03 from US1 convergence finding F10). First define the parent-scoped, paginated route in openapi.yaml and the Contract Pack. Then write RED tests: the parent sees their own household's records with `source_ip`, and values exactly as stored (`"[changed]"`, `version`, `must_change_password`); another parent never sees them (isolation: the response is identical to a household with no records); child-view and admin are refused. Then implement the query use case and router. Target: tests/api/audit/test_household_audit_history.py, src/ogk/modules/audit/. Deps: T264, T174. ~3h

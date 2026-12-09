@@ -1,8 +1,9 @@
 """Quickstart M-S, Q5, Q5a - Q5c, Q6 and Q7 as user journeys (task T098; US3.1 - US3.23).
 
 RED per journey until group (j): each depends on User Story 3 routes that land in groups (b) -
-(i). The US3.23 child-view journey is green since group (e) (T333); Q5b moved to
-test_q05b_backfill.py when T311 turned it green.
+(i). The US3.23 child-view journey is green since group (e) (T333), Q6 since the group (e)
+follow-ups (its audit count reads the table; the parent policy-history route is T174, User Story
+7); Q5b moved to test_q05b_backfill.py when T311 turned it green.
 Endpoint details live in the contract, security and integration tests; these tests follow what a
 parent, a child and an agent do. Timing (SC-015) is measured by T127 and T321 under tests/perf;
 here the propagation paths are checked for order and content only, on the virtual clock.
@@ -207,6 +208,11 @@ def policy_rows(db: sqlite3.Connection) -> int:
     return int(db.execute("SELECT count(*) FROM policy_versions").fetchone()[0])
 
 
+def policy_records(db: sqlite3.Connection, child_id: str) -> int:
+    query = "SELECT count(*) FROM policy_audit_records WHERE child_id = ?"
+    return int(db.execute(query, (child_id,)).fetchone()[0])
+
+
 def error_code(response: Any) -> str:
     code: str = response.json()["error"]["code"]
     return code
@@ -384,7 +390,6 @@ def test_q5c_usage_window_and_the_422_recovery(
 
 
 # ----------------------------------------------------------------------------- Q6
-@RED
 @pytest.mark.req("FR-024", "FR-026")
 def test_q6_conflict_invalid_input_foreign_access_and_no_address(
     business_app: Any,
@@ -426,9 +431,19 @@ def test_q6_conflict_invalid_input_foreign_access_and_no_address(
     )
     conflict = publish(bclient, home, 2, exact)
     assert (conflict.status_code, error_code(conflict)) == (422, "EXEMPTION_CONFLICT")
+    db.execute(  # a synthetic exemption below a blockable parent domain
+        "INSERT INTO exempted_resources (id, kind, value, include_subdomains, purpose, label)"
+        " VALUES (?, 'DOMAIN', 'portal.school.example', 1, 'EDUCATION', 'School portal (test)')",
+        (str(uuid.uuid4()),),
+    )
     wildcard = content(
         domains=[
-            {"action": "BLOCK", "domain": "example", "include_subdomains": True, "reason": "test"}
+            {
+                "action": "BLOCK",
+                "domain": "school.example",
+                "include_subdomains": True,
+                "reason": "test",
+            }
         ]
     )
     kept = publish(bclient, home, 2, wildcard)
@@ -444,7 +459,8 @@ def test_q6_conflict_invalid_input_foreign_access_and_no_address(
     )
     assert foreign.status_code == 201
     assert theirs.status_code == 404
-    assert len(history(bclient, home)) == 3  # created, 2 and 3
+    # Counted in the table: the parent policy-history route is T174 (User Story 7).
+    assert policy_records(db, home.child_id) == 3  # created, 2 and 3
 
     # US3.22: no resolvable client address → 503, nothing stored.
     before = policy_rows(db)

@@ -191,6 +191,37 @@ def test_an_override_removal_entry_has_no_content_as_its_new_value(
     assert (latest["previous_value"], latest["new_value"]) == (DEFAULT_CONTENT, None)
 
 
+def test_an_override_removal_is_told_apart_by_its_action_not_by_a_null_new_value(
+    bclient: TestClient, home: Household, contract: Any
+) -> None:
+    """Contract Pack v1.3.4: ``new_value`` null never means "policy deleted". The entry's
+    ``action`` says what happened: ``OVERRIDE_REMOVED`` names the device whose override ended
+    and the override policy; the device falls back to its child's policy, which still exists."""
+    device = enrolled(bclient, home)
+    headers = child_view_headers(bclient, device)
+    child_policy_id = bclient.get(POLICY, headers=headers).json()["policy_id"]
+    created = publish_override(bclient, home, device.device_id, 0, content(weekday_quota_min=7))
+    assert created.status_code == 201
+    override_id = created.json()["policy"]["policy_id"]
+    assert override_id != child_policy_id
+    removed = bclient.delete(
+        f"{API}/devices/{device.device_id}/policy", headers=home.session.headers()
+    )
+    assert removed.status_code == 204
+
+    items = contract.assert_matches(history(bclient, headers), "PolicyAuditPage", 200)["items"]
+    assert [(e["action"], e["policy_id"], e["device_id"]) for e in items] == [
+        ("OVERRIDE_REMOVED", override_id, device.device_id),
+        ("OVERRIDE_CREATED", override_id, device.device_id),
+        ("POLICY_CREATED", child_policy_id, None),
+    ]
+    assert items[0]["new_value"] is None
+    assert items[0]["previous_value"]["weekday_quota_min"] == 7
+    # The child's own policy is untouched and governs the device again.
+    governing = bclient.get(POLICY, headers=headers).json()
+    assert (governing["policy_id"], governing["scope"]) == (child_policy_id, "CHILD")
+
+
 # ----------------------------------------------------------------------------- access
 def test_parent_sessions_and_device_tokens_are_401(
     bclient: TestClient, home: Household, contract: Any

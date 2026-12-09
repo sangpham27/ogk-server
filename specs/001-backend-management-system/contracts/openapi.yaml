@@ -1548,6 +1548,12 @@ components:
     # ── audit ──
     PolicyAuditRecord:
       type: object
+      description: >-
+        `action` says what happened; never infer it from a null value. OVERRIDE_REMOVED has
+        `previous_value` the removed override and `new_value` null: the device's override ended
+        (`device_id` the device, `policy_id` the override) and the device falls back to its child's
+        policy, which still exists. No action and no null value means "policy deleted"; a child's
+        policy is removed only with the child (Contract Pack v1.3.4, clarification).
       required: [id, action, occurred_at, actor_role, policy_id]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }

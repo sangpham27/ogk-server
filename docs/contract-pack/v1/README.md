@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.3
+# OpenGuard Kids Contract Pack v1.3.4
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,11 @@ this.
 
 ## Revision notes
 
+- **v1.3.4 (2026-12-09)**: **Dashboard, Tray UI**: `PolicyAuditRecord` documents how to read a
+  history entry: `action` says what happened, and a null `new_value` never means "policy
+  deleted". `OVERRIDE_REMOVED` carries the removed override as `previous_value` and null as
+  `new_value` (the device falls back to its child's policy). Documentation clarification; no new
+  code, field or route.
 - **v1.3.3 (2026-12-08)**: **Dashboard**: `PolicyContent` documents two validation rules the
   backend applies: text fields in policy content are limited to the Basic Multilingual Plane after
   NFC (`details[].issue` `UNSUPPORTED_CHARACTER`), and duplicate rules are refused (`DUPLICATE`).
