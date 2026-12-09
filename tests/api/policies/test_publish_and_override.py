@@ -217,6 +217,27 @@ def test_revoked_and_removed_devices_are_not_bumped(
     assert revision(db, removed.device_id) == 2
 
 
+def test_a_removed_device_is_404_on_every_device_policy_route(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, contract: Any
+) -> None:
+    """Contract Pack v1.3.5: a REMOVED device looks missing, like another household's; a
+    REVOKED one is still readable. Nothing is written for the refused calls."""
+    revoked, removed = enrolled(bclient, home), enrolled(bclient, home)
+    assert publish_override(bclient, home, removed.device_id, 0, content()).status_code == 201
+    assert revoke(bclient, home, revoked.device_id).status_code == 200
+    assert revoke(bclient, home, removed.device_id).status_code == 200
+    assert remove(bclient, home, removed.device_id).status_code == 204
+    assert device_policy(bclient, home, revoked.device_id).status_code == 200
+    records = count(db, "policy_audit_records")
+
+    contract.assert_error(device_policy(bclient, home, removed.device_id), 404, "NOT_FOUND")
+    contract.assert_error(
+        publish_override(bclient, home, removed.device_id, 1, content()), 404, "NOT_FOUND"
+    )
+    contract.assert_error(remove_override(bclient, home, removed.device_id), 404, "NOT_FOUND")
+    assert count(db, "policy_audit_records") == records
+
+
 # ----------------------------------------------------------------------------- overrides
 def test_an_override_is_created_published_read_and_removed(
     bclient: TestClient, home: Household, db: sqlite3.Connection, contract: Any

@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.4
+# OpenGuard Kids Contract Pack v1.3.5
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,10 @@ this.
 
 ## Revision notes
 
+- **v1.3.5 (2026-12-09)**: **Dashboard**: `publishDevicePolicy` names `422 EXEMPTION_CONFLICT`
+  beside `422 VALIDATION_FAILED`, as the child-policy publish already did; `getDevicePolicy`,
+  `removeDeviceOverride` and `publishDevicePolicy` state that a REMOVED device is `404 NOT_FOUND`.
+  Documentation clarification; no new code, field, route or behaviour.
 - **v1.3.4 (2026-12-09)**: **Dashboard, Tray UI**: `PolicyAuditRecord` documents how to read a
   history entry: `action` says what happened, and a null `new_value` never means "policy
   deleted". `OVERRIDE_REMOVED` carries the removed override as `previous_value` and null as

@@ -3,7 +3,9 @@
 RED per journey until group (j): each depends on User Story 3 routes that land in groups (b) -
 (i). The US3.23 child-view journey is green since group (e) (T333), Q6 since the group (e)
 follow-ups (its audit count reads the table; the parent policy-history route is T174, User Story
-7), Q5a since group (f) (T314); Q5b moved to test_q05b_backfill.py when T311 turned it green.
+7), Q5a since group (f) (T314), the Q7 override journey since the group (f) follow-ups (audit
+read from the table; the same revision fetched twice is asserted as ignored); Q5b moved to
+test_q05b_backfill.py when T311 turned it green.
 Endpoint details live in the contract, security and integration tests; these tests follow what a
 parent, a child and an agent do. Timing (SC-015) is measured by T127 and T321 under tests/perf;
 here the propagation paths are checked for order and content only, on the virtual clock.
@@ -13,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import json
 import sqlite3
 import uuid
 from dataclasses import dataclass
@@ -142,15 +145,6 @@ def device_policy(client: TestClient, household: Household, device_id: str) -> A
     return client.get(f"{API}/devices/{device_id}/policy", headers=household.session.headers())
 
 
-def history(client: TestClient, household: Household) -> list[dict[str, Any]]:
-    response = client.get(
-        f"{API}/children/{household.child_id}/policy-history", headers=household.session.headers()
-    )
-    assert response.status_code == 200, response.text
-    items: list[dict[str, Any]] = response.json()["items"]
-    return items
-
-
 def fetch(client: TestClient, agent: Agent, etag: str | None = None) -> Any:
     extra = {} if etag is None else {"If-None-Match": etag}
     return client.get(f"{API}/device/policy", headers=agent.headers(**extra))
@@ -213,6 +207,28 @@ def policy_records(db: sqlite3.Connection, child_id: str) -> int:
     return int(db.execute(query, (child_id,)).fetchone()[0])
 
 
+def audit_rows(db: sqlite3.Connection, child_id: str) -> list[dict[str, Any]]:
+    """This child's policy audit records, oldest first, read from the table: the parent
+    policy-history route is T174 (User Story 7)."""
+    rows = db.execute(
+        "SELECT action, actor_role, actor_user_id, device_id, source_ip_enc IS NOT NULL,"
+        " previous_value, new_value FROM policy_audit_records WHERE child_id = ? ORDER BY seq",
+        (child_id,),
+    ).fetchall()
+    return [
+        {
+            "action": action,
+            "actor_role": role,
+            "actor_user_id": None if user is None else str(uuid.UUID(str(user))),
+            "device_id": None if device is None else str(uuid.UUID(str(device))),
+            "has_source_ip": bool(has_ip),
+            "previous_value": None if previous is None else json.loads(previous),
+            "new_value": None if new is None else json.loads(new),
+        }
+        for action, role, user, device, has_ip, previous, new in rows
+    ]
+
+
 def error_code(response: Any) -> str:
     code: str = response.json()["error"]["code"]
     return code
@@ -222,17 +238,17 @@ def error_code(response: Any) -> str:
 @RED
 @pytest.mark.req("FR-015", "FR-043", "FR-044")
 def test_ms_integrated_skeleton(
-    bclient: TestClient, home: Household, fake_clock: FakeClock
+    bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
 ) -> None:
     """Child with its default policy, enrollment, REST heartbeat with usage, signed fetch."""
     # US3.1: the default profile exists at once, as version 1, audited with the parent and IP.
     current = child_policy(bclient, home)
     assert current.status_code == 200, current.text
     assert (current.json()["version"], current.json()["content"]) == (1, DEFAULT_CONTENT)
-    (created,) = history(bclient, home)
+    (created,) = audit_rows(db, home.child_id)
     assert (created["action"], created["actor_role"]) == ("POLICY_CREATED", "PARENT")
     assert created["actor_user_id"] == str(home.session.user_id)
-    assert created["source_ip"]
+    assert created["has_source_ip"]
 
     agent = enroll_agent(bclient, home, fingerprint())
     beat = heartbeat(bclient, agent, fake_clock, used_sec=600)
@@ -474,9 +490,10 @@ def test_q6_conflict_invalid_input_foreign_access_and_no_address(
 
 
 # ----------------------------------------------------------------------------- Q7
-@RED
 @pytest.mark.req("FR-039", "FR-042", "SC-018")
-def test_q7_override_anti_rollback_and_audit(bclient: TestClient, home: Household) -> None:
+def test_q7_override_anti_rollback_and_audit(
+    bclient: TestClient, home: Household, db: sqlite3.Connection
+) -> None:
     first = enroll_agent(bclient, home, fingerprint())
     second = enroll_agent(bclient, home, fingerprint())
     apply(bclient, first)
@@ -492,7 +509,14 @@ def test_q7_override_anti_rollback_and_audit(bclient: TestClient, home: Househol
         )
         assert changed.status_code == 201, changed.text
         seen.append(apply(bclient, first)["effective_revision"])
-    assert apply(bclient, first)["screen_time"]["weekday_quota_min"] == 32
+    # US3.9: the same revision fetched again is ignored; the applied policy stays.
+    held = (first.state.applied_revision, dict(first.state.policy_cache or {}))
+    again = fetch(bclient, first)
+    assert again.status_code == 200, again.text
+    assert again.json()["effective_revision"] == first.state.applied_revision
+    assert first.verifier.verify(first.state, again.json()) is None
+    assert (first.state.applied_revision, first.state.policy_cache) == held
+    assert held[1]["screen_time"]["weekday_quota_min"] == 32
     view = device_policy(bclient, home, first.device_id).json()
     assert (view["has_override"], view["source"]["scope"]) == (True, "DEVICE")
     assert fetch(bclient, second, f'"rev-{second.state.applied_revision}"').status_code == 304
@@ -505,12 +529,12 @@ def test_q7_override_anti_rollback_and_audit(bclient: TestClient, home: Househol
     assert seen == sorted(set(seen))
 
     # US3.21: every change audited with actor, IP, device, old and new values.
-    entries = history(bclient, home)
+    entries = audit_rows(db, home.child_id)
     actions = [e["action"] for e in entries]
     assert actions.count("OVERRIDE_CREATED") == 1
     assert actions.count("OVERRIDE_REMOVED") == 1
     published = [e for e in entries if e["device_id"] == first.device_id]
-    assert all(e["source_ip"] and e["actor_role"] == "PARENT" for e in published)
+    assert all(e["has_source_ip"] and e["actor_role"] == "PARENT" for e in published)
     assert any(e["previous_value"] and e["new_value"] for e in published)
 
 

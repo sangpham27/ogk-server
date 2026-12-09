@@ -1,0 +1,37 @@
+# User Story 3, group (f) follow-ups, 2026-12-09, on top of 9225cc1. Branch feat/us3-policies,
+# Python 3.12, from the repository root. Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+418 files already formatted
+== mypy
+Success: no issues found in 201 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1581 passed, 5 xfailed in 176.44s (0:02:56)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1581 passed, 5 xfailed in 264.08s (0:04:24)
+== seed 2
+1581 passed, 5 xfailed in 230.49s (0:03:50)
+== seed 3
+1581 passed, 5 xfailed in 280.34s (0:04:40)
+
+## Follow-ups
+1. T098 M-S and Q7 override journeys read policy_audit_records instead of the parent
+   policy-history route (assertions moved to a note in T174). Q7 asserts that the same revision
+   fetched again is ignored and the applied policy stays (US3.9). Q7 override passes in full:
+   red marker removed. M-S still fails at the heartbeat (group (g)): marker kept. 5 journeys red.
+2. Contract Pack v1.3.5 (documentation only): publishDevicePolicy names 422 EXEMPTION_CONFLICT;
+   getDevicePolicy, removeDeviceOverride and publishDevicePolicy state that a REMOVED device is
+   404 NOT_FOUND. Both openapi.yaml copies and the changelog; drift test green. New test
+   test_a_removed_device_is_404_on_every_device_policy_route locks the stated behaviour (passed at
+   once: no behaviour change).
