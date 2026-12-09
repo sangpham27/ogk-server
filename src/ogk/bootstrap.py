@@ -21,7 +21,8 @@ from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
-from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.audit.presentation.child_view import build_child_view_history_router
+from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
 from ogk.modules.classification.public import read_system_revisions
 from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
@@ -77,6 +78,7 @@ from ogk.modules.policies.infrastructure.device_policy_state import (
 )
 from ogk.modules.policies.infrastructure.exemptions import SqlExemptionRepository
 from ogk.modules.policies.infrastructure.repositories import SqlPolicyRepository
+from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
@@ -130,6 +132,7 @@ class BusinessServices:
     households: HouseholdsServices
     devices: DevicesServices
     policies: PoliciesServices
+    policy_history: ChildPolicyHistory
 
 
 @dataclass
@@ -233,6 +236,7 @@ def build_business_services(
         households=households,
         devices=devices,
         policies=policies,
+        policy_history=ChildPolicyHistory(uow, cipher),
     )
 
 
@@ -318,6 +322,8 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
         )
     )
     api.include_router(build_policy_router(business.policies, business.cursors))
+    api.include_router(build_child_view_policy_router(business.policies))
+    api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

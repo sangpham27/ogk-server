@@ -247,12 +247,36 @@ def verify_chain(
     return True
 
 
+@dataclass(frozen=True, slots=True)
+class PolicyHistoryEntry:
+    """A policy-audit record as the child may see it: never the source address (G-4)."""
+
+    id: uuid.UUID
+    seq: int
+    policy_id: uuid.UUID
+    device_id: uuid.UUID | None
+    action: str
+    policy_version: int | None
+    actor_user_id: uuid.UUID | None
+    actor_role: str
+    occurred_at: UtcInstant
+    previous_value: str | None
+    new_value: str | None
+
+
 class AuditStore(Protocol):
     """Repository port for the three append-only stores (implemented in infrastructure)."""
 
     def last_policy_record(self, parent_id: uuid.UUID) -> tuple[int, bytes] | None: ...
     def add_policy_record(self, record: PolicyAuditRecord) -> None: ...
     def policy_records(self, parent_id: uuid.UUID) -> list[PolicyAuditRecord]: ...
+
+    def child_policy_history(
+        self, parent_id: uuid.UUID, child_id: uuid.UUID, *, before_seq: int | None, limit: int
+    ) -> list[PolicyHistoryEntry]:
+        """The child's policy records, newest first, below ``before_seq`` when given."""
+        ...
+
     def last_household_record(self, parent_id: uuid.UUID) -> tuple[int, bytes] | None: ...
     def add_household_record(self, record: HouseholdAuditRecord) -> None: ...
     def household_records(self, parent_id: uuid.UUID) -> list[HouseholdAuditRecord]: ...

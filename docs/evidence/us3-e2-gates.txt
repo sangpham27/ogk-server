@@ -1,0 +1,35 @@
+# User Story 3, group (e2): T332 RED -> T333 GREEN, 2026-12-09, on top of the e1 commit.
+# Branch feat/us3-policies, Python 3.12, from the repository root. RED: us3-e2-red.txt
+# (6 failed). Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+412 files already formatted
+== mypy
+Success: no issues found in 199 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1562 passed, 8 xfailed in 174.70s (0:02:54)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1562 passed, 8 xfailed in 173.17s (0:02:53)
+== seed 2
+1562 passed, 8 xfailed in 224.27s (0:03:44)
+== seed 3
+1562 passed, 8 xfailed in 221.77s (0:03:41)
+
+## Gate (e) specifics
+- T332 tests/api/policies/test_child_view_policy_minimal.py: 6 passed.
+- T099, T104, T106, T312 (e1) still green; T305 still green.
+- T098: the US3.23 journey (test_child_view_reads_its_own_policy_and_history) is green, so the
+  module's red marker is now per journey; the other 8 journeys stay red until T326 (8 xfailed).
+- The history query and its route live in audit (audit/application/policy_history.py,
+  audit/presentation/child_view.py, exposed by audit/public.py); import contracts kept.

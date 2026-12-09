@@ -12,6 +12,7 @@ from ogk.modules.audit.domain.records import (
     AdminAuditRecord,
     HouseholdAuditRecord,
     PolicyAuditRecord,
+    PolicyHistoryEntry,
     SecurityEvent,
 )
 from ogk.modules.audit.infrastructure.models import (
@@ -104,6 +105,33 @@ class SqlAuditStore:
                 origin_run_at=_instant(r.origin_run_at),
                 hash_version=r.hash_version,
                 created_at=UtcInstant(r.created_at),
+            )
+            for r in rows
+        ]
+
+    def child_policy_history(
+        self, parent_id: uuid.UUID, child_id: uuid.UUID, *, before_seq: int | None, limit: int
+    ) -> list[PolicyHistoryEntry]:
+        """Newest first. The encrypted address is never read here (child view, G-4)."""
+        query = select(PolicyAuditRow).where(
+            PolicyAuditRow.parent_id == parent_id, PolicyAuditRow.child_id == child_id
+        )
+        if before_seq is not None:
+            query = query.where(PolicyAuditRow.seq < before_seq)
+        rows = self._s.scalars(query.order_by(PolicyAuditRow.seq.desc()).limit(limit))
+        return [
+            PolicyHistoryEntry(
+                id=r.id,
+                seq=r.seq,
+                policy_id=r.policy_id,
+                device_id=r.device_id,
+                action=r.action,
+                policy_version=r.policy_version,
+                actor_user_id=r.actor_user_id,
+                actor_role=r.actor_role,
+                occurred_at=UtcInstant(r.occurred_at),
+                previous_value=r.previous_value,
+                new_value=r.new_value,
             )
             for r in rows
         ]
