@@ -22,6 +22,7 @@ from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
 from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.classification.public import read_system_revisions
 from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
@@ -32,6 +33,7 @@ from ogk.modules.devices.application.ports import (
     NoLifecycleListener,
 )
 from ogk.modules.devices.application.services import DevicesServices
+from ogk.modules.devices.infrastructure.policy_scope_adapter import DevicePolicyScopeAdapter
 from ogk.modules.devices.infrastructure.repositories import (
     SqlCredentialRepository,
     SqlDeviceRepository,
@@ -46,6 +48,7 @@ from ogk.modules.devices.presentation.routers import (
     build_enrollment_router,
 )
 from ogk.modules.households.application.context import HouseholdsContext
+from ogk.modules.households.application.ports import ChildPolicyInitializer
 from ogk.modules.households.application.services import HouseholdsServices
 from ogk.modules.households.infrastructure.repositories import SqlChildRepository
 from ogk.modules.households.presentation.routers import build_children_router
@@ -59,6 +62,22 @@ from ogk.modules.identity.infrastructure.repositories import (
 )
 from ogk.modules.identity.presentation.resolver import SessionCookieResolver
 from ogk.modules.identity.presentation.routers import build_admin_router, build_auth_router
+from ogk.modules.policies.application.context import PoliciesContext
+from ogk.modules.policies.application.ports import (
+    DeviceScopeReader,
+    NoPolicyChangeNotifier,
+    PolicyChangeNotifier,
+)
+from ogk.modules.policies.application.services import PoliciesServices
+from ogk.modules.policies.infrastructure.child_policy_initializer import (
+    DefaultPolicyInitializer,
+)
+from ogk.modules.policies.infrastructure.device_policy_state import (
+    SqlDevicePolicyStateRepository,
+)
+from ogk.modules.policies.infrastructure.exemptions import SqlExemptionRepository
+from ogk.modules.policies.infrastructure.repositories import SqlPolicyRepository
+from ogk.modules.policies.presentation.routers import build_policy_router
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
 from ogk.platform.db.engine import create_db_engine
@@ -83,6 +102,13 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceLifecycleListener: NoLifecycleListener(),
     # None until activity, commands, privacy and child requests bind theirs (T236).
     DeviceReferenceChecker: (),
+    # devices answers policies' device questions on top of its DeviceDirectory (T111).
+    DeviceScopeReader: DevicePolicyScopeAdapter(),
+    # No push until the device gateway (User Story 3, T123) binds policy.updated.
+    PolicyChangeNotifier: NoPolicyChangeNotifier(),
+    # policies creates the default child policy (T113). A class: it needs the policies context,
+    # so build_business_services constructs it with that context.
+    ChildPolicyInitializer: DefaultPolicyInitializer,
 }
 
 # Background jobs that health-only staging may run. Adding one needs a new approval (STG-4).
@@ -103,6 +129,7 @@ class BusinessServices:
     identity: IdentityServices
     households: HouseholdsServices
     devices: DevicesServices
+    policies: PoliciesServices
 
 
 @dataclass
@@ -142,6 +169,22 @@ def build_business_services(
             audit=audit,
         )
     )
+    policies = PoliciesServices(
+        PoliciesContext(
+            uow=uow,
+            policies=lambda u: SqlPolicyRepository(u.session),
+            states=lambda u: SqlDevicePolicyStateRepository(u.session),
+            exemptions=lambda u: SqlExemptionRepository(u.session),
+            system_revisions=lambda u: read_system_revisions(u.session),
+            children=SqlChildDirectory(cipher),
+            devices=cast(DeviceScopeReader, PORT_BINDINGS[DeviceScopeReader]),
+            notifier=cast(PolicyChangeNotifier, PORT_BINDINGS[PolicyChangeNotifier]),
+            clock=clock,
+            ids=ids,
+            audit=audit,
+        )
+    )
+    initializer = cast(type[DefaultPolicyInitializer], PORT_BINDINGS[ChildPolicyInitializer])
     households = HouseholdsServices(
         HouseholdsContext(
             uow=uow,
@@ -149,6 +192,7 @@ def build_business_services(
             clock=clock,
             ids=ids,
             audit=audit,
+            policy_initializer=initializer(policies.ctx),
         )
     )
     if settings.consent_text_version is None:  # validated settings always have it here
@@ -188,6 +232,7 @@ def build_business_services(
         identity=identity,
         households=households,
         devices=devices,
+        policies=policies,
     )
 
 
@@ -272,6 +317,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
             signing_key_id=container.settings.policy_signing_key_id,
         )
     )
+    api.include_router(build_policy_router(business.policies, business.cursors))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

@@ -40,6 +40,7 @@ pytestmark = [pytest.mark.api, pytest.mark.req("FR-013", "FR-017", "FR-022")]
 NOT_YET_PRODUCED = {
     ("Child", "device_count"): "no story assigned yet (open note under T300 in tasks.md)",
     ("Device.connectivity", "latest_effective_revision"): "US3 (policy publishing)",
+    ("PolicyView", "exemptions"): "US4 (T138, exemption texts in the policy views)",
 }
 
 
@@ -97,7 +98,7 @@ def _compare(model: type[BaseModel], schema: dict[str, Any], where: str) -> list
         nested = _object_model(model.model_fields[name].annotation)
         if "$ref" in prop:
             ref_name, _ = _component(prop["$ref"])
-            if ref_name in {"Uuid", "Timestamp", "AgeBand", "LocalDate", "DisplayName"}:
+            if ref_name in {"Uuid", "Timestamp", "AgeBand", "LocalDate", "DisplayName", "Hostname"}:
                 continue
             if nested is None or nested.__name__ != ref_name:
                 problems.append(f"{where}.{name}: expected model {ref_name}")

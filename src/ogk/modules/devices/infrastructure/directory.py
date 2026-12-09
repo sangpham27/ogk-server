@@ -1,0 +1,69 @@
+"""``DeviceDirectory``: what other modules may know about a device (tasks T093; R-33, D1).
+
+Read inside the caller's unit of work and always scoped to a household: another household's
+device is reported missing. A device being deleted (``DELETION_PENDING``) is missing too.
+``command_seq`` is the last command sequence number used for the device (the next is one more);
+its first reader is User Story 6.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+
+from sqlalchemy import select
+
+from ogk.modules.devices.domain.lifecycle import DeviceStatus
+from ogk.modules.devices.infrastructure.models import DeviceRow, DeviceStatusRow
+from ogk.platform.db.uow import UnitOfWork
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceEntry:
+    device_id: uuid.UUID
+    parent_id: uuid.UUID
+    child_id: uuid.UUID
+    status: str  # ACTIVE | REVOKED | REMOVED
+    command_seq: int
+    applied_effective_revision: int | None
+
+
+class SqlDeviceDirectory:
+    def device(
+        self, uow: UnitOfWork, parent_id: uuid.UUID, device_id: uuid.UUID
+    ) -> DeviceEntry | None:
+        row = uow.session.execute(
+            select(DeviceRow, DeviceStatusRow.applied_effective_revision)
+            .outerjoin(DeviceStatusRow, DeviceStatusRow.device_id == DeviceRow.id)
+            .where(
+                DeviceRow.id == device_id,
+                DeviceRow.parent_id == parent_id,
+                DeviceRow.status != DeviceStatus.DELETION_PENDING.value,
+            )
+        ).first()
+        if row is None:
+            return None
+        device, applied = row
+        return DeviceEntry(
+            device_id=device.id,
+            parent_id=device.parent_id,
+            child_id=device.child_id,
+            status=device.status,
+            command_seq=device.command_seq,
+            applied_effective_revision=applied,
+        )
+
+    def active_devices(
+        self, uow: UnitOfWork, parent_id: uuid.UUID, child_id: uuid.UUID
+    ) -> list[uuid.UUID]:
+        return list(
+            uow.session.scalars(
+                select(DeviceRow.id)
+                .where(
+                    DeviceRow.parent_id == parent_id,
+                    DeviceRow.child_id == child_id,
+                    DeviceRow.status == DeviceStatus.ACTIVE.value,
+                )
+                .order_by(DeviceRow.id)
+            )
+        )

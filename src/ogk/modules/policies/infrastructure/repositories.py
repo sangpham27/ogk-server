@@ -180,6 +180,16 @@ class SqlPolicyRepository:
         )
         return [self._version(row) for row in rows]
 
+    def versions_page(
+        self, policy_id: uuid.UUID, *, before: int | None, limit: int
+    ) -> list[StoredVersion]:
+        """Newest first: the versions below ``before`` (all when ``None``), at most ``limit``."""
+        query = select(PolicyVersionRow).where(PolicyVersionRow.policy_id == policy_id)
+        if before is not None:
+            query = query.where(PolicyVersionRow.version < before)
+        rows = self._session.scalars(query.order_by(PolicyVersionRow.version.desc()).limit(limit))
+        return [self._version(row) for row in rows]
+
     def _version(self, row: PolicyVersionRow) -> StoredVersion:
         categories = dict(
             self._session.execute(

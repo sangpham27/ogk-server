@@ -64,7 +64,8 @@ def two_households(
 ) -> tuple[Household, Household]:
     """US1 entries (account activation, a password change), device entries (parent and device
     actors, including the refresh-reuse revocation) and two policy entries in one household; only
-    US1 entries in the other."""
+    US1 entries in the other. Each household's child also has its ``POLICY_CREATED`` entry from
+    ``CreateChild`` (T113), so the policy chains hold 3 and 1 records."""
     assert change_password(bclient, home.session, PASSWORD, NEW_PASSWORD).status_code == 204
     device = enroll_new(bclient, home)
     rotated(device, refresh(bclient, device))
@@ -119,8 +120,8 @@ def test_every_chain_verifies(
 ) -> None:
     status, output = verify(capsys)
     assert status == 0, output
-    assert entry_count(migrated_db, "policy_audit_records") == 2
-    assert output.strip() == report((2, entry_count(migrated_db), 0), (1, 2, 0))
+    assert entry_count(migrated_db, "policy_audit_records") == 4
+    assert output.strip() == report((2, entry_count(migrated_db), 0), (2, 4, 0))
     assert_counts_only(output)
 
 
@@ -150,7 +151,7 @@ def test_an_altered_entry_is_a_break_named_by_count_only(
 
     status, output = verify(capsys)
     assert status == 1
-    assert output.strip() == report((2, entry_count(migrated_db), 1), (1, 2, 0))
+    assert output.strip() == report((2, entry_count(migrated_db), 1), (2, 4, 0))
     assert_counts_only(output)
 
 
@@ -160,14 +161,18 @@ def test_an_altered_policy_entry_is_a_break_too(
     migrated_db: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    home, _ = two_households
     with contextlib.closing(sqlite3.connect(migrated_db)) as db:
         db.execute("DROP TRIGGER policy_audit_records_no_update")
-        db.execute("UPDATE policy_audit_records SET new_value = '{}' WHERE seq = 1")
+        db.execute(
+            "UPDATE policy_audit_records SET new_value = '{}' WHERE seq = 1 AND parent_id = ?",
+            (str(home.session.user_id),),
+        )
         db.commit()
 
     status, output = verify(capsys)
     assert status == 1
-    assert output.strip() == report((2, entry_count(migrated_db), 0), (1, 2, 1))
+    assert output.strip() == report((2, entry_count(migrated_db), 0), (2, 4, 1))
     assert_counts_only(output)
 
 

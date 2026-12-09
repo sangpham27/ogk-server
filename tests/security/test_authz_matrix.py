@@ -48,6 +48,8 @@ EXAMPLE_BODIES: dict[str, dict[str, Any]] = {
     "updateChild": {"version": 1},
     "createEnrollmentCode": {"consent_acknowledged": True, "consent_text_version": "v1"},
     "renameDevice": {"name": "Matrix", "version": 1},
+    "publishChildPolicy": {"expected_version": 1, "content": {}},
+    "publishDevicePolicy": {"expected_version": 0, "content": {}},
 }
 
 
@@ -149,6 +151,7 @@ def concrete(path: str, world: World) -> tuple[str, bool]:
     owned = "{child_id}" in path
     path = path.replace("{child_id}", world.child_id)
     path = path.replace("{parent_id}", world.target_parent_id)
+    path = path.replace("{version}", "1")  # policy versions start at 1
     while "{" in path:
         start, end = path.index("{"), path.index("}")
         path = path[:start] + str(uuid.uuid4()) + path[end + 1 :]

@@ -24,6 +24,8 @@ from typing import Any, TypeVar
 
 import pytest
 
+from ogk.modules.households.domain.child import Child
+from ogk.modules.households.infrastructure.repositories import SqlChildRepository
 from ogk.modules.policies.domain.canonical import canonical_json
 from ogk.modules.policies.domain.content import PolicyContent
 from ogk.modules.policies.domain.default_profile import DEFAULT_PROFILE
@@ -67,14 +69,36 @@ def content_with_rules() -> PolicyContent:
     return PolicyValidator().validate(raw, ExemptionSet(revision=0, items=())).content
 
 
+def bare_child(app: Any, home: Household) -> uuid.UUID:
+    """A child of the household stored without ``CreateChild``, so it has no policy yet (every
+    child created through the API gets its default policy since T113)."""
+    container = app.state.container
+    child = Child.create(
+        child_id=uuid.uuid4(),
+        parent_id=home.session.user_id,
+        display_name="Repository kid",
+        age_band="AGE_6_11",
+        time_zone="Europe/Berlin",
+        now=NOW,
+    )
+    run(
+        app,
+        lambda uow: SqlChildRepository(uow.session, container.business.cipher).add(
+            child, idempotency_key=None, request_hash=None
+        ),
+    )
+    return child.id
+
+
 def new_child_policy(app: Any, home: Household, content: PolicyContent = DEFAULT_PROFILE) -> Any:
     policy_id = uuid.uuid4()
+    child_id = bare_child(app, home)
     run(
         app,
         lambda uow: SqlPolicyRepository(uow.session).create(
             policy_id=policy_id,
             parent_id=home.session.user_id,
-            child_id=uuid.UUID(home.child_id),
+            child_id=child_id,
             scope="CHILD",
             device_id=None,
             version_id=uuid.uuid4(),
@@ -98,7 +122,7 @@ def test_a_new_policy_is_version_1_and_reads_back_as_its_content(
         return (
             repo.get(policy_id),
             repo.version(policy_id, 1),
-            repo.active_child_policy(uuid.UUID(home.child_id)),
+            repo.active_child_policy(repo.get(policy_id).child_id),
         )
 
     policy, version, active = read_with(business_app, read)

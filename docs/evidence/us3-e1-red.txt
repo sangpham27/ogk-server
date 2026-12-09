@@ -1,0 +1,142 @@
+# User Story 3 group (e1) RED: T099, T104, T106, T312
+# Recorded 2026-12-09 before the GREEN code existed (RED first).
+# Command: pytest -q -p no:randomly --tb=line -rfE tests/api/policies/test_publish_and_override.py tests/concurrency/test_publish_conflict.py tests/integration/audit/test_audit_actor_ip.py tests/integration/audit/test_policy_audit.py
+
+FFFFFFFFFFFFFFFFFFFFFFF.FFFF.                                            [100%]
+================================== FAILURES ===================================
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"ac15bec8-7812-4713-bdbb-f95e427b1828"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"ac15bec8-7812-4713-bdbb-f95e427b1828"}}
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x0000018EE63C8B90>, Household(session=Session(user_id=UUID('e014da71-e476-4403-82b5-3a027ec78c3c'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='37848db5-ec25-4498-aba0-836e5d1d0ac9'), 1, {'weekday_quota_min': 90, 'weekend_quota_min': 180, 'schedule_slots': '00000000000011111111111111111111111111111111000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where {'weekday_quota_min': 90, 'weekend_quota_min': 180, 'schedule_slots': '00000000000011111111111111111111111111111111000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content(weekday_quota_min=90)
+tests\api\policies\test_publish_and_override.py:72: AssertionError: assert 404 == 201
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"9136ebf3-c884-4dad-a164-b1d4e47959a4"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"9136ebf3-c884-4dad-a164-b1d4e47959a4"}}
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x0000018EE6989FA0>, Household(session=Session(user_id=UUID('77077428-6505-405a-96c1-a97d491f928e'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='735f8882-390a-490d-a537-629aceea9fd4'), 1, {'weekday_quota_min': 100, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where {'weekday_quota_min': 100, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content(weekday_quota_min=100)
+tests\api\policies\test_publish_and_override.py:110: AssertionError: assert 404 == 201
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"c0360026-7ba3-465e-9fdf-b3ecc2d2997c"}}
+    assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"c0360026-7ba3-465e-9fdf-b3ecc2d2997c"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"68b47a67-32b9-440e-9021-6915b8daa5c4"}}
+    assert 404 == 422
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"68b47a67-32b9-440e-9021-6915b8daa5c4"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"a2bf4056-a6ee-4bec-9929-2b6752aa78dd"}}
+    assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"a2bf4056-a6ee-4bec-9929-2b6752aa78dd"}}
+E   KeyError: 'effective_revision'
+tests\api\policies\test_publish_and_override.py:192: KeyError: 'effective_revision'
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x0000018EE7F3AE40>, Household(session=Session(user_id=UUID('d9a20fe1-77c7-49ef-bb23-1a585f221c40'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='8c3b2e09-bb9c-4b8e-a04c-ced265a5ce73'), 1, {'weekday_quota_min': 90, 'weekend_quota_min': 180, 'schedule_slots': '00000000000011111111111111111111111111111111000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where {'weekday_quota_min': 90, 'weekend_quota_min': 180, 'schedule_slots': '00000000000011111111111111111111111111111111000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content(weekday_quota_min=90)
+tests\api\policies\test_publish_and_override.py:207: AssertionError: assert 404 == 201
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"051f5b20-a906-4c42-871f-bab4c5be7502"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"051f5b20-a906-4c42-871f-bab4c5be7502"}}
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"b04cf941-b3c1-43cb-8fdf-9f36b16188f6"}}
+    assert 404 == 409
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"b04cf941-b3c1-43cb-8fdf-9f36b16188f6"}}
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish_override(<starlette.testclient.TestClient object at 0x0000018EE6BB6570>, Household(session=Session(user_id=UUID('3621b290-6aa8-4c63-9840-6d6fb76b4c62'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='e6b4d140-b57c-4b89-8e33-b61eca0b3068'), '7ddd62ad-4310-4e8d-9227-30f16f04de77', 0, {'weekday_quota_min': 120, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where '7ddd62ad-4310-4e8d-9227-30f16f04de77' = EnrolledDevice(device_id='7ddd62ad-4310-4e8d-9227-30f16f04de77', access_token='<redacted test token>', refresh_token='<redacted test token>').device_id
+     +      and   {'weekday_quota_min': 120, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content()
+tests\api\policies\test_publish_and_override.py:287: AssertionError: assert 404 == 201
+E   KeyError: 'version'
+tests\api\policies\test_publish_and_override.py:322: KeyError: 'version'
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"ae3b9ff5-d599-4ef1-b282-6443d43a7acd"}}
+    assert 404 == 401
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"ae3b9ff5-d599-4ef1-b282-6443d43a7acd"}}
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish_override(<starlette.testclient.TestClient object at 0x0000018EE8259C10>, Household(session=Session(user_id=UUID('95ff4d93-3f13-47cf-a175-94aafba2e7ac'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='901e2129-ee14-4384-8118-071ac4d6a145'), 'a9405377-3b5b-4a80-aafc-ded3beea03f3', 0, {'weekday_quota_min': 120, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where 'a9405377-3b5b-4a80-aafc-ded3beea03f3' = EnrolledDevice(device_id='a9405377-3b5b-4a80-aafc-ded3beea03f3', access_token='<redacted test token>', refresh_token='<redacted test token>').device_id
+     +      and   {'weekday_quota_min': 120, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content()
+tests\api\policies\test_publish_and_override.py:357: AssertionError: assert 404 == 201
+E   AssertionError: assert [(404, 'NOT_F...FOUND', None)] == [(201, '', No...version': 2})]
+      
+      At index 0 diff: (404, 'NOT_FOUND', None) != (201, '', None)
+      Use -v to get more diff
+tests\concurrency\test_publish_conflict.py:47: AssertionError: assert [(404, 'NOT_F...FOUND', None)] == [(201, '', No...version': 2})]
+E   ValueError: not enough values to unpack (expected 1, got 0)
+tests\integration\audit\test_audit_actor_ip.py:71: ValueError: not enough values to unpack (expected 1, got 0)
+E   ValueError: not enough values to unpack (expected 1, got 0)
+tests\integration\audit\test_audit_actor_ip.py:71: ValueError: not enough values to unpack (expected 1, got 0)
+E   ValueError: not enough values to unpack (expected 1, got 0)
+tests\integration\audit\test_audit_actor_ip.py:71: ValueError: not enough values to unpack (expected 1, got 0)
+E   ValueError: not enough values to unpack (expected 1, got 0)
+tests\integration\audit\test_audit_actor_ip.py:71: ValueError: not enough values to unpack (expected 1, got 0)
+E   AssertionError: assert set() == {'PARENT'}
+      
+      Extra items in the right set:
+      'PARENT'
+      Use -v to get more diff
+tests\integration\audit\test_audit_actor_ip.py:102: AssertionError: assert set() == {'PARENT'}
+E   assert 201 == 500
+     +  where 201 = <Response [201 Created]>.status_code
+tests\integration\audit\test_audit_actor_ip.py:121: assert 201 == 500
+E   assert 201 == 500
+     +  where 201 = <Response [201 Created]>.status_code
+tests\integration\audit\test_audit_actor_ip.py:142: assert 201 == 500
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x0000018EE831A1B0>, Household(session=Session(user_id=UUID('09c69855-8992-4f41-9aa7-ec565892ef7d'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='0b40b91d-c14e-451a-814c-6e5c50ba44c1'), 1, {'weekday_quota_min': 90, 'weekend_quota_min': 180, 'schedule_slots': '00000000000011111111111111111111111111111111000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+tests\integration\audit\test_policy_audit.py:91: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 409
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x0000018EE822FB30>, Household(session=Session(user_id=UUID('bb96b97f-47fb-4f05-9fa0-07fcfd406b2f'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='7bfd7e13-45e0-4b53-b4d3-32fa1c53ac3a'), 5, {'weekday_quota_min': 120, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where {'weekday_quota_min': 120, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content()
+tests\integration\audit\test_policy_audit.py:153: AssertionError: assert 404 == 409
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x0000018EE6A16600>, Household(session=Session(user_id=UUID('1db1556f-c6c2-4e18-87fd-06f208969daa'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='13fdfaf0-17b9-469f-887c-34282bffa2b9'), 1, {'weekday_quota_min': 61, 'weekend_quota_min': 180, 'schedule_slots': '00000000000011111111111111111111111111111111000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where {'weekday_quota_min': 61, 'weekend_quota_min': 180, 'schedule_slots': '00000000000011111111111111111111111111111111000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content(weekday_quota_min=(60 + 1))
+tests\integration\audit\test_policy_audit.py:163: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x0000018EE826B950>, Household(session=Session(user_id=UUID('e913c69d-fe1b-4e86-85c6-efbcdea6e79a'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='4e0d134d-fe6d-479d-8df8-88e58bb3c967'), 1, {'weekday_quota_min': 1, 'weekend_quota_min': 180, 'schedule_slots': '000000000000111111111111111111111111111111110000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where {'weekday_quota_min': 1, 'weekend_quota_min': 180, 'schedule_slots': '000000000000111111111111111111111111111111110000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content(weekday_quota_min=1)
+tests\integration\audit\test_policy_audit.py:211: AssertionError: assert 404 == 201
+=========================== short test summary info ===========================
+FAILED tests/api/policies/test_publish_and_override.py::test_a_new_child_has_its_default_policy_at_version_1
+FAILED tests/api/policies/test_publish_and_override.py::test_versions_are_listed_and_each_can_be_read
+FAILED tests/api/policies/test_publish_and_override.py::test_publish_returns_201_with_the_new_version
+FAILED tests/api/policies/test_publish_and_override.py::test_a_stale_version_is_409_with_the_current_version_and_writes_nothing
+FAILED tests/api/policies/test_publish_and_override.py::test_invalid_content_is_422_with_field_and_issue_and_stores_nothing
+FAILED tests/api/policies/test_publish_and_override.py::test_an_exact_block_of_an_exempted_resource_is_422_exemption_conflict
+FAILED tests/api/policies/test_publish_and_override.py::test_a_wildcard_covering_an_exemption_is_kept_with_a_warning
+FAILED tests/api/policies/test_publish_and_override.py::test_a_publish_raises_the_revision_of_the_childs_active_devices_by_one
+FAILED tests/api/policies/test_publish_and_override.py::test_revoked_and_removed_devices_are_not_bumped
+FAILED tests/api/policies/test_publish_and_override.py::test_an_override_is_created_published_read_and_removed
+FAILED tests/api/policies/test_publish_and_override.py::test_override_versions_conflict_like_child_versions
+FAILED tests/api/policies/test_publish_and_override.py::test_a_child_publish_does_not_bump_a_device_under_an_override
+FAILED tests/api/policies/test_publish_and_override.py::test_another_households_child_or_device_is_404_and_nothing_is_audited
+FAILED tests/api/policies/test_publish_and_override.py::test_child_view_and_device_tokens_are_401_on_the_parent_routes
+FAILED tests/api/policies/test_publish_and_override.py::test_without_a_client_address_each_write_is_503_and_writes_nothing
+FAILED tests/concurrency/test_publish_conflict.py::test_two_publishes_on_one_version_give_one_201_and_one_409
+FAILED tests/integration/audit/test_audit_actor_ip.py::test_the_default_policy_is_audited_with_the_parent_and_the_request_ip[UNDER_6]
+FAILED tests/integration/audit/test_audit_actor_ip.py::test_the_default_policy_is_audited_with_the_parent_and_the_request_ip[AGE_6_11]
+FAILED tests/integration/audit/test_audit_actor_ip.py::test_the_default_policy_is_audited_with_the_parent_and_the_request_ip[AGE_12_14]
+FAILED tests/integration/audit/test_audit_actor_ip.py::test_the_default_policy_is_audited_with_the_parent_and_the_request_ip[AGE_15_17]
+FAILED tests/integration/audit/test_audit_actor_ip.py::test_no_system_actor_is_ever_written_by_a_request
+FAILED tests/integration/audit/test_audit_actor_ip.py::test_a_failing_policy_insert_leaves_no_child_and_no_audit_row
+FAILED tests/integration/audit/test_audit_actor_ip.py::test_a_failing_policy_audit_leaves_no_child_and_no_policy
+FAILED tests/integration/audit/test_policy_audit.py::test_each_change_writes_one_record_with_full_snapshots
+FAILED tests/integration/audit/test_policy_audit.py::test_a_refused_change_writes_no_record
+FAILED tests/integration/audit/test_policy_audit.py::test_the_chain_verifies_with_mixed_actions
+FAILED tests/integration/audit/test_policy_audit.py::test_ogk_audit_verify_is_clean_after_a_publish_sequence
+27 failed, 2 passed in 4.05s

@@ -1,0 +1,29 @@
+# Re-verification before User Story 3 group (e), 2026-12-09, foreground runs only
+# Tree: feat/us3-policies at bd93e98 (group d). No group (e) work exists yet: no group (e) task
+# is ticked, there are no (e1)/(e2) commits, and the working tree holds no group (e) change.
+# The two tasks reported unfinished from the previous session (b83vq02yh, brwx23sci) were
+# file-wait monitors, not test runs; nothing here relies on them.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+387 files already formatted
+== mypy
+Success: no issues found in 181 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1526 passed, 9 xfailed in 184.60s (0:03:04)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1526 passed, 9 xfailed in 174.24s (0:02:54)
+== seed 2
+1526 passed, 9 xfailed in 164.51s (0:02:44)
+== seed 3
+1526 passed, 9 xfailed in 155.91s (0:02:35)

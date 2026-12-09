@@ -43,7 +43,7 @@ from ogk.modules.policies.domain.content import (
     schedule_issue,
 )
 from ogk.modules.policies.domain.exemptions import ExemptionSet
-from ogk.shared.domain.errors import DomainError, ValidationFailed
+from ogk.shared.domain.errors import ValidationFailed
 
 CONTENT_FIELDS = (
     "weekday_quota_min",
@@ -59,7 +59,9 @@ DOMAIN_FIELDS = ("action", "domain", "include_subdomains", "reason")
 ROOT = "content"
 
 
-class ExemptionConflict(DomainError):
+class ExemptionConflict(ValidationFailed):
+    """422 like any invalid content, with its own code (contract ``EXEMPTION_CONFLICT``)."""
+
     code = "EXEMPTION_CONFLICT"
     message = "A rule blocks a permanently exempted resource."
 

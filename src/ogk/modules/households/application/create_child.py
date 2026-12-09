@@ -2,9 +2,10 @@
 
 With an ``Idempotency-Key``, the key and the request hash are stored on the row, so a retry after
 a restart still finds them. A replay returns the child's *current* state; the caller compares the
-stored hash with the incoming one and refuses a different body. The default child policy joins
-this transaction with US3 (T113). The creation is audited in the same transaction without any of
-the child's data (FR-073a).
+stored hash with the incoming one and refuses a different body. The creation is audited in the
+same transaction without any of the child's data (FR-073a). The default policy v1 and its
+``POLICY_CREATED`` record join this transaction through the ``ChildPolicyInitializer`` port
+(T113; FR-089, R-41): if any write fails, no child, policy or audit row remains.
 """
 
 from __future__ import annotations
@@ -76,6 +77,9 @@ class CreateChild:
                     "time_zone": CHANGED,
                     "version": child.version,
                 },
+            )
+            ctx.policy_initializer.initialize(
+                uow, audit, parent_id=scope.parent_id, child_id=child.id, age_band=child.age_band
             )
             return Created(child)
 

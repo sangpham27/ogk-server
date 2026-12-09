@@ -1,0 +1,49 @@
+# User Story 3, group (e1): T099, T104, T106, T312 RED -> T093, T110, T111, T112, T113 GREEN,
+# 2026-12-09. Branch feat/us3-policies, Python 3.12, from the repository root. RED:
+# us3-e1-red.txt (27 failed, 2 passed: the 503 on child creation without an address and the
+# time-zone household record, guards that already held). The tree is the e1 commit's: the
+# child-view routes (T332, T333) are not in it, so the US3.23 journey is still an expected failure.
+# Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+407 files already formatted
+== mypy
+Success: no issues found in 195 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1555 passed, 9 xfailed in 239.06s (0:03:59)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1555 passed, 9 xfailed in 213.84s (0:03:33)
+== seed 2
+1555 passed, 9 xfailed in 207.83s (0:03:27)
+== seed 3
+1555 passed, 9 xfailed in 188.22s (0:03:08)
+
+## Gate (e1) specifics
+- T099 tests/api/policies/test_publish_and_override.py: 14 passed.
+- T104 tests/concurrency/test_publish_conflict.py: 1 passed (one 201, one 409 with
+  current_version 2, one POLICY_PUBLISHED record).
+- T106 tests/integration/audit/test_audit_actor_ip.py: 8 passed (4 age bands, no SYSTEM, two
+  rollback cases, no address).
+- T312 tests/integration/audit/test_policy_audit.py: 6 passed (`ogk audit verify`: 2 households,
+  8 records, 0 breaks after the publish sequence).
+- T305 still green; T053 (every port bound once) passes with DeviceScopeReader,
+  PolicyChangeNotifier and ChildPolicyInitializer bound.
+- Existing tests adjusted for the default policy every child now gets (T113):
+  test_audit_verify_cli.py (policy chains 2 households / 4 records; the altered entry is the
+  first household's), test_policy_infrastructure.py (repository tests use a child stored without
+  CreateChild). Harness additions: the authorization matrix's two publish bodies and `{version}`
+  path value; `Hostname` as a primitive schema and `PolicyView.exemptions` (T138) in
+  test_response_models.py.
+- No WebSocket push: PolicyChangeNotifier is bound to a no-op until T123; every publish above
+  ran without a push adapter.
