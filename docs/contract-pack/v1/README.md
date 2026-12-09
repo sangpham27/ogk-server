@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.5
+# OpenGuard Kids Contract Pack v1.3.6
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,11 @@ this.
 
 ## Revision notes
 
+- **v1.3.6 (2026-12-09)**: **Agent**: `agent-sync-protocol.md` §6, heartbeat 422 guidance: when
+  today's `usage` is named in `details[].field`, the agent clamps the reported value into
+  0–86 400 and resends at once; it never resets or lowers its local counter and keeps enforcing
+  with its own count (a refused report must never give the child a fresh daily quota).
+  `usage_backfill` entries named are still dropped. Guidance only; no new code, field or route.
 - **v1.3.5 (2026-12-09)**: **Dashboard**: `publishDevicePolicy` names `422 EXEMPTION_CONFLICT`
   beside `422 VALIDATION_FAILED`, as the child-policy publish already did; `getDevicePolicy`,
   `removeDeviceOverride` and `publishDevicePolicy` state that a REMOVED device is `404 NOT_FOUND`.

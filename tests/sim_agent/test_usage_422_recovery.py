@@ -5,9 +5,11 @@ The simulated agent reports usage with ``UsageReporter`` on the injectable clock
 counter as ``usage`` and earlier days as ``usage_backfill``. One invalid backfill entry is queued,
 then the parent publishes. The heartbeat is refused with 422; the agent drops exactly the entries
 named in ``details[].field`` and resends at once; the retry gets ``sync_required``, the agent
-fetches and holds the new version, and the valid entries are stored. A bad ``usage`` entry for
-today is handled the same way (the counter is reset to 0 rather than dropped: ``usage`` is
-required).
+fetches and holds the new version, and the valid entries are stored.
+
+A bad ``usage`` for today is never dropped or reset (Contract Pack v1.3.6): the agent clamps the
+reported value into 0 - 86 400 and resends at once; its local counter and its enforcement stay
+as they were, and the value the server stored is never lowered.
 """
 
 from __future__ import annotations
@@ -118,7 +120,7 @@ def test_one_bad_backfill_entry_is_dropped_and_the_new_version_still_arrives(
     assert transport.calls == [("/device/heartbeats", 200)]
 
 
-def test_a_bad_counter_for_today_is_reset_and_sync_still_happens(
+def test_a_bad_count_for_today_is_clamped_in_the_report_only(
     bclient: TestClient,
     home: Household,
     *,
@@ -128,14 +130,30 @@ def test_a_bad_counter_for_today_is_reset_and_sync_still_happens(
     db: sqlite3.Connection,
 ) -> None:
     assert agent.usage is not None
-    agent.usage.record(days_ago(fake_clock, 0), 90_000)
+    agent.usage.add(5_000)
+    assert agent.heartbeat() == "in-sync"
+    today = days_ago(fake_clock, 0).isoformat()
+    assert stored(db, agent) == {today: 5_000}
+
+    agent.usage.add(85_000)  # 90 000 s: more than a day, a buggy count
     agent.usage.record(days_ago(fake_clock, 1), 1_000)
+    enforced_before = (agent.usage.used_today(), agent.remaining_today_sec())
+    assert enforced_before == (90_000, 0)
     assert publish(bclient, home, 1, content(weekday_quota_min=40)).status_code == 201
+    transport.calls.clear()
 
     assert agent.heartbeat() == "applied"
     assert [c[1] for c in transport.calls] == [422, 200, 200]
     assert agent.state.applied_revision == 2
-    assert stored(db, agent) == {
-        days_ago(fake_clock, 0).isoformat(): 0,
-        days_ago(fake_clock, 1).isoformat(): 1_000,
-    }
+    # The local counter and enforcement are unchanged; no fresh daily quota.
+    assert (agent.usage.used_today(), agent.remaining_today_sec()) == enforced_before
+    # The server got the clamped value: raised to the maximum, never lowered.
+    assert stored(db, agent) == {today: 86_400, days_ago(fake_clock, 1).isoformat(): 1_000}
+
+    # Later heartbeats keep reporting the clamped value: no 422 loop, nothing lowered.
+    transport.calls.clear()
+    agent.usage.add(10)
+    assert agent.heartbeat() == "in-sync"
+    assert transport.calls == [("/device/heartbeats", 200)]
+    assert agent.usage.used_today() == 90_010
+    assert stored(db, agent)[today] == 86_400

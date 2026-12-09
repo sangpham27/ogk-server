@@ -339,3 +339,14 @@ class SimulatedAgent:
     def enforced_policy(self) -> dict[str, Any] | None:
         """What the agent enforces now: the last valid policy, online or not (§5 rule 5)."""
         return self.state.policy_cache
+
+    def remaining_today_sec(self) -> int | None:
+        """Quota enforcement: today's quota of the enforced policy minus the agent's own local
+        count (never the value the server stored or accepted), floored at 0."""
+        policy = self.enforced_policy()
+        if policy is None or self.usage is None:
+            return None
+        weekend = self.usage.today().weekday() >= 5  # Saturday, Sunday
+        screen = policy["screen_time"]
+        quota = screen["weekend_quota_min"] if weekend else screen["weekday_quota_min"]
+        return max(0, int(quota) * 60 - self.usage.used_today())
