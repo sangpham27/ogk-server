@@ -6,6 +6,12 @@ is lost, §4), obtains child-view tokens for the Tray UI, and on 403 ``DEVICE_RE
 wipes its local state (§9). Policy documents are checked by ``PolicyVerifier`` with the pinned
 signing key, the device id and the anti-rollback revision (§5).
 
+Policy sync (T117; §5, §6, §9): ``sync_policy`` fetches ``/device/policy`` with the stored ETag
+(304 changes nothing), verifies, applies atomically and saves; a rejected document leaves the
+last valid policy, its revision and its ETag untouched. ``heartbeat`` posts the REST heartbeat
+with the applied revision and fetches when the answer says ``sync_required``. Without a network
+both answer ``"offline"`` and the agent keeps enforcing its last valid policy (FR-096).
+
 ``WsTransport`` opens the device WebSocket with the access token. The gateway arrives with User
 Story 3; until then it is exercised against a stand-in endpoint. Each transport takes any client
 with the ``httpx.Client`` interface (``fastapi.testclient.TestClient`` is one).
@@ -14,6 +20,7 @@ with the ``httpx.Client`` interface (``fastapi.testclient.TestClient`` is one).
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import json
 import uuid
 from collections.abc import Callable, Iterator
@@ -143,11 +150,21 @@ class Computer:
 
 
 class SimulatedAgent:
-    def __init__(self, http: HttpTransport, store: StateStore, computer: Computer) -> None:
+    def __init__(
+        self,
+        http: HttpTransport,
+        store: StateStore,
+        computer: Computer,
+        *,
+        installer_keys: dict[str, str] | None = None,
+        today: Callable[[], dt.date] = dt.date.today,
+    ) -> None:
         self.http = http
         self.store = store
         self.computer = computer
         self.state = store.load()
+        self.installer_keys = dict(installer_keys or {})  # key id -> base64 public key
+        self.today = today
 
     def _save(self) -> None:
         self.store.save(self.state)
@@ -234,3 +251,67 @@ class SimulatedAgent:
             raise AgentError(response)
         token: str = response.json()["token"]
         return token
+
+    # --------------------------------------------------------------- policy (§5, §6, §9)
+    def verifier(self) -> PolicyVerifier:
+        """The installer-embedded keys and the one pinned at enrollment."""
+        pinned = dict(self.installer_keys)
+        if self.state.signing_key_id and self.state.signing_public_key:
+            pinned[self.state.signing_key_id] = self.state.signing_public_key
+        return PolicyVerifier(pinned)
+
+    def apply_envelope(self, envelope: dict[str, Any]) -> dict[str, Any] | None:
+        """Verify and apply a ``SignedPolicy`` envelope; ``None`` for an equal or older revision.
+        Raises ``PolicyRejected`` and changes nothing when the envelope cannot be trusted."""
+        candidate = AgentState(**{**self.state.__dict__})
+        document = self.verifier().verify(candidate, envelope)
+        if document is not None:
+            self.state.applied_revision = candidate.applied_revision
+            self.state.policy_cache = candidate.policy_cache
+            self._save()
+        return document
+
+    def sync_policy(self) -> str:
+        """``applied``, ``unchanged`` (304, or not newer), ``rejected`` or ``offline``."""
+        headers = (
+            {} if self.state.policy_etag is None else {"If-None-Match": self.state.policy_etag}
+        )
+        try:
+            response = self.device_request("GET", "/device/policy", headers=headers)
+        except httpx.TransportError:
+            return "offline"
+        if response.status_code == 304:
+            return "unchanged"
+        if response.status_code != 200:
+            raise AgentError(response)
+        try:
+            document = self.apply_envelope(response.json())
+        except PolicyRejected:
+            return "rejected"
+        if document is None:
+            return "unchanged"
+        self.state.policy_etag = response.headers.get("ETag")
+        self._save()
+        return "applied"
+
+    def heartbeat(self, *, state: str = "ACTIVE", used_sec: int = 0) -> str:
+        """One REST heartbeat; fetches when ``sync_required``. ``in-sync`` when nothing to do."""
+        body = {
+            "applied_effective_revision": self.state.applied_revision,
+            "state": state,
+            "agent_version": self.computer.agent_version,
+            "usage": {"local_date": self.today().isoformat(), "used_sec": used_sec},
+        }
+        try:
+            response = self.device_request("POST", "/device/heartbeats", json_body=body)
+        except httpx.TransportError:
+            return "offline"
+        if response.status_code != 200:
+            raise AgentError(response)
+        if not response.json().get("sync_required"):
+            return "in-sync"
+        return self.sync_policy()
+
+    def enforced_policy(self) -> dict[str, Any] | None:
+        """What the agent enforces now: the last valid policy, online or not (§5 rule 5)."""
+        return self.state.policy_cache

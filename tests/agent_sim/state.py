@@ -5,7 +5,7 @@ a state behind. It holds what the real agent keeps on the computer:
 
 - the identity and credentials: device id, child id, access and refresh tokens, the pinned
   policy-signing key, and the fingerprint the device was enrolled with;
-- the applied policy revision (anti-rollback) and the policy cache;
+- the applied policy revision (anti-rollback), the policy cache and its ETag (``If-None-Match``);
 - the event queue: every event gets its ``event_id`` once, when queued, and keeps it across
   restarts and retries, so the server can deduplicate (§7);
 - the ids of executed commands (a re-delivered command is not executed twice);
@@ -39,6 +39,7 @@ class AgentState:
     signing_public_key: str | None = None
     applied_revision: int = 0
     policy_cache: dict[str, Any] | None = None
+    policy_etag: str | None = None
     event_queue: list[dict[str, Any]] = field(default_factory=list)
     executed_command_ids: list[str] = field(default_factory=list)
     tombstones: list[dict[str, str]] = field(default_factory=list)

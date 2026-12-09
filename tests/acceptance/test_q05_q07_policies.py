@@ -3,7 +3,7 @@
 RED per journey until group (j): each depends on User Story 3 routes that land in groups (b) -
 (i). The US3.23 child-view journey is green since group (e) (T333), Q6 since the group (e)
 follow-ups (its audit count reads the table; the parent policy-history route is T174, User Story
-7); Q5b moved to test_q05b_backfill.py when T311 turned it green.
+7), Q5a since group (f) (T314); Q5b moved to test_q05b_backfill.py when T311 turned it green.
 Endpoint details live in the contract, security and integration tests; these tests follow what a
 parent, a child and an agent do. Timing (SC-015) is measured by T127 and T321 under tests/perf;
 here the propagation paths are checked for order and content only, on the virtual clock.
@@ -305,7 +305,6 @@ def test_q5_websocket_handshake_requires_a_header_token(
             ws.receive_json()
 
 
-@RED
 @pytest.mark.req("FR-040", "FR-044", "SC-016")
 def test_q5a_signed_delivery_etag_and_tampering(bclient: TestClient, home: Household) -> None:
     agent = enroll_agent(bclient, home, fingerprint())
@@ -335,8 +334,8 @@ def test_q5a_signed_delivery_etag_and_tampering(bclient: TestClient, home: House
     assert "offline_grace_days" not in document
     assert {e["value"] for e in document["exemptions"]} >= {"emergency.example"}
 
-    # US3.12: a revoked device is refused.
-    assert revoke(bclient, home, agent.device_id).status_code == 204
+    # US3.12: a revoked device is refused (revoke answers 200 with the Device, per the contract).
+    assert revoke(bclient, home, agent.device_id).status_code == 200
     refused = fetch(bclient, agent)
     assert (refused.status_code, error_code(refused)) == (403, "DEVICE_REVOKED")
 

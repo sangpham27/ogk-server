@@ -13,6 +13,7 @@ from ogk.modules.policies.application.publish import (
     RemoveDeviceOverride,
 )
 from ogk.modules.policies.application.queries import PolicyQueries
+from ogk.modules.policies.application.signed_policy import GetSignedDevicePolicy
 
 
 @dataclass
@@ -24,6 +25,7 @@ class PoliciesServices:
     default_policy: CreateDefaultChildPolicy = field(init=False)
     queries: PolicyQueries = field(init=False)
     child_view: ChildViewPolicy = field(init=False)
+    signed_policy: GetSignedDevicePolicy = field(init=False)
 
     def __post_init__(self) -> None:
         self.publish_child = PublishChildPolicy(self.ctx)
@@ -32,3 +34,4 @@ class PoliciesServices:
         self.default_policy = CreateDefaultChildPolicy(self.ctx)
         self.queries = PolicyQueries(self.ctx)
         self.child_view = ChildViewPolicy(self.ctx)
+        self.signed_policy = GetSignedDevicePolicy(self.ctx)

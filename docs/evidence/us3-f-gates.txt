@@ -1,0 +1,44 @@
+# User Story 3, group (f): T100, T313 RED -> T314, T117 GREEN, 2026-12-09, on top of 7fb699a.
+# Branch feat/us3-policies, Python 3.12, from the repository root. RED: us3-f-red.txt
+# (14 failed). Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+418 files already formatted
+== mypy
+Success: no issues found in 201 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1579 passed, 6 xfailed in 222.17s (0:03:42)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1579 passed, 6 xfailed in 198.60s (0:03:18)
+== seed 2
+1579 passed, 6 xfailed in 198.12s (0:03:18)
+== seed 3
+1579 passed, 6 xfailed in 196.27s (0:03:16)
+
+## Gate (f) specifics
+- T100 tests/api/device/test_device_policy.py: 8 passed (verify with the enrollment key, canonical
+  bytes, ETag "rev-<n>", 304 with no body for the tag, *, W/ and a list; compiled once per
+  revision; override and removal; device token only; 403 DEVICE_REVOKED for REVOKED and REMOVED,
+  401 TOKEN_EXPIRED first; own child only, no audit record; key rotation raises the revision so
+  the ETag changes with the bytes).
+- T313 tests/sim_agent/test_policy_integrity.py: 6 passed (every byte of the document and of the
+  signature flipped in turn: rejected, last valid policy and state file unchanged; unknown key id
+  and another device's document rejected; lower and equal revisions ignored; ETag sync; heartbeat
+  sync_required fetch through a scripted transport; offline keeps the last valid policy).
+- T098: the Q5a journey is green (its revoke assertion corrected from 204 to the contract's 200)
+  and its red marker removed; 6 journeys stay red until T326.
+- The first full run failed once (1 failed, 1578 passed): the staging-composition test watches
+  the PolicySigner construction, which had moved behind a new port binding. The policies context
+  now carries the platform PolicySigner directly; the run above is after that change.
+- No WebSocket push and no heartbeat route yet (groups (g), (h)).

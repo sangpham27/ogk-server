@@ -77,6 +77,19 @@ class DevicePolicyStateRepository(Protocol):
         now: dt.datetime,
     ) -> None: ...
 
+    def cache(
+        self,
+        device_id: uuid.UUID,
+        revision: int,
+        document: bytes,
+        signature: bytes,
+        signing_key_id: str,
+        *,
+        now: dt.datetime,
+    ) -> bool:
+        """Store the signed document compiled for ``revision``; False if the revision moved."""
+        ...
+
 
 class ExemptionRepository(Protocol):
     def current(self) -> ExemptionSet: ...

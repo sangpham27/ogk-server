@@ -17,6 +17,7 @@ from ogk.modules.policies.domain.repositories import (
 from ogk.platform.clock import Clock
 from ogk.platform.db.uow import UnitOfWork, UnitOfWorkFactory
 from ogk.platform.ids import IdGenerator
+from ogk.platform.security.signing import PolicySigner
 
 
 @dataclass(frozen=True)
@@ -32,3 +33,4 @@ class PoliciesContext:
     clock: Clock
     ids: IdGenerator
     audit: AuditRecorder
+    signer: PolicySigner  # built once from the settings; enrollment shares its public key

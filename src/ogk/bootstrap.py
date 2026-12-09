@@ -79,6 +79,7 @@ from ogk.modules.policies.infrastructure.device_policy_state import (
 from ogk.modules.policies.infrastructure.exemptions import SqlExemptionRepository
 from ogk.modules.policies.infrastructure.repositories import SqlPolicyRepository
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
+from ogk.modules.policies.presentation.device_policy import build_device_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
@@ -160,6 +161,10 @@ def build_business_services(
     tokens = TokenGenerator()
     hasher = hasher or PasswordHasher()
     audit = AuditRecorder(cipher, clock, ids)
+    # One Ed25519 signer (R-42): policies signs with it, enrollment publishes its public key.
+    signer = PolicySigner(
+        settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
+    )
     identity = IdentityServices(
         IdentityContext(
             uow=uow,
@@ -185,6 +190,7 @@ def build_business_services(
             clock=clock,
             ids=ids,
             audit=audit,
+            signer=signer,
         )
     )
     initializer = cast(type[DefaultPolicyInitializer], PORT_BINDINGS[ChildPolicyInitializer])
@@ -226,9 +232,7 @@ def build_business_services(
         cipher=cipher,
         indexer=indexer,
         tokens=tokens,
-        signer=PolicySigner(
-            settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
-        ),
+        signer=signer,
         hasher=hasher,
         cursors=CursorCodec(indexer.index("ogk.pagination.cursor")),
         audit=audit,
@@ -323,6 +327,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     )
     api.include_router(build_policy_router(business.policies, business.cursors))
     api.include_router(build_child_view_policy_router(business.policies))
+    api.include_router(build_device_policy_router(business.policies))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 
 
