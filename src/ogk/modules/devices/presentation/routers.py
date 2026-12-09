@@ -198,8 +198,9 @@ def device_body(found: DeviceDetails) -> Device:
             ),
             "reported_state": view.reported_state,
             "applied_effective_revision": view.applied_effective_revision,
-            "used_today_sec": None,  # usage arrives with User Story 3 (heartbeats)
-            "remaining_today_sec": None,
+            "latest_effective_revision": found.latest_effective_revision,
+            "used_today_sec": found.used_today_sec,
+            "remaining_today_sec": found.remaining_today_sec,
         },
     }
     return Device.model_validate(body)

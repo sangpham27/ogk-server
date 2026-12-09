@@ -14,9 +14,11 @@ from ogk.modules.devices.application.ports import (
 from ogk.modules.devices.domain.repositories import (
     CredentialRepository,
     DeviceRepository,
+    DeviceUsageRepository,
     EnrollmentCodeRepository,
 )
 from ogk.modules.households.public import ChildDirectory
+from ogk.modules.policies.public import DevicePolicyFacts
 from ogk.platform.clock import Clock
 from ogk.platform.db.uow import UnitOfWork, UnitOfWorkFactory
 from ogk.platform.ids import IdGenerator
@@ -28,6 +30,8 @@ class DevicesContext:
     codes: Callable[[UnitOfWork], EnrollmentCodeRepository]
     devices: Callable[[UnitOfWork], DeviceRepository]
     credentials: Callable[[UnitOfWork], CredentialRepository]
+    usage: Callable[[UnitOfWork], DeviceUsageRepository]
+    """``device_status`` and ``device_daily_usage``, written by heartbeats (T115)."""
     children: ChildDirectory
     code_hash: Callable[[str], bytes]
     """Keyed hash of a canonical pairing code: HMAC(index_key, code) (data-model.md §3.3)."""
@@ -47,3 +51,5 @@ class DevicesContext:
     """Lets commands and privacy end a deactivated device's open work (T166, T192)."""
     reference_checkers: tuple[DeviceReferenceChecker, ...]
     """Other modules' rows about a device; the purge waits until none remain (T236)."""
+    policy_facts: DevicePolicyFacts
+    """A device's effective revision and governing quotas, for the read model (T318)."""

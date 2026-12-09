@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from ogk.modules.policies.application.child_view import ChildViewPolicy
 from ogk.modules.policies.application.context import PoliciesContext
 from ogk.modules.policies.application.default_policy import CreateDefaultChildPolicy
+from ogk.modules.policies.application.device_facts import DevicePolicyFacts
 from ogk.modules.policies.application.publish import (
     PublishChildPolicy,
     PublishDeviceOverride,
@@ -26,6 +27,7 @@ class PoliciesServices:
     queries: PolicyQueries = field(init=False)
     child_view: ChildViewPolicy = field(init=False)
     signed_policy: GetSignedDevicePolicy = field(init=False)
+    facts: DevicePolicyFacts = field(init=False)
 
     def __post_init__(self) -> None:
         self.publish_child = PublishChildPolicy(self.ctx)
@@ -35,3 +37,4 @@ class PoliciesServices:
         self.queries = PolicyQueries(self.ctx)
         self.child_view = ChildViewPolicy(self.ctx)
         self.signed_policy = GetSignedDevicePolicy(self.ctx)
+        self.facts = DevicePolicyFacts(self.ctx)

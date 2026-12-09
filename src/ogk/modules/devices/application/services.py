@@ -25,6 +25,7 @@ from ogk.modules.devices.application.manage_devices import (
     RevokeDevice,
 )
 from ogk.modules.devices.application.purge import PurgeRemovedDevices
+from ogk.modules.devices.application.record_heartbeat import RecordHeartbeatState
 from ogk.modules.devices.application.tokens import (
     REFRESH_LIMIT,
     REFRESH_WINDOW_SECONDS,
@@ -49,6 +50,7 @@ class DevicesServices:
     authenticate_child_view: AuthenticateChildView = field(init=False)
     child_view: ChildViewQueries = field(init=False)
     purge: PurgeRemovedDevices = field(init=False)
+    record_heartbeat: RecordHeartbeatState = field(init=False)
 
     def __post_init__(self) -> None:
         self.issue_code = IssueEnrollmentCode(self.ctx)
@@ -58,6 +60,7 @@ class DevicesServices:
         self.enroll = EnrollDevice(self.ctx, limiter)
         self.authenticate = AuthenticateDevice(self.ctx)
         self.queries = DeviceQueries(self.ctx)
+        self.record_heartbeat = RecordHeartbeatState(self.ctx)
         self.rename = RenameDevice(self.ctx)
         self.revoke = RevokeDevice(self.ctx)
         self.remove = RemoveDevice(self.ctx)

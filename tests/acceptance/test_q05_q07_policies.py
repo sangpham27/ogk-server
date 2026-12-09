@@ -4,7 +4,8 @@ RED per journey until group (j): each depends on User Story 3 routes that land i
 (i). The US3.23 child-view journey is green since group (e) (T333), Q6 since the group (e)
 follow-ups (its audit count reads the table; the parent policy-history route is T174, User Story
 7), Q5a since group (f) (T314), the Q7 override journey since the group (f) follow-ups (audit
-read from the table; the same revision fetched twice is asserted as ignored); Q5b moved to
+read from the table; the same revision fetched twice is asserted as ignored), M-S and Q5c since
+group (g) (T116, T318); Q5b moved to
 test_q05b_backfill.py when T311 turned it green.
 Endpoint details live in the contract, security and integration tests; these tests follow what a
 parent, a child and an agent do. Timing (SC-015) is measured by T127 and T321 under tests/perf;
@@ -235,7 +236,6 @@ def error_code(response: Any) -> str:
 
 
 # ----------------------------------------------------------------------------- M-S
-@RED
 @pytest.mark.req("FR-015", "FR-043", "FR-044")
 def test_ms_integrated_skeleton(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
@@ -360,7 +360,6 @@ def test_q5a_signed_delivery_etag_and_tampering(bclient: TestClient, home: House
 
 
 # ----------------------------------------------------------------------------- Q5c
-@RED
 @pytest.mark.req("FR-027", "FR-043")
 def test_q5c_usage_window_and_the_422_recovery(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection

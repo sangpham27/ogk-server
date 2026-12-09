@@ -25,6 +25,7 @@ import uuid
 from dataclasses import dataclass
 
 from ogk.modules.policies.application.context import PoliciesContext
+from ogk.modules.policies.application.device_facts import signed_elsewhere
 from ogk.modules.policies.application.ports import ACTIVE, DeviceScope
 from ogk.modules.policies.application.queries import governing
 from ogk.modules.policies.domain.effective import (
@@ -124,8 +125,7 @@ class GetSignedDevicePolicy:
         return device
 
     def _signed_elsewhere(self, state: DevicePolicyState) -> bool:
-        """A document cached under another key id: the key was rotated since (R-42)."""
-        return state.signing_key_id is not None and state.signing_key_id != self._ctx.signer.key_id
+        return signed_elsewhere(state, self._ctx.signer.key_id)
 
     def _answer(
         self, state: DevicePolicyState, if_none_match: str | None

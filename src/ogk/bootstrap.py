@@ -24,6 +24,9 @@ from sqlalchemy import Engine
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
 from ogk.modules.classification.public import read_system_revisions
+from ogk.modules.device_gateway.application.context import GatewayContext
+from ogk.modules.device_gateway.application.services import GatewayServices
+from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
 from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
@@ -40,6 +43,7 @@ from ogk.modules.devices.infrastructure.repositories import (
     SqlDeviceRepository,
     SqlEnrollmentCodeRepository,
 )
+from ogk.modules.devices.infrastructure.usage import SqlDeviceUsageRepository
 from ogk.modules.devices.presentation.resolvers import (
     ChildViewBearerResolver,
     DeviceBearerResolver,
@@ -48,6 +52,7 @@ from ogk.modules.devices.presentation.routers import (
     build_device_router,
     build_enrollment_router,
 )
+from ogk.modules.devices.public import SqlDeviceDirectory
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.ports import ChildPolicyInitializer
 from ogk.modules.households.application.services import HouseholdsServices
@@ -134,6 +139,7 @@ class BusinessServices:
     devices: DevicesServices
     policies: PoliciesServices
     policy_history: ChildPolicyHistory
+    gateway: GatewayServices
 
 
 @dataclass
@@ -212,6 +218,7 @@ def build_business_services(
             codes=lambda u: SqlEnrollmentCodeRepository(u.session),
             devices=lambda u: SqlDeviceRepository(u.session),
             credentials=lambda u: SqlCredentialRepository(u.session),
+            usage=lambda u: SqlDeviceUsageRepository(u.session),
             children=SqlChildDirectory(cipher),
             code_hash=indexer.index,
             fingerprint_hash=indexer.index,
@@ -226,6 +233,7 @@ def build_business_services(
             reference_checkers=cast(
                 tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker]
             ),
+            policy_facts=policies.facts,
         )
     )
     return BusinessServices(
@@ -241,6 +249,15 @@ def build_business_services(
         devices=devices,
         policies=policies,
         policy_history=ChildPolicyHistory(uow, cipher),
+        gateway=GatewayServices(
+            GatewayContext(
+                uow=uow,
+                clock=clock,
+                directory=SqlDeviceDirectory(),
+                record=devices.record_heartbeat,
+                policy_facts=policies.facts,
+            )
+        ),
     )
 
 
@@ -318,6 +335,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_admin_router(business.identity, business.cursors))
     api.include_router(build_children_router(business.households, business.cursors))
     api.include_router(build_device_router(business.devices))
+    api.include_router(build_rest_fallback_router(business.gateway))
     api.include_router(
         build_enrollment_router(
             business.devices,

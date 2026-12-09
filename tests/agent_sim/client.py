@@ -33,6 +33,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from tests.agent_sim.state import AgentState, StateStore
+from tests.agent_sim.usage import UsageReporter
 
 API = "/api/v1"
 
@@ -158,6 +159,7 @@ class SimulatedAgent:
         *,
         installer_keys: dict[str, str] | None = None,
         today: Callable[[], dt.date] = dt.date.today,
+        usage: UsageReporter | None = None,
     ) -> None:
         self.http = http
         self.store = store
@@ -165,6 +167,7 @@ class SimulatedAgent:
         self.state = store.load()
         self.installer_keys = dict(installer_keys or {})  # key id -> base64 public key
         self.today = today
+        self.usage = usage
 
     def _save(self) -> None:
         self.store.save(self.state)
@@ -295,15 +298,20 @@ class SimulatedAgent:
         return "applied"
 
     def heartbeat(self, *, state: str = "ACTIVE", used_sec: int = 0) -> str:
-        """One REST heartbeat; fetches when ``sync_required``. ``in-sync`` when nothing to do."""
-        body = {
-            "applied_effective_revision": self.state.applied_revision,
-            "state": state,
-            "agent_version": self.computer.agent_version,
-            "usage": {"local_date": self.today().isoformat(), "used_sec": used_sec},
-        }
+        """One REST heartbeat; fetches when ``sync_required``. ``in-sync`` when nothing to do.
+
+        With a ``UsageReporter`` the usage comes from it; a 422 ``VALIDATION_FAILED`` makes the
+        agent drop exactly the named entries and resend at once (§6), so a bad usage entry never
+        blocks policy sync. Without one, ``used_sec`` is reported for today."""
         try:
-            response = self.device_request("POST", "/device/heartbeats", json_body=body)
+            response = self._send_heartbeat(state, used_sec)
+            if response.status_code == 422 and _error_code(response) == "VALIDATION_FAILED":
+                if self.usage is None:
+                    raise AgentError(response)
+                fields = [str(d.get("field", "")) for d in response.json()["error"]["details"]]
+                usage, backfill = self.usage.payload()
+                self.usage.drop(fields, usage, backfill)
+                response = self._send_heartbeat(state, used_sec)
         except httpx.TransportError:
             return "offline"
         if response.status_code != 200:
@@ -311,6 +319,22 @@ class SimulatedAgent:
         if not response.json().get("sync_required"):
             return "in-sync"
         return self.sync_policy()
+
+    def _send_heartbeat(self, state: str, used_sec: int) -> httpx.Response:
+        if self.usage is None:
+            usage = {"local_date": self.today().isoformat(), "used_sec": used_sec}
+            backfill: list[dict[str, Any]] = []
+        else:
+            usage, backfill = self.usage.payload()
+        body: dict[str, Any] = {
+            "applied_effective_revision": self.state.applied_revision,
+            "state": state,
+            "agent_version": self.computer.agent_version,
+            "usage": usage,
+        }
+        if backfill:
+            body["usage_backfill"] = backfill
+        return self.device_request("POST", "/device/heartbeats", json_body=body)
 
     def enforced_policy(self) -> dict[str, Any] | None:
         """What the agent enforces now: the last valid policy, online or not (§5 rule 5)."""

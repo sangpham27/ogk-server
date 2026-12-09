@@ -1,8 +1,6 @@
 """Device response bodies, named like their contracts/openapi.yaml schemas (task T300).
 
-``Device.connectivity.latest_effective_revision`` is in the contract but nothing produces it
-before policies are published (User Story 3); it is added then, so the answer never carries a
-``null`` the contract does not allow.
+``Device.connectivity.latest_effective_revision`` is produced since User Story 3 (T318).
 """
 
 from __future__ import annotations
@@ -48,6 +46,7 @@ class DeviceConnectivity(ResponseBody):
     last_heartbeat_at: Timestamp | None
     reported_state: ReportedState | None
     applied_effective_revision: int | None
+    latest_effective_revision: int
     used_today_sec: int | None
     remaining_today_sec: int | None
 

@@ -11,6 +11,11 @@
 - Each change is a household audit entry by the parent; device names only as ``"[changed]"``.
 - Online is derived, never stored: a heartbeat in the last 180 s (FR-046; the WebSocket presence
   joins with User Story 3).
+- The read model (T318; R-45) is computed in the same unit of work: the effective revision and
+  the governing quotas from ``policies`` (``DevicePolicyFacts``), and the device's usage row for
+  the child's current local date. ``remaining_today_sec`` is that day's quota (Saturday and
+  Sunday: the weekend quota) in seconds minus the used seconds, floored at 0; granted extra time
+  joins with User Story 6.
 """
 
 from __future__ import annotations
@@ -35,15 +40,41 @@ ONLINE_WINDOW = dt.timedelta(seconds=180)
 DEFAULT_LIST = (DeviceStatus.ACTIVE, DeviceStatus.REVOKED)
 
 
+WEEKEND = (5, 6)  # Saturday, Sunday (the schedule is Monday-first, FR-023)
+
+
 @dataclass(frozen=True, slots=True)
 class DeviceDetails:
     view: DeviceView
     online: bool
+    latest_effective_revision: int
+    used_today_sec: int | None
+    remaining_today_sec: int | None
 
 
-def details(view: DeviceView, now: dt.datetime) -> DeviceDetails:
+def details(
+    ctx: DevicesContext, uow: UnitOfWork, view: DeviceView, now: dt.datetime
+) -> DeviceDetails:
+    """The device's view and read model, inside the caller's unit of work."""
+    device = view.device
     last = view.last_heartbeat_at
-    return DeviceDetails(view, online=last is not None and now - last < ONLINE_WINDOW)
+    facts = ctx.policy_facts.facts(uow, device_id=device.id, child_id=device.child_id)
+    zone = ctx.children.time_zone_of(uow, ParentScope(device.parent_id), device.child_id)
+    used: int | None = None
+    remaining: int | None = None
+    if zone is not None:
+        today = now.astimezone(zone.zone).date()
+        used = ctx.usage(uow).used_on(device.id, today)
+        quota = facts.weekend_quota_min if today.weekday() in WEEKEND else facts.weekday_quota_min
+        if quota is not None:
+            remaining = max(0, quota * 60 - (used or 0))
+    return DeviceDetails(
+        view,
+        online=last is not None and now - last < ONLINE_WINDOW,
+        latest_effective_revision=facts.effective_revision,
+        used_today_sec=used,
+        remaining_today_sec=remaining,
+    )
 
 
 def deactivate_after_commit(ctx: DevicesContext, uow: UnitOfWork, device_id: uuid.UUID) -> None:
@@ -58,12 +89,14 @@ class DeviceQueries:
 
     def get(self, scope: ParentScope, device_id: uuid.UUID) -> DeviceDetails:
         ctx = self._ctx
-        view = ctx.uow.run(
-            lambda uow: ctx.devices(uow).view(scope.parent_id, device_id), write=False
-        )
-        if view is None:
-            raise NotFound()
-        return details(view, ctx.clock.now())
+
+        def read(uow: UnitOfWork) -> DeviceDetails:
+            view = ctx.devices(uow).view(scope.parent_id, device_id)
+            if view is None:
+                raise NotFound()
+            return details(ctx, uow, view, ctx.clock.now())
+
+        return ctx.uow.run(read, write=False)
 
     def list_for_child(
         self, scope: ParentScope, child_id: uuid.UUID, status: DeviceStatus | None
@@ -71,16 +104,17 @@ class DeviceQueries:
         ctx = self._ctx
         statuses = DEFAULT_LIST if status is None else (status,)
 
-        def read(uow: UnitOfWork) -> list[DeviceView] | None:
+        def read(uow: UnitOfWork) -> list[DeviceDetails] | None:
             if not ctx.children.belongs_to(uow, scope, child_id):
                 return None
-            return ctx.devices(uow).views_of_child(scope.parent_id, child_id, statuses)
+            now = ctx.clock.now()
+            views = ctx.devices(uow).views_of_child(scope.parent_id, child_id, statuses)
+            return [details(ctx, uow, v, now) for v in views]
 
-        views = ctx.uow.run(read, write=False)
-        if views is None:
+        found = ctx.uow.run(read, write=False)
+        if found is None:
             raise NotFound()
-        now = ctx.clock.now()
-        return [details(v, now) for v in views]
+        return found
 
 
 Change = tuple[Device, str, Mapping[str, Any], Mapping[str, Any]]
@@ -102,7 +136,7 @@ def change_device(
     after commit.
     """
 
-    def write(uow: UnitOfWork) -> DeviceView:
+    def write(uow: UnitOfWork) -> DeviceDetails:
         now = ctx.clock.now()
         devices = ctx.devices(uow)
         device = devices.find(scope.parent_id, device_id)
@@ -125,9 +159,9 @@ def change_device(
         )
         view = devices.view(scope.parent_id, device_id)
         assert view is not None
-        return view
+        return details(ctx, uow, view, now)
 
-    return details(ctx.uow.run(write), ctx.clock.now())
+    return ctx.uow.run(write)
 
 
 class RenameDevice:
