@@ -228,8 +228,8 @@ side (documentation only, no schema change).
 - Q: How is the same domain both allowed and blocked reported? → A: As `DUPLICATE` (Contract Pack
   v1.3.3: a second rule for the same domain, whatever its action); no new code (US4.9).
 - Q: Which issue codes name invalid rule values? → A: `INVALID_EXE_NAME`, `INVALID_SHA256` and
-  `INVALID_DOMAIN`, named in the contract (v1.3.9). The US3 release returns `INVALID_HOSTNAME` for
-  the domain check; US4 renames it.
+  `INVALID_HOSTNAME`, named in the contract (v1.3.9). These are the codes deployed since User
+  Story 3; none is renamed.
 - Q: Document size? → A: The contract states the signed document is at most 1 MiB; the compile
   time stays a success criterion only (SC-021).
 - Q: Do a category's domains cover subdomains? → A: Yes, each domain in a category's list covers
@@ -704,7 +704,7 @@ rewrites them, and the Dashboard normalises before sending)**
    trailing dot, an internationalised name in punycode, at most 253 characters
    with each label at most 63; an upper-case or Unicode name, a trailing dot, a
    URL with a scheme, path or port, an IP literal, or an empty label gets 422
-   with issue INVALID_DOMAIN.
+   with issue INVALID_HOSTNAME.
 9. **Given** two rules for the same executable name, hash or domain, **Then**
    422 with issue DUPLICATE (FR-026); the same domain both allowed and blocked
    is a duplicate too (Contract Pack v1.3.3).
@@ -1274,7 +1274,7 @@ each heading for traceability.
   them (US4.8, US4.9): lower-case, no trailing dot, an internationalised name in its ASCII
   (punycode) form, at most 253 characters with every label at most 63. An upper-case or Unicode
   name, a trailing dot, a value with a scheme, path or port, an IP literal, or an empty label MUST
-  be refused with 422 `VALIDATION_FAILED`, issue `INVALID_DOMAIN`, and nothing stored. A second
+  be refused with 422 `VALIDATION_FAILED`, issue `INVALID_HOSTNAME`, and nothing stored. A second
   rule for the same domain, whatever its action, is a duplicate (issue `DUPLICATE`, Contract Pack
   v1.3.3). Clients (the Dashboard) normalise before sending.
 - **FR-103**: The classification dataset shipped with a release (FR-035) MUST hold at least 200

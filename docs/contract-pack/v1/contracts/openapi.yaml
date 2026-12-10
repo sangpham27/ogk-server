@@ -1394,8 +1394,8 @@ components:
         server never rewrites them: an executable name lower-case, a bare file name ending in .exe
         (issue INVALID_EXE_NAME); a SHA-256 as 64 lower-case hex characters (issue INVALID_SHA256);
         a domain lower-case, without a trailing dot, an internationalised name in punycode, at most
-        253 characters and 63 per label, no scheme, path, port or IP literal (issue INVALID_DOMAIN;
-        servers before User Story 4 return INVALID_HOSTNAME). Each is 422 VALIDATION_FAILED
+        253 characters and 63 per label, no scheme, path, port or IP literal (issue
+        INVALID_HOSTNAME). Each is 422 VALIDATION_FAILED
         (Contract Pack v1.3.9, documentation only).
       required: [weekday_quota_min, weekend_quota_min, schedule_slots, safesearch_enabled, categories, applications, domains]
       properties:

@@ -105,7 +105,8 @@
   - Markers resolved: 20 per category; precedence is the contract's array (no specificity or
     hash-over-name tie-break); ALLOW and BLOCK application rules side by side.
   - Server validates and never normalises (US4.6 – US4.8, FR-101, FR-102); allow + block on one
-    domain is `DUPLICATE`; issue codes `INVALID_EXE_NAME`, `INVALID_SHA256`, `INVALID_DOMAIN`.
+    domain is `DUPLICATE`; issue codes `INVALID_EXE_NAME`, `INVALID_SHA256`, `INVALID_HOSTNAME`
+    (kept as deployed since User Story 3; not renamed).
   - `GAMING` in US4.15; one category per domain (edge case dropped); exemptions use `label` and
     `purpose`; dataset editing delivered by User Story 12; FR-107 origin internal only.
   - Contract Pack v1.3.9 (documentation only): issue codes, 1 MiB document, category subdomains,

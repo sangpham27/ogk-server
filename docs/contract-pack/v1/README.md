@@ -41,7 +41,7 @@ this.
 - **v1.3.9 (2026-12-10)**: **Agent and Dashboard**: documentation only; no new message, field,
   route or schema change. `openapi.yaml`, `PolicyContent`: clients send normalised values and the
   server never rewrites them; the issue codes are `INVALID_EXE_NAME`, `INVALID_SHA256` and
-  `INVALID_DOMAIN` (servers before User Story 4 return `INVALID_HOSTNAME`); a domain both allowed
+  `INVALID_HOSTNAME` (the codes deployed since User Story 3); a domain both allowed
   and blocked is `DUPLICATE`. `agent-sync-protocol.md` §5: the decoded document is at most 1 MiB;
   each category domain covers its subdomains; the `precedence` order with examples (no
   specificity or hash-over-name tie-break); ALLOW and BLOCK application rules side by side.
