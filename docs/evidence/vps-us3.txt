@@ -49,6 +49,7 @@ smoke US3 on the new host: run f3d6ff76, started 2026-12-10T03:44:51Z, all check
   (output below)
 
 == Smoke runs as printed (in order; host shown as <host>)
+Authoritative runs: a4299c42 (previous host), f3d6ff76 (new host, api.openguardkids.com).
 us3 smoke  run a4299c42  started 2026-12-10T03:23:57Z  base https://<host>
   [PASS] the administrator signs in  (200)
   [PASS] GET /auth/session is 200  (200)
@@ -82,6 +83,7 @@ us3 smoke  run a4299c42  started 2026-12-10T03:23:57Z  base https://<host>
   agent state folder deleted: True
 us3 smoke: all checks passed
 
+(run 85ccd725: host not recorded (ran during the public-host change, 2026-12-10 ~03:28Z))
 us3 smoke  run 85ccd725  started 2026-12-10T03:28:57Z  base https://<host>
   [PASS] the administrator signs in  (200)
   [PASS] GET /auth/session is 200  (200)
