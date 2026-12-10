@@ -436,6 +436,14 @@ Invariant: `effective_revision` only increases. All updates use
 
 IX `(category_code)`. A seed migration loads ≥ 200 entries (FR-035).
 
+- **US4 (R-49, R-50)**: migration 0006 loads dataset v1 from a frozen copy of
+  `data/classification/v1/domains.json`: ≥ 200 entries, ≥ 20 per classified category, one
+  category per domain (the PK), every domain a valid policy hostname (`INVALID_HOSTNAME` rules),
+  no exempted resource or parent domain of one. Source and licence are in `PROVENANCE.md` next
+  to the file. A domain covers its subdomains when compiled (R-52).
+- `updated_by_user_id` is NULL for rows loaded by a migration; User Story 12's admin edits
+  (FR-084) set it.
+
 #### `exempted_resources`
 
 | Column | Type | NN | Notes |
@@ -458,6 +466,13 @@ IX `(category_code)`. A seed migration loads ≥ 200 entries (FR-035).
 Changing classifications or exemptions increments this counter **and**, in the same transaction,
 runs `UPDATE device_policy_state SET effective_revision = effective_revision + 1, compiled_revision
 = NULL` for active devices (one statement).
+
+- **US4 (R-50, R-51)**: `classification` equals the dataset version in force: 0 from 0005
+  (empty dataset), 1 after 0006. A device without a `device_policy_state` row is not raised; it
+  has never held a document. The same transaction writes one `DATASET_CHANGED` record per
+  household with a raised device (`policy_audit_records`). The statements are owned by the
+  `policies` use case `PropagateDatasetChange`, reached through the `classification` port
+  `DatasetChangeListener`; migrations use a pinned frozen copy.
 
 ### 3.6 Activity
 
@@ -646,7 +661,16 @@ IX `(child_id, occurred_at)`. Retention: for the lifetime of the parent account 
   - `POLICY_CREATED`: at child creation (parent, IP) and by the 0005 backfill (`SYSTEM`,
     origin);
   - `POLICY_PUBLISHED`: child policy, or an override republish with `device_id`;
-  - `OVERRIDE_CREATED` and `OVERRIDE_REMOVED`.
+  - `OVERRIDE_CREATED` and `OVERRIDE_REMOVED`;
+  - `DATASET_CHANGED` (US4, R-51): one per household with a raised device. From migration 0006:
+    `SYSTEM`, no address, origin `migration:0006_seed_classification`, `origin_run_at` = the
+    upgrade start. From User Story 12's admin edits: the admin and the request address (P-1).
+    `child_id` and `policy_id` name the household's first affected child (earliest
+    `created_at`, then id) and its child policy; `new_value` holds the change summary
+    (`dataset`, `from_version`, `to_version`, `added`, `removed`, `changed`) and `revisions`
+    (device id → new effective revision), never the entries. The child view lists its
+    household's `DATASET_CHANGED` records and shows only its own devices from `revisions`.
+    The origin is stored and verified (`ogk audit verify`), not returned by the API.
 
   A child time-zone change is a household record, not a policy record.
 - **Values**: full canonical-JSON snapshots of the policy content. An override removal stores
@@ -829,7 +853,7 @@ are unchanged.
 | `0003_devices` | enrollment_codes, devices (status includes `DELETION_PENDING`), device_credentials, device_status, device_daily_usage. Adds the `security_events.device_id` FK with a batch alter. SQLite rebuilds the table, which drops its triggers, so the migration **re-creates** the `security_events` immutability and retention-window triggers in the same revision. Also (US2 decisions 2026-12-05): `enrollment_codes.consent_at` and `created_at`; rebuilds `household_audit_records` for FR-022a (new `actor_type`, existing rows `PARENT`; `actor_device_id`; nullable `actor_user_id` and `source_ip_enc` with their CHECKs, including `actor_type = 'SYSTEM' OR source_ip_enc IS NOT NULL`; extended action and target CHECKs) and **re-creates** its immutability and purge triggers; the hash chain of existing rows stays verifiable | US2 |
 | `0004_audit_actor_required` | drops the `actor_type` DEFAULT `'PARENT'` and the `hash_version` DEFAULT 1 on `household_audit_records` (rebuild keeping rows, order, the hash chain, constraints and both triggers): every writer states its actor and hash version (T296) | US2 |
 | `0005_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed from the Contract Pack baseline), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers. Audit (R-39, R-40): rebuilds `policy_audit_records` (aborts unless empty; adds `origin`, `origin_run_at`, `hash_version` and the actor and address CHECKs) and `household_audit_records` (adds `origin`, `origin_run_at`, `hash_version` 3 and the version-3 CHECKs), re-creating every trigger on both. Last step: the idempotent **default-policy backfill** for every live child without a child policy, with one `SYSTEM` `POLICY_CREATED` record per child (origin `migration:0005_policies`), chained per household with a frozen copy of the default profile and the hash formula (R-41). Rehearsed on a copy of the VPS backup before deployment (R-47) | US3 |
-| `0006_seed_classification` | ≥ 200 neutral classification rows (data migration) | US4 |
+| `0006_seed_classification` | Data migration, no schema change (R-50): dataset v1 from a frozen copy of `data/classification/v1/domains.json` (≥ 200 rows, ≥ 20 per classified category), `system_revisions.classification` 0 → 1, and in the same transaction the propagation of R-51: every ACTIVE device with a state row raised by one, one `SYSTEM` `DATASET_CHANGED` record per affected household (origin `migration:0006_seed_classification`), chained with the frozen R-40 hash formula. Idempotent (guarded by the revision). Rehearsed on a copy of the VPS backup (R-56) | US4 |
 | `0007_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
 | `0008_commands_requests` | remote_commands, child_requests (mutual FK via `child_request_id`) | US6 |
 

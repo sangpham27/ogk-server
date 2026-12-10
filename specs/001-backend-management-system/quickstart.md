@@ -114,6 +114,10 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q6 | US3 Conflict & invalid | Two publishes with same `expected_version`; schedule of 335 chars; a publish through a path with no resolvable client IP | Second → **409** `VERSION_CONFLICT` with `details[0].context.current_version`; invalid → 422 with `field` and `issue`, previous version still served; no client IP → **503** `CLIENT_ADDRESS_UNAVAILABLE`, nothing stored |
 | Q7 | US3 Anti-rollback & revoke race | Create device override (v1..v3) → remove override; publish and revoke the same device concurrently (both orders) | `effective_revision` strictly increases on each change; agent rejects any lower revision; after the revoke commits no `policy.updated` reaches the device, the socket closes `4403` (SC-018, SC-019) |
 | Q8 | US4 Rules & exemptions | Publish block rule equal to an exempted domain; block parent domain covering an exempted subdomain | 422 `EXEMPTION_CONFLICT`; 201 with warning `EXEMPTION_PRESERVED`; compiled doc lists exemption first |
+| Q8a | US4 Validation (regression of US3) | Publish rules with `Game.exe`, a 63-character hash, `Example.com`, `example.com.`, `https://example.com/x`, `1.2.3.44`, and the same domain allowed and blocked | 422 `VALIDATION_FAILED` with `INVALID_EXE_NAME`, `INVALID_SHA256`, `INVALID_HOSTNAME` (×4) and `DUPLICATE`; nothing stored; the server never rewrites a value (R-55) |
+| Q8b | US4 Dataset & expansion | Upgrade a database at 0005 (children, ACTIVE / REVOKED / REMOVED devices) to head, twice; fetch the policy of an ACTIVE device; block `GAMING` and fetch again | ≥ 200 classified domains, ≥ 20 per category, `classification_revision` 1; ACTIVE devices with a state row raised by exactly one, others unchanged; one `SYSTEM` `DATASET_CHANGED` record per affected household; second upgrade changes nothing; every category lists its domains, sorted; `ogk audit verify` 0 breaks (SC-020, SC-022) |
+| Q8c | US4 Delivery after restart | Sim agents (one WebSocket, one heartbeat-only, virtual clock) hold a document; stop the app, upgrade to 0006, start it | WebSocket agent: `hello.latest_effective_revision` is higher, its reconnect heartbeat gets `sync_required` and it fetches; heartbeat agent: `sync_required` on its first heartbeat; both hold the new revision within 60 s of the restart plus the fetch (R-51) |
+| Q8d | US4 Precedence & size | Sim agent evaluates `vn.example-game.com` with `GAMING` blocked and an allow rule; `ads.example.com` with `example.com` allowed (subdomains) and `ads.example.com` blocked; build the maximum document | Both allowed; exempted resources allowed under every rule, lock and quota (SC-023); maximum document ≤ 1 MiB, compiled ≤ 1 s p95, 0 recompiles for one revision (SC-021) |
 | Q9 | US5 Events | Sim agent uploads batch (valid + `window_title` extra field + full URL subject) twice | 1st: ACCEPTED / REJECTED `PROHIBITED_FIELD` / REJECTED `INVALID_SUBJECT`; 2nd: DUPLICATE; DB + logs contain no rejected content |
 | Q10 | US6 Commands | Connected sim agent; parent issues LOCK | **Acceptance target**: EXECUTED within 5 s in each of 20 trials (record the measured values); status never EXECUTED before agent result; duplicate delivery executes once |
 | Q11 | US6 Offline & restart | Agent offline → LOCK issued → restart server → agent reconnects after 11 min | Command EXPIRED, never executed; GRANT issued at 23:00 local expires at 00:00 local |
@@ -210,3 +214,30 @@ Design: research R-47. Run these before and after the US3 release update (`docs/
    - wipe.
 
    Evidence: `docs/evidence/vps-us3.txt` (no host, no local paths).
+
+## 10. User Story 4 on the VPS: migration 0006 rehearsal and smoke test
+
+Design: research R-56. Each step needs explicit approval, as for US3.
+
+1. **Rehearsal on a copy**: as section 9 step 1, with the database URL overridden through a
+   second `EnvironmentFile` (the T330 method, `docs/deployment/vps.md`). **Acceptance**:
+   - `ogk audit verify` before and after: 0 breaks on both chains;
+   - `domain_classifications` = the v1 count, `system_revisions.classification` = 1;
+   - raised devices = ACTIVE devices with a state row; `DATASET_CHANGED` records = households
+     with a raised device; REVOKED and REMOVED devices unchanged;
+   - a second upgrade is a no-op; duration and database size before and after recorded.
+
+   Evidence: counts only in `docs/evidence/vps-us4.txt`, section "Migration 0006 rehearsal".
+2. **Before the update**: `scripts/vps_smoke_us4.py --phase before --base https://<host>
+   --admin-email <admin>` creates an `@example.test` child and a simulated device, fetches its
+   policy and saves the revision in a local state file.
+3. **Update**: as for US3 (backup, install, migrate, switch, restart). Record `MemoryCurrent` of
+   `ogk.service` before. `alembic downgrade` is never run.
+4. **After the update**: `scripts/vps_smoke_us4.py --phase after …`:
+   - the saved device sees a revision one higher (`hello` or `sync_required`), fetches and
+     verifies; `classification_revision` = 1; `AGE_INAPPROPRIATE` lists ≥ 20 domains;
+   - a publish blocking `GAMING` gives a document with a non-empty `GAMING` list;
+   - the child view lists the exemptions with label and purpose;
+   - wipe; record `MemoryCurrent` again.
+
+   Evidence: `docs/evidence/vps-us4.txt` (no host, no local paths).
