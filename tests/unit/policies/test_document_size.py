@@ -65,8 +65,9 @@ def reason(i: int) -> str:
     return f"{i:05d} " + "r" * (REASON_MAX - 6)
 
 
-def maximum_inputs() -> EffectivePolicyInputs:
-    raw: dict[str, Any] = {
+def maximum_content() -> dict[str, Any]:
+    """The largest content the validator accepts: every category blocked, every rule list full."""
+    return {
         "weekday_quota_min": 1440,
         "weekend_quota_min": 1440,
         "schedule_slots": "1" * 336,
@@ -91,6 +92,10 @@ def maximum_inputs() -> EffectivePolicyInputs:
             for i in range(MAX_DOMAIN_RULES)
         ],
     }
+
+
+def maximum_inputs() -> EffectivePolicyInputs:
+    raw = maximum_content()
     exemptions = baseline()
     content = PolicyValidator().validate(raw, exemptions).content
     return EffectivePolicyInputs(

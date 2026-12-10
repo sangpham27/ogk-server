@@ -103,7 +103,8 @@ def test_policy_updated_is_fetched_verified_and_applied(
 ) -> None:
     with agent.socket() as sock:
         assert sock.hello["latest_effective_revision"] == 1
-        assert sock.heartbeat() == "applied"  # sync_required for revision 1
+        # v1.4.0: on connecting the agent sends a heartbeat at once; sync_required for revision 1
+        assert sock.connected_heartbeat == "applied"
         assert sock.heartbeat() == "in-sync"
         assert publish(bclient, home, 1, content(weekday_quota_min=75)).status_code == 201
         assert sock.pump() == "policy-applied"
@@ -132,7 +133,7 @@ def test_4403_stops_the_agent_and_wipes_its_state(
     bclient: TestClient, home: Household, agent: SimulatedAgent, tmp_path: Path
 ) -> None:
     with agent.socket() as sock:
-        assert sock.heartbeat() == "applied"
+        assert sock.connected_heartbeat == "applied"  # v1.4.0: a heartbeat at once on connect
         assert revoke(bclient, home, str(agent.state.device_id)).status_code == 200
         with pytest.raises(AgentRevoked):
             sock.pump()
