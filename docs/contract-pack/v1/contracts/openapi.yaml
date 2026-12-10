@@ -603,7 +603,10 @@ paths:
       tags: [policies]
       summary: Remove device override (device reverts to child policy; effective_revision increments; audited)
       operationId: removeDeviceOverride
-      description: A REMOVED device, like another household's, is 404 NOT_FOUND (Contract Pack v1.3.5, clarification).
+      description: |
+        A REMOVED device, like another household's, is 404 NOT_FOUND (Contract Pack v1.3.5, clarification).
+        A REVOKED device's override is still removed (204) but changes no effective revision and reaches no
+        device; Dashboard: hide override editing for REVOKED devices (Contract Pack v1.3.8, front-end note).
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
       parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
@@ -621,6 +624,8 @@ paths:
         Validation as for the child policy (FR-024..038): invalid content is 422 VALIDATION_FAILED, and a rule that
         blocks an exempted resource exactly is 422 EXEMPTION_CONFLICT. A REMOVED device, like another household's,
         is 404 NOT_FOUND (Contract Pack v1.3.5, clarification).
+        A REVOKED device's override is still accepted (201) but changes no effective revision and reaches no
+        device; Dashboard: hide override editing for REVOKED devices (Contract Pack v1.3.8, front-end note).
       security: [ { sessionCookie: [], csrfToken: [] } ]
       parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
       requestBody:

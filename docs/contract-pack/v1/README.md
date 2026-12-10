@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.7
+# OpenGuard Kids Contract Pack v1.3.8
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,11 @@ this.
 
 ## Revision notes
 
+- **v1.3.8 (2026-12-10)**: **Dashboard**: `openapi.yaml`, `publishDevicePolicy` and
+  `removeDeviceOverride`: a REVOKED device's override is still accepted (201) or removed (204),
+  but it changes no effective revision and reaches no device (only ACTIVE devices are raised).
+  Hide override editing for REVOKED devices; a REMOVED device stays 404. Documentation only; no
+  new message, field or route.
 - **v1.3.7 (2026-12-09)**: **Agent**: `websocket-protocol.md` §2 and §7: a frame over 64 KiB
   may be closed with `1009` by the server's transport (its frame cap is 64 KiB) before the
   application can answer `4400`; the agent treats `1009` exactly like `4400`. Documentation
