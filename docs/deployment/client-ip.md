@@ -80,3 +80,16 @@ refuse to start when it is `*`.
    possible once the admin security-event listing exists (task T231).
 
 With no proxy, leave `OGK_TRUSTED_PROXIES` empty.
+
+## Policy writes and the device WebSocket
+
+- **Policy writes are refused without a client address.** Publishing a child policy, setting or
+  removing a device override answers `503 CLIENT_ADDRESS_UNAVAILABLE` when the client address
+  cannot be resolved (for example a trusted proxy that sent no `X-Forwarded-For`). Nothing is
+  written, so every policy audit record of a parent carries its source address (FR-075).
+- **The WebSocket location keeps the address overwrite.** On the VPS, nginx serves
+  `/api/v1/device/ws` from its own `location`, which includes the same shared header file as
+  every other location (`deploy/vps/ogk-proxy-headers.conf`): `X-Forwarded-For` is overwritten
+  with `$remote_addr`, and `Forwarded` and `X-Real-IP` are cleared. A location that sets any
+  `proxy_set_header` without that include would stop inheriting it, so
+  `tests/integration/platform/test_nginx_config.py` checks every location.

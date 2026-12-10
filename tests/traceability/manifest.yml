@@ -13,7 +13,7 @@ stories:
     status: done
     requirements: [FR-014, FR-016, FR-016a, FR-017, FR-018, FR-019, FR-020, FR-021, FR-021a, FR-022, FR-022a]
   US3:
-    status: in_progress
+    status: done
     requirements: [FR-015, FR-023, FR-024, FR-025, FR-026, FR-027, FR-038, FR-039, FR-040, FR-041, FR-042, FR-043, FR-044, FR-089, FR-090, FR-091, FR-092, FR-093, FR-094, FR-095, FR-096, FR-097, FR-098, FR-099, FR-100, SC-015, SC-016, SC-017, SC-018, SC-019]
   US4:
     status: pending

@@ -67,11 +67,39 @@ Research R-10; FR-022.
 - Refreshes are limited to 30 per 10 minutes per device, and enrollment attempts to 10 per
   10 minutes per client address.
 
+## Policy signing and the device WebSocket
+
+Research R-06, R-39, R-46; FR-092 – FR-097.
+
+- **Signed policies.** Every policy document a device receives is signed with Ed25519
+  (`OGK_POLICY_SIGNING_KEY`, key id `OGK_POLICY_SIGNING_KEY_ID`). The agent verifies the signature
+  over the exact bytes with the public key it pinned at enrollment (or shipped in the installer)
+  before applying anything, and refuses an unknown key id, a document for another device or child,
+  and any revision lower than or equal to the one it holds (anti-rollback). Offline it keeps
+  enforcing its last valid signed policy.
+- **Signing-key rotation.** Install the new key under a **new** key id and restart. Every ACTIVE
+  device's effective revision rises by one at its next heartbeat or fetch, so the agent fetches the
+  document signed with the new key; the agent must already trust the new public key (installer or
+  an earlier pinned set). Never reuse a key id for another key. The private key is never logged,
+  returned or written to the database.
+- **WebSocket authentication.** `/api/v1/device/ws` accepts the device access token only in the
+  `Authorization: Bearer` header; a token in the query string is refused, as are expired, invalid
+  and revoked tokens (HTTP 401 with the code, before the upgrade). An open socket whose access
+  token expires without `auth.refresh` is closed with `4401`; a second connection for the same
+  device closes the older one with `4409`.
+- **Revocation closes the socket.** Revoking or removing a device closes its socket at once with
+  `4403` and refuses reconnection; no `policy.updated` reaches a revoked device, whatever order
+  concurrent transactions commit in. Messages are posted only after the commit.
+- **Limits.** Frames are capped at 64 KiB, 8 outgoing messages may wait per socket (a 9th closes
+  it with `1011`), and more than 40 incoming messages in 10 seconds close it with `4429`.
+- **Policy writes need a client address.** A policy change without a resolvable client address
+  is refused with 503, so every parent change is audited with its source address.
+
 ## Key management
 
 Keys are supplied through environment variables or Docker secrets, never committed:
 `OGK_DATA_KEYS` and `OGK_ACTIVE_DATA_KEY_ID` (AES-256-GCM), `OGK_INDEX_KEY` (HMAC), and
-`OGK_POLICY_SIGNING_KEY` (Ed25519).
+`OGK_POLICY_SIGNING_KEY` (Ed25519, with `OGK_POLICY_SIGNING_KEY_ID`).
 
 - **Data keys**: rotate them with `ogk keys reencrypt`. A retired data key stays decrypt-only while
   any append-only audit row still references it (`ogk keys status`).

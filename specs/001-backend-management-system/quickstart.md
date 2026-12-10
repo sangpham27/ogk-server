@@ -76,6 +76,7 @@ uv run mypy src
 uv run lint-imports                    # Clean Architecture + module-boundary contracts
 uv run pytest -m "not perf and not e2e_agent"     # `red` tests run as strict expected failures (R-34)
 uv run python scripts/check_traceability.py --mode milestone   # progressive; --mode release at release
+uv run pytest -m perf tests/perf       # SC-015 propagation, 300-socket memory; JSON reports in build/perf
 uv run python scripts/check_performance.py                     # nightly; --mode release at release
 uv run alembic upgrade head && uv run alembic downgrade base && uv run alembic upgrade head
 uvx pip-audit                          # dependency vulnerabilities
@@ -191,7 +192,9 @@ Design: research R-47. Run these before and after the US3 release update (`docs/
    5. **Evidence**: before and after counts, backfill count, no-op result and duration go to
       `docs/evidence/vps-us3.txt`, section "Migration 0005 rehearsal" (counts only).
 2. **nginx**: the WebSocket location uses the shared header include (the `X-Forwarded-For`
-   overwrite is kept). `nginx -t` passes.
+   overwrite is kept). `nginx -t` passes, and `nginx -T` shows the include in the server block
+   and the WebSocket location. Ports: 443 only for the WebSocket; 8443 stays closed in ufw and in
+   the DigitalOcean Cloud Firewall `ogk-vps-fw` (`docs/deployment/vps.md`).
 3. **Update**: as for US2. Take a backup first, then install, migrate, switch and restart.
    Rollback = restore the pre-update backup. `alembic downgrade` is never run.
 4. **Smoke test**: `scripts/vps_smoke_us3.py --base https://<host> --admin-email <admin>`, with
@@ -202,6 +205,7 @@ Design: research R-47. Run these before and after the US3 release update (`docs/
    - `304` on `If-None-Match`;
    - heartbeat usage shows up in the device view;
    - override set and removed, with the revision rising;
+   - the child view shows the policy and its history, every source address empty;
    - revoke, then close `4403` and `403`;
    - wipe.
 

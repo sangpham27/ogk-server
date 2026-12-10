@@ -641,8 +641,10 @@ end-to-end integration point for the agent team (R-37).
 
 ### Group (j): documentation, traceability and story done
 
-- [ ] T325 [P] [US3] Update PRIVACY.md (policy audit records and their child visibility, per-device usage days, the backfill `SYSTEM` record), SECURITY.md (policy signing key and rotation, WebSocket header authentication and 4403), and docs/deployment/client-ip.md (policy writes are 503 without a client IP; the WebSocket location keeps the address overwrite). Target: PRIVACY.md, SECURITY.md, docs/deployment/client-ip.md. Deps: T314, T122. ~1.5h
-- [ ] T326 [US3] Turn T098 green (remove its red markers), refresh the Requirement Traceability Matrix rows for FR-089 – FR-100 and SC-015 – SC-019 with the final test files, mark US3 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q05_q07_policies.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us3-j-gates.txt. Deps: T098 – T127, T303 – T325, T332, T333. ~1.5h
+- [X] T325 [P] [US3] Update PRIVACY.md (policy audit records and their child visibility, per-device usage days, the backfill `SYSTEM` record), SECURITY.md (policy signing key and rotation, WebSocket header authentication and 4403), and docs/deployment/client-ip.md (policy writes are 503 without a client IP; the WebSocket location keeps the address overwrite). Target: PRIVACY.md, SECURITY.md, docs/deployment/client-ip.md. Deps: T314, T122. ~1.5h
+  Done 2026-12-10: PRIVACY.md (rows for the policy tables, `policy_audit_records` with child visibility and the address never shown to the child, per-device usage days, the backfill `SYSTEM` record, the household origin fields and hash version 3), SECURITY.md ("Policy signing and the device WebSocket": signing, key rotation under a new key id, header-only WebSocket authentication, 4401/4409/4403, limits, 503 without an address), docs/deployment/client-ip.md (policy writes 503 without a client address; the WebSocket location keeps the overwrite through the shared include). Also README.md (`ogk audit verify` prints two lines; the perf suite) and quickstart §4 and §9.
+- [X] T326 [US3] Turn T098 green (remove its red markers), refresh the Requirement Traceability Matrix rows for FR-089 – FR-100 and SC-015 – SC-019 with the final test files, mark US3 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q05_q07_policies.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us3-j-gates.txt. Deps: T098 – T127, T303 – T325, T332, T333. ~1.5h
+  Done 2026-12-10: T098 has no red marker left (the red-marker gate passes; none in the suite). Matrix rows FR-089 – FR-100 and SC-015 – SC-019 list the final test files. US3 `done` in tests/traceability/manifest.yml: milestone traceability OK (every US3 requirement has a passing, non-red tagged test) on the full gates and seeds 1, 2, 3. Evidence: docs/evidence/us3-j-gates.txt.
   Note 2026-12-09 (group (e) follow-ups): the Q6 journey is green (valid wildcard `school.example` over a synthetic exemption; its audit count reads `policy_audit_records`), so its red marker was removed; 7 journeys stay red.
   Note 2026-12-09 (group (f)): Q5a is green (T314). The Q7 override journey calls `apply` twice at the same revision (the second verify returns `None` for an equal revision), besides reading the parent policy-history route (T174); fix the journey before T326. 6 journeys stay red.
   Note 2026-12-09 (group (f) follow-ups): M-S and Q7 read the audit table instead of the parent route; Q7 asserts that the same revision fetched again is ignored (US3.9). The Q7 override journey is green and its marker removed; M-S stays red until the heartbeat (group (g)). 5 journeys stay red.
@@ -656,9 +658,12 @@ simulated agent over WebSocket and over heartbeats.
 
 ### Group (k): deployment of the US3 release (each VPS step needs explicit approval)
 
-- [ ] T327 [P] [US3] (RED) Write the nginx configuration test: every `location` in deploy/vps/nginx-ogk.conf that sets any `proxy_set_header` includes the shared header file; the shared file overwrites `X-Forwarded-For` with `$remote_addr` and clears `Forwarded` and `X-Real-IP`; the WebSocket location exists with `proxy_http_version 1.1`, `Upgrade` and `Connection` headers, 120 s read and send timeouts, and a `limit_req` zone. Target: tests/integration/platform/test_nginx_config.py. Deps: —. ~1.5h
-- [ ] T328 [US3] (GREEN) Add the WebSocket location `= /api/v1/device/ws` and the upgrade rate-limit zone, and move the proxy header set into one shared include used by every location that sets headers, to pass T327 (R-47). On the VPS (approved step): back up the config, `nginx -t`, `nginx -T` check that every location keeps the address overwrite, reload. Target: deploy/vps/nginx-ogk.conf, deploy/vps/ogk-proxy-headers.conf, docs/deployment/vps.md. Deps: T327. ~1.5h
-- [ ] T329 [US3] (lock-in, passes at once against the finished release) Write `scripts/vps_smoke_us3.py` like the US2 script (host and admin email as arguments, password through `getpass`, `@example.test` data only, exactly one HTTP connection plus one WebSocket): child created with v1; enroll; WebSocket with the header token; publish, `policy.updated`, fetch, verify with the enrollment key; 304 on `If-None-Match`; heartbeat usage in the device view; override set and removed with the revision rising; revoke, close `4403` and 403; wipe. Test it offline against the in-process app, like tests/sim_agent/test_vps_smoke_us2.py (R-47). Target: scripts/vps_smoke_us3.py, tests/sim_agent/test_vps_smoke_us3.py. Deps: T326. ~3h
+- [X] T327 [P] [US3] (RED) Write the nginx configuration test: every `location` in deploy/vps/nginx-ogk.conf that sets any `proxy_set_header` includes the shared header file; the shared file overwrites `X-Forwarded-For` with `$remote_addr` and clears `Forwarded` and `X-Real-IP`; the WebSocket location exists with `proxy_http_version 1.1`, `Upgrade` and `Connection` headers, 120 s read and send timeouts, and a `limit_req` zone. Target: tests/integration/platform/test_nginx_config.py. Deps: —. ~1.5h
+  Done 2026-12-10: tests/integration/platform/test_nginx_config.py (a small nginx parser), 5 tests; RED 5 failed (docs/evidence/us3-k-red.txt).
+- [X] T328 [US3] (GREEN) Add the WebSocket location `= /api/v1/device/ws` and the upgrade rate-limit zone, and move the proxy header set into one shared include used by every location that sets headers, to pass T327 (R-47). On the VPS (approved step): back up the config, `nginx -t`, `nginx -T` check that every location keeps the address overwrite, reload. Target: deploy/vps/nginx-ogk.conf, deploy/vps/ogk-proxy-headers.conf, docs/deployment/vps.md. Deps: T327. ~1.5h
+  Done 2026-12-10 (code and documentation; the VPS step is T331's update): deploy/vps/ogk-proxy-headers.conf (Host, the `X-Forwarded-For` overwrite, `X-Forwarded-Proto`, six address headers cleared), included by the HTTPS server block and by `location = /api/v1/device/ws` (`proxy_http_version 1.1`, `Upgrade $http_upgrade`, `Connection $connection_upgrade` from a map, 120 s read and send timeouts, `proxy_buffering off`, `limit_req zone=ogk_ws_rate` 30/min burst 60). `nginx -t` passed on nginx 1.30.9 in a throwaway container with synthetic names. vps.md: layout, the shared file, the ufw + DigitalOcean Cloud Firewall `ogk-vps-fw` table (22/80/443 in from all IPv4/IPv6, all out; 8443 never opened in either layer; the WebSocket uses 443), the WebSocket limit row, the update procedure (two-line `ogk audit verify`, the 0005 rehearsal before the first US3 deploy, the nginx install with backup, `nginx -t` and the `nginx -T` include count), the US3 smoke test.
+- [X] T329 [US3] (lock-in, passes at once against the finished release) Write `scripts/vps_smoke_us3.py` like the US2 script (host and admin email as arguments, password through `getpass`, `@example.test` data only, exactly one HTTP connection plus one WebSocket): child created with v1; enroll; WebSocket with the header token; publish, `policy.updated`, fetch, verify with the enrollment key; 304 on `If-None-Match`; heartbeat usage in the device view; override set and removed with the revision rising; revoke, close `4403` and 403; wipe. Test it offline against the in-process app, like tests/sim_agent/test_vps_smoke_us2.py (R-47). Target: scripts/vps_smoke_us3.py, tests/sim_agent/test_vps_smoke_us3.py. Deps: T326. ~3h
+  Done 2026-12-10 (lock-in, passed at once): scripts/vps_smoke_us3.py (one HTTP connection plus one WebSocket; a `websockets` sync adapter for `wss://` with the Bearer header; also checks the child-view policy and history with every address empty) and tests/sim_agent/test_vps_smoke_us3.py, 8 tests (the flow in-process, the adapter's URL, header and close codes, the arguments).
 - [ ] T330 [US3] Migration 0005 rehearsal **on the VPS**, as for T298 (private `mktemp -d` folder owned by `ogk`, mode 700, under /var/tmp; `systemd-run` with the service's settings, overriding only `OGK_DATABASE_PATH` and `OGK_DATA_DIR`; the data key never leaves the VPS): copy the latest backup; run `ogk audit verify` with the **current** release on the copy (before); `alembic upgrade head` with the new release; `ogk audit verify` again (after); acceptance: household chain household and record counts unchanged, policy chain = exactly the backfill records (one per live child without a policy, 0 before), 0 breaks on both; children without a child policy = 0; legacy `SYSTEM` household rows counted; upgrade duration recorded; a second upgrade is a no-op; delete the folder. Evidence item: section "Migration 0005 rehearsal" in docs/evidence/vps-us3.txt (counts only; no host, no paths). Deps: T326. ~1.5h
 - [ ] T331 [US3] Update the VPS to the US3 release per docs/deployment/vps.md "Updating to a new release" (backup, install, migrate, switch, restart; rollback = restore the pre-update backup, never `alembic downgrade`), then readiness through nginx, `ogk audit verify`, and `scripts/vps_smoke_us3.py`; after the smoke, record the service's `MemoryCurrent` and `MemoryPeak` (`systemctl show ogk`) against `MemoryHigh=450M` / `MemoryMax=600M`, numbers only (R-43, analysis D1); record the outcome in docs/evidence/vps-us3.txt (no host, no local paths). Deps: T328, T329, T330. ~2h
 
@@ -1320,7 +1325,7 @@ Simulated-agent results never close C7.
 
 ## Requirement Traceability Matrix
 
-Format: requirement → implementation tasks / verification tasks.
+Format: requirement → implementation tasks / verification tasks. For FR-089 – FR-100 and SC-015 – SC-019, "final tests" lists the passing test files tagged with the requirement at the US3 close (paths under `tests/`; `perf/` files run with `-m perf`).
 
 ### Functional requirements
 
@@ -1422,18 +1427,18 @@ Format: requirement → implementation tasks / verification tasks.
 | FR-086 | T049 | T046 |
 | FR-087 | T226 | T220, T219 |
 | FR-088 | T227, T228 | T222, T223 |
-| FR-089 | T108, T113 | T309, T106, T098 |
-| FR-090 | T311 | T310, T330 |
-| FR-091 | T110 | T099 |
-| FR-092 | T110, T112 | T099 |
-| FR-093 | T115, T116, T318 | T105, T315, T316 |
-| FR-094 | T115, T116 | T105, T315 |
-| FR-095 | T116, T319 | T315, T317 |
-| FR-096 | T108, T117 | T103, T125 |
-| FR-097 | T109, T110, T323 | T103, T322, T099 |
-| FR-098 | T110, T116, T123 | T120, T320, T127, T321 |
-| FR-099 | T121, T122 | T118, T119 |
-| FR-100 | T107, T110, T307, T311 | T312, T099, T305, T310 |
+| FR-089 | T108, T113 | T309, T106, T098, T329; final tests: `acceptance/test_q05_q07_policies.py`, `integration/audit/test_audit_actor_ip.py`, `sim_agent/test_vps_smoke_us3.py`, `unit/policies/test_default_profile.py` |
+| FR-090 | T311 | T310, T330; final tests: `acceptance/test_q05_q07_policies.py`, `acceptance/test_q05b_backfill.py`, `integration/platform/test_migration_0005.py`, `integration/platform/test_migration_0005_backfill.py` |
+| FR-091 | T110 | T099; final tests: `acceptance/test_q05_q07_policies.py` |
+| FR-092 | T110, T112 | T099; final tests: `acceptance/test_q05_q07_policies.py` |
+| FR-093 | T115, T116, T318 | T105, T315, T316, T329; final tests: `acceptance/test_q05_q07_policies.py`, `api/device/test_heartbeat.py`, `api/devices/test_device_connectivity.py`, `integration/devices/test_daily_usage.py`, `sim_agent/test_vps_smoke_us3.py`, `ws/test_heartbeat_and_policy_push.py` |
+| FR-094 | T115, T116 | T105, T315; final tests: `acceptance/test_q05_q07_policies.py`, `api/device/test_heartbeat.py`, `integration/devices/test_daily_usage.py` |
+| FR-095 | T116, T319 | T315, T317; final tests: `acceptance/test_q05_q07_policies.py`, `api/device/test_heartbeat.py`, `sim_agent/test_usage_422_recovery.py` |
+| FR-096 | T108, T117 | T103, T125; final tests: `acceptance/test_q05_q07_policies.py`, `sim_agent/test_policy_integrity.py`, `sim_agent/test_policy_sync.py`, `unit/policies/test_effective_policy.py` |
+| FR-097 | T109, T110, T323 | T103, T322, T099; final tests: `acceptance/test_q05_q07_policies.py`, `api/policies/test_time_zone_change.py`, `integration/policies/test_policy_infrastructure.py`, `property/test_effective_revision_monotonic.py`, `unit/policies/test_effective_policy.py` |
+| FR-098 | T110, T116, T123 | T120, T320, T127, T321, T329; final tests: `acceptance/test_q05_q07_policies.py`, `concurrency/test_publish_vs_revoke.py`, `sim_agent/test_agent_websocket.py`, `sim_agent/test_vps_smoke_us3.py`, `ws/test_heartbeat_and_policy_push.py` |
+| FR-099 | T121, T122, T328 | T118, T119, T327, T329; final tests: `acceptance/test_q05_q07_policies.py`, `integration/platform/test_nginx_config.py`, `sim_agent/test_agent_websocket.py`, `sim_agent/test_vps_smoke_us3.py`, `ws/test_revocation_closes_socket.py`, `ws/test_ws_handshake.py` |
+| FR-100 | T107, T110, T307, T311 | T312, T099, T305, T310, T327; final tests: `acceptance/test_q05_q07_policies.py`, `architecture/test_refresh_reuse_audit_context.py`, `architecture/test_system_actor_not_request_triggered.py`, `integration/audit/test_audit_origin_and_policy_chain.py`, `integration/audit/test_policy_audit.py`, `integration/platform/test_migration_0005.py`, `integration/platform/test_migration_0005_backfill.py`, `integration/platform/test_nginx_config.py`, `unit/platform/test_request_context.py`, `unit/shared/test_audit_context.py` |
 
 ### Non-functional requirements
 
@@ -1475,11 +1480,11 @@ Format: requirement → implementation tasks / verification tasks.
 | SC-012 | T132, T241 |
 | SC-013 | T054, T248 |
 | SC-014 | T222 |
-| SC-015 | T127 (WebSocket path), T321 (heartbeat-only path) |
-| SC-016 | T313, T100 |
-| SC-017 | T310, T303, T330 (VPS copy) |
-| SC-018 | T322, T103, T313 |
-| SC-019 | T119, T320 |
+| SC-015 | T127 (WebSocket path), T321 (heartbeat-only path); final tests: `acceptance/test_q05_q07_policies.py`, `perf/test_policy_propagation.py`, `perf/test_policy_propagation_heartbeat.py` |
+| SC-016 | T313, T100; final tests: `acceptance/test_q05_q07_policies.py` |
+| SC-017 | T310, T303, T330 (VPS copy); final tests: `acceptance/test_q05b_backfill.py`, `integration/audit/test_audit_origin_and_policy_chain.py`, `integration/audit/test_audit_verify_cli.py`, `integration/audit/test_policy_audit.py`, `integration/platform/test_migration_0005_backfill.py` |
+| SC-018 | T322, T103, T313; final tests: `acceptance/test_q05_q07_policies.py`, `property/test_effective_revision_monotonic.py` |
+| SC-019 | T119, T320; final tests: `acceptance/test_q05_q07_policies.py`, `concurrency/test_publish_vs_revoke.py`, `ws/test_revocation_closes_socket.py` |
 
 ### User stories, accepted decisions, and validation scenarios
 
