@@ -4,7 +4,10 @@
 - ``migrated_db``: copies a database migrated to head once per session into the test's data dir.
 - ``fake_clock`` / ``ids``: deterministic time and identifiers.
 - ``app`` / ``client``: the real application with ``https://testserver`` so Secure cookies work.
-- ``@pytest.mark.red(story="USn")`` tests are strict expected failures (a pass fails the run).
+- ``@pytest.mark.red(story="USn", task="Tnnn")`` tests are strict expected failures (a pass
+  fails the run), allowed only for the story in progress until task Tnnn (scripts/check_gates.py).
+- In the API, security, acceptance and simulated-agent suites, a request-triggered change audited
+  as ``SYSTEM`` fails the test (tests/_support/system_actor_guard.py; constitution XII, T305).
 - ``@pytest.mark.req(...)`` ids are validated against spec.md, and a traceability report is written
   when ``OGK_TRACEABILITY_REPORT`` is set (consumed by scripts/check_traceability.py).
 """
@@ -28,14 +31,29 @@ from ogk.platform.config import Settings, load_settings
 from ogk.platform.ids import SequentialIdGenerator
 from ogk.platform.security.keys_cli import generate_dev_keys
 from tests._support.db import migrate
+from tests._support.system_actor_guard import SystemActorGuard
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "specs" / "001-backend-management-system" / "spec.md"
 REQ_PATTERN = re.compile(r"\*\*((?:FR|NFR|SC)-\d{3}a?)\*\*")
 START = dt.datetime(2026, 11, 29, 8, 0, tzinfo=dt.UTC)
 
+# Every write in these suites is triggered by a request, so none may be audited as SYSTEM (T305).
+REQUEST_SUITES = frozenset({"api", "security", "acceptance", "sim_agent"})
+
 _KNOWN_REQS: set[str] = set(REQ_PATTERN.findall(SPEC.read_text(encoding="utf-8")))
 _REPORT: list[dict[str, Any]] = []
+
+
+@pytest.fixture(autouse=True)
+def _no_system_actor_in_requests(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Constitution XII (1.1.0): SYSTEM is never request-triggered (tasks T305)."""
+    parts = Path(str(request.node.path)).resolve().relative_to(ROOT).parts
+    if len(parts) > 1 and parts[0] == "tests" and parts[1] in REQUEST_SUITES:
+        with SystemActorGuard():
+            yield
+    else:
+        yield
 
 
 # --------------------------------------------------------------------- markers and reporting
@@ -48,7 +66,15 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         red = item.get_closest_marker("red")
         if red is not None:
             story = red.kwargs.get("story") or (red.args[0] if red.args else "?")
-            item.add_marker(pytest.mark.xfail(strict=True, reason=f"RED test for {story}"))
+            task = red.kwargs.get("task")
+            if not task:
+                raise pytest.UsageError(
+                    f"{item.nodeid}: a red marker names the task that turns it green (task=...)"
+                )
+            # Strict: an unexpected pass fails the run (scripts/check_gates.py, red markers).
+            item.add_marker(
+                pytest.mark.xfail(strict=True, reason=f"RED test for {story} until {task}")
+            )
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
@@ -127,7 +153,7 @@ def migrated_db(settings: Settings, _migrated_template: Path) -> Path:
 def app(settings: Settings, migrated_db: Path) -> Any:
     from ogk.main import create_app  # noqa: PLC0415 - import after settings exist
 
-    return create_app(settings)
+    return create_app(settings, start_jobs=False)
 
 
 @pytest.fixture
@@ -153,7 +179,11 @@ def business_app(
     from ogk.bootstrap import build_container  # noqa: PLC0415
     from ogk.main import create_app  # noqa: PLC0415
 
-    return create_app(settings, build_container(settings, clock=fake_clock, hasher=fast_hasher))
+    return create_app(
+        settings,
+        build_container(settings, clock=fake_clock, hasher=fast_hasher),
+        start_jobs=False,
+    )
 
 
 @pytest.fixture

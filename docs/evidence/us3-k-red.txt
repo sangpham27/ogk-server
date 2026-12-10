@@ -1,0 +1,28 @@
+# User Story 3, group (k) code part: RED for T327 (nginx configuration test), 2026-12-10, on top
+# of 6c985dc. Branch feat/us3-policies, Python 3.12, from the repository root:
+# pytest -q -p no:randomly -p no:cacheprovider --tb=line -rf tests/integration/platform/test_nginx_config.py
+# Cause: no shared header file, no WebSocket location, the headers set inline in the server block.
+
+E   FileNotFoundError: [Errno 2] No such file or directory: '<repo>/deploy/vps/ogk-proxy-headers.conf'
+E   AssertionError: assert False
+E   AssertionError: at least the WebSocket location sets headers
+E   AssertionError: ('server', [])
+E   assert 0 == 1
+FAILED tests/integration/platform/test_nginx_config.py::test_the_shared_file_overwrites_the_address_and_clears_the_rest
+FAILED tests/integration/platform/test_nginx_config.py::test_the_https_server_includes_the_shared_file
+FAILED tests/integration/platform/test_nginx_config.py::test_every_location_that_sets_a_header_includes_the_shared_file
+FAILED tests/integration/platform/test_nginx_config.py::test_no_block_sets_an_address_header_outside_the_shared_file
+FAILED tests/integration/platform/test_nginx_config.py::test_the_websocket_location
+5 failed
+
+# GREEN (T328): 5 passed. Syntax check of the files as installed (host replaced by a synthetic
+# name, self-signed throwaway certificates), in a disposable nginx container:
+# nginx version: nginx/1.30.9
+# nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+# nginx: configuration file /etc/nginx/nginx.conf test is successful
+# nginx -T: "include /etc/nginx/ogk-proxy-headers.conf" appears 2 times (server, WebSocket).
+# (Warnings: "listen ... http2" is deprecated on 1.30; unchanged from the US2 site, and the
+# directive the VPS's nginx expects.)
+#
+# T329 (lock-in, passed at once): tests/sim_agent/test_vps_smoke_us3.py, the smoke flow against
+# the in-process app plus the wss adapter and argument checks, 8 passed.

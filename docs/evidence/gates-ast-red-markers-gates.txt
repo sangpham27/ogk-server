@@ -1,0 +1,20 @@
+# Gate hardenings (approved 2026-12-07): PURGING writer guard, ast-based red-marker check. GREEN.
+# Tests: tests/architecture/test_purging_writer_guard.py (14), tests/unit/test_red_marker_rules.py (26).
+# RED for the ast change: gates-ast-red-markers-red.txt. Markers found after the change: one,
+# tests/acceptance/test_q05_q07_policies.py:51 (US3, T326).
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+357 files already formatted
+== mypy
+Success: no issues found in 169 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1345 passed, 10 xfailed in 202.42s (0:03:22)
+== traceability
+traceability (milestone): OK
+all gates passed

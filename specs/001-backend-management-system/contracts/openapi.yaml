@@ -575,6 +575,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /children/{child_id}/policy/versions/{version}:
     get:
       tags: [policies]
@@ -591,6 +592,7 @@ paths:
       tags: [policies]
       summary: Effective policy source for the device (override if any, else child policy) and effective revision
       operationId: getDevicePolicy
+      description: A REMOVED device, like another household's, is 404 NOT_FOUND (Contract Pack v1.3.5, clarification).
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: false }
       security: [ { sessionCookie: [] } ]
       parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
@@ -601,18 +603,29 @@ paths:
       tags: [policies]
       summary: Remove device override (device reverts to child policy; effective_revision increments; audited)
       operationId: removeDeviceOverride
+      description: |
+        A REMOVED device, like another household's, is 404 NOT_FOUND (Contract Pack v1.3.5, clarification).
+        A REVOKED device's override is still removed (204) but changes no effective revision and reaches no
+        device; Dashboard: hide override editing for REVOKED devices (Contract Pack v1.3.8, front-end note).
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
       parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
       responses:
         '204': { description: Override removed }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /devices/{device_id}/policy/versions:
     post:
       tags: [policies]
       summary: Create or publish a device-level override version (expected_version 0 creates the override)
       operationId: publishDevicePolicy
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true, account_state: active }
+      description: |
+        Validation as for the child policy (FR-024..038): invalid content is 422 VALIDATION_FAILED, and a rule that
+        blocks an exempted resource exactly is 422 EXEMPTION_CONFLICT. A REMOVED device, like another household's,
+        is 404 NOT_FOUND (Contract Pack v1.3.5, clarification).
+        A REVOKED device's override is still accepted (201) but changes no effective revision and reaches no
+        device; Dashboard: hide override editing for REVOKED devices (Contract Pack v1.3.8, front-end note).
       security: [ { sessionCookie: [], csrfToken: [] } ]
       parameters: [ { $ref: '#/components/parameters/DeviceId' } ]
       requestBody:
@@ -623,6 +636,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/VersionConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
   /domain-categories:
     get:
       tags: [policies]
@@ -1371,6 +1385,11 @@ components:
     PolicyContent:
       type: object
       additionalProperties: false
+      description: >-
+        Text fields (rule reasons) are stored NFC and must lie in the Basic Multilingual Plane after
+        NFC (issue UNSUPPORTED_CHARACTER); a second application rule with the same match_type and value,
+        or a second domain rule for the same domain, is refused (issue DUPLICATE). Both are 422
+        VALIDATION_FAILED with details[].field the JSON path (Contract Pack v1.3.3, clarification).
       required: [weekday_quota_min, weekend_quota_min, schedule_slots, safesearch_enabled, categories, applications, domains]
       properties:
         weekday_quota_min: { type: integer, minimum: 0, maximum: 1440 }
@@ -1540,6 +1559,12 @@ components:
     # ── audit ──
     PolicyAuditRecord:
       type: object
+      description: >-
+        `action` says what happened; never infer it from a null value. OVERRIDE_REMOVED has
+        `previous_value` the removed override and `new_value` null: the device's override ended
+        (`device_id` the device, `policy_id` the override) and the device falls back to its child's
+        policy, which still exists. No action and no null value means "policy deleted"; a child's
+        policy is removed only with the child (Contract Pack v1.3.4, clarification).
       required: [id, action, occurred_at, actor_role, policy_id]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }

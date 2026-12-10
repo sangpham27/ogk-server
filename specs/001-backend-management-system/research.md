@@ -419,10 +419,10 @@ items that need *team confirmation* (not blockers) are collected in §9.
       each new audited operation in their own contract task. This includes the US2 device writes:
       code request, rename, revoke, remove, and `/device/enrollments` (a refused enrollment leaves
       its code unused). The automatic revocation after refresh reuse is never refused.
-  - **Remaining constitution ambiguity**: Constitution XII requires a source IP for *every* policy
-    modification. If a future system-initiated policy change is introduced (for example an
-    automated migration of policy schema v1 → v2), it would have no request IP. That case needs a
-    constitution clarification or amendment before it is implemented; it is not silently allowed.
+  - **System-initiated changes** (resolved 2026-12-07 by constitution 1.1.0, R-39): a change no
+    request triggered (a migration, a scheduled job) records `SYSTEM`, no source IP, and its
+    origin (revision id or job name, and the run time). The refresh-reuse revocation is recorded
+    as the device, with its IP when known.
   - The application layer exposes no update or delete operation for audit records (FR-074).
 - **Alternatives considered**: An external write-once store (overkill); a hash chain alone without
   triggers (detects tampering but does not prevent it).
@@ -581,8 +581,8 @@ items that need *team confirmation* (not blockers) are collected in §9.
   | Agent apply (agent-side) | ≤ 5 s |
   | **Estimated total** | **≈ 8 s (target ≤ 60 s)** |
 
-- **Heartbeat-only path**: worst case = 60 s heartbeat interval + fetch + apply ≈ 67 s, which
-  **would exceed 60 s**. SC-003 / NFR-011 are therefore defined and tested for *connected* devices,
+- **Heartbeat-only path** (see R-44, resolved 2026-12-07): worst case = 60 s
+  heartbeat interval + fetch + apply, about 61 s plus the apply time (R-44), which **would exceed 60 s**. SC-003 / NFR-011 are therefore defined and tested for *connected* devices,
   meaning devices with an open WebSocket, as the spec states. Without a socket, the agent should
   reconnect immediately, and protocol guidance says to send heartbeats over the WebSocket.
 - **Alternatives considered**: Shortening the heartbeat to 30 s (rejected: the constitution fixes
@@ -735,7 +735,7 @@ items that need *team confirmation* (not blockers) are collected in §9.
   |---|---|
   | Offline backfill | A heartbeat carries `usage` for today plus `usage_backfill[]` for ≤ 7 previous local dates. Older days are not recovered (spec assumption) |
   | Deduplication | The value is cumulative per (device, local_date), and the server stores `max(existing, reported)`. A repeated or reordered heartbeat cannot double-count, and an older lower value cannot lower the stored value |
-  | Validation | `local_date` must be within [child-local today − 7 d, today + 1 d] (clock-skew tolerance), and `0 ≤ used_sec ≤ 86 400` |
+  | Validation | `local_date` within [child-local today − 7 d, today + 1 d] (clock-skew tolerance) is stored, and other dates are silently dropped; `0 ≤ used_sec ≤ 86 400`, otherwise 422 (R-45) |
   | Retention | Rows whose `local_date` is older than 90 days are deleted. Backfill for a date older than 90 days is discarded |
   | Deletion | See R-26 (usage rule) |
   | Restore | See R-32 |
@@ -1226,6 +1226,348 @@ mandatory.
   evidence of production readiness.
 - **Alternatives considered**: another hosting provider (excluded by the project owner);
   accepting forwarded headers as proof of HTTPS (rejected: unverifiable).
+
+---
+
+## 6d. User Story 3 Design Decisions (2026-12-07)
+
+Planning for User Story 3 after the spec rewrite and clarification of 2026-12-07. US1 and US2
+decisions are kept, except where R-39 changes how one US2 audit entry is written (approved).
+
+### R-39 (ADR-0022) Changes no request triggered: constitution 1.1.0
+
+- **Context**: Constitution 1.0.0 XII required a source IP for every policy change, and R-14 left
+  open how a system-initiated change would be audited. The US3.2 backfill (default policy v1 for
+  children created before US3) is the first such policy change.
+- **Decision** (constitution amendment 1.1.0, approved by the project team on 2026-12-07):
+  - A change that no user or device request triggered (a data migration, a scheduled retention or
+    purge job) records actor `SYSTEM`, **no** source IP, and its **origin**: `origin` (the
+    migration revision id, for example `migration:0005_policies`, or the job name, for example
+    `job:retention_activity`) and `origin_run_at` (the run timestamp).
+  - Any change a user or device request triggered records that request's source IP. `SYSTEM` is
+    never used for request-triggered changes.
+  - **Enforcement**:
+    - `AuditContext` gets a single `SYSTEM` constructor, `AuditContext.system(origin, run_at)`.
+    - `RequestContext` can never produce `SYSTEM`.
+    - An architecture test asserts that only `migrations/` and the background-job modules call
+      `AuditContext.system`.
+    - An API-level test drives every audited route and asserts that no record it writes has
+      actor `SYSTEM`.
+  - **Named exception, refresh-token reuse**: the automatic revocation after refresh-token reuse
+    (US2.12) is triggered by a device request. From now on it is recorded as actor `DEVICE` (the
+    device the reused token belongs to), with the request's source IP when one is resolvable, and
+    origin `refresh-reuse`.
+    - It is never refused for lack of an address, because revocation protects the child.
+    - It is the only entry, other than `SYSTEM`, that may lack an address; a database CHECK
+      enforces this (data-model §3.9).
+  - **Legacy rows**: household audit rows written as `SYSTEM` before this change (hash version 2,
+    no origin) stay valid and verifiable. They are never rewritten, because the audit tables are
+    immutable.
+- **Rationale**: an origin makes a system change as traceable as a request's address (who or what
+  ran it, and when) without inventing an address. Recording the reused-token revocation as the
+  device keeps "SYSTEM means nothing requested it" true.
+- **Alternatives considered**:
+  - A one-off deviation for the backfill (rejected: retention jobs and future migrations would
+    each need their own).
+  - Lazy default policies created on the parent's first request (rejected: until the parent
+    acts, the child's devices would have no signed policy).
+  - Keeping the reuse revocation as `SYSTEM` (rejected by the team).
+
+### R-40 Policy history storage: one chain in `policy_audit_records`
+
+- **Decision**: every policy change is recorded in `policy_audit_records`, hash-chained per
+  household. This covers:
+  - the default v1 at child creation (`POLICY_CREATED`, the parent, with IP);
+  - the US3.2 backfill (`POLICY_CREATED`, `SYSTEM`, origin `migration:0005_policies`);
+  - child-policy publishes (`POLICY_PUBLISHED`);
+  - override creation, republish and removal (`OVERRIDE_CREATED`, `POLICY_PUBLISHED` with
+    `device_id`, `OVERRIDE_REMOVED`).
+
+  `household_audit_records` keeps account, child-profile and device changes only. A child
+  time-zone change stays a `CHILD_UPDATED` household record. It raises the devices' effective
+  revision, but it is not a policy content change, so it writes no policy audit record.
+- **Why not the household chain for the backfill**:
+  - FR-075 and Constitution XII require the child to review the history of the policies that
+    apply to them, and the child-view history reads `policy_audit_records`.
+  - `household_audit_records` is parent-only (FR-073a). A backfilled v1 recorded there would be
+    missing from the child's view of their own policy history, which weakens transparency (the
+    non-weakening clause).
+  - `policy_audit_records` already permits `SYSTEM` without an address, so no new actor rule is
+    needed there.
+- **Values**: canonical JSON (R-17) **full snapshots** of the policy content:
+  - `previous_value` is the previous version's content (`NULL` on creation);
+  - `new_value` is the new content;
+  - an override removal stores the override content as `previous_value` and
+    `{"governed_by": {"policy_id": …, "version": …}}` (the child policy that takes over) as
+    `new_value`.
+
+  Policy content holds no personal data, so the FR-073a `"[changed]"` masking does not apply.
+- **Address**: policy writes resolve the client IP through `RequestContext` before any write.
+  Without one they answer `503 CLIENT_ADDRESS_UNAVAILABLE` (Contract Pack v1.3.1) and nothing is
+  stored.
+- **Hash formula**: defined fresh for policy records. The table has had no writer before US3, and
+  migration 0005 refuses to run if it holds any row. The formula covers every column except the
+  hashes themselves, including `actor_role`, `actor_user_id`, `origin` and `origin_run_at`, so no
+  actor or origin can be rewritten without breaking the chain. Its `hash_version` is 1.
+- **Verification**: `ogk audit verify` reports household and policy chains together (households,
+  records, breaks), so SC-017's "0 breaks" covers both.
+
+### R-41 Default policy at child creation, and the backfill in migration 0005
+
+- **At creation**: `CreateChild` calls the households-owned port `ChildPolicyInitializer`
+  (R-33), implemented by `policies`, in the same unit of work. It inserts the child-scope
+  `policies` row, `policy_versions` v1 with the default profile, and the `POLICY_CREATED` audit
+  record (FR-089). One transaction: either the child exists with its policy, or neither exists.
+- **Default profile v1** (TA-09, FR-034):
+  - filtering: `AGE_INAPPROPRIATE` blocked, the other categories allowed, SafeSearch on, no
+    application or domain rules;
+  - screen time (decided 2026-12-07; FR-034 and T106 fix only the filtering part): weekday quota
+    120 minutes, weekend quota 180 minutes, and a schedule restricting 22:00–06:00 every day in
+    the child's time zone. Each day is `000000000000111111111111111111111111111111110000`
+    (slots 0–11 and 44–47 restricted), repeated 7 times.
+
+  New children and the backfill get the same profile. Children that existed before 0005 thus
+  get limits at the backfill; their parent can relax them with the first publish (risk in
+  plan.md).
+- **Backfill** (US3.2, FR-090), the last step of `0005_policies` (the spec calls it "the
+  policies migration", so no separate revision):
+  - **Scope**: every child with `deleted_at IS NULL` and no child-scope policy. Deleted
+    (deletion-pending) children are skipped.
+  - **Rows written**: the policy, v1 from a **frozen copy** of the default profile, and one
+    `SYSTEM` audit record (`POLICY_CREATED`, origin `migration:0005_policies`, `origin_run_at` =
+    the migration start time). Records are chained per household with a frozen copy of the R-40
+    hash formula.
+  - **No key needed**: the migration needs neither the data key (no address to encrypt) nor the
+    signing key (no document is compiled).
+  - **Idempotent**: guarded by `WHERE NOT EXISTS`. Running the backfill function twice creates
+    nothing new. A test checks this, and another asserts that the frozen default equals the
+    domain default and both equal the decided values: 120 / 180 minutes, the 22:00–06:00
+    schedule string above, `AGE_INAPPROPRIATE` blocked, SafeSearch on, no rules.
+- **Device policy state**: `policies` creates a device's `device_policy_state` row **lazily**,
+  with `effective_revision = 1`. It does so the first time it needs it: a policy fetch, a
+  heartbeat's revision compare, or a publish bump over the child's ACTIVE devices.
+  - Devices enrolled before US3 therefore need no backfill row.
+  - `devices` gains no dependency on `policies`, so the R-33 graph stays acyclic.
+  - A device that never had a document cannot see a rollback.
+
+### R-42 Compilation, signing, and the ETag
+
+- **Compile**: `EffectivePolicyCompiler`, a pure function, builds the document from:
+  - the governing version (override if active, otherwise the child policy);
+  - the exemption set and the classification snapshot (empty category domain lists until US4
+    seeds the dataset);
+  - the child's time zone, `warning_thresholds_min` [10, 5, 1] and `grace_period_sec` 60;
+  - `issued_at` (the shape is in agent-sync-protocol §5).
+
+  Bytes are canonical JSON (R-17).
+- **Sign**: Ed25519 with `OGK_POLICY_SIGNING_KEY` (PEM, validated at startup by
+  `platform/config.py`). `signing_key_id` = `OGK_POLICY_SIGNING_KEY_ID` (default `k1`). Production
+  startup keeps refusing the public Contract Pack test key.
+- **Cache**: the document is compiled at most once per revision.
+  - `GET /device/policy` serves `device_policy_state.compiled_document` when
+    `compiled_revision = effective_revision` and the stored key id is the current one.
+  - Otherwise it compiles and signs, then caches in a short write guarded by
+    `WHERE effective_revision = :rev`. A concurrent bump is never cached under the old revision.
+  - `issued_at` is therefore stable for a revision.
+- **ETag**: the strong tag `"rev-<effective_revision>"`, as in the contract example.
+  - `If-None-Match` that matches the current tag (or `*`) answers `304` with the same `ETag`.
+  - A signing-key rotation must raise every device's effective revision (operations runbook),
+    so the ETag always changes when the bytes do.
+- **Order of checks**: authentication, then revoked or removed (`403 DEVICE_REVOKED`), then
+  compile. The document is always built for the authenticated device id; no route parameter can
+  name another device.
+- **Golden vectors**: a backend test reproduces every Contract Pack v1.3.1 vector byte for byte
+  with the public test seed, covering the canonical bytes, SHA-256 and signature. The simulated
+  agent verifies them with the pinned test key (T087). A drift test keeps the vectors frozen.
+
+### R-43 WebSocket runtime on the single-process VPS
+
+- **Endpoint and auth**: as R-21 and websocket-protocol §§ 2, 7–10.
+  - `wss://<host>/api/v1/device/ws` is authenticated only by `Authorization: Bearer` on the
+    upgrade request. A query-string token is refused.
+  - There is one connection per device; a newer one closes the older with `4409`.
+  - Ping every 30 s, closing after 20 s without a pong, as Uvicorn WebSocket settings
+    (`ws_ping_interval=30`, `ws_ping_timeout=20`, `ws_max_size=65536`) passed by `ogk serve`. The
+    `websockets` implementation comes with `uvicorn[standard]`.
+- **Registry**: `ConnectionRegistry` is a dict owned by the event loop (R-02, single worker and
+  one replica, enforced at startup). Use cases in the thread pool reach it only from `on_commit`
+  hooks, through `anyio.from_thread.run_sync`. The registry holds no state that is not also in
+  the database.
+- **`policy.updated`**: after the publish commits, the hook posts `(device_id, revision)` pairs to
+  the loop. The loop sends `{"effective_revision": n}` only when the device has a connection that
+  is not marked revoked. A lost or duplicate notification is harmless, because the heartbeat
+  carries `sync_required` and the agent ignores revisions that are not higher.
+- **Close `4403`**: the gateway adapter for `devices.DeviceConnectionTerminator` replaces the
+  US2 no-op binding (T122). Revoke and remove run its `on_commit` hook: mark the connection
+  revoked, then close with `4403`. Reconnection then fails at the upgrade with the revoked
+  credential (403 `DEVICE_REVOKED` before upgrade, so the socket never opens).
+- **Reconnect**: the agent backs off as in websocket-protocol §8. A restart closes every socket
+  with `1001`, and agents reconnect. REST heartbeats every 60 s cover the gap (R-44).
+- **Memory budget** (VPS: 1 GiB RAM, `ogk.service` `MemoryHigh=450M`, `MemoryMax=600M`):
+  - an idle connection is estimated at ≤ 100 KiB (protocol objects and buffers), so 300 devices
+    take about 30 MiB;
+  - the outbound queue per connection is bounded at 8 messages, typically under 1 KiB each;
+  - a connection whose queue is full is closed with `1011`, which the contract already defines
+    (the agent reconnects with backoff and has the heartbeat meanwhile).
+  - **Check**: a performance test opens 300 sockets and asserts the process RSS grows by
+    ≤ 64 MiB. Above that, the budget is revisited before deployment.
+
+### R-44 Heartbeat fallback and the 60-second target (resolved 2026-12-07: option a)
+
+- **WebSocket path**: the design estimate is about 8 s (R-20), well within 60 s.
+- **Heartbeat-only path**: the interval is fixed at 60 s (Constitution IX; contract
+  `next_heartbeat_sec: const 60`). If a publish lands just after a heartbeat, the next one comes
+  up to 60 s later, then the fetch and verify add about 1 s. The worst case is therefore
+  **about 61 s plus the agent's apply time**. Before the 2026-12-07 decision, US3.14 and SC-015 required ≤ 60 s on this path too,
+  which the protocol cannot guarantee in the worst case. R-20 recorded the same limit before the
+  2026-12-07 rewrite.
+- **Decision** (2026-12-07): option (a). The heartbeat-only bound is "by the first heartbeat
+  after publication, plus the fetch"; the WebSocket path keeps "within seconds, at most 60 s"
+  (US3.14, FR-098, SC-015 updated). No contract or constitution change.
+- **Rejected**: (b) a shorter REST heartbeat while the WebSocket is down, which needs a contract
+  and constitution change.
+- **Tests**:
+  - WebSocket path: each of 20 trials asserted at ≤ 60 s, with the measured values reported;
+  - heartbeat path: each of 20 trials asserts that the new version is held after the **first**
+    heartbeat following publication (virtual clock), i.e. ≤ one interval plus the fetch.
+
+### R-45 Usage per device and day
+
+- **Storage**: `device_daily_usage (device_id, local_date)` with max-merge (R-25). It is written
+  in the heartbeat transaction.
+- **Local date**: computed in the child's time zone (`zoneinfo`, DST-safe).
+- **Window and validation**:
+  - accepted local dates run from today − 7 to today + 1; an entry dated outside that window is
+    **silently dropped** and the rest of the heartbeat is stored (agent-sync-protocol §6; decided
+    2026-12-07, the contract wins);
+  - `used_sec` must be 0–86 400;
+  - `usage_backfill` holds at most 7 entries (the contract schema).
+  - An invalid value (negative, above 86 400, or more than 7 backfill entries) rejects the
+    **whole heartbeat** with `422 VALIDATION_FAILED`: nothing from it is stored, connectivity
+    included (FR-095).
+  - Dates with a deletion tombstone are dropped silently (R-26, from US8).
+- **Agent recovery from 422** (risk: one bad usage entry must never block policy sync): the
+  whole-heartbeat 422 is kept as the contract says. The agent drops the entries named in
+  `details[].field` (e.g. `usage_backfill[3].used_sec`, or `usage` itself) and retries the
+  heartbeat at once, so the retried heartbeat still returns `sync_required`. The simulated agent
+  implements this, and a test proves that a heartbeat with one invalid entry followed by a
+  publish still ends with the device holding the new version (R-48).
+- **Read model**, per device (`Device.connectivity`):
+  - `used_today_sec`: the device's row for the child's current local date, or `null` when there
+    is none;
+  - `remaining_today_sec`: the quota in seconds for that weekday or weekend day from the
+    device's governing version, plus granted extra time (0 until US6), minus used, floored at 0;
+  - `latest_effective_revision`: added to the Device response model now (the T300 open note).
+- **Sum across devices**: the spec requires a sum "labelled as a sum". The contract has per-device
+  values only (`Device.connectivity`, `RemainingTime.devices[]`), so the Dashboard computes and
+  labels the sum. No contract field is added.
+
+### R-46 Concurrency under the single SQLite writer
+
+- **Serialization**: every write is `BEGIN IMMEDIATE` (R-03), so publishes, override changes,
+  revocations and heartbeats are serialized.
+- **Version conflict**: the publish is the conditional `UPDATE policies SET current_version =
+  current_version + 1 WHERE id = :id AND current_version = :expected` (R-18). When 0 rows change,
+  the current version is re-read in the same transaction and returned as
+  `409 VERSION_CONFLICT` with `details[0].context.current_version`.
+- **Monotonic revision**: every bump is the single statement `effective_revision =
+  effective_revision + 1`, never an assigned value, and it applies only to the devices the
+  `DeviceScopeReader` port reports ACTIVE inside the same transaction. A property test
+  (hypothesis) runs random sequences of publishes, override sets and removals, and time-zone
+  changes, and asserts that no device's revision ever decreases (SC-018).
+- **Publish against revoke (revoke wins)**:
+  - **Revoke commits first**: the publish sees the device as REVOKED, so there is no bump and no
+    notification.
+  - **Publish commits first**: its notification is queued on the loop before the revocation's
+    close (`on_commit` order). A notification already sent went to a device that was still
+    ACTIVE, which is allowed. Once the revocation has committed, the connection is marked
+    revoked, nothing more is sent, and any fetch gets `403`.
+  - Tests force both orders with a barrier in the `on_commit` hooks (SC-019).
+
+### R-47 Deployment impact on the VPS
+
+- **nginx**: a new `location = /api/v1/device/ws` with `proxy_http_version 1.1`,
+  `Upgrade $http_upgrade`, `Connection "upgrade"`, and `proxy_read_timeout` /
+  `proxy_send_timeout` of 120 s (server pings every 30 s keep a live socket busy).
+  - **Pitfall**: any `proxy_set_header` in a location drops **all** headers inherited from the
+    server block (`deploy/vps/nginx-ogk.conf` says so).
+  - **Fix**: the header set, including `X-Forwarded-For $remote_addr` (overwrite) and the
+    cleared `Forwarded`, `X-Real-IP` and similar, moves into one include file used by both
+    locations.
+  - **Check**: a configuration test asserts that every location that sets headers includes it.
+  - A per-address `limit_req` zone protects the upgrade, like the refresh zone.
+- **Service**: `ogk serve --workers 1` gains the WebSocket settings of R-43; the memory limits
+  stay as they are, subject to the R-43 check.
+- **Migration rehearsal** (before the VPS update):
+  - It runs on the VPS, because the data key never leaves it: copy the latest nightly backup to
+    a scratch directory owned by `ogk`, then run the new release's `alembic upgrade head` against
+    the copy.
+  - Then on the copy:
+    - **acceptance** (2026-12-07): `ogk audit verify` runs on the copy **before** the upgrade
+      (current release) and **after** it (new release). The household chain's household and
+      record counts are unchanged; the policy chain holds exactly the new backfill records
+      (one per live child without a policy, 0 before); breaks are 0 for both chains;
+    - children without a child policy = 0;
+    - backfill records = live children;
+    - legacy `SYSTEM` household rows are counted and reported;
+    - the upgrade duration is recorded (downtime estimate).
+  - Run the upgrade again to confirm it is a no-op, then delete the copy.
+  - **Evidence item**: the before and after verify counts, the backfill count, the second-run
+    no-op and the duration go to `docs/evidence/vps-us3.txt`, section "Migration 0005
+    rehearsal" (counts only; no host, no paths, no data).
+  - Rollback stays "restore the pre-update backup"; `alembic downgrade` is never run on the VPS.
+- **Smoke test**: `scripts/vps_smoke_us3.py`, built like the US2 script: host and admin email as
+  arguments, the password through `getpass`, `@example.test` data only.
+  - **Steps**:
+    - child created, then default v1;
+    - simulated enrollment, then WebSocket with the header token;
+    - publish, then `policy.updated` received, then fetch, then verify with the enrollment key;
+    - `If-None-Match` gives `304`;
+    - heartbeat usage, then `used_today_sec` in the device view;
+    - override set and removed, with the revision rising each time;
+    - revoke, then close `4403` and `403`;
+    - wipe.
+  - It uses exactly **one HTTP connection plus one WebSocket** (the WebSocket needs its own
+    connection).
+  - Evidence goes to `docs/evidence/vps-us3.txt`.
+
+### R-48 Test strategy for User Story 3
+
+- **RED first**: each area's tests are written and fail before the code:
+  - validator and canonical JSON;
+  - publish conflict;
+  - effective revision;
+  - signing and vectors;
+  - device policy and ETag;
+  - WebSocket and close codes;
+  - heartbeat usage;
+  - backfill migration;
+  - the "no SYSTEM from requests" check.
+- **Simulated agent** (`tests/agent_sim`):
+  - its WebSocket transport runs against the real endpoint (in-process ASGI);
+  - fetch, verify, anti-rollback and apply;
+  - a usage reporter driven by an injectable clock;
+  - the `offline_long` profile (FR-096);
+  - a one-byte mutation at **every** byte position of a compiled document (SC-016);
+  - **422 recovery**: on a heartbeat 422 the agent drops the offending usage entries and
+    retries; a test injects one invalid backfill entry, publishes, and asserts that the device
+    still reaches the new version and that the valid entries are stored (R-45).
+- **60 s without real sleeps**:
+  - WebSocket path: 20 trials publish, wait for the push event, then fetch and verify, with
+    event-based waits bounded at 5 s instead of sleeps, asserting each trial at ≤ 60 s (SC-015).
+  - Heartbeat path: an injectable clock drives the simulated agent's heartbeat scheduler and the
+    server's `Clock`. Virtual time is advanced to the next heartbeat; then `sync_required`, the
+    fetch are asserted to happen on the first heartbeat after publication (R-44).
+- **Concurrency**: the publish race (two threads give one `201` and one `409`); publish against
+  revoke in both orders; the revision property test.
+- **Migration**: on a database at revision 0004 holding children, devices, household audit rows
+  and a legacy `SYSTEM` row, the tests check:
+  - upgrade, then backfill counts;
+  - running the backfill again adds nothing;
+  - `ogk audit verify` reports 0 breaks;
+  - downgrade, then upgrade;
+  - the precondition that `policy_audit_records` must be empty.
+- **Memory**: the 300-socket RSS check (R-43) is in the performance suite.
 
 ---
 

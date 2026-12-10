@@ -1,0 +1,55 @@
+# User Story 3, group (b): RED for T304, T305, T306 (2026-12-07, before T307 and T308)
+# Command: pytest -q -W error -p no:randomly --continue-on-collection-errors -m "not perf and not e2e_agent"
+#   tests/unit/shared/test_audit_context.py tests/unit/platform/test_request_context.py
+#   tests/integration/audit tests/architecture tests/security tests/api/devices
+#   tests/acceptance/test_q03_q04_enrollment_revocation.py tests/sim_agent -rfE --tb=no
+# Reasons:
+# - T304: REFRESH_REUSE / AuditContext.system / .device / device_audit_context do not exist
+#   (collection errors); new household entries are hash version 2, not 3; the policy formula
+#   misses origin, origin_run_at, hash_version, created_at; `ogk audit verify` reports one chain.
+# - T305: SystemActorGuard (installed for api, security, acceptance, sim_agent) fails every
+#   request that triggers refresh reuse, because the revocation is still audited as SYSTEM;
+#   the guard's own test double fails for lack of AuditContext.system. The API-driven reuse test
+#   carries red(story="US3", task="T308") and xfails.
+# - T306: T286 and T287 now expect actor DEVICE, origin refresh-reuse, hash version 3 (R-39);
+#   the no-address revocation case is new.
+
+FAILED tests/integration/audit/test_audit_origin_and_policy_chain.py::test_new_household_entries_are_version_3_without_an_origin
+FAILED tests/integration/audit/test_audit_origin_and_policy_chain.py::test_a_system_entry_records_its_origin_and_verifies
+FAILED tests/integration/audit/test_audit_origin_and_policy_chain.py::test_altering_the_origin_breaks_the_household_chain[origin-job:another_job]
+FAILED tests/integration/audit/test_audit_origin_and_policy_chain.py::test_altering_the_origin_breaks_the_household_chain[origin_run_at-2020-01-01T00:00:00.000000Z]
+FAILED tests/integration/audit/test_audit_origin_and_policy_chain.py::test_relabelling_a_version_3_entry_as_version_2_breaks_the_chain
+FAILED tests/integration/audit/test_audit_origin_and_policy_chain.py::test_version_1_and_2_entries_still_verify_in_a_chain_with_version_3
+FAILED tests/integration/audit/test_audit_origin_and_policy_chain.py::test_the_policy_formula_covers_every_column_but_the_hashes
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_every_chain_verifies
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_an_empty_database_verifies
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_an_altered_entry_is_a_break_named_by_count_only
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_an_altered_policy_entry_is_a_break_too
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_unreadable_records_are_a_failure_without_details
+FAILED tests/integration/audit/test_device_audit.py::test_enrollment_is_recorded_with_the_device_as_actor
+FAILED tests/integration/audit/test_device_audit.py::test_every_device_change_is_one_entry_with_its_actor
+FAILED tests/integration/audit/test_device_audit.py::test_a_chain_mixing_us1_parent_and_device_entries_verifies
+FAILED tests/integration/audit/test_household_audit_hash_version.py::test_new_entries_use_version_3_and_verify
+FAILED tests/architecture/test_system_actor_not_request_triggered.py::test_the_guard_fails_a_write_routed_through_system
+FAILED tests/security/test_device_revocation_list.py::test_reuse_revokes_the_device_with_a_device_audit_record
+FAILED tests/security/test_device_revocation_list.py::test_reuse_without_a_client_address_still_revokes_the_device
+FAILED tests/security/test_device_revocation_list.py::test_an_old_refresh_token_learns_of_the_revocation_until_it_would_have_expired[revoked]
+FAILED tests/security/test_device_revocation_list.py::test_an_old_access_token_learns_of_the_revocation_until_it_expires[revoked]
+FAILED tests/security/test_device_revocation_list.py::test_revocation_is_final
+FAILED tests/security/test_device_tokens.py::test_reusing_a_refresh_token_revokes_the_device
+FAILED tests/security/test_device_tokens.py::test_reuse_touches_no_other_device
+FAILED tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[after_60_s]
+FAILED tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[different_key]
+FAILED tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[no_key]
+FAILED tests/security/test_refresh_grace_reissue.py::test_any_other_repeat_is_reuse[successor_used]
+FAILED tests/acceptance/test_q03_q04_enrollment_revocation.py::test_a_reused_refresh_token_revokes_the_device
+ERROR tests/unit/shared/test_audit_context.py
+ERROR tests/unit/platform/test_request_context.py
+ERROR tests/integration/audit/test_audit_origin_and_policy_chain.py::test_policy_entries_record_their_origin_and_verify
+ERROR tests/integration/audit/test_audit_origin_and_policy_chain.py::test_altering_any_policy_column_breaks_the_chain[PARENT-actor_role-ADMIN]
+ERROR tests/integration/audit/test_audit_origin_and_policy_chain.py::test_altering_any_policy_column_breaks_the_chain[PARENT-actor_user_id-00000000-0000-4000-8000-0000000000aa]
+ERROR tests/integration/audit/test_audit_origin_and_policy_chain.py::test_altering_any_policy_column_breaks_the_chain[SYSTEM-origin-job:another_job]
+ERROR tests/integration/audit/test_audit_origin_and_policy_chain.py::test_altering_any_policy_column_breaks_the_chain[SYSTEM-origin_run_at-2020-01-01T00:00:00.000000Z]
+ERROR tests/integration/audit/test_audit_origin_and_policy_chain.py::test_altering_any_policy_column_breaks_the_chain[PARENT-created_at-2020-01-01T00:00:00.000000Z]
+ERROR tests/integration/audit/test_audit_origin_and_policy_chain.py::test_altering_any_policy_column_breaks_the_chain[PARENT-new_value-{"weekday_quota_min":600}]
+29 failed, 268 passed, 1 xfailed, 9 errors in 51.08s

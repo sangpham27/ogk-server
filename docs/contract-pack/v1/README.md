@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.0
+# OpenGuard Kids Contract Pack v1.3.8
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,44 @@ this.
 
 ## Revision notes
 
+- **v1.3.8 (2026-12-10)**: **Dashboard**: `openapi.yaml`, `publishDevicePolicy` and
+  `removeDeviceOverride`: a REVOKED device's override is still accepted (201) or removed (204),
+  but it changes no effective revision and reaches no device (only ACTIVE devices are raised).
+  Hide override editing for REVOKED devices; a REMOVED device stays 404. Documentation only; no
+  new message, field or route.
+- **v1.3.7 (2026-12-09)**: **Agent**: `websocket-protocol.md` §2 and §7: a frame over 64 KiB
+  may be closed with `1009` by the server's transport (its frame cap is 64 KiB) before the
+  application can answer `4400`; the agent treats `1009` exactly like `4400`. Documentation
+  only; no new message, field or route.
+- **v1.3.6 (2026-12-09)**: **Agent**: `agent-sync-protocol.md` §6, heartbeat 422 guidance: when
+  today's `usage` is named in `details[].field`, the agent clamps the reported value into
+  0–86 400 and resends at once; it never resets or lowers its local counter and keeps enforcing
+  with its own count (a refused report must never give the child a fresh daily quota).
+  `usage_backfill` entries named are still dropped. Guidance only; no new code, field or route.
+- **v1.3.5 (2026-12-09)**: **Dashboard**: `publishDevicePolicy` names `422 EXEMPTION_CONFLICT`
+  beside `422 VALIDATION_FAILED`, as the child-policy publish already did; `getDevicePolicy`,
+  `removeDeviceOverride` and `publishDevicePolicy` state that a REMOVED device is `404 NOT_FOUND`.
+  Documentation clarification; no new code, field, route or behaviour.
+- **v1.3.4 (2026-12-09)**: **Dashboard, Tray UI**: `PolicyAuditRecord` documents how to read a
+  history entry: `action` says what happened, and a null `new_value` never means "policy
+  deleted". `OVERRIDE_REMOVED` carries the removed override as `previous_value` and null as
+  `new_value` (the device falls back to its child's policy). Documentation clarification; no new
+  code, field or route.
+- **v1.3.3 (2026-12-08)**: **Dashboard**: `PolicyContent` documents two validation rules the
+  backend applies: text fields in policy content are limited to the Basic Multilingual Plane after
+  NFC (`details[].issue` `UNSUPPORTED_CHARACTER`), and duplicate rules are refused (`DUPLICATE`).
+  Both are `422 VALIDATION_FAILED` with `details[].field` the JSON path. Documentation
+  clarification; no new code, field or route.
+- **v1.3.2 (2026-12-07)**: **Agent**: `agent-sync-protocol.md` §6 adds handling guidance for a
+  heartbeat answered `422 VALIDATION_FAILED`: drop the usage entries named in `details[].field`
+  and resend at once, so a bad usage entry never blocks policy sync. Guidance only; no new code,
+  field or route.
+- **v1.3.1 (2026-12-07)**: **Dashboard**: `POST /children/{child_id}/policy/versions`,
+  `POST /devices/{device_id}/policy/versions`, and `DELETE /devices/{device_id}/policy` now
+  declare `503 CLIENT_ADDRESS_UNAVAILABLE`: a policy change is audited with its source address,
+  so a request with no resolvable client IP is refused and nothing changes (R-14). Handle it as for
+  the other audited changes (v1.1.3). The policy routes are not served yet (User Story 3).
+  Additive; no other change.
 - **v1.3.0 (2026-12-05)**: **one code for every version conflict.** **Dashboard**: a stale
   write is answered `409 VERSION_CONFLICT`, with the current version in
   `error.details[0].context.current_version`, for the child profile

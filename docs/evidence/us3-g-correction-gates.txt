@@ -1,0 +1,37 @@
+# User Story 3, group (g) correction, 2026-12-09, on top of e4cf6b3. Branch feat/us3-policies,
+# Python 3.12, from the repository root. Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+430 files already formatted
+== mypy
+Success: no issues found in 208 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1613 passed, 3 xfailed in 191.60s (0:03:11)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1613 passed, 3 xfailed in 185.84s (0:03:05)
+== seed 2
+1613 passed, 3 xfailed in 185.55s (0:03:05)
+== seed 3
+1613 passed, 3 xfailed in 186.77s (0:03:06)
+
+## Correction
+- Agent rule: a 422 naming today's usage never resets or lowers the local counter. The agent
+  clamps only the reported value for that date into 0 - 86 400 and resends at once; enforcement
+  keeps using its own local count. Named usage_backfill entries are still dropped.
+- Test test_a_bad_count_for_today_is_clamped_in_the_report_only replaces the earlier
+  reset-to-0 test (same count): server value 5 000, local count 90 000 -> 422, clamped resend,
+  sync_required, new version applied; local counter and remaining time unchanged; server value
+  raised to 86 400, never lowered; the next heartbeat is 200 with no 422 loop.
+- Contract Pack v1.3.6 (guidance only): agent-sync-protocol.md section 6, heartbeat 422 row,
+  both copies; changelog; drift test (FROZEN files) green.

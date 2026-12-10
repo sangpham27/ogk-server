@@ -29,7 +29,7 @@ uv run ogk keys generate --env-file .env   # development keys only; refuses OGK_
 uv run alembic upgrade head
 uv run ogk admin create --email admin@example.test
 uv run ogk serve --reload                  # HTTP on 127.0.0.1 only in development
-uv run ogk audit verify                    # every household audit chain; prints counts only
+uv run ogk audit verify                    # household and policy audit chains; two lines of counts
 ```
 
 ## Testing and quality gates
@@ -41,7 +41,8 @@ uv run python scripts/check_gates.py --quick    # without the test suite and tra
 
 The script runs ruff with `--no-cache`, mypy, `lint-imports`, a red-marker check, the tests
 (`-m "not perf and not e2e_agent"`, random order, writing the traceability report) and the
-milestone traceability check, and stops at the first failure. Run ruff by hand with `--no-cache`
+milestone traceability check, and stops at the first failure. The performance tests run
+separately: `uv run pytest -m perf tests/perf` (JSON reports in `build/perf/`). Run ruff by hand with `--no-cache`
 too: a stale `.ruff_cache` can report "All checks passed!" for an import-order error that CI's
 fresh run catches. CI also runs the migrations up/down/up and a dependency audit.
 

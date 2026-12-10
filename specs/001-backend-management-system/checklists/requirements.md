@@ -54,7 +54,7 @@
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`
 - Iteration 4 (2026-11-29, post-analysis remediation):
   - FR-073 clarified: the request-triggered actor and IP are recorded, never invented (C1).
-  - New acceptance scenario US3.10.
+  - New acceptance scenario US3.10 (old numbering; now US3.1).
   - SC-002 split into a backend part and an external hands-on-time part (L2).
   - No requirement was removed or weakened.
   - Proposals P-1 (dataset-change audit), P-2 (pending-request expiry), and P-3 (structured
@@ -67,3 +67,28 @@
   - P-2: new FR-064a, FR-078 updated, new scenario US10.8.
   - P-3: contract-level change only.
   - 16/16 items pass; no regressions.
+- Iteration 6 (2026-12-07, User Story 3 rewritten):
+  - US3 replaced by 23 scenarios in groups A–H, with edge cases, scope notes and out-of-scope items.
+  - New FR-089 – FR-100. FR-023, FR-024, FR-026, FR-038, FR-039, FR-040, FR-041 and FR-044
+    extended. New SC-015 – SC-019. New entities Device Override and Effective Device Policy.
+  - US2.18 (close 4403) and the US2 out-of-scope item on policy delivery are marked as completed
+    by US3, not removed.
+  - 4 [NEEDS CLARIFICATION] markers are open, kept as written by the author: offline mode and N
+    (US3.20), child-view access to policy and history (US3.23), filter scope, and category
+    budgets. This is above the limit of 3, by the author's choice.
+  - Status codes, `VERSION_CONFLICT`, Ed25519 and close code 4403 are kept as contract-level
+    terms, as earlier stories already use them.
+  - 15/16 items pass. The open item is the clarification markers.
+- Iteration 7 (2026-12-07, author review: the contract and earlier decisions win):
+  - US3.4 uses `field`/`issue`.
+  - Identical republish is an ordinary publish (new version, 201); that edge case is deleted and
+    FR-091 rewritten.
+  - US3.6: child view on a publish route gets 401.
+  - US3.17: usage and quotas are per device, with a labelled sum.
+  - US3.18/19: backfill of at most 7 entries, local dates today − 7 … today + 1.
+  - US3.2/21: audited per data-model.md (no hash_version); open item for the plan.
+  - US3.23 resolved by FR-011/FR-075 (marker removed).
+  - US3.3 names the warning thresholds and grace period (FR-025).
+  - Contract Pack v1.3.1 declares 503 on the three policy write routes.
+  - FR-089 – FR-100 and SC-015 – SC-019 are in the traceability manifest as pending.
+  - 3 markers remain: offline mode and N, filter scope, category budgets. 15/16 items pass.

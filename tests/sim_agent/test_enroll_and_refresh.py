@@ -3,10 +3,16 @@
 enroll → refresh (also after a lost response) → child-view token for the Tray UI → the parent
 revokes → the next request is 403 DEVICE_REVOKED → the agent stops and wipes its local state →
 enrolled again with a new code, the same computer becomes a new device.
+
+A copy of an already used refresh token presented by someone else (refresh reuse, US2.12) revokes
+the device whether or not that request has a resolvable address, and the agent wipes on its next
+request. The revocation is audited with the device as actor and origin ``refresh-reuse``
+(constitution 1.1.0, R-39; T308).
 """
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -22,15 +28,24 @@ from tests.agent_sim.client import (
     SimulatedAgent,
 )
 from tests.agent_sim.state import AgentState, StateStore
-from tests.api.devices.conftest import Household, get_device, new_code, remove, revoke
+from tests.api.devices.conftest import (
+    EnrolledDevice,
+    Household,
+    get_device,
+    new_code,
+    refresh,
+    remove,
+    revoke,
+)
 
-pytestmark = [pytest.mark.sim_agent, pytest.mark.req("FR-017", "FR-020", "FR-022")]
+pytestmark = [pytest.mark.sim_agent, pytest.mark.req("FR-017", "FR-020", "FR-022", "FR-022a")]
+FINGERPRINT = "fp-sim-pc-000001"
 
 
 @pytest.fixture
 def agent(bclient: TestClient, tmp_path: Path) -> SimulatedAgent:
     return SimulatedAgent(
-        HttpTransport(bclient), StateStore(tmp_path / "agent.json"), Computer("fp-sim-pc-000001")
+        HttpTransport(bclient), StateStore(tmp_path / "agent.json"), Computer(FINGERPRINT)
     )
 
 
@@ -79,6 +94,48 @@ def test_enroll_refresh_revoke_wipe_and_enroll_again(
     assert again != device_id
     assert get_device(bclient, home, device_id).json()["status"] == "REMOVED"
     agent.refresh()
+
+
+@pytest.mark.parametrize("with_address", [True, False], ids=["with-address", "without-address"])
+def test_a_reused_refresh_token_revokes_the_device_and_the_agent_wipes(  # noqa: PLR0917
+    business_app: Any,
+    bclient: TestClient,
+    home: Household,
+    db: sqlite3.Connection,
+    agent: SimulatedAgent,
+    with_address: bool,
+) -> None:
+    device_id = agent.enroll(new_code(bclient, home))
+    stolen = agent.state.refresh_token
+    assert stolen is not None
+    agent.refresh()  # the agent rotates; the copy is now a used token
+
+    async def no_peer(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            scope = {**scope, "client": None}
+        await business_app(scope, receive, send)
+
+    other = bclient if with_address else TestClient(no_peer, base_url="https://testserver")
+    reused = refresh(other, EnrolledDevice(device_id, "", stolen), fingerprint=FINGERPRINT)
+    assert reused.status_code == 401
+    assert reused.json()["error"]["code"] == "REFRESH_REUSED"
+    assert get_device(bclient, home, device_id).json()["status"] == "REVOKED"
+
+    with pytest.raises(AgentRevoked):
+        agent.refresh()
+    assert agent.state.removed_by_parent
+    db.row_factory = sqlite3.Row
+    (entry,) = db.execute(
+        "SELECT actor_type, actor_device_id, source_ip_enc, origin FROM household_audit_records"
+        " WHERE action = 'DEVICE_REVOKED' AND target_id = ?",
+        (device_id,),
+    ).fetchall()
+    assert (entry["actor_type"], entry["actor_device_id"], entry["origin"]) == (
+        "DEVICE",
+        device_id,
+        "refresh-reuse",
+    )
+    assert (entry["source_ip_enc"] is not None) is with_address
 
 
 def test_a_refresh_after_revocation_also_wipes(

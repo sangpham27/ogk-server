@@ -261,7 +261,7 @@ def test_only_parent_entries_may_use_the_us1_hash_formula(
         )
 
 
-@pytest.mark.parametrize("version", [0, 3])
+@pytest.mark.parametrize("version", [0, 4])  # 3 is valid from 0005 (R-39)
 def test_an_unknown_hash_version_is_rejected(db: sqlite3.Connection, version: int) -> None:
     with pytest.raises(sqlite3.IntegrityError, match="ck_household_audit_records_hash_version"):
         insert(

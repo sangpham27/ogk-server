@@ -1,0 +1,40 @@
+# User Story 3 group (e2) RED: T332
+# Recorded 2026-12-09 before the GREEN code existed (RED first).
+# Command: pytest -q -p no:randomly --tb=line -rfE tests/api/policies/test_child_view_policy_minimal.py
+
+FFFFFF                                                                   [100%]
+================================== FAILURES ===================================
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"bd2fcae7-7b21-4129-9352-b3b02032403f"}}
+    assert 404 == 200
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:52: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"bd2fcae7-7b21-4129-9352-b3b02032403f"}}
+E   TypeError: SqlChildRepository.add() missing 2 required keyword-only arguments: 'idempotency_key' and 'request_hash'
+tests\api\policies\test_child_view_policy_minimal.py:71: TypeError: SqlChildRepository.add() missing 2 required keyword-only arguments: 'idempotency_key' and 'request_hash'
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x000002B87251D640>, Household(session=Session(user_id=UUID('8accb008-514c-44bd-9c4d-c25aab4064ff'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='9aaa0551-e539-4442-b101-9651bac23359'), 1, {'weekday_quota_min': 1, 'weekend_quota_min': 180, 'schedule_slots': '000000000000111111111111111111111111111111110000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where {'weekday_quota_min': 1, 'weekend_quota_min': 180, 'schedule_slots': '000000000000111111111111111111111111111111110000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content(weekday_quota_min=1)
+tests\api\policies\test_child_view_policy_minimal.py:152: AssertionError: assert 404 == 201
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish_override(<starlette.testclient.TestClient object at 0x000002B87255C6E0>, Household(session=Session(user_id=UUID('cb6f69eb-f454-43ef-bf9a-8f34eee09ae0'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='6ef59330-64b2-4789-b275-549ff5510697'), '62532ca3-b993-4b5e-beab-57217e71370f', 0, {'weekday_quota_min': 120, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where '62532ca3-b993-4b5e-beab-57217e71370f' = EnrolledDevice(device_id='62532ca3-b993-4b5e-beab-57217e71370f', access_token='<redacted test token>', refresh_token='<redacted test token>').device_id
+     +      and   {'weekday_quota_min': 120, 'weekend_quota_min': 180, 'schedule_slots': '0000000000001111111111111111111111111111111100...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content()
+tests\api\policies\test_child_view_policy_minimal.py:179: AssertionError: assert 404 == 201
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"a8a7408e-4f7d-4f61-a4a3-9ad4d2c3046e"}}
+    assert 404 == 401
+     +  where 404 = <Response [404 Not Found]>.status_code
+tests\api\conftest.py:60: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"a8a7408e-4f7d-4f61-a4a3-9ad4d2c3046e"}}
+E   AssertionError: assert 404 == 201
+     +  where 404 = <Response [404 Not Found]>.status_code
+     +    where <Response [404 Not Found]> = publish(<starlette.testclient.TestClient object at 0x000002B873829B20>, Household(session=Session(user_id=UUID('eb8c8ef4-9852-4719-91e0-deabfbe0e5b6'), token='<redacted test token>', csrf_token='<redacted test token>'), child_id='9ce6f994-5551-405e-a213-324c810c2d5e'), 1, {'weekday_quota_min': 5, 'weekend_quota_min': 180, 'schedule_slots': '000000000000111111111111111111111111111111110000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...})
+     +      where {'weekday_quota_min': 5, 'weekend_quota_min': 180, 'schedule_slots': '000000000000111111111111111111111111111111110000...111111111111111111111111111111110000000000000000111111111111111111111111111111110000', 'safesearch_enabled': True, ...} = content(weekday_quota_min=5)
+tests\api\policies\test_child_view_policy_minimal.py:211: AssertionError: assert 404 == 201
+=========================== short test summary info ===========================
+FAILED tests/api/policies/test_child_view_policy_minimal.py::test_the_child_reads_the_policy_governing_its_device
+FAILED tests/api/policies/test_child_view_policy_minimal.py::test_the_history_is_the_own_childs_records_only_with_no_address
+FAILED tests/api/policies/test_child_view_policy_minimal.py::test_the_history_is_paginated_with_limit_and_cursor
+FAILED tests/api/policies/test_child_view_policy_minimal.py::test_an_override_removal_entry_has_no_content_as_its_new_value
+FAILED tests/api/policies/test_child_view_policy_minimal.py::test_parent_sessions_and_device_tokens_are_401
+FAILED tests/api/policies/test_child_view_policy_minimal.py::test_no_parameter_reaches_another_child_and_reading_writes_nothing
+6 failed in 1.49s

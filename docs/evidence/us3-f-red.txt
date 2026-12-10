@@ -1,0 +1,21 @@
+# User Story 3, group (f): T100 and T313 RED, 2026-12-09, before T314 and T117. Branch
+# feat/us3-policies, Python 3.12, from the repository root, in the foreground.
+# pytest -q -p no:randomly tests/api/device/test_device_policy.py tests/sim_agent/test_policy_integrity.py --tb=line -rf
+# Reasons: every T100 test gets 404 NOT_FOUND (no /device/policy route yet); every T313 test
+# fails with AttributeError: 'SimulatedAgent' object has no attribute 'sync_policy'.
+
+FAILED tests/api/device/test_device_policy.py::test_the_document_verifies_with_the_key_pinned_at_enrollment
+FAILED tests/api/device/test_device_policy.py::test_if_none_match_is_304_without_a_body_until_a_publish_changes_the_document
+FAILED tests/api/device/test_device_policy.py::test_the_document_is_compiled_once_per_revision
+FAILED tests/api/device/test_device_policy.py::test_an_override_governs_its_device_and_its_removal_raises_the_revision
+FAILED tests/api/device/test_device_policy.py::test_only_a_device_token_is_accepted
+FAILED tests/api/device/test_device_policy.py::test_a_revoked_or_removed_device_is_403_and_an_expired_token_is_401_first
+FAILED tests/api/device/test_device_policy.py::test_a_device_only_ever_receives_its_own_childs_policy
+FAILED tests/api/device/test_device_policy.py::test_a_signing_key_rotation_raises_the_revision_so_the_etag_changes_with_the_bytes
+FAILED tests/sim_agent/test_policy_integrity.py::test_every_one_byte_mutation_is_rejected_and_the_last_valid_policy_is_kept
+FAILED tests/sim_agent/test_policy_integrity.py::test_another_devices_document_is_rejected
+FAILED tests/sim_agent/test_policy_integrity.py::test_a_lower_or_equal_revision_is_ignored
+FAILED tests/sim_agent/test_policy_integrity.py::test_sync_uses_the_etag_and_applies_only_newer_documents
+FAILED tests/sim_agent/test_policy_integrity.py::test_a_heartbeat_with_sync_required_makes_the_agent_fetch
+FAILED tests/sim_agent/test_policy_integrity.py::test_offline_the_agent_keeps_enforcing_its_last_valid_policy
+14 failed in 2.67s

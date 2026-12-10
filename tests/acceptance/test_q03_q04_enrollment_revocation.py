@@ -225,14 +225,16 @@ def test_a_reused_refresh_token_revokes_the_device(
     assert (refused.status_code, error_code(refused)) == (403, "DEVICE_REVOKED")
     with pytest.raises(PermissionDenied):
         authenticate(business_app, current.access_token)
-    # US2.21: the system's revocation is audited without an address.
+    # US2.21 (amended 2026-12-07, constitution 1.1.0, R-39): the revocation is audited with the
+    # device as actor, the request's address and origin refresh-reuse; it was SYSTEM before.
     db.row_factory = sqlite3.Row
     (entry,) = db.execute(
-        "SELECT actor_type, source_ip_enc FROM household_audit_records"
+        "SELECT actor_type, actor_device_id, source_ip_enc, origin FROM household_audit_records"
         " WHERE action = 'DEVICE_REVOKED' AND target_id = ?",
         (device.device_id,),
     ).fetchall()
-    assert (entry["actor_type"], entry["source_ip_enc"]) == ("SYSTEM", None)
+    assert (entry["actor_type"], entry["actor_device_id"]) == ("DEVICE", device.device_id)
+    assert (entry["source_ip_enc"] is not None, entry["origin"]) == (True, "refresh-reuse")
 
 
 def test_refreshes_are_rate_limited_per_device(bclient: TestClient, home: Household) -> None:

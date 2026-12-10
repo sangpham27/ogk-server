@@ -276,7 +276,11 @@ def test_release_passes_only_with_every_requirement_delivered_and_passing(tmp_pa
     for entry in REQUIREMENTS:
         deliver(root, entry)
     result = run_gate(root, mode="release")
-    assert (result.outcome, result.exit_code, result.executed) == (Outcome.PASS, 0, 4)
+    assert (result.outcome, result.exit_code, result.executed) == (
+        Outcome.PASS,
+        0,
+        len(REQUIREMENTS),
+    )
 
 
 @pytest.mark.parametrize("absent", [r.task for r in REQUIREMENTS])

@@ -46,10 +46,16 @@ EXPECTED: dict[str, dict[str, Any]] = {
             "ck_policy_audit_records_action",
             "ck_policy_audit_records_actor_role",
             "ck_policy_audit_records_actor_has_source_ip",
+            # 0005 rebuild (T107; R-39, R-40)
+            "ck_policy_audit_records_origin",
+            "ck_policy_audit_records_origin_run_at",
+            "ck_policy_audit_records_hash_version",
         },
         "unique": [{"parent_id", "seq"}],
         "fks": {("parent_id", "users", "CASCADE")},
         "triggers": {"policy_audit_records_no_update", "policy_audit_records_no_delete"},
+        "columns": {"origin", "origin_run_at", "hash_version"},
+        "not_null": {"hash_version"},
     },
     "job_leases": {"checks": set(), "unique": [], "fks": set(), "triggers": set()},
     # 0002 (T066)
@@ -70,11 +76,14 @@ EXPECTED: dict[str, dict[str, Any]] = {
             "ck_household_audit_records_actor_has_source_ip",
             "ck_household_audit_records_hash_version",
             "ck_household_audit_records_hash_version_1_is_parent",
+            # 0005 rebuild (T107; R-39): version-3 origin rules
+            "ck_household_audit_records_origin",
+            "ck_household_audit_records_origin_run_at",
         },
         "unique": [{"parent_id", "seq"}],
         "fks": {("parent_id", "users", "CASCADE")},
         "triggers": {"household_audit_records_no_update", "household_audit_records_no_delete"},
-        "columns": {"actor_type", "actor_device_id", "hash_version"},
+        "columns": {"actor_type", "actor_device_id", "hash_version", "origin", "origin_run_at"},
         "not_null": {"actor_type", "hash_version"},
     },
     # 0003 (T088, T283; data-model.md §3.3)
@@ -130,6 +139,95 @@ EXPECTED: dict[str, dict[str, Any]] = {
         "checks": {"ck_device_daily_usage_used_sec"},
         "unique": [],
         "fks": {("device_id", "devices", "CASCADE"), ("child_id", "children", "CASCADE")},
+        "triggers": set(),
+    },
+    # 0005 (T107; data-model.md §3.4, §3.5)
+    "domain_categories": {
+        "checks": {"ck_domain_categories_code"},
+        "unique": [],
+        "fks": set(),
+        "triggers": set(),
+    },
+    "domain_classifications": {
+        "checks": {"ck_domain_classifications_classified"},
+        "unique": [],
+        "fks": {
+            ("category_code", "domain_categories", "RESTRICT"),
+            ("updated_by_user_id", "users", "SET NULL"),
+        },
+        "triggers": set(),
+    },
+    "exempted_resources": {
+        "checks": {
+            "ck_exempted_resources_kind",
+            "ck_exempted_resources_purpose",
+            "ck_exempted_resources_subdomains_only_for_domains",
+        },
+        "unique": [{"kind", "value"}],
+        "fks": {("created_by_user_id", "users", "SET NULL")},
+        "triggers": set(),
+    },
+    "system_revisions": {
+        "checks": {"ck_system_revisions_name"},
+        "unique": [],
+        "fks": set(),
+        "triggers": set(),
+    },
+    "policies": {
+        "checks": {
+            "ck_policies_scope",
+            "ck_policies_scope_device",
+            "ck_policies_current_version",
+        },
+        "unique": [{"child_id"}, {"device_id"}],  # partial: active policies only
+        "fks": {
+            ("child_id", "children", "CASCADE"),
+            ("parent_id", "children", "CASCADE"),
+            ("device_id", "devices", "CASCADE"),
+        },
+        "triggers": set(),
+    },
+    "policy_versions": {
+        "checks": {
+            "ck_policy_versions_weekday_quota_min",
+            "ck_policy_versions_weekend_quota_min",
+            "ck_policy_versions_schedule_slots",
+        },
+        "unique": [{"policy_id", "version"}],
+        "fks": {("policy_id", "policies", "CASCADE"), ("created_by_user_id", "users", "SET NULL")},
+        "triggers": {"policy_versions_no_update", "policy_versions_no_delete"},
+        "not_null": {"content_hash", "created_at"},
+    },
+    "policy_app_rules": {
+        "checks": {
+            "ck_policy_app_rules_action",
+            "ck_policy_app_rules_match_type",
+            "ck_policy_app_rules_value",
+            "ck_policy_app_rules_reason",
+        },
+        "unique": [{"policy_version_id", "match_type", "value"}],
+        "fks": {("policy_version_id", "policy_versions", "CASCADE")},
+        "triggers": set(),
+    },
+    "policy_domain_rules": {
+        "checks": {"ck_policy_domain_rules_action", "ck_policy_domain_rules_reason"},
+        "unique": [{"policy_version_id", "domain"}],
+        "fks": {("policy_version_id", "policy_versions", "CASCADE")},
+        "triggers": set(),
+    },
+    "policy_category_settings": {
+        "checks": {"ck_policy_category_settings_action"},
+        "unique": [],
+        "fks": {
+            ("policy_version_id", "policy_versions", "CASCADE"),
+            ("category_code", "domain_categories", "RESTRICT"),
+        },
+        "triggers": set(),
+    },
+    "device_policy_state": {
+        "checks": {"ck_device_policy_state_effective_revision"},
+        "unique": [],
+        "fks": {("device_id", "devices", "CASCADE"), ("policy_id", "policies", "NO ACTION")},
         "triggers": set(),
     },
 }

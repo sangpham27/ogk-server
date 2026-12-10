@@ -46,6 +46,7 @@ from ogk.platform.web.auth_guards import (
 from ogk.platform.web.idempotency import HEADER, parse_key
 from ogk.platform.web.request_context import RequestContext, get_request_context
 from ogk.platform.web.timestamps import api_timestamp
+from ogk.shared.domain.audit_context import REFRESH_REUSE
 from ogk.shared.domain.value_objects import ParentScope
 
 ParentSession = Annotated[SessionPrincipal, Depends(require_session("PARENT"))]
@@ -156,6 +157,11 @@ def build_enrollment_router(
             fingerprint=body.device_fingerprint,
             idempotency_key=parse_key(idempotency_key),
             source_ip=context.client_ip,
+            # The one implementation of the address rule (R-39): refresh reuse goes ahead without
+            # an address, recorded as the device.
+            reuse_audit=lambda device, at: context.device_audit_context(
+                device, origin=REFRESH_REUSE, run_at=at
+            ),
         )
         return token_pair(tokens)
 
@@ -192,8 +198,9 @@ def device_body(found: DeviceDetails) -> Device:
             ),
             "reported_state": view.reported_state,
             "applied_effective_revision": view.applied_effective_revision,
-            "used_today_sec": None,  # usage arrives with User Story 3 (heartbeats)
-            "remaining_today_sec": None,
+            "latest_effective_revision": found.latest_effective_revision,
+            "used_today_sec": found.used_today_sec,
+            "remaining_today_sec": found.remaining_today_sec,
         },
     }
     return Device.model_validate(body)

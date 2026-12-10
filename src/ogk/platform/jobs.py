@@ -63,6 +63,11 @@ class JobRunner:
     def names(self) -> list[str]:
         return sorted(self._jobs)
 
+    @property
+    def running(self) -> bool:
+        """True between ``start`` and ``stop``."""
+        return bool(self._tasks)
+
     def register(
         self,
         name: str,

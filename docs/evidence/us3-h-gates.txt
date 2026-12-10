@@ -1,0 +1,44 @@
+# User Story 3, group (h): T118, T119, T120, T320 RED -> T121, T122, T123, T124 GREEN,
+# 2026-12-09, on top of fea35e9. Branch feat/us3-policies, Python 3.12, from the repository
+# root. RED: us3-h-red.txt. Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+441 files already formatted
+== mypy
+Success: no issues found in 212 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1670 passed in 197.70s (0:03:17)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1670 passed in 200.07s (0:03:20)
+== seed 2
+1670 passed in 202.70s (0:03:22)
+== seed 3
+1670 passed in 200.26s (0:03:20)
+
+## Gate (h) specifics
+- T118 tests/ws/test_ws_handshake.py: 29 passed (header-only upgrade, 401 denial without
+  upgrade, hello, 4409 replacement, 4400 frames, 64 KiB boundary, error codes, rate limit 4429,
+  auth.expiring / auth.refresh / 4401, outbox 8 then 1011, shutdown 1001, ogk serve settings).
+- T119 tests/ws/test_revocation_closes_socket.py: 4 passed (4403 on revoke and remove, REST 403,
+  reconnection refused, gateway adapter bound).
+- T120 tests/ws/test_heartbeat_and_policy_push.py: 5 passed (heartbeat.ack, push after commit to
+  raised devices only, nothing while the transaction is open or after a rollback, posts from 8
+  plain threads all arrive; event waits, no sleeps).
+- T320 tests/concurrency/test_publish_vs_revoke.py: 3 passed (both commit orders forced by a gate
+  in the commit dispatcher; revoke wins, 0 policy.updated after the revocation).
+- T124 tests/sim_agent/test_agent_websocket.py: 13 passed.
+- T098: the Q5 push, Q5 handshake and Q7 revoke-race journeys are green; no red marker remains.
+- The first full gate run failed 3 tests: two staging-composition tests (the lifespan shutdown
+  assumed a gateway on the refused stand-in container; fixed) and one children-update test
+  that passed on rerun and in every run above. Then the run above.

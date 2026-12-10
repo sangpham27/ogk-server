@@ -1,0 +1,42 @@
+# User Story 3, group (j) T325, T326 and the code/documentation part of group (k) T327, T328,
+# T329; US3 marked done. 2026-12-10, on top of 6c985dc. Branch feat/us3-policies, Python 3.12,
+# from the repository root. RED for T327: us3-k-red.txt. Every run in the foreground.
+# Not here: T330 (migration 0005 rehearsal) and T331 (VPS update), run on the VPS after merge.
+
+## scripts/check_gates.py (full), with tests/traceability/manifest.yml US3: done
+== ruff check
+All checks passed!
+== ruff format
+458 files already formatted
+== mypy
+Success: no issues found in 214 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1701 passed, 3 deselected in 231.22s (0:03:51)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1701 passed, 3 deselected in 226.23s (0:03:46)
+== seed 2
+1701 passed, 3 deselected in 226.01s (0:03:46)
+== seed 3
+1701 passed, 3 deselected in 227.57s (0:03:47)
+
+## US3 done (T326)
+- Red markers: none in the suite (the red-marker gate passes); T098's acceptance file has none.
+- Milestone traceability with US3 done: OK. Every US3 requirement (FR-015, FR-023 - FR-027,
+  FR-038 - FR-044, FR-089 - FR-100, SC-015 - SC-019; 30 in all) has at least one passing,
+  non-red tagged test; the files per requirement are in the tasks.md matrix ("final tests").
+  The perf suite (SC-015 reports) ran in group (i): us3-i-gates.txt, perf/*.json.
+- External items stay pending as before (NFR-002, NFR-011, NFR-012, SC-002, SC-003, SC-004).
+
+## T327 - T329
+- tests/integration/platform/test_nginx_config.py: 5 passed (RED 5 failed before T328).
+- nginx -t of the installed form in a throwaway nginx 1.30.9 container: syntax ok, test
+  successful; the shared include appears twice in nginx -T (server block, WebSocket location).
+- tests/sim_agent/test_vps_smoke_us3.py: 8 passed at once (lock-in).

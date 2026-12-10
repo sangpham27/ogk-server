@@ -1,0 +1,38 @@
+# User Story 3, group (d): T310 RED -> T109, T114, T311 GREEN, 2026-12-08
+# Branch feat/us3-policies, Python 3.12, from the repository root. RED: us3-d-red.txt.
+# Local databases: the only one (data/ogk.sqlite3) is at 0002, never upgraded to the old 0005,
+# so none needed a reset.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+387 files already formatted
+== mypy
+Success: no issues found in 181 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1526 passed, 9 xfailed in 148.61s (0:02:28)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1526 passed, 9 xfailed in 148.34s (0:02:28)
+== seed 2
+1526 passed, 9 xfailed in 147.42s (0:02:27)
+== seed 3
+1526 passed, 9 xfailed in 148.64s (0:02:28)
+
+## Gate (d) specifics
+- alembic upgrade head + alembic check on a throwaway database: "No new upgrade operations detected."
+- Upgrade, downgrade and re-upgrade of a 0004 copy with US1 (v1) and US2 (v2 DEVICE) chains:
+  test_migration_0005_backfill.py::test_the_downgrade_accepts_the_backfill_records_and_reupgrades
+  (exact 0004 policy-audit schema and household rows restored; chains verify after re-upgrade).
+- ogk audit verify after the upgrade: household counts as before, policy records = live
+  children, 0 breaks (test_ogk_audit_verify_reports_both_chains_with_0_breaks).
+- Backfill run a second time: 0 policies, 0 records (test_running_the_backfill_again_creates_nothing).
+- tests/integration/policies (12) and tests/integration/platform/test_migration_0005_backfill.py (11): passed.

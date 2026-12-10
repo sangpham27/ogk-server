@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from ogk.modules.audit.domain.records import (
     AdminAuditRecord,
     HouseholdAuditRecord,
     PolicyAuditRecord,
+    PolicyHistoryEntry,
     SecurityEvent,
 )
 from ogk.modules.audit.infrastructure.models import (
@@ -67,7 +69,10 @@ class SqlAuditStore:
                 new_value=record.new_value,
                 prev_hash=record.prev_hash,
                 record_hash=record.record_hash,
-                created_at=record.occurred_at.value,
+                origin=record.origin,
+                origin_run_at=_value(record.origin_run_at),
+                hash_version=record.hash_version,
+                created_at=_value(record.created_at or record.occurred_at),
             )
         )
         self._s.flush()
@@ -96,6 +101,37 @@ class SqlAuditStore:
                 new_value=r.new_value,
                 prev_hash=r.prev_hash,
                 record_hash=r.record_hash,
+                origin=r.origin,
+                origin_run_at=_instant(r.origin_run_at),
+                hash_version=r.hash_version,
+                created_at=UtcInstant(r.created_at),
+            )
+            for r in rows
+        ]
+
+    def child_policy_history(
+        self, parent_id: uuid.UUID, child_id: uuid.UUID, *, before_seq: int | None, limit: int
+    ) -> list[PolicyHistoryEntry]:
+        """Newest first. The encrypted address is never read here (child view, G-4)."""
+        query = select(PolicyAuditRow).where(
+            PolicyAuditRow.parent_id == parent_id, PolicyAuditRow.child_id == child_id
+        )
+        if before_seq is not None:
+            query = query.where(PolicyAuditRow.seq < before_seq)
+        rows = self._s.scalars(query.order_by(PolicyAuditRow.seq.desc()).limit(limit))
+        return [
+            PolicyHistoryEntry(
+                id=r.id,
+                seq=r.seq,
+                policy_id=r.policy_id,
+                device_id=r.device_id,
+                action=r.action,
+                policy_version=r.policy_version,
+                actor_user_id=r.actor_user_id,
+                actor_role=r.actor_role,
+                occurred_at=UtcInstant(r.occurred_at),
+                previous_value=r.previous_value,
+                new_value=r.new_value,
             )
             for r in rows
         ]
@@ -143,12 +179,18 @@ class SqlAuditStore:
                 prev_hash=record.prev_hash,
                 record_hash=record.record_hash,
                 hash_version=record.hash_version,
+                origin=record.origin,
+                origin_run_at=_value(record.origin_run_at),
             )
         )
         self._s.flush()
 
     def household_parent_ids(self) -> list[uuid.UUID]:
         query = select(HouseholdAuditRow.parent_id).distinct().order_by(HouseholdAuditRow.parent_id)
+        return list(self._s.scalars(query))
+
+    def policy_parent_ids(self) -> list[uuid.UUID]:
+        query = select(PolicyAuditRow.parent_id).distinct().order_by(PolicyAuditRow.parent_id)
         return list(self._s.scalars(query))
 
     def household_records(self, parent_id: uuid.UUID) -> list[HouseholdAuditRecord]:
@@ -181,6 +223,8 @@ class SqlAuditStore:
             prev_hash=r.prev_hash,
             hash_version=r.hash_version,
             record_hash=r.record_hash,
+            origin=r.origin,
+            origin_run_at=_instant(r.origin_run_at),
         )
 
     def add_admin_record(self, record: AdminAuditRecord) -> None:
@@ -216,3 +260,11 @@ class SqlAuditStore:
             )
         )
         self._s.flush()
+
+
+def _value(instant: UtcInstant | None) -> dt.datetime | None:
+    return None if instant is None else instant.value
+
+
+def _instant(value: dt.datetime | None) -> UtcInstant | None:
+    return None if value is None else UtcInstant(value)

@@ -1,0 +1,61 @@
+# User Story 3, group (h): RED for T118, T119, T120, T320 and the T124 agent tests,
+# 2026-12-09, on top of fea35e9. Branch feat/us3-policies, Python 3.12, from the repository
+# root. Each file run on its own (a collection error stops pytest):
+#   pytest -q -p no:randomly -p no:cacheprovider --tb=line -rf <file>
+# Causes: no /api/v1/device/ws route (the client sees an immediate close), no
+# GatewayServices.registry, uvicorn's default ping interval (20 s) in ogk serve, and
+# tests/agent_sim without Backoff / SocketClosed / SimulatedAgent.socket (collection error).
+# T098: the 3 WebSocket journeys (Q5 push, Q5 handshake, Q7 revoke race) were strict xfail.
+
+== tests/ws/test_ws_handshake.py
+FAILED tests/ws/test_ws_handshake.py::test_hello_follows_a_header_authenticated_upgrade
+FAILED tests/ws/test_ws_handshake.py::test_the_upgrade_is_refused_without_a_valid_header_token[no-header-UNAUTHENTICATED]
+FAILED tests/ws/test_ws_handshake.py::test_the_upgrade_is_refused_without_a_valid_header_token[unknown-token-UNAUTHENTICATED]
+FAILED tests/ws/test_ws_handshake.py::test_the_upgrade_is_refused_without_a_valid_header_token[refresh-token-UNAUTHENTICATED]
+FAILED tests/ws/test_ws_handshake.py::test_the_upgrade_is_refused_without_a_valid_header_token[expired-TOKEN_EXPIRED]
+FAILED tests/ws/test_ws_handshake.py::test_the_upgrade_is_refused_without_a_valid_header_token[query-string-only-UNAUTHENTICATED]
+FAILED tests/ws/test_ws_handshake.py::test_the_upgrade_is_refused_without_a_valid_header_token[query-string-and-header-UNAUTHENTICATED]
+FAILED tests/ws/test_ws_handshake.py::test_a_second_connection_replaces_the_first_with_4409
+FAILED tests/ws/test_ws_handshake.py::test_another_device_keeps_its_connection
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[binary]
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[oversize]
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[not-json]
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[array]
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[envelope-unknown-key]
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[missing-id]
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[id-not-uuid]
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[type-not-string]
+FAILED tests/ws/test_ws_handshake.py::test_protocol_violations_close_with_4400[payload-not-object]
+FAILED tests/ws/test_ws_handshake.py::test_a_frame_of_exactly_64_kib_is_read
+FAILED tests/ws/test_ws_handshake.py::test_unknown_types_and_invalid_payloads_are_errors_on_an_open_socket
+FAILED tests/ws/test_ws_handshake.py::test_the_inbound_rate_limit
+FAILED tests/ws/test_ws_handshake.py::test_auth_expiring_then_auth_refresh_moves_the_expiry
+FAILED tests/ws/test_ws_handshake.py::test_an_expired_token_closes_4401_on_the_next_frame
+FAILED tests/ws/test_ws_handshake.py::test_an_invalid_auth_refresh_closes_4401[garbage]
+FAILED tests/ws/test_ws_handshake.py::test_an_invalid_auth_refresh_closes_4401[other-device]
+FAILED tests/ws/test_ws_handshake.py::test_an_invalid_auth_refresh_closes_4401[refresh-token]
+FAILED tests/ws/test_ws_handshake.py::test_eight_queued_messages_are_delivered_and_a_ninth_closes_1011
+FAILED tests/ws/test_ws_handshake.py::test_shutdown_closes_every_socket_with_1001
+FAILED tests/ws/test_ws_handshake.py::test_ogk_serve_sets_the_websocket_ping_pong_and_frame_limits
+29 failed in 7.23s
+== tests/ws/test_revocation_closes_socket.py
+FAILED tests/ws/test_revocation_closes_socket.py::test_revoke_or_remove_closes_the_socket_with_4403[revoke]
+FAILED tests/ws/test_revocation_closes_socket.py::test_revoke_or_remove_closes_the_socket_with_4403[remove]
+FAILED tests/ws/test_revocation_closes_socket.py::test_a_revoke_without_an_open_socket_is_fine_and_reconnection_is_refused
+FAILED tests/ws/test_revocation_closes_socket.py::test_the_gateway_adapter_replaces_the_us2_no_op
+4 failed in 1.60s
+== tests/ws/test_heartbeat_and_policy_push.py
+FAILED tests/ws/test_heartbeat_and_policy_push.py::test_a_heartbeat_is_acknowledged_and_stored_like_the_rest_one
+FAILED tests/ws/test_heartbeat_and_policy_push.py::test_a_publish_pushes_only_the_new_revision_to_the_raised_devices
+FAILED tests/ws/test_heartbeat_and_policy_push.py::test_nothing_is_posted_before_the_commit
+FAILED tests/ws/test_heartbeat_and_policy_push.py::test_nothing_is_posted_after_a_rollback
+FAILED tests/ws/test_heartbeat_and_policy_push.py::test_posts_from_worker_threads_reach_the_socket_without_loss
+5 failed in 1.75s
+== tests/concurrency/test_publish_vs_revoke.py
+FAILED tests/concurrency/test_publish_vs_revoke.py::test_revoke_commits_first
+FAILED tests/concurrency/test_publish_vs_revoke.py::test_publish_commits_first_and_its_push_is_dropped_after_the_revoke
+FAILED tests/concurrency/test_publish_vs_revoke.py::test_a_push_sent_while_active_arrives_before_the_4403
+3 failed in 0.92s
+== tests/sim_agent/test_agent_websocket.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.27s

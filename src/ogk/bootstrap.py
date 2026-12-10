@@ -21,22 +21,36 @@ from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
-from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.audit.presentation.child_view import build_child_view_history_router
+from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
+from ogk.modules.classification.public import read_system_revisions
+from ogk.modules.device_gateway.application.context import GatewayContext
+from ogk.modules.device_gateway.application.services import GatewayServices
+from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
+from ogk.modules.device_gateway.presentation.ws import build_device_ws_router
+from ogk.modules.device_gateway.public import (
+    CLOCK_SKEW,
+    ConnectionRegistry,
+    PolicyPushNotifier,
+    SocketTerminator,
+)
 from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
-    NoConnectionTerminator,
     NoLifecycleListener,
 )
 from ogk.modules.devices.application.services import DevicesServices
+from ogk.modules.devices.domain.credentials import ACCESS_TTL
+from ogk.modules.devices.infrastructure.policy_scope_adapter import DevicePolicyScopeAdapter
 from ogk.modules.devices.infrastructure.repositories import (
     SqlCredentialRepository,
     SqlDeviceRepository,
     SqlEnrollmentCodeRepository,
 )
+from ogk.modules.devices.infrastructure.usage import SqlDeviceUsageRepository
 from ogk.modules.devices.presentation.resolvers import (
     ChildViewBearerResolver,
     DeviceBearerResolver,
@@ -45,7 +59,12 @@ from ogk.modules.devices.presentation.routers import (
     build_device_router,
     build_enrollment_router,
 )
+from ogk.modules.devices.public import SqlDeviceDirectory
 from ogk.modules.households.application.context import HouseholdsContext
+from ogk.modules.households.application.ports import (
+    ChildPolicyInitializer,
+    ChildTimeZoneChanged,
+)
 from ogk.modules.households.application.services import HouseholdsServices
 from ogk.modules.households.infrastructure.repositories import SqlChildRepository
 from ogk.modules.households.presentation.routers import build_children_router
@@ -59,6 +78,24 @@ from ogk.modules.identity.infrastructure.repositories import (
 )
 from ogk.modules.identity.presentation.resolver import SessionCookieResolver
 from ogk.modules.identity.presentation.routers import build_admin_router, build_auth_router
+from ogk.modules.policies.application.context import PoliciesContext
+from ogk.modules.policies.application.ports import (
+    DeviceScopeReader,
+    PolicyChangeNotifier,
+)
+from ogk.modules.policies.application.services import PoliciesServices
+from ogk.modules.policies.infrastructure.child_policy_initializer import (
+    DefaultPolicyInitializer,
+)
+from ogk.modules.policies.infrastructure.device_policy_state import (
+    SqlDevicePolicyStateRepository,
+)
+from ogk.modules.policies.infrastructure.exemptions import SqlExemptionRepository
+from ogk.modules.policies.infrastructure.repositories import SqlPolicyRepository
+from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZoneListener
+from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
+from ogk.modules.policies.presentation.device_policy import build_device_policy_router
+from ogk.modules.policies.presentation.routers import build_policy_router
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
 from ogk.platform.db.engine import create_db_engine
@@ -77,12 +114,22 @@ from ogk.platform.web.pagination import CursorCodec
 
 # Port Protocol -> bound implementation. Filled in as modules gain ports (R-33).
 PORT_BINDINGS: dict[type[Any], object] = {
-    # No sockets until the device gateway (User Story 3, T122) binds its adapter.
-    DeviceConnectionTerminator: NoConnectionTerminator(),
+    # The device gateway closes the socket with 4403 (T122). A class: it needs the container's
+    # ConnectionRegistry, so build_business_services constructs it.
+    DeviceConnectionTerminator: SocketTerminator,
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
     # None until activity, commands, privacy and child requests bind theirs (T236).
     DeviceReferenceChecker: (),
+    # devices answers policies' device questions on top of its DeviceDirectory (T111).
+    DeviceScopeReader: DevicePolicyScopeAdapter(),
+    # The device gateway pushes policy.updated (T123). A class, like the terminator.
+    PolicyChangeNotifier: PolicyPushNotifier,
+    # policies creates the default child policy (T113). A class: it needs the policies context,
+    # so build_business_services constructs it with that context.
+    ChildPolicyInitializer: DefaultPolicyInitializer,
+    # policies raises the child's devices when the time zone changes (T323). A class, likewise.
+    ChildTimeZoneChanged: PolicyTimeZoneListener,
 }
 
 # Background jobs that health-only staging may run. Adding one needs a new approval (STG-4).
@@ -103,6 +150,9 @@ class BusinessServices:
     identity: IdentityServices
     households: HouseholdsServices
     devices: DevicesServices
+    policies: PoliciesServices
+    policy_history: ChildPolicyHistory
+    gateway: GatewayServices
 
 
 @dataclass
@@ -130,6 +180,14 @@ def build_business_services(
     tokens = TokenGenerator()
     hasher = hasher or PasswordHasher()
     audit = AuditRecorder(cipher, clock, ids)
+    # One Ed25519 signer (R-42): policies signs with it, enrollment publishes its public key.
+    signer = PolicySigner(
+        settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
+    )
+    # The open device sockets (R-21): one registry per container, owned by its event loop.
+    registry = ConnectionRegistry(clock, revoked_ttl=ACCESS_TTL + CLOCK_SKEW)
+    notifier = cast(type[PolicyPushNotifier], PORT_BINDINGS[PolicyChangeNotifier])
+    terminator = cast(type[SocketTerminator], PORT_BINDINGS[DeviceConnectionTerminator])
     identity = IdentityServices(
         IdentityContext(
             uow=uow,
@@ -142,6 +200,24 @@ def build_business_services(
             audit=audit,
         )
     )
+    policies = PoliciesServices(
+        PoliciesContext(
+            uow=uow,
+            policies=lambda u: SqlPolicyRepository(u.session),
+            states=lambda u: SqlDevicePolicyStateRepository(u.session),
+            exemptions=lambda u: SqlExemptionRepository(u.session),
+            system_revisions=lambda u: read_system_revisions(u.session),
+            children=SqlChildDirectory(cipher),
+            devices=cast(DeviceScopeReader, PORT_BINDINGS[DeviceScopeReader]),
+            notifier=notifier(registry),
+            clock=clock,
+            ids=ids,
+            audit=audit,
+            signer=signer,
+        )
+    )
+    initializer = cast(type[DefaultPolicyInitializer], PORT_BINDINGS[ChildPolicyInitializer])
+    listener = cast(type[PolicyTimeZoneListener], PORT_BINDINGS[ChildTimeZoneChanged])
     households = HouseholdsServices(
         HouseholdsContext(
             uow=uow,
@@ -149,6 +225,8 @@ def build_business_services(
             clock=clock,
             ids=ids,
             audit=audit,
+            policy_initializer=initializer(policies.ctx),
+            time_zone_changed=listener(policies.ctx),
         )
     )
     if settings.consent_text_version is None:  # validated settings always have it here
@@ -159,6 +237,7 @@ def build_business_services(
             codes=lambda u: SqlEnrollmentCodeRepository(u.session),
             devices=lambda u: SqlDeviceRepository(u.session),
             credentials=lambda u: SqlCredentialRepository(u.session),
+            usage=lambda u: SqlDeviceUsageRepository(u.session),
             children=SqlChildDirectory(cipher),
             code_hash=indexer.index,
             fingerprint_hash=indexer.index,
@@ -168,26 +247,38 @@ def build_business_services(
             ids=ids,
             audit=audit,
             consent_text_version=settings.consent_text_version,
-            terminator=cast(DeviceConnectionTerminator, PORT_BINDINGS[DeviceConnectionTerminator]),
+            terminator=terminator(registry),
             lifecycle=cast(DeviceLifecycleListener, PORT_BINDINGS[DeviceLifecycleListener]),
             reference_checkers=cast(
                 tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker]
             ),
+            policy_facts=policies.facts,
         )
     )
     return BusinessServices(
         cipher=cipher,
         indexer=indexer,
         tokens=tokens,
-        signer=PolicySigner(
-            settings.policy_signing_key.get_secret_value(), settings.policy_signing_key_id
-        ),
+        signer=signer,
         hasher=hasher,
         cursors=CursorCodec(indexer.index("ogk.pagination.cursor")),
         audit=audit,
         identity=identity,
         households=households,
         devices=devices,
+        policies=policies,
+        policy_history=ChildPolicyHistory(uow, cipher),
+        gateway=GatewayServices(
+            GatewayContext(
+                uow=uow,
+                clock=clock,
+                directory=SqlDeviceDirectory(),
+                record=devices.record_heartbeat,
+                policy_facts=policies.facts,
+                authenticate=devices.authenticate.execute,
+            ),
+            registry,
+        ),
     )
 
 
@@ -265,6 +356,8 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_admin_router(business.identity, business.cursors))
     api.include_router(build_children_router(business.households, business.cursors))
     api.include_router(build_device_router(business.devices))
+    api.include_router(build_rest_fallback_router(business.gateway))
+    api.include_router(build_device_ws_router(business.gateway))
     api.include_router(
         build_enrollment_router(
             business.devices,
@@ -272,6 +365,10 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
             signing_key_id=container.settings.policy_signing_key_id,
         )
     )
+    api.include_router(build_policy_router(business.policies, business.cursors))
+    api.include_router(build_child_view_policy_router(business.policies))
+    api.include_router(build_device_policy_router(business.policies))
+    api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

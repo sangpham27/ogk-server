@@ -1,0 +1,44 @@
+# User Story 3, group (g): T105, T315, T316, T317 RED -> T115, T116, T318, T319 GREEN,
+# 2026-12-09, on top of e10dc4c. Branch feat/us3-policies, Python 3.12, from the repository
+# root. RED: us3-g-red.txt. Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+430 files already formatted
+== mypy
+Success: no issues found in 208 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1613 passed, 3 xfailed in 226.14s (0:03:46)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1613 passed, 3 xfailed in 235.63s (0:03:55)
+== seed 2
+1613 passed, 3 xfailed in 247.61s (0:04:07)
+== seed 3
+1613 passed, 3 xfailed in 236.00s (0:03:56)
+
+## Gate (g) specifics
+- T105 tests/integration/devices/test_daily_usage.py: 12 passed (status overwrite, max-merge,
+  out-of-order backfill, window in the child's local date across both 2026 DST changes,
+  validation field names, boundaries, per-device values).
+- T315 tests/api/device/test_heartbeat.py: 12 passed (sync_required against the reported
+  revision; key rotation: a heartbeat-only agent gets sync_required, fetches revision 2 with a new
+  ETag verifiable with the new key; window drop; whole-heartbeat 422 storing nothing; not audited
+  and served without a client address; access order).
+- T316 tests/api/devices/test_device_connectivity.py: 4 passed; Device.connectivity
+  latest_effective_revision removed from NOT_YET_PRODUCED and produced (T318).
+- T317 tests/sim_agent/test_usage_422_recovery.py: 2 passed (422 -> drop -> 200 sync_required ->
+  fetch; the device holds the new version and the valid entries are stored).
+- T098: the M-S and Q5c journeys are green and their red markers removed; 3 WebSocket journeys
+  stay red (group (h)).
+- The first gate attempt stopped at ruff check (one unsorted import block in a new test); fixed
+  with ruff --fix, then the run above.

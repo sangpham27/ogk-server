@@ -141,9 +141,12 @@ Windows agent and the client applications and is out of scope here.
   record with the actor (the parent, the device, or the system), time, encrypted source address,
   and the changed fields. Status changes keep their old and new values; device names are recorded
   only as "changed"; a pairing code, fingerprint or credential is never recorded (FR-022a).
-- Q: Which audit entries may lack a source address? → A: Only those with the system as actor (the
-  automatic revocation after refresh reuse, which must never be refused). The database enforces
-  it: an entry by a parent or a device without a source address is rejected (FR-022a).
+- Q: Which audit entries may lack a source address? → A: Only the automatic revocation after
+  refresh reuse, which must never be refused, and (from constitution 1.1.0) system changes no
+  request triggered. *Amended 2026-12-07 (constitution 1.1.0)*: the reuse revocation is recorded
+  with the device as actor, its source address when one is resolvable, and origin
+  `refresh-reuse`; it is no longer a system entry. The database enforces it: any other entry by
+  a parent or a device without a source address is rejected (FR-022a).
 - Q: What happens to the device when a rotated refresh credential is reused? → A: The device
   becomes REVOKED. Enrolling the same computer while its old identity is still ACTIVE is refused
   with 409 DEVICE_ALREADY_ENROLLED, whose message tells the parent to remove the old device first
@@ -170,6 +173,39 @@ Windows agent and the client applications and is out of scope here.
   list when a device is removed")? → A: Credentials of a revoked or removed device are kept, as
   hashes, until they would have expired, so presenting one returns 403 DEVICE_REVOKED, not
   "unknown"; the agent then wipes its cache (FR-022, US2.27).
+
+### Session 2026-12-07 (User Story 3 plan decisions)
+
+- Q: How fast must a device on heartbeat only hold a new policy? → A: By the first heartbeat
+  after publication plus the fetch; a device with a real-time connection within seconds (at most
+  60 s). No contract or constitution change (US3.14, FR-098, SC-015; research R-44).
+- Q: Who is the actor of the automatic revocation after refresh reuse? → A: The device, with its
+  source address when one is resolvable and origin `refresh-reuse`; system changes no request
+  triggered record their origin (constitution 1.1.0; FR-022a, US2.21, FR-090, FR-100).
+- Q: What happens to a usage entry dated outside today − 7 … today + 1? → A: The contract wins
+  (agent-sync-protocol §6): it is silently dropped and the rest of the heartbeat is stored;
+  negative values or values above 86 400 s still refuse the whole heartbeat with 422
+  (FR-095, US3.19).
+- Q: What screen time does the default profile allow? → A: Weekday 120 minutes, weekend 180
+  minutes, restricted 22:00–06:00 every day in the child's time zone, with Age-inappropriate
+  blocked and SafeSearch on; the same for new children and the backfill (FR-089, FR-090).
+
+### Session 2026-12-07 (User Story 3 clarifications)
+
+- Q: What should a device enforce after it has been unable to reach the server for a long time? →
+  A: It keeps enforcing the last valid signed policy indefinitely, with exemptions always
+  reachable; losing the network never relaxes enforcement. There is no offline mode and no N, and
+  the signed document gains no field (agent-sync-protocol §5 rule 5, §9; US3.20, FR-096).
+- Q: For the filtering parts of a policy, what does User Story 3 build and what waits for User
+  Story 4? → A: US3 accepts, validates, stores and signs the full policy content the contract
+  requires: rule formats as defined in the contract schema, the 500 and 1000 rule limits, all six
+  categories, SafeSearch and exemption conflicts. US4 owns the classification dataset and category
+  lookups, its own acceptance scenarios, and what the filtering rules mean for enforcement. Until
+  US4 seeds the dataset, each category's domain list in the signed document may be empty. No
+  contract change (FR-026).
+- Q: Should daily time budgets per category (for example games at most 45 minutes a day) be part
+  of version 1? → A: No. They stay an Optional Enhancement, built only after all mandatory
+  requirements; contract v1.3.1 is unchanged.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -371,6 +407,8 @@ every change is audited.
     device (including refresh) is refused with 403 DEVICE_REVOKED and any open WebSocket is closed
     with code 4403. Revoking a device that is not ACTIVE is refused with 409 and changes nothing;
     revocation is final.
+    *Completed by US3*: the WebSocket close with code 4403 needs the real-time channel, which US3
+    builds; it is verified by US3.15 (tasks T119, T122).
 19. **Given** an ACTIVE or REVOKED device, **When** the parent removes it, **Then** its credentials
     are revoked as in scenario 18, its status becomes REMOVED, consent for it is withdrawn, and it
     is hidden from the default device list, which shows ACTIVE and REVOKED devices (REMOVED ones
@@ -391,10 +429,12 @@ every change is audited.
 *Audit and data protection*
 
 21. **Given** any of: a pairing code issued, a device enrolled, renamed, revoked (by the parent, or
-    by the system after refresh reuse) or removed, **When** it completes, **Then** a household
-    audit record stores the actor (parent, device or system), time, encrypted source IP (absent
-    only for the system) and the changed fields: status changes with old and new values, device
-    names only as "changed", and never the pairing code, fingerprint or any credential.
+    automatically after refresh reuse) or removed, **When** it completes, **Then** a household
+    audit record stores the actor (parent, device or system), time, encrypted source IP and the
+    changed fields: status changes with old and new values, device names only as "changed", and
+    never the pairing code, fingerprint or any credential. The revocation after refresh reuse is
+    recorded with the device as actor, its source IP when one is resolvable (otherwise none), and
+    origin `refresh-reuse` (*amended 2026-12-07, constitution 1.1.0*).
 22. **Given** the raw database file, **When** it is inspected, **Then** pairing codes, refresh and
     access credentials and device fingerprints appear only as hashes.
 23. **Given** a parent change in this story (code request, rename, revoke, remove) or an
@@ -405,6 +445,7 @@ every change is audited.
 - Agent side: certificate pinning, the Windows service, the tray icon and start-up notice (NT1).
 - Device connectivity (online / stale, last heartbeat) beyond what enrollment returns.
 - Policy delivery and the signed policy document (the signing public key is only handed over here).
+  *Completed by US3* (US3.10 – US3.14).
 - Devices of a deleted child (DELETION_PENDING) — US8.
 - Disabled parent accounts refusing pairing codes — US12.
 - Revoking unused pairing codes when a child is deleted (US8) or an account is disabled (US12).
@@ -413,46 +454,167 @@ every change is audited.
 
 ### User Story 3 - Screen-time policy authoring and distribution (Priority: P1)
 
-A parent defines a child's screen-time policy — daily quotas (with separate weekday and weekend
-values), a weekly allowed/restricted schedule in 30-minute slots, warning thresholds, and grace
-period — and publishes it. Connected devices learn of the new version through their regular
-heartbeat and retrieve it within 60 seconds.
+A parent defines, per child, when and how long the child may use the PC (weekly
+schedule + daily quotas), optionally overrides it for one specific device, and
+the server delivers a signed, versioned policy to every ACTIVE device of that
+child: within 60 s over WebSocket; by the first heartbeat after publication plus
+the fetch otherwise. Devices report time used so the parent sees remaining
+quota. Every change is audited with old and new values.
 
-**Why this priority**: Screen-time management is the core value proposition of the product; with
-Stories 1 and 2 it forms the minimum viable product.
+**Why this priority**: F1/F2 are the core purpose of the system. Without a
+policy, an enrolled device (US2) has nothing to enforce.
 
-**Independent Test**: Publish a policy for a child with an enrolled simulated agent; confirm the
-version increments, the next heartbeat reports that synchronization is required, the agent can
-retrieve the new policy with verifiable integrity, and invalid policies are rejected.
+**Independent Test**: Using only the API and the agent simulator (tests/agent_sim):
+create a child, enroll a simulated device, publish a policy change, and verify the
+device receives the new signed policy within 60 s over WebSocket, or by the first
+heartbeat after publication plus the fetch otherwise, the
+signature verifies with the key pinned at enrollment, usage reported by heartbeat
+appears in the dashboard view, and the audit log holds old/new values.
 
-**Acceptance Scenarios**:
+#### Acceptance Scenarios
 
-1. **Given** a valid quota and schedule configuration, **When** a parent publishes the policy,
-   **Then** the policy receives a new, higher version and authorized devices can retrieve it.
-2. **Given** a schedule that does not contain exactly 7 days × 48 half-hour slots, or a quota
-   outside the permitted range, **When** the parent submits it, **Then** the policy is rejected
-   with an explanation and the previously published policy remains in effect.
-3. **Given** an agent reporting an older policy version in its heartbeat, **When** the heartbeat is
-   processed, **Then** the response indicates that synchronization is required.
-4. **Given** an agent reporting the latest policy version, **When** the heartbeat is processed,
-   **Then** the response indicates no synchronization is required.
-5. **Given** two parents' sessions (or two browser tabs) editing the same policy from the same
-   starting version, **When** both publish, **Then** the second publication is refused as a
-   conflict instead of silently overwriting the first.
-6. **Given** a retrieved policy, **When** the agent verifies its integrity information, **Then**
-   any modification of the policy content in transit or at rest is detectable.
-7. **Given** a device that is not enrolled for the child, **When** it requests that child's policy,
-   **Then** access is denied.
-8. **Given** a child policy and a device-specific policy for one of the child's devices, **When**
-   that device retrieves its policy, **Then** it receives the device-specific policy while the
-   child's other devices receive the child policy; removing the device-specific policy makes the
-   device receive the child policy again without ever presenting an older revision as newer.
-9. **Given** a published policy, **When** a device retrieves it, **Then** it contains that device's
-   own daily budget, the 10/5/1-minute warning thresholds, the 60-second grace period, and the
-   exempted resources.
-10. **Given** a parent creating a child profile, **When** the child's initial policy is created,
-    **Then** its history record names that parent as the actor with the request's network address,
-    and the child, policy, and history record are saved together or not at all.
+**A. Default policy and backfill**
+1. **Given** a parent creates a child (any age band), **When** the child is created,
+   **Then** a default policy version 1 is created in the same transaction, using
+   the 6–11 profile for all age bands (T106), and the creation is audited.
+2. **Given** children that existed before this story (no policy row), **When**
+   the policies migration runs, **Then** each such child gets a default policy
+   version 1, audited per the existing audit design (data-model.md) with the
+   system as actor and no IP, and the migration is idempotent.
+
+**B. Authoring and validation**
+3. **Given** a parent owns the child, **When** they submit a policy with a weekly
+   schedule as a 336-character string of `0`/`1` (48 half-hour slots × 7 days,
+   Monday first, interpreted in the child's time zone) and weekday/weekend quotas
+   in minutes, **Then** the policy is stored as a new version, signed, and returned
+   with its `version` and `effective_revision`. The signed document also carries
+   the warning thresholds (10, 5 and 1 minutes) and the 60-second grace period
+   already defined in the contract (`warning_thresholds_min`, `grace_period_sec`).
+   Publishing content identical to the current version is an ordinary publish: it
+   creates a new version and returns 201.
+4. **Given** invalid input (quota outside 0–1440, schedule not exactly 336 chars
+   of `0`/`1`, more than 500 application rules or 1000 domain rules, unknown
+   fields), **When** submitted, **Then** the server returns 422 with one
+   `details[]` entry per invalid field (`field`, `issue`) and stores nothing.
+5. **Given** two editors load version N, **When** the second one publishes after
+   the first, **Then** the second gets 409 `VERSION_CONFLICT` with
+   `details[0].context.current_version`, and nothing is overwritten.
+6. **Given** a parent of another household, or a child view token, **When** it
+   tries to write the policy, **Then** it is refused (404 for foreign resources;
+   401 for a child view token, because the publish routes accept only a parent
+   session), and nothing is audited as a change.
+7. **Given** a policy blocks a resource on the always-allowed exemption list
+   (NT6, e.g. school portal, child helpline 111), **When** published, **Then**
+   the server returns 422 `EXEMPTION_CONFLICT`; **Given** a wildcard rule that
+   would cover an exempt resource, **Then** the policy is accepted with warning
+   `EXEMPTION_PRESERVED` and the exempt resource stays reachable.
+
+**C. Per-device override**
+8. **Given** a child has two devices, **When** the parent sets an override for
+   device A, **Then** device A receives the override and device B keeps the child
+   policy; **When** the override is removed, **Then** device A falls back to the
+   child policy with a strictly higher `effective_revision`.
+9. **Given** any change (child policy, override set, override removed),
+   **When** published, **Then** `effective_revision` per device only increases;
+   the agent simulator rejects a document with a lower or equal revision.
+
+**D. Signed delivery**
+10. **Given** an ACTIVE device with a valid access token, **When** it fetches its
+    effective policy, **Then** the response is the canonical policy document with
+    an Ed25519 signature verifiable with the public key pinned at enrollment
+    (Contract Pack v1), plus an `ETag`; a repeat request with `If-None-Match`
+    returns 304 when unchanged.
+11. **Given** the stored or delivered document is altered by one byte, **When**
+    the agent simulator verifies it, **Then** verification fails and the
+    simulator keeps its last valid policy.
+12. **Given** a REVOKED device, **When** it fetches a policy, **Then** 403
+    `DEVICE_REVOKED`; a device of another child or household cannot fetch
+    this child's policy.
+
+**E. Propagation within 60 s**
+13. **Given** a device holds an open WebSocket, **When** a policy is committed,
+    **Then** the server sends `policy.updated` (containing only the new
+    `effective_revision`, not the policy) after the commit, and the device
+    fetches the new version.
+14. **Given** a device has no WebSocket, **When** it sends its next heartbeat
+    (every 60 s), **Then** the heartbeat response tells it a newer revision
+    exists, and the device holds the new version by the first heartbeat after
+    publication plus the fetch. A device with a WebSocket holds it within
+    seconds (US3.13, at most 60 s).
+15. **Given** a device with an open WebSocket is revoked or removed, **When**
+    the revocation commits, **Then** the server closes the socket with close
+    code 4403 immediately and refuses reconnection (completes US2.18, T119/T122).
+16. **Given** a WebSocket handshake without a valid device access token, or
+    with an expired one, **Then** it is rejected; tokens are never in the URL
+    query string.
+
+**F. Usage reporting**
+17. **Given** an ACTIVE device sends a heartbeat with `usage` (seconds used today,
+    in the child's time zone), **When** accepted, **Then** the server stores it
+    per device per day, and the dashboard shows each device's `used_today_sec`
+    and remaining quota (quotas are per device: decision 2026-11-28, FR-027), plus
+    a sum across the child's devices labelled as a sum.
+18. **Given** a device was offline, **When** it sends `usage_backfill` for past
+    days, **Then** the server accepts at most 7 entries, for local dates from
+    today − 7 to today + 1 in the child's time zone (+1 for time-zone skew), and is
+    idempotent per (device, day).
+19. **Given** implausible usage (more than 86400 s per day, or a negative value),
+    **Then** the server rejects the heartbeat with 422 and stores nothing from it;
+    **given** an entry dated before today − 7 or after today + 1 in the child's
+    time zone, **then** that entry is silently dropped and the rest of the
+    heartbeat is accepted (agent-sync-protocol §6).
+
+**G. Offline behavior**
+20. **Given** a device that cannot reach the server, for any length of time,
+    **When** it enforces policy, **Then** it keeps enforcing the last valid
+    signed policy, with exemptions always reachable; losing the network never
+    relaxes enforcement, and the document carries no offline mode
+    (agent-sync-protocol §5 rule 5, §9).
+
+**H. Audit (F4)**
+21. **Given** any policy or override publish, **Then** the audit records actor,
+    time, client IP, child, device (for overrides), old and new values (diff or
+    full snapshot), audited per the existing audit design (data-model.md).
+22. **Given** the client IP cannot be determined on a policy write, **Then**
+    503 `CLIENT_ADDRESS_UNAVAILABLE` and nothing is stored (R-14).
+23. **Given** a child view token, **When** it reads the current policy or the
+    policy history, **Then** both are returned for that child only, with the
+    source IP redacted (NT5; resolved by FR-011, FR-075 and the contract routes
+    `/child-view/policy` and `/child-view/policy-history`).
+
+#### Edge Cases
+- Time zone change on the child: the schedule re-anchors to the new zone; the
+  revision increases.
+- DST or day boundary: usage day is computed in the child's time zone.
+- Concurrent publish and revoke: revoke wins; no `policy.updated` is sent to a
+  revoked device.
+- Server restart: devices reconnect the WebSocket with backoff; meanwhile a device
+  holds a new policy by the first heartbeat after publication plus the fetch.
+
+#### Scope Notes
+- Filter scope (clarified 2026-12-07): US3 accepts, validates, stores and signs
+  the whole policy content including `applications`, `domains`, `categories` and
+  `safesearch_enabled` (rule formats per the contract schema, rule limits, all six
+  categories, exemption conflicts). The classification dataset and category
+  lookups, the US4 acceptance scenarios, and the meaning of filtering for
+  enforcement belong to US4. Until US4 seeds the dataset, category domain lists in
+  the signed document may be empty.
+- Category budgets (clarified 2026-12-07): the F1 "SHOULD" (e.g. games
+  45 min/day) is out of scope for v1. It stays an Optional Enhancement, built
+  only after all mandatory requirements, and is not in the contract.
+- Audit storage (decided in `/speckit-plan`, 2026-12-07; research R-40): all
+  policy history, including the US3.2 backfill, is recorded in
+  `policy_audit_records`. The backfill records are `SYSTEM` with no source IP and
+  origin `migration:0005_policies` plus the run timestamp (constitution 1.1.0);
+  parent publishes and override changes record the parent and the request IP.
+
+#### Out of Scope
+- Emergency commands (lock now, unlock, +15 min): the commands story, although
+  the WebSocket channel is built here.
+- Agent-side counting, clock-tamper detection, on-screen warnings.
+- Reports and charts.
+- Nginx WebSocket config is a deployment task (Upgrade/Connection headers,
+  long proxy_read_timeout), not a functional requirement.
 
 ---
 
@@ -777,7 +939,9 @@ attempt to access household data is denied.
   intermediate version) on reconnection.
 - **Concurrent edits**: A publication based on an outdated version is refused as a conflict.
 - **Invalid policy**: Never published; the previous valid version remains in effect everywhere.
-- **Exempted resource in a block list**: The exemption wins; the parent is informed.
+- **Exempted resource in a block list**: The exemption wins; the parent is informed. A rule that
+  names an exempted resource exactly is refused (422 `EXEMPTION_CONFLICT`); a wider rule that would
+  also cover one is accepted with the warning `EXEMPTION_PRESERVED` (FR-038, US3.7).
 - **Lock command while child is using an emergency resource**: Emergency resources remain reachable.
 - **Unlock command arriving before a delayed lock command**: Each command is evaluated in issue order
   and expired commands are never executed, so a stale lock cannot override a later unlock.
@@ -891,25 +1055,69 @@ each heading for traceability.
 - **FR-022a**: Every pairing-code issue and every device enrollment, rename, revocation, and
   removal MUST produce a household audit record with actor (parent, device, or system),
   timestamp, source network address, and the changed fields with previous and new values, saved
-  together with the change (course brief F4). Only a system action may lack the source address,
+  together with the change (course brief F4). The automatic revocation after refresh reuse MUST
+  be recorded with the device as actor, its source address when one is resolvable, and origin
+  `refresh-reuse`, and MUST never be refused for lack of an address. Otherwise only a system
+  change no request triggered (with its origin, constitution 1.1.0) may lack the source address,
   and the database MUST reject any other record without one. Device names MUST be recorded only
   as "changed"; pairing codes, fingerprints, and credentials MUST never be recorded.
 
 #### Screen-Time Policy Management (input FR-004)
 
 - **FR-023**: Parents MUST be able to configure a daily screen-time quota, with separate values for
-  weekdays and weekends.
+  weekdays and weekends, each a whole number of minutes from 0 to 1440.
+- **FR-089**: When a child profile is created, System MUST create the child's policy version 1 in
+  the same transaction, from the 6–11 default profile whatever the age band (FR-034), and audit it
+  with the requesting parent as actor (FR-073). The default profile's screen-time part is: weekday
+  quota 120 minutes, weekend quota 180 minutes, and a schedule that restricts 22:00–06:00 every
+  day in the child's time zone (all other slots permitted).
+- **FR-090**: The change that introduces policies MUST give every existing child without a policy
+  a default policy version 1 with the same default profile as FR-089, audited with the system as
+  actor, no source address, and its origin (the migration revision `migration:0005_policies` and
+  the run timestamp, constitution 1.1.0). Running it again MUST create nothing new.
 - **FR-024**: Parents MUST be able to configure a weekly schedule of 7 days × 48 half-hour slots,
-  each slot marked as permitted or restricted.
+  each slot marked as permitted or restricted, given as 336 values, Monday first, interpreted in
+  the child's time zone. Changing the child's time zone MUST re-anchor the schedule to the new
+  zone and raise the effective revision of the child's devices (FR-097).
 - **FR-025**: Policies MUST carry warning thresholds at 10, 5, and 1 minute before quota exhaustion
   and a 60-second grace period before quota-based locking.
 - **FR-026**: System MUST validate every policy before publication (schedule dimensions, quota
-  ranges, rule formats, internal consistency) and MUST NOT publish an invalid policy.
+  ranges, rule formats, internal consistency) and MUST NOT publish an invalid policy. A policy MUST
+  hold at most 500 application rules and 1000 domain rules, and a field the policy format does not
+  define MUST be refused. An invalid policy MUST be answered 422 with one detail entry per invalid
+  field (`field`: the field path; `issue`: a machine-readable issue code), and nothing MUST be
+  stored. In User Story 3 this covers the whole policy content, filtering included (application
+  and domain rule formats as the contract schema defines them, all six categories, SafeSearch);
+  the classification dataset and the meaning of filtering rules belong to User Story 4. Text
+  fields in policy content MUST lie in the Basic Multilingual Plane after NFC normalization
+  (issue `UNSUPPORTED_CHARACTER`), and a duplicate rule (an application rule with the same match
+  type and value, or a domain rule for the same domain, as an earlier one) MUST be refused (issue
+  `DUPLICATE`); both are 422 `VALIDATION_FAILED`.
+- **FR-091**: Publishing content identical to the current version MUST be handled like any other
+  publication: it creates a new version and an audit record and is answered 201.
+- **FR-092**: Only the parent who owns the child MUST be able to change its policies. A request
+  for another household's child or device MUST be answered as for a non-existent one (404). The
+  publication routes accept only a parent session, so a child-view identity MUST be refused as
+  unauthenticated (401). A refused request MUST change nothing and MUST NOT be
+  audited as a change.
 - **FR-027**: Screen-time quotas MUST apply separately to each device: every device has its own
   daily budget taken from the policy governing it, and usage on one device MUST NOT reduce the
   budget of another device.
 - **FR-028**: System MUST receive reported screen-time usage from each device and make the remaining
   time per device available to the parent and to the child.
+- **FR-093**: Each heartbeat of an ACTIVE device MUST carry the seconds used on the current day,
+  counted in the child's time zone. System MUST store it per device and local day, and repeated or
+  reordered reports for the same device and day MUST NOT change the stored value except to raise
+  it. The parent's view MUST show used and remaining time per device and a labelled sum across the
+  child's devices (FR-027, FR-068).
+- **FR-094**: A device returning from offline MUST be able to report usage for past days
+  (backfill): at most 7 entries per report, for local dates from 7 days before to 1 day after the
+  child's current local date (the extra day absorbs time-zone skew), idempotent per device and
+  day.
+- **FR-095**: A usage entry above 86400 seconds or negative MUST be refused with 422, and nothing
+  from that report MUST be stored. A usage entry dated outside the window of FR-094 (before
+  today − 7 or after today + 1 in the child's time zone) MUST be silently dropped, and the rest of
+  the report MUST be accepted (agent-sync-protocol §6).
 
 #### Application Control (input FR-005)
 
@@ -940,24 +1148,56 @@ each heading for traceability.
   (applications and domains) that no ordinary block rule, schedule restriction, quota lock, or lock
   command can override; conflicting rules MUST be reported to the parent and the exemption preserved.
   Every policy delivered to a device MUST carry the exemption set, so exemptions remain in force
-  while the device is offline for any length of time and under every lock state.
+  while the device is offline for any length of time and under every lock state. A rule that
+  blocks an exempted resource exactly MUST be refused with 422 `EXEMPTION_CONFLICT`; a wider rule
+  (for example a wildcard) that would also cover one MUST be accepted with the warning
+  `EXEMPTION_PRESERVED`, and the exempted resource MUST stay reachable.
 
 #### Policy Versioning, Integrity, and Distribution (input FR-004, FR-007)
 
 - **FR-039**: Every published policy MUST carry a version identifier that increases monotonically for
-  its scope (child or device).
+  its scope (child or device). A successful publication MUST return the new version and the
+  resulting effective revision of each affected device.
 - **FR-040**: Every published policy MUST carry integrity information that lets the agent detect any
-  alteration, and its content MUST be serialized identically every time it is produced.
+  alteration, and its content MUST be serialized identically every time it is produced. The
+  integrity information MUST be an Ed25519 signature over the canonical document, verifiable with
+  the public key the device received at enrollment (Contract Pack v1); a document altered by even
+  one byte MUST fail verification, and the agent then keeps its last valid policy.
+- **FR-096**: While a device cannot reach the server, for any length of time, the agent MUST keep
+  enforcing the last valid signed policy, with exempted resources always reachable; losing the
+  network MUST NOT relax enforcement. The signed document carries no offline mode and no offline grace period
+  (agent-sync-protocol §5 rule 5, §9).
 - **FR-041**: A publication based on an outdated version MUST be refused as a conflict rather than
-  overwrite a newer change.
+  overwrite a newer change: 409 `VERSION_CONFLICT`, with the current version in the first detail
+  entry's context.
 - **FR-042**: Where a child has both a child-level and a device-level policy, the device-level policy
   MUST govern that device (exempted resources always remain exempt).
+- **FR-097**: Parents MUST be able to set and remove a device override. Each device MUST have an
+  effective revision that only ever increases: every change that alters what the device must
+  enforce (child policy publish, override set or removed, child time-zone change, exemption or
+  classification change) MUST raise it. Removing an override MUST make the device fall back to the
+  child policy with a strictly higher effective revision, and the agent MUST ignore a document
+  whose revision is not higher than the one it holds.
 - **FR-043**: System MUST accept a heartbeat from each authorized device every 60 seconds; each
   heartbeat MUST validate device identity, update connectivity status, receive reported usage and
   applied policy version, indicate whether policy synchronization is required, and return pending
   authorized commands and deletion instructions.
+- **FR-098**: After a policy change commits, System MUST notify every affected ACTIVE device that
+  holds a real-time connection with `policy.updated`, carrying only the new effective revision,
+  never the policy; such a device MUST hold the new version within 60 seconds of publication
+  (NFR-011). A device without a real-time connection learns of it from its next heartbeat
+  (FR-043) and MUST hold the new version by the first heartbeat after publication plus the
+  fetch. No notification MUST be sent to a device revoked before or concurrently with the
+  change (revocation wins).
+- **FR-099**: The real-time channel MUST accept a device only with a valid, unexpired device access
+  credential presented in a request header, never in the URL. When a device is revoked or removed,
+  System MUST close its open connection with code 4403 as soon as the revocation commits and refuse
+  any reconnection (FR-022; completes US2.18).
 - **FR-044**: Authorized devices MUST be able to retrieve their currently assigned policy; all other
-  retrieval attempts MUST be denied.
+  retrieval attempts MUST be denied. The retrieval MUST carry an entity tag, and a repeated request
+  presenting the current tag MUST be answered 304 Not Modified. A revoked or removed device MUST be
+  answered 403 `DEVICE_REVOKED`; a device MUST never obtain another child's or household's
+  policy.
 
 #### Device Connectivity and Status (input FR-008)
 
@@ -1061,6 +1301,14 @@ each heading for traceability.
   never be recorded (FR-077). The record of a child deletion MUST contain identifiers only.
   Household audit records MUST be viewable only by the parent of that household (read access is
   planned with User Story 7); child-view identities and administrators MUST NOT see them.
+- **FR-100**: Every child-policy publish and every device-override set or removal MUST produce an
+  audit record with actor, time, source network address, child, device (for overrides), and
+  previous and new values, audited per the existing audit design (data-model.md). A policy change
+  whose request has no resolvable client address MUST be refused with 503
+  `CLIENT_ADDRESS_UNAVAILABLE` and nothing stored (R-14). Only a change with no triggering request
+  (the backfill of FR-090) MAY be recorded with the system as actor and no address, and it MUST
+  record its origin instead (migration revision or job name, plus the run timestamp; constitution
+  1.1.0).
 - **FR-074**: Audit records MUST NOT be modifiable or deletable through any system function.
 - **FR-075**: Parents MUST be able to review the policy history of their children; children MUST be
   able to review the history of policies that apply to them, with source network addresses redacted
@@ -1198,7 +1446,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-008 | US1.20, US10.7, US12.3 |
 | FR-009 | US1.19, US10.5 |
 | FR-010 | US1.1, US1.2, US1.3, US1.4, US12.1; disabling and re-enabling accounts: US12.5 (FR-087) |
-| FR-011 | US10.7 |
+| FR-011 | US3.23, US10.7 |
 | FR-012 | US1.15, US1.17, US1.18, US1.19 |
 | FR-013 | US1.15, US1.16 |
 | NFR-003 | US1.6, US1.22, US2.22 |
@@ -1211,24 +1459,35 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-020 | US2.10 – US2.14, US2.24 |
 | FR-021 | US2.15 – US2.20, US2.25 |
 | FR-021a | US2.19, US2.27 |
-| FR-022 | US2.18, US2.19, US2.27 |
+| FR-022 | US2.18, US2.19, US2.27, US3.12, US3.15 |
 | FR-022a | US2.21, US2.23 |
-| FR-023, FR-026 | US3.1, US3.2 |
-| FR-024 | US3.2 |
-| FR-025 | US3.9 |
-| FR-027 | US3.9, US9.3 |
-| FR-028 | US9.1, US9.3 |
+| FR-023, FR-026 | US3.3, US3.4 |
+| FR-089 | US3.1 |
+| FR-090 | US3.2 |
+| FR-024 | US3.3, US3.4 |
+| FR-025 | US3.3 |
+| FR-091 | US3.3 |
+| FR-092 | US3.6 |
+| FR-027 | US3.17, US9.3 |
+| FR-028 | US3.17, US9.1, US9.3 |
+| FR-093 | US3.17 |
+| FR-094 | US3.18 |
+| FR-095 | US3.19 |
 | FR-029, FR-031 | US4.1 |
 | FR-030 | US4.1, US4.2 |
 | FR-032, FR-037 | US4.3 |
 | FR-033, FR-035 | US4.6 |
 | FR-034, FR-036 | US4.4 |
-| FR-038 | US3.9, US4.5, US6.6 |
-| FR-039 | US3.1, US3.8 |
-| FR-040 | US3.6 |
+| FR-038 | US3.7, US4.5, US6.6 |
+| FR-039 | US3.3, US3.8, US3.9 |
+| FR-040 | US3.10, US3.11 |
+| FR-096 | US3.20 |
 | FR-041 | US3.5 |
-| FR-043 | US3.3, US3.4 |
-| FR-044 | US3.1, US3.7 |
+| FR-097 | US3.8, US3.9 |
+| FR-043 | US3.14, US3.17 |
+| FR-098 | US3.13, US3.14 |
+| FR-099 | US3.15, US3.16 |
+| FR-044 | US3.10, US3.12 |
 | FR-045, FR-047 | US9.1 |
 | FR-046 | US9.2 |
 | FR-048, FR-055 | US5.3 |
@@ -1250,10 +1509,11 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-069 | US11.4 |
 | FR-071 | US11.3 |
 | FR-072 | US11.2 |
-| FR-073 | US7.1, US3.10, US7.7 |
+| FR-073 | US7.1, US3.1, US3.21, US7.7 |
 | FR-073a | US1.21, US8.9 |
+| FR-100 | US3.2, US3.21, US3.22 |
 | FR-074 | US7.2 |
-| FR-075 | US7.3, US7.4, US7.7 |
+| FR-075 | US3.23, US7.3, US7.4, US7.7 |
 | FR-076, FR-077 | US7.6 |
 | FR-076a | US7.5 |
 | FR-078 | US8.1 |
@@ -1290,9 +1550,14 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   one Device; revocable.
 - **Policy**: The rules applying to a Child (or one Device): Screen-Time Quota, Weekly Schedule,
   Application Rules, Domain Rules, category settings, SafeSearch setting; has a sequence of Policy
-  Versions.
+  Versions. Every Child has exactly one child-level Policy, created with the Child (default
+  version 1).
 - **Policy Version**: An immutable, published snapshot of a Policy with a monotonically increasing
   version number and integrity information.
+- **Device Override**: A device-level Policy for one Device of the Child; while it exists it governs
+  that Device instead of the child-level Policy. Removing it ends it; it is never reused.
+- **Effective Device Policy**: For each Device, which Policy version governs it, its effective
+  revision (only ever increases), and the signed document delivered to it.
 - **Weekly Schedule**: A 7 × 48 matrix of half-hour slots marked permitted or restricted.
 - **Screen-Time Quota**: Weekday and weekend daily allowances applied separately to each Device, warning thresholds (10/5/1 min), and a
   60-second grace period.
@@ -1313,8 +1578,9 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   address, previous and new value; linked to the affected Policy.
 - **Security Event**: Record of a security-relevant occurrence (sign-in, lockout, revocation, denied
   access), kept separately from audit records and activity events.
-- **Device Daily Usage**: Device-reported screen time for one Device and one local date; the
-  source of screen-time reports and remaining time; retained 90 days and covered by deletion.
+- **Device Daily Usage** (usage day): Device-reported screen time for one Device and one local date
+  in the Child's time zone, reported by heartbeat or backfill and only ever raised; the source of
+  screen-time reports and remaining time; retained 90 days and covered by deletion.
 - **Data Deletion Request**: A Parent's request to delete a Child's activity data for a range;
   tracks server-side completion and per-Device confirmation of deletion instructions.
 
@@ -1354,6 +1620,22 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   acceptance test before release.
 - **SC-014**: After a purge, zero records belonging to the purged household remain (other than
   unlinked security events), and 100% of the household's device credentials are refused.
+- **SC-015**: In 20 consecutive trials for each path: a device with a real-time connection holds a
+  newly published policy within 60 seconds of publication in every trial (expected: a few
+  seconds); a device on heartbeat only holds it after its first heartbeat following publication
+  plus the fetch, in every trial (never a later heartbeat), so at most one heartbeat interval
+  (60 s) plus the fetch time.
+- **SC-016**: 100% of delivered policy documents altered by one byte (any position) fail
+  verification on the simulated agent, which keeps its last valid policy in every case.
+- **SC-017**: After the policies change is applied to a database with existing children, 100% of
+  those children have exactly one default policy version 1, verifying the audit chain reports 0
+  breaks, and applying the change a second time creates 0 new versions and 0 new audit records.
+- **SC-018**: Across any sequence of policy publishes, override sets and removals, a device's
+  effective revision decreases 0 times, and the simulated agent accepts 0 documents with a lower or
+  equal revision.
+- **SC-019**: In 100% of revocation and removal trials, an open real-time connection of the device
+  is closed with the revoked code, and 0 policy notifications reach the device after the
+  revocation commits.
 
 ## Assumptions
 
@@ -1366,6 +1648,7 @@ planning.
 - **Prolonged offline operation**: The agent keeps enforcing the last valid published policy it
   holds, including its exempted resources (FR-038); the backend takes no special action other than
   delivering the newest version and any pending commands and deletion instructions on reconnection.
+  This holds for any length of time offline (FR-096, US3.20).
 - **Usage backfill**: Devices report usage for up to 7 previous days on reconnection; usage for
   days a device was offline longer than that is not recovered.
 - **Offline status timeout**: A device is shown offline after 180 seconds (3 missed heartbeats).

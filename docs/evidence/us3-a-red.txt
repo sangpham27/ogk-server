@@ -1,0 +1,74 @@
+# User Story 3, group (a): RED before migration 0005 (T303, T098, T052 extension)
+# 2026-12-07, branch feat/us3-policies, Python 3.12, from the repository root
+# Command:
+#   pytest -q -W error -p no:randomly tests/integration/platform/test_migration_0005.py \
+#     tests/acceptance/test_q05_q07_policies.py tests/integration/platform/test_schema_at_head.py \
+#     --deselect tests/integration/platform/test_migration_0005.py::test_the_fixture_is_a_real_0004_database -rxXf
+# The deselected test checks the 0004 fixture itself and passes by design.
+# T303 and T098 are tagged red(story="US3") (strict xfail). The T052 schema-at-head rows for 0005 are
+# not tagged: they fail outright until T107.
+# Why the T098 journeys fail (pytest --runxfail --tb=line): 404 NOT_FOUND on the US3 routes, the
+# WebSocket handshake refused (no /device/ws route), and 'no such table: policies' for Q5b.
+
+=========================== short test summary info ===========================
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_upgrading_creates_every_policy_table - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_upgrading_seeds_the_six_categories_and_the_exemption_baseline - RED test for US3
+XFAIL tests/integration/platform/test_migration_0005.py::test_upgrading_keeps_every_household_row_chain_and_trigger - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_policy_audit_table_is_rebuilt_with_origin_and_hash_version - RED test for US3
+XFAIL tests/integration/platform/test_migration_0005.py::test_the_upgrade_aborts_while_the_policy_audit_table_holds_a_row - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_valid_parent_and_system_policy_entries_are_accepted - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_policy_audit_checks_reject_bad_raw_entries[change0-actor_has_source_ip] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_policy_audit_checks_reject_bad_raw_entries[change1-actor_has_source_ip] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_policy_audit_checks_reject_bad_raw_entries[change2-origin] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_policy_audit_checks_reject_bad_raw_entries[change3-origin] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_policy_audit_checks_reject_bad_raw_entries[change4-origin_run_at] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_policy_audit_checks_reject_bad_raw_entries[change5-hash_version] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_policy_audit_checks_reject_bad_raw_entries[change6-actor_role] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_a_policy_entry_must_state_its_hash_version - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_valid_version_3_household_entries_are_accepted - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_legacy_version_2_entries_stay_valid - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[change0-actor_has_source_ip] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[device-no-reuse-actor_has_source_ip] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[change2-origin] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[change3-origin] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[change4-origin] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[change5-origin] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[reuse-renamed-origin] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[change7-origin_run_at] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[change8-origin] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_household_checks_reject_bad_raw_entries[change9-hash_version] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_one_active_child_policy_and_one_active_override_per_device - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_a_policy_cannot_point_at_another_households_child - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_version_checks_reject_bad_content[change0-weekday_quota_min] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_version_checks_reject_bad_content[change1-weekend_quota_min] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_version_checks_reject_bad_content[change2-schedule_slots] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_the_version_checks_reject_bad_content[change3-schedule_slots] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_policy_versions_are_immutable - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_an_overrides_versions_may_be_deleted_once_its_device_is_removed - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_device_policy_state_keeps_its_governing_policy - RED test for US3
+XFAIL tests/integration/platform/test_migration_0005.py::test_downgrade_restores_the_exact_0004_schema_and_rows_then_reupgrades - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_downgrade_refuses_while_0004_cannot_hold_an_audit_entry[household-v3] - RED test for US3
+XFAIL at setup of tests/integration/platform/test_migration_0005.py::test_downgrade_refuses_while_0004_cannot_hold_an_audit_entry[policy-audit] - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_ms_integrated_skeleton - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5_publish_reaches_the_device_over_websocket_and_heartbeat - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5_websocket_handshake_requires_a_header_token - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5a_signed_delivery_etag_and_tampering - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5b_backfill_gives_every_live_child_one_system_v1 - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5c_usage_window_and_the_422_recovery - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q6_conflict_invalid_input_foreign_access_and_no_address - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q7_override_anti_rollback_and_audit - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q7_revoke_wins_over_publish - RED test for US3
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_child_view_reads_its_own_policy_and_history - RED test for US3
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[device_policy_state]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[domain_categories]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[domain_classifications]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[exempted_resources]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[household_audit_records]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[policies]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[policy_app_rules]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[policy_audit_records]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[policy_category_settings]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[policy_domain_rules]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[policy_versions]
+FAILED tests/integration/platform/test_schema_at_head.py::test_table_constraints_and_triggers_exist[system_revisions]
+12 failed, 13 passed, 1 deselected, 48 xfailed in 8.16s

@@ -1,0 +1,28 @@
+# User Story 3, group (d): RED for T310 and the T109/T114 infrastructure (2026-12-08)
+# Command: pytest -q -W error -p no:randomly tests/integration/policies
+#          tests/integration/platform/test_migration_0005_backfill.py --continue-on-collection-errors
+# 0005 has no backfill yet (no policies, no policy records, no backfill function, no frozen
+# default; the downgrade test fails because no backfill exists to re-run); the policies
+# infrastructure modules (repositories, device_policy_state, exemptions, signing) do not exist.
+# The three backfill tests that pass are guards: the fixture's chains verify at 0004, no device
+# policy state is created, and the household chain is untouched.
+
+E   ModuleNotFoundError: No module named 'ogk.modules.policies.infrastructure.device_policy_state'
+E   AssertionError: assert [] == [('2a9b32a8-5...9fdeb021d17')]
+E   AssertionError: assert [] == [('397b7b3a-1...88103061634')]
+E   AssertionError: assert ['household a...0, breaks: 0'] == ['household a...3, breaks: 0']
+E   AttributeError: module 'migration_0005_policies' has no attribute 'backfill_default_policies'
+E   AttributeError: module 'migration_0005_policies' has no attribute 'backfill_default_policies'
+E   AssertionError: assert 0 == 3
+E   AttributeError: module 'migration_0005_policies' has no attribute 'DEFAULT_CONTENT'
+E   AssertionError: assert 0 == 3
+ERROR tests/integration/policies/test_policy_infrastructure.py
+FAILED tests/integration/platform/test_migration_0005_backfill.py::test_every_live_child_gets_one_default_v1
+FAILED tests/integration/platform/test_migration_0005_backfill.py::test_each_policy_has_one_system_record_chained_per_household
+FAILED tests/integration/platform/test_migration_0005_backfill.py::test_ogk_audit_verify_reports_both_chains_with_0_breaks
+FAILED tests/integration/platform/test_migration_0005_backfill.py::test_running_the_backfill_again_creates_nothing
+FAILED tests/integration/platform/test_migration_0005_backfill.py::test_a_second_run_backfills_only_a_child_without_a_policy
+FAILED tests/integration/platform/test_migration_0005_backfill.py::test_the_backfill_needs_no_key
+FAILED tests/integration/platform/test_migration_0005_backfill.py::test_the_frozen_default_equals_the_domain_default_and_the_decided_values
+FAILED tests/integration/platform/test_migration_0005_backfill.py::test_the_downgrade_accepts_the_backfill_records_and_reupgrades
+8 failed, 3 passed, 1 error in 1.78s

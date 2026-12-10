@@ -1,7 +1,12 @@
-"""Credentials and the revocation list (tasks T286; FR-020, FR-022; US2.11, US2.12, US2.27).
+"""Credentials and the revocation list (tasks T286, T306; FR-020, FR-022, FR-022a; US2.11, US2.12,
+US2.21, US2.27).
 
-- Refresh reuse marks the device REVOKED with a ``SYSTEM`` household audit record that has no
-  source address (no request of the household triggered it).
+- Refresh reuse marks the device REVOKED. Constitution 1.1.0 (R-39, approved 2026-12-07) names
+  this revocation as the one exception recorded with the device as actor: the household audit
+  record has ``actor_type = 'DEVICE'``, the device's id, the request's source address when one is
+  resolvable, origin ``refresh-reuse`` and hash version 3. Without a resolvable address the device
+  is still revoked and the record has no address. No ``SYSTEM`` record is written. (Until 1.1.0
+  this test expected ``SYSTEM``; the expectation changed because the principle changed.)
 - A wrong fingerprint is 401 REFRESH_INVALID with a ``DEVICE_REFRESH_INVALID`` event; the device
   and its current token are untouched.
 - Revoked credential rows are kept as hashes. Lookup order (R-10): no row 401; expired row 401,
@@ -20,6 +25,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ogk.modules.audit.infrastructure.store import HOUSEHOLD_IP_AAD, SECURITY_IP_AAD
 from ogk.platform.clock import FakeClock
 from ogk.shared.domain.errors import PermissionDenied, Unauthenticated
 from tests.api.devices.conftest import (
@@ -33,7 +39,7 @@ from tests.api.devices.conftest import (
     security_events,
 )
 
-pytestmark = [pytest.mark.security, pytest.mark.req("FR-020", "FR-022")]
+pytestmark = [pytest.mark.security, pytest.mark.req("FR-020", "FR-022", "FR-022a")]
 
 
 @pytest.fixture
@@ -60,7 +66,35 @@ def verifies(app: Any, parent_id: Any) -> bool:
     return result
 
 
-def test_reuse_revokes_the_device_with_a_system_audit_record(
+def decrypt(app: Any, value: bytes | None, aad: str) -> str | None:
+    cipher = app.state.container.business.cipher
+    return None if value is None else str(cipher.decrypt_str(value, aad=aad))
+
+
+def assert_device_revocation(entry: sqlite3.Row, home: Household, device: EnrolledDevice) -> None:
+    assert entry["parent_id"] == str(home.session.user_id)
+    assert (entry["target_type"], entry["target_id"]) == ("DEVICE", device.device_id)
+    assert entry["actor_type"] == "DEVICE"
+    assert entry["actor_device_id"] == device.device_id
+    assert entry["actor_user_id"] is None
+    assert entry["origin"] == "refresh-reuse"
+    assert entry["origin_run_at"] is not None
+    assert entry["hash_version"] == 3
+    assert json.loads(entry["previous_value"]) == {"status": "ACTIVE"}
+    assert json.loads(entry["new_value"]) == {"status": "REVOKED"}
+
+
+def no_system_records(db: sqlite3.Connection) -> bool:
+    household = db.execute(
+        "SELECT count(*) FROM household_audit_records WHERE actor_type = 'SYSTEM'"
+    ).fetchone()[0]
+    policy = db.execute(
+        "SELECT count(*) FROM policy_audit_records WHERE actor_role = 'SYSTEM'"
+    ).fetchone()[0]
+    return household == policy == 0
+
+
+def test_reuse_revokes_the_device_with_a_device_audit_record(
     business_app: Any,
     bclient: TestClient,
     home: Household,
@@ -70,21 +104,43 @@ def test_reuse_revokes_the_device_with_a_system_audit_record(
     rotated(device, refresh(bclient, device))
     assert refresh(bclient, device).status_code == 401
 
+    assert device_status(db, device.device_id) == "REVOKED"
     (entry,) = household_entries(db, "DEVICE_REVOKED")
-    assert entry["parent_id"] == str(home.session.user_id)
-    assert entry["target_type"] == "DEVICE"
-    assert entry["target_id"] == device.device_id
-    assert entry["actor_type"] == "SYSTEM"
-    assert entry["actor_user_id"] is None
-    assert entry["actor_device_id"] is None
-    assert entry["source_ip_enc"] is None
-    assert entry["hash_version"] == 2
-    assert json.loads(entry["previous_value"]) == {"status": "ACTIVE"}
-    assert json.loads(entry["new_value"]) == {"status": "REVOKED"}
-    assert verifies(business_app, home.session.user_id)
+    assert_device_revocation(entry, home, device)
     (event,) = security_events(db, "DEVICE_REFRESH_REUSE")
     assert event["user_id"] == str(home.session.user_id)
-    assert event["source_ip_enc"] is not None  # the request that presented the used token
+    address = decrypt(business_app, event["source_ip_enc"], SECURITY_IP_AAD)
+    assert address is not None  # the request that presented the used token
+    assert decrypt(business_app, entry["source_ip_enc"], HOUSEHOLD_IP_AAD) == address
+    assert no_system_records(db)
+    assert verifies(business_app, home.session.user_id)
+
+
+def test_reuse_without_a_client_address_still_revokes_the_device(
+    business_app: Any,
+    bclient: TestClient,
+    home: Household,
+    device: EnrolledDevice,
+    db: sqlite3.Connection,
+) -> None:
+    rotated(device, refresh(bclient, device))
+
+    async def no_peer(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            scope = {**scope, "client": None}
+        await business_app(scope, receive, send)
+
+    anonymous = TestClient(no_peer, base_url="https://testserver")
+    response = refresh(anonymous, device)
+    assert response.status_code == 401, response.text
+    assert response.json()["error"]["code"] == "REFRESH_REUSED"
+
+    assert device_status(db, device.device_id) == "REVOKED"
+    (entry,) = household_entries(db, "DEVICE_REVOKED")
+    assert_device_revocation(entry, home, device)
+    assert entry["source_ip_enc"] is None
+    assert no_system_records(db)
+    assert verifies(business_app, home.session.user_id)
 
 
 def test_a_wrong_fingerprint_records_an_event_and_revokes_nothing(

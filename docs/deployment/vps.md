@@ -1,4 +1,4 @@
-# Single-VPS deployment (production-like, US1)
+# Single-VPS deployment (production-like, US1 – US3)
 
 How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
 **production-like test deployment with synthetic data only**. It is not a statement of production
@@ -15,7 +15,8 @@ again.
 ## Layout
 
 ```
-client ──https:443──▶ nginx (Let's Encrypt; X-Forwarded-For overwritten; hashing limits)
+client ──https:443──▶ nginx (Let's Encrypt; X-Forwarded-For overwritten; hashing limits;
+                        │      device WebSocket upgraded on 443 as well)
                         └─https──▶ 127.0.0.1:8443  ogk serve (1 worker, user ogk, own loopback TLS)
                                                      └─ /var/lib/ogk/ogk.sqlite3
 ```
@@ -28,6 +29,7 @@ client ──https:443──▶ nginx (Let's Encrypt; X-Forwarded-For overwritte
 | `/etc/ogk/ogk.env` | root:ogk, 640 | Settings and keys. **Losing it makes every backup unreadable** |
 | `/etc/ogk/tls/upstream.{crt,key}` | root:ogk, 640 | Self-signed loopback certificate for the app |
 | `/etc/nginx/ogk-upstream.crt` | root, 644 | nginx's pinned copy of that certificate (public part only) |
+| `/etc/nginx/ogk-proxy-headers.conf` | root, 644 | The forwarding headers (the `X-Forwarded-For` overwrite), included by the site |
 | `/var/lib/ogk/` | ogk, 700 | SQLite database, WAL files, instance lock |
 | `/var/backups/ogk/` | ogk, 700 | Daily backups, 7 days kept |
 
@@ -35,6 +37,7 @@ The files in `deploy/vps/` are installed as described below:
 
 - `ogk.service`: the app;
 - `nginx-ogk.conf`: the site;
+- `ogk-proxy-headers.conf`: the forwarding headers the site includes (from User Story 3);
 - `ogk-backup.sh`, `ogk-backup.service`, `ogk-backup.timer`: backups.
 
 ## Why nginx re-encrypts to the app
@@ -53,12 +56,32 @@ In production the app refuses to start without its own TLS certificate (`OGK_TLS
 - nginx **overwrites** `X-Forwarded-For` with the address that connected to it
   (`proxy_set_header X-Forwarded-For $remote_addr`). A client-supplied value is discarded. nginx
   also blanks `Forwarded`, `X-Real-IP`, `X-Forwarded-Host`, `X-Forwarded-Port`, `True-Client-IP`
-  and `CF-Connecting-IP`.
+  and `CF-Connecting-IP`. From User Story 3 these headers live in one shared file,
+  `/etc/nginx/ogk-proxy-headers.conf`, included by the server block and by every location that
+  sets its own headers (the WebSocket location), because such a location inherits none of the
+  server's. `tests/integration/platform/test_nginx_config.py` checks the files in the repo.
 - The app trusts only nginx: `OGK_TRUSTED_PROXIES=127.0.0.1`. `ogk serve` passes that same list
   to uvicorn, so `FORWARDED_ALLOW_IPS` stays unset. The unit removes it with `UnsetEnvironment`.
   T268 (a startup guard) is still planned.
 - The app listens on 127.0.0.1 only, so it can't be reached except through nginx (client-ip.md
   step 4). ufw keeps allowing only 22, 80 and 443.
+
+### Firewalls: ufw and the DigitalOcean Cloud Firewall
+
+Two layers, with the same rules:
+
+| Layer | Inbound | Outbound |
+|---|---|---|
+| ufw on the droplet | TCP 22, 80, 443 | all |
+| DigitalOcean Cloud Firewall `ogk-vps-fw`, applied to the droplet | TCP 22, 80, 443 from all IPv4 and all IPv6 | all (TCP, UDP, ICMP) to all IPv4 and IPv6 |
+
+- **8443 is never opened, in either layer.** The app listens on 127.0.0.1:8443 only and is
+  reached through nginx; the step 8 check `8443 not reachable` must stay true.
+- **The device WebSocket uses 443**, like every other request: nginx upgrades
+  `/api/v1/device/ws` and proxies it to the app. No other port is needed for User Story 3.
+- Change both layers together, and check from your workstation afterwards (step 8 checks).
+  The Cloud Firewall is managed in the DigitalOcean control panel; ufw with `sudo ufw status
+  verbose`.
 
 ## Memory budget (1 GiB RAM + 1 GiB swap)
 
@@ -358,6 +381,7 @@ the site or the firewall.
 HOST=...   # the real public name; the files in the repo keep the literal placeholder <host>
 curl -sI "http://$HOST/" | head -1                 # the default site answers on port 80
 sudo certbot certonly --webroot -w /var/www/html -d "$HOST"   --agree-tos --no-eff-email --register-unsafely-without-email --non-interactive   --deploy-hook "systemctl reload nginx"
+sudo install -m 644 /opt/ogk/current/deploy/vps/ogk-proxy-headers.conf /etc/nginx/ogk-proxy-headers.conf
 sed "s/<host>/$HOST/g" /opt/ogk/current/deploy/vps/nginx-ogk.conf   | sudo tee /etc/nginx/sites-available/ogk >/dev/null
 sudo rm /etc/nginx/sites-enabled/default
 sudo ln -s /etc/nginx/sites-available/ogk /etc/nginx/sites-enabled/ogk
@@ -395,12 +419,16 @@ message "Too many requests at the proxy. Retry later." and `Retry-After: 60`:
 | sign-in, password change, parent provisioning, temporary password | 30 per minute, and 3 hashing requests at once across the server | 30 | the app's sign-in limit (20 per 15 minutes) |
 | `/api/v1/device/enrollments` | 10 per minute | 20 | the app's limit: 10 attempts per address in 10 minutes |
 | `/api/v1/device/tokens/refresh` | 60 per minute | 120 | the app's limit: 30 refreshes per device in 10 minutes |
+| `/api/v1/device/ws` (upgrade requests) | 30 per minute | 60 | the app: one socket per device, a second closes the first with `4409` |
 
 The device limits (T299) are flood guards set above the app's own, so normal traffic only meets
 the app's limits; several devices of one household can share an address. Every limited location
 inherits its upstream settings (TLS verification, timeouts, the `X-Forwarded-For` overwrite)
-from the server block; a location that sets its own `proxy_set_header` would drop them, so none
-does. To test a limit, send the burst over one keep-alive connection: a client whose traffic
+from the server block. A location that sets its own `proxy_set_header` drops all the inherited
+ones, so it must include `/etc/nginx/ogk-proxy-headers.conf` itself; only the WebSocket location
+does (it adds `Upgrade` and `Connection`, with 120 s read and send timeouts; the app pings every
+30 s, so an idle socket stays open). To see what every location really gets on the server:
+`sudo nginx -T | grep -nE 'location|include /etc/nginx/ogk-proxy-headers.conf|X-Forwarded-For'`. To test a limit, send the burst over one keep-alive connection: a client whose traffic
 leaves through several public addresses (one per new connection, as the operator's did in the
 US1 smoke test) spreads a parallel burst over several per-address buckets and seems unlimited.
 To change the file on a running server: copy it to `ogk.bak-<UTC stamp>` first, run
@@ -523,6 +551,28 @@ It checks, in order:
 Afterwards, run `ogk audit verify` again (item 6): the chain now includes the new parent's
 household and its device records, with 0 breaks.
 
+### User Story 3 smoke test
+
+`scripts/vps_smoke_us3.py` runs after every update to a release with User Story 3 (item 6),
+from the repository root, like the US2 script: host and admin e-mail as arguments, the admin
+password typed at its prompt, `@example.test` data only, PASS/FAIL lines without tokens,
+passwords, codes, ids, e-mail addresses or the host. It uses **exactly one HTTP connection plus
+one WebSocket** (`wss://<host>/api/v1/device/ws`, through nginx on 443), and fails if the HTTP
+connection had to reconnect.
+
+```sh
+PYTHONPATH=. python scripts/vps_smoke_us3.py --base https://<host> \
+  --admin-email <admin-email> --evidence docs/evidence/vps-us3.txt
+```
+
+It checks, in order: a new child has the default policy, version 1; the simulated agent enrolls
+and opens the WebSocket with the header token (`hello`); the parent publishes version 2 and the
+socket receives `policy.updated`; the signed fetch verifies with the key pinned at enrollment
+and is applied; the same fetch with `If-None-Match` is 304; a heartbeat with usage shows in the
+device view; an override set and removed raises the revision each time; the child view shows the
+policy and its history with every source address empty; the parent revokes the device, the
+socket closes with `4403` and a REST call is 403 `DEVICE_REVOKED`; the agent wipes its state.
+
 ## Step 12 — end password-free sudo
 
 Done last, after step 11:
@@ -557,23 +607,49 @@ accepts it. That way a mistake can't lock the operator out.
    echo "OGK_CONSENT_TEXT_VERSION='v1'" | sudo tee -a /etc/ogk/ogk.env > /dev/null
    ```
 
+   **Only for the first release that contains User Story 3** (migration 0005, the policy tables
+   and the default-policy backfill): rehearse the migration on a copy of the backup from item 2
+   **first**, on the VPS, as for T298 (a private `mktemp -d` folder under `/var/tmp` owned by
+   `ogk`, mode 700; `systemd-run` with the service's settings, overriding only
+   `OGK_DATABASE_PATH` and `OGK_DATA_DIR`; the data key never leaves the VPS). Run
+   `ogk audit verify` on the copy with the current release, `alembic upgrade head` with the new
+   one, and `ogk audit verify` again; continue only if the household chain's counts are
+   unchanged, the policy chain holds exactly one backfill record per live child, both show 0
+   breaks, and a second upgrade is a no-op. Record the counts (no host, no paths), then delete
+   the folder. Also install the shared header file and the new site **before** the restart,
+   keeping a copy of the old one:
+
+   ```sh
+   HOST=...   # the real public name
+   STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+   sudo cp /etc/nginx/sites-available/ogk /etc/nginx/ogk.bak-$STAMP
+   sudo install -m 644 /opt/ogk/releases/<rev>/deploy/vps/ogk-proxy-headers.conf /etc/nginx/ogk-proxy-headers.conf
+   sed "s/<host>/$HOST/g" /opt/ogk/releases/<rev>/deploy/vps/nginx-ogk.conf | sudo tee /etc/nginx/sites-available/ogk >/dev/null
+   sudo nginx -t        # on failure: restore /etc/nginx/ogk.bak-$STAMP and stop
+   sudo nginx -T 2>/dev/null | grep -c 'include /etc/nginx/ogk-proxy-headers.conf'   # 2: server and WebSocket
+   sudo systemctl reload nginx
+   ```
+
 4. Stop the app (`sudo systemctl stop ogk`), switch the link
    (`sudo ln -sfn /opt/ogk/releases/<rev> /opt/ogk/current`), and run step 6.
 5. Start it again: `sudo systemctl start ogk`.
 6. Check it. The readiness path is `/api/v1/health/ready`; `/health/ready` is a 404. From the
-   User Story 2 release on, also verify every household's audit hash chain; it prints counts
-   only, and its exit status is 0 only when every chain verifies:
+   User Story 2 release on, also verify every household's audit hash chains. From the User Story 3
+   release on it prints **two lines**, one for the household audit and one for the policy audit
+   (counts only), and its exit status is 0 only when every chain of both verifies:
 
    ```sh
    curl -s https://<host>/api/v1/health/ready      # {"status":"ok"}
    readlink /opt/ogk/current                       # /opt/ogk/releases/<rev>
    sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk      -p EnvironmentFile=/etc/ogk/ogk.env -p WorkingDirectory=/var/lib/ogk      /opt/ogk/current/venv/bin/ogk audit verify
-   # households checked: N, records checked: M, breaks: 0
+   # household audit: households checked: N, records checked: M, breaks: 0
+   # policy audit: households checked: P, records checked: Q, breaks: 0
    ```
 
    On any break, or "could not be read", stop and investigate before parents use the release;
    if the update caused it, roll back as below. Then run the User Story 2 smoke test
-   (step 11, `scripts/vps_smoke_us2.py`) and `ogk audit verify` once more.
+   (step 11, `scripts/vps_smoke_us2.py`), from User Story 3 also `scripts/vps_smoke_us3.py`, and
+   `ogk audit verify` once more.
 
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
@@ -590,6 +666,10 @@ After a US2 release has started, roll back like this, and only like this:
 4. Start it again (`sudo systemctl start ogk`) and repeat the checks of item 6.
 
 Anything written between the update and the rollback is lost with the restore.
+
+The User Story 3 nginx site also works with an older release (the WebSocket path is then a 404
+from the app), so a rollback need not touch nginx; to restore it anyway, copy
+`/etc/nginx/ogk.bak-<stamp>` back, run `sudo nginx -t`, and reload.
 
 ## Not covered
 

@@ -1,0 +1,51 @@
+# User Story 3, group (i): T125, T126, T127, T321, T324 (lock-in) and T322 RED -> T323 GREEN,
+# 2026-12-10, on top of 0bcb9ec. Branch feat/us3-policies, Python 3.12, from the repository
+# root. RED: us3-i-red.txt. Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+455 files already formatted
+== mypy
+Success: no issues found in 214 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1688 passed, 3 deselected in 247.17s (0:04:07)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1688 passed, 3 deselected in 246.52s (0:04:06)
+== seed 2
+1688 passed, 3 deselected in 232.05s (0:03:52)
+== seed 3
+1688 passed, 3 deselected in 227.33s (0:03:47)
+
+## pytest -q -W error -m perf tests/perf (once, dev machine: Windows 11, Python 3.12)
+3 passed, 3 deselected in 8.01s
+Reports copied to docs/evidence/perf/:
+- policy_propagation_ws.json (T127, wall clock, 20 trials): min 0.019 s, p50 0.021 s,
+  p95 0.023 s, max 0.023 s; limit 60 s.
+- policy_propagation_heartbeat.json (T321, virtual clock, 20 trials, publish 1-59 s after an
+  in-sync heartbeat): every trial delivered on the FIRST heartbeat after the publish;
+  min 1 s, p50 28 s, p95 56 s, max 59 s; limit 60 s.
+- ws_memory_300.json (T324): RSS growth 15.92 MiB with 300 open sockets, one heartbeat each,
+  largest outbox <= 8; limit 64 MiB. (A first run during development measured 13.65 MiB.) The
+  process holds the server and the 300 test clients, so this is an upper bound for the server.
+  Group (k) re-measures on the VPS.
+
+## Gate (i) specifics
+- Lock-in tests that passed at once, without a RED phase: T125 (tests/sim_agent/
+  test_policy_sync.py, 5 tests), T127, T321, T324 (tests/perf, 3 tests). T126 is the harness
+  (tests/perf/test_harness.py, 3 unit tests, in the ordinary suite).
+- T322 RED -> GREEN: tests/property/test_effective_revision_monotonic.py (hypothesis, 30
+  examples, up to 8 operations each) and tests/api/policies/test_time_zone_change.py (4 tests;
+  2 were RED, 2 lock in existing behaviour).
+- T323: households ChildTimeZoneChanged port, called in UpdateChild's unit of work only when the
+  zone changed; implemented by policies (RaiseForTimeZoneChange, PolicyTimeZoneListener), bound
+  in PORT_BINDINGS (test_bootstrap_wiring green).

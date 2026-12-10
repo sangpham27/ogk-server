@@ -21,6 +21,7 @@ import contextlib
 import datetime as dt
 import shutil
 import sqlite3
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -212,11 +213,10 @@ def work(original: Path, settings: Settings) -> Path:
     return settings.database_file
 
 
-def verify_all_chains(settings: Settings, path: Path) -> list[bool]:
+def _verify_through_the_application(settings: Settings, path: Path) -> list[bool]:
     from ogk.bootstrap import build_container  # noqa: PLC0415 - needs the migrated database
     from ogk.modules.audit.public import verify_household_audit_chain  # noqa: PLC0415
 
-    assert path == settings.database_file
     container = build_container(settings)
     try:
         with connect(path) as db:
@@ -230,6 +230,47 @@ def verify_all_chains(settings: Settings, path: Path) -> list[bool]:
         ]
     finally:
         container.engine.dispose()
+
+
+def remove_soon(path: Path, attempts: int = 20, pause: float = 0.05) -> None:
+    """Remove ``path``, retrying briefly: on Windows another process (a virus scanner, the
+    search indexer) may hold a just-closed file for a moment. Every engine is disposed first."""
+    for attempt in range(attempts):
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(pause)
+        else:
+            return
+
+
+def verify_all_chains(settings: Settings, path: Path) -> list[bool]:
+    """Each household's chain, verified by the application.
+
+    The application's models describe the head schema, so a database at an older revision is
+    verified on a head upgrade of itself, then restored byte for byte. Every later revision keeps
+    the rows and hashes of this table (its own migration tests), so this checks the chain as
+    stored.
+    """
+    assert path == settings.database_file
+    with connect(path) as db:
+        at_head = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'policies'"
+        ).fetchone()
+    if at_head:
+        return _verify_through_the_application(settings, path)
+    snapshot = path.with_name(f"{path.name}.before-verify")
+    shutil.copyfile(path, snapshot)
+    try:
+        migrate(path)
+        return _verify_through_the_application(settings, path)
+    finally:
+        for leftover in (path.with_name(f"{path.name}-wal"), path.with_name(f"{path.name}-shm")):
+            remove_soon(leftover)
+        shutil.copyfile(snapshot, path)
+        snapshot.unlink()
 
 
 def add_system_entry(path: Path) -> None:
@@ -339,31 +380,59 @@ def test_downgrade_refuses_while_device_or_system_entries_exist(original: Path, 
 
 
 def add_parent_entry(settings: Settings, path: Path) -> uuid.UUID:
-    """A new entry through the application's recorder, for a household that has US1 entries."""
-    from ogk.bootstrap import build_container  # noqa: PLC0415 - needs the migrated database
-    from ogk.shared.domain.audit_context import AuditContext  # noqa: PLC0415
-
+    """A version-2 parent entry continuing a household's US1 chain, hashed by the domain code the
+    recorder uses (the application's models describe the head schema, so it is inserted raw)."""
+    cipher = FieldCipher(settings.data_key_bytes(), settings.active_data_key_id)
     with connect(path) as db:
         (parent,) = db.execute(
             "SELECT parent_id FROM household_audit_records GROUP BY parent_id LIMIT 1"
         ).fetchone()
-    parent_id = uuid.UUID(parent)
-    container = build_container(settings)
-    try:
-        container.uow.run(
-            lambda uow: container.business.audit.record_household_change(
-                uow,
-                AuditContext(actor_user_id=parent_id, actor_role="PARENT", source_ip="203.0.113.9"),
-                parent_id=parent_id,
-                action="PROFILE_UPDATED",
-                target_type="PARENT_ACCOUNT",
-                target_id=parent_id,
-                previous_value={"display_name": "[changed]"},
-                new_value={"display_name": "[changed]"},
-            )
+        seq, prev = db.execute(
+            "SELECT seq, record_hash FROM household_audit_records WHERE parent_id = ?"
+            " ORDER BY seq DESC LIMIT 1",
+            (parent,),
+        ).fetchone()
+        parent_id = uuid.UUID(parent)
+        record = HouseholdAuditRecord(
+            id=uuid.uuid4(),
+            parent_id=parent_id,
+            seq=seq + 1,
+            action="PROFILE_UPDATED",
+            target_type="PARENT_ACCOUNT",
+            target_id=parent_id,
+            actor_type="PARENT",
+            actor_user_id=parent_id,
+            actor_device_id=None,
+            occurred_at=UtcInstant(T0 + dt.timedelta(hours=1)),
+            source_ip="203.0.113.9",
+            previous_value=to_json_text({"display_name": "[changed]"}),
+            new_value=to_json_text({"display_name": "[changed]"}),
+            prev_hash=bytes(prev),
+            hash_version=2,  # what the recorder writes from 0003
         )
-    finally:
-        container.engine.dispose()
+        db.execute(
+            f"INSERT INTO household_audit_records ({HOUSEHOLD_COLUMNS_0002}, actor_type,"  # noqa: S608
+            " actor_device_id, hash_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
+            " ?, ?)",
+            (
+                str(record.id),
+                parent,
+                record.seq,
+                record.action,
+                record.target_type,
+                str(record.target_id),
+                parent,
+                record.occurred_at.value.strftime(ISO),
+                cipher.encrypt(record.source_ip, aad=HOUSEHOLD_IP_AAD),
+                record.previous_value,
+                record.new_value,
+                record.prev_hash,
+                record.computed_hash(),
+                "PARENT",
+                None,
+                2,
+            ),
+        )
     return parent_id
 
 
@@ -403,8 +472,9 @@ def test_downgrade_refuses_once_a_version_2_entry_exists(
 def test_records_written_by_the_us1_application_stay_verifiable_at_head(
     business_app: Any, bclient: TestClient, settings: Settings
 ) -> None:
-    """Real US1 flows at head write version-2 entries; their chains verify, and the downgrade
-    refuses rather than leave entries that 0002 could not verify."""
+    """Real US1 flows at head write current-version entries (3 from 0005, R-39); their chains
+    verify, and the downgrade refuses rather than leave entries that an older schema could not
+    verify. 0005 is the first to refuse now (hash version 3 rows), before anything changes."""
     admin_account = bootstrap_admin(business_app)
     admin = sign_in(business_app, admin_account.email, admin_account.password)
     account = active_parent(business_app, bclient, admin, "pat@example.test", "Pat")
@@ -419,12 +489,11 @@ def test_records_written_by_the_us1_application_stay_verifiable_at_head(
     assert len(rows) >= 3
     with connect(path) as db:
         versions = {v for (v,) in db.execute("SELECT hash_version FROM household_audit_records")}
-    assert versions == {2}
+    assert versions == {3}
     assert all(verify_all_chains(settings, path))
 
-    with pytest.raises(Exception, match="household_audit_records"):
+    with pytest.raises(Exception, match=r"household_audit_records holds .* hash version 3"):
         downgrade(path, "0002")
-    # 0004 downgrades (it only restores a default); 0003 then refuses before changing anything.
-    assert revision(path) == "0003"
+    assert revision(path) == "0005"
     assert household_rows(path) == rows
     assert security_rows(path) == events

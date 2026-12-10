@@ -1,0 +1,18 @@
+# Refresh route uses RequestContext.device_audit_context: GREEN (2026-12-08)
+# RED: devices-reuse-context-red.txt
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+364 files already formatted
+== mypy
+Success: no issues found in 169 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1390 passed, 10 xfailed in 214.06s (0:03:34)
+== traceability
+traceability (milestone): OK
+all gates passed

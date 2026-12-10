@@ -204,6 +204,12 @@ The response:
     `range_end`) is discarded and never stored again.
   - After a deletion instruction, the agent deletes its **usage history** for the range but keeps
     today's running counter, which it needs for quota enforcement.
+- **Heartbeat validation error** (Contract Pack v1.3.2, guidance only; v1.3.6 adds the rule
+  for today's `usage`):
+
+  | Status | Meaning | Agent action |
+  |---|---|---|
+  | HTTP 422 `VALIDATION_FAILED` | An entry of `usage` or `usage_backfill` is invalid; the whole heartbeat was refused and nothing from it was stored | Drop exactly the `usage_backfill` entries named in `details[].field` and resend the heartbeat at once. If today's `usage` is named, clamp the **reported** value into 0–86 400 and resend at once; never reset or lower the local counter, and keep enforcing the quota with the agent's own (higher) count, so a refused report can never hand the child a fresh daily quota. Never hold the heartbeat back, so a bad usage entry can never block policy sync (`sync_required`) |
 - Over REST, the agent acknowledges and reports results with
   `POST /device/commands/{id}/acknowledgements`, `POST /device/commands/{id}/results`, and
   `POST /device/deletion-instructions/{id}/confirmations`. All three are idempotent.

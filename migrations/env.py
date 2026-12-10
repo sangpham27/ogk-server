@@ -48,19 +48,23 @@ def run_migrations_online() -> None:
     _import_models()
     db_path = _database_path()
     engine = create_db_engine(db_path)
-    with (
-        FileLock(db_path.parent / "ogk.migrate.lock", purpose="migration"),
-        engine.connect() as conn,
-    ):
-        context.configure(
-            connection=conn,
-            target_metadata=Base.metadata,
-            render_as_batch=True,
-            compare_type=True,
-        )
-        with context.begin_transaction():
-            context.run_migrations()
-    engine.dispose()
+    try:
+        with (
+            FileLock(db_path.parent / "ogk.migrate.lock", purpose="migration"),
+            engine.connect() as conn,
+        ):
+            context.configure(
+                connection=conn,
+                target_metadata=Base.metadata,
+                render_as_batch=True,
+                compare_type=True,
+            )
+            with context.begin_transaction():
+                context.run_migrations()
+    finally:
+        # Also when a migration refuses: a pooled connection left to the garbage collector keeps
+        # the SQLite -wal file open (on Windows, it cannot be removed meanwhile).
+        engine.dispose()
 
 
 if context.is_offline_mode():

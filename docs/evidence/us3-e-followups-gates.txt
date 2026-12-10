@@ -1,0 +1,38 @@
+# User Story 3, group (e) follow-ups, 2026-12-09, on top of 8f2b553. Branch feat/us3-policies,
+# Python 3.12, from the repository root. Every run in the foreground.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+412 files already formatted
+== mypy
+Success: no issues found in 199 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1564 passed, 7 xfailed in 172.76s (0:02:52)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1564 passed, 7 xfailed in 170.72s (0:02:50)
+== seed 2
+1564 passed, 7 xfailed in 171.16s (0:02:51)
+== seed 3
+1564 passed, 7 xfailed in 171.79s (0:02:51)
+
+## Follow-ups
+1. Override removal: the record's action is OVERRIDE_REMOVED (policy_id the override, device_id
+   the device); new test test_an_override_removal_is_told_apart_by_its_action_not_by_a_null_new_value
+   (passes at once: it locks in existing behaviour). Contract Pack v1.3.4: PolicyAuditRecord
+   description (both openapi.yaml copies, drift test green) and README changelog.
+2. T138 note: remove ("PolicyView", "exemptions") from NOT_YET_PRODUCED when exemptions are produced.
+3. openapi.yaml check only, no change (see the commit message).
+4. Q6 journey: wildcard school.example over a synthetic exemption portal.school.example; the audit
+   count reads policy_audit_records (the parent history route is T174, US7 pending, so a note in
+   T174 and no red test). Q6 then passed in full, so its strict red marker was removed
+   (an unexpected pass fails the run); 7 journeys stay red (T326).

@@ -1,0 +1,78 @@
+"""SQL adapter for ``DeviceUsageRepository`` (tasks T115; R-25, R-45; data-model.md
+``device_status``, ``device_daily_usage``).
+
+Usage is max-merged in one statement per entry:
+``ON CONFLICT(device_id, local_date) DO UPDATE SET used_sec = max(used_sec, excluded.used_sec)``,
+so repeated, lower or reordered reports never lower a stored value.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.orm import Session
+
+from ogk.modules.devices.infrastructure.models import DeviceDailyUsageRow, DeviceStatusRow
+
+
+class SqlDeviceUsageRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def report_status(
+        self,
+        device_id: uuid.UUID,
+        *,
+        reported_state: str,
+        applied_effective_revision: int,
+        at: dt.datetime,
+    ) -> None:
+        self._session.execute(
+            update(DeviceStatusRow)
+            .where(DeviceStatusRow.device_id == device_id)
+            .values(
+                last_heartbeat_at=at,
+                reported_state=reported_state,
+                applied_effective_revision=applied_effective_revision,
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+    def merge_usage(
+        self,
+        device_id: uuid.UUID,
+        child_id: uuid.UUID,
+        entries: list[tuple[dt.date, int]],
+        now: dt.datetime,
+    ) -> None:
+        for local_date, used_sec in entries:
+            statement = insert(DeviceDailyUsageRow).values(
+                device_id=device_id,
+                local_date=local_date,
+                child_id=child_id,
+                used_sec=used_sec,
+                updated_at=now,
+            )
+            self._session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[DeviceDailyUsageRow.device_id, DeviceDailyUsageRow.local_date],
+                    set_={
+                        "used_sec": func.max(
+                            DeviceDailyUsageRow.used_sec, statement.excluded.used_sec
+                        ),
+                        "updated_at": now,
+                    },
+                )
+            )
+
+    def used_on(self, device_id: uuid.UUID, local_date: dt.date) -> int | None:
+        value = self._session.scalar(
+            select(DeviceDailyUsageRow.used_sec).where(
+                DeviceDailyUsageRow.device_id == device_id,
+                DeviceDailyUsageRow.local_date == local_date,
+            )
+        )
+        return None if value is None else int(value)

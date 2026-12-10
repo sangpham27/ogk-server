@@ -45,12 +45,16 @@ def create_app(
     *,
     instance_lock: FileLock | None = None,
     require_current_schema: bool = False,
+    start_jobs: bool = True,
 ) -> FastAPI:
     """Build the application.
 
     ``instance_lock`` is a lock the caller already holds (``ogk serve`` takes it before starting
     uvicorn so a refusal keeps exit code 78). Otherwise the lifespan takes it, which still stops
     a direct ``uvicorn --workers N``.
+
+    ``start_jobs=False`` registers the background jobs but does not run them: test applications
+    drive a fake clock, and a job's own first run would race it. Job tests call the job directly.
 
     ``require_current_schema`` refuses startup unless the database is at the migration head (on
     health-only staging: at the approved revision), for entrypoints that do not run migrations
@@ -86,12 +90,19 @@ def create_app(
                 )
             # Again, immediately before any background job can start.
             bootstrap.verify_composition(settings, container, application)
-            container.jobs.start()
+            if start_jobs:
+                container.jobs.start()
+            if container.business is not None:
+                container.business.gateway.registry.start()
             log.info("startup", extra={"event": "startup"})
             yield
         finally:
+            gateway = getattr(container.business, "gateway", None)
+            if gateway is not None:
+                # Stop accepting upgrades, close every device socket with 1001, wait <= 5 s.
+                # (A refused staging composition may hold a stand-in without a gateway.)
+                await gateway.registry.shutdown()
             await container.jobs.stop()
-            # The WebSocket registry (device_gateway) closes sockets with 1001 here once it exists.
             container.engine.dispose()
             if lock is not None:
                 lock.release()

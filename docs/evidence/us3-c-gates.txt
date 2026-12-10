@@ -1,0 +1,123 @@
+# User Story 3, group (c): T101, T102, T103, T309 RED -> T108 GREEN (policies domain), 2026-12-08
+# Branch feat/us3-policies, Python 3.12, from the repository root. RED: us3-c-red.txt.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+375 files already formatted
+== mypy
+Success: no issues found in 175 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 223 files, 755 dependencies.
+-------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  4%]
+........................................................................ [  9%]
+........................................................................ [ 14%]
+........................................................................ [ 19%]
+........................................................................ [ 23%]
+........................................................................ [ 28%]
+........................................................................ [ 33%]
+........................................................................ [ 38%]
+........................................................................ [ 42%]
+........................................................................ [ 47%]
+........................................................................ [ 52%]
+........................................................................ [ 57%]
+........................................................................ [ 62%]
+........................................................................ [ 66%]
+................................xxxxxxxxxx.............................. [ 71%]
+........................................................................ [ 76%]
+........................................................................ [ 81%]
+........................................................................ [ 85%]
+........................................................................ [ 90%]
+........................................................................ [ 95%]
+....................................................................     [100%]
+=========================== short test summary info ===========================
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5_websocket_handshake_requires_a_header_token - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_ms_integrated_skeleton - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5_publish_reaches_the_device_over_websocket_and_heartbeat - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q6_conflict_invalid_input_foreign_access_and_no_address - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_child_view_reads_its_own_policy_and_history - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q7_override_anti_rollback_and_audit - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5b_backfill_gives_every_live_child_one_system_v1 - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5a_signed_delivery_etag_and_tampering - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q5c_usage_window_and_the_422_recovery - RED test for US3 until T326
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_q7_revoke_wins_over_publish - RED test for US3 until T326
+1498 passed, 10 xfailed in 209.53s (0:03:29)
+== traceability
+  note: US4: pending (9 requirements)
+  note: US5: pending (9 requirements)
+  note: US6: pending (7 requirements)
+  note: US7: pending (6 requirements)
+  note: US8: pending (7 requirements)
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: pending (5 requirements)
+  note: CROSS_CUTTING: pending (31 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (no backend-side test yet)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1498 passed, 10 xfailed in 203.62s (0:03:23)
+== seed 2
+1498 passed, 10 xfailed in 197.50s (0:03:17)
+== seed 3
+1498 passed, 10 xfailed in 201.81s (0:03:21)
+
+## Group (c) tests: tests/unit/policies, --hypothesis-seed=0..4
+108 passed (each of five runs)
+
+## Contract Pack v1.3.2 golden vectors (test_effective_policy.py)
+policy-basic, policy-unicode-reason, policy-revision-42, policy-wrong-device: canonical bytes,
+SHA-256 and Ed25519 signature reproduced byte for byte by ogk canonical_json + PolicySigner;
+policy-tampered: canonical bytes and SHA-256 reproduced, signature fails verification.
+No vector was edited.
+
+## Unrelated flaky runs seen on the way (not caused by this change; reported, not fixed here)
+- One full-gates run: test_migration_0003.py::test_downgrade_refuses_once_a_version_2_entry_exists
+  failed in teardown with WinError 32 (the SQLite -wal file still open). Passed 3/3 alone and in
+  every other run.
+- One full-gates run: test_device_cleanup.py::test_the_job_stops_at_a_safe_point_when_cancelled
+  found no credentials. The app lifespan starts the job scheduler, whose cleanup loop runs once at
+  start on a worker thread; if that run is late, it sees the test's clock already advanced 100
+  days and deletes the credentials. Passed 5/5 alone and in every other run.
+- An earlier gates run in this group failed a T101 hypothesis case of the test's own making: NFC
+  maps U+FA6C to U+242EE (outside the BMP); the strategy now filters after normalizing and the
+  case is pinned in test_canonical_json.py and test_validator.py.

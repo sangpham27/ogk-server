@@ -1,0 +1,56 @@
+# User Story 3, group (h) follow-ups, 2026-12-09, on top of 55b7ec4. Branch feat/us3-policies,
+# Python 3.12, from the repository root. Every run in the foreground.
+
+## RED (each file on its own: pytest -q -p no:randomly -p no:cacheprovider --tb=line -rf)
+== tests/ws/test_revocation_closes_socket.py
+E   AttributeError: 'ConnectionRegistry' object has no attribute 'revoked_count'
+E   AttributeError: 'ConnectionRegistry' object has no attribute 'revoked_count'
+FAILED tests/ws/test_revocation_closes_socket.py::test_a_revoked_entry_is_evicted_after_the_token_lifetime_plus_skew
+FAILED tests/ws/test_revocation_closes_socket.py::test_the_revoked_set_does_not_grow_with_revocations_over_time
+2 failed, 5 passed in 2.09s
+== tests/sim_agent/test_agent_websocket.py
+E   assert 0.929533105933265 == 30.0
+E   starlette.testclient.WebSocketDenialResponse
+FAILED tests/sim_agent/test_agent_websocket.py::test_what_the_agent_does_after_a_close[1009-30.0]
+FAILED tests/sim_agent/test_agent_websocket.py::test_a_handshake_refused_as_revoked_wipes_the_state_like_rest
+2 failed, 13 passed in 3.16s
+
+(The "mark held within the TTL" test passed at once: it locks in existing behaviour.)
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+441 files already formatted
+== mypy
+Success: no issues found in 212 source files
+== import contracts
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+1675 passed in 210.26s (0:03:30)
+== traceability
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1675 passed in 211.20s (0:03:31)
+== seed 2
+1675 passed in 210.22s (0:03:30)
+== seed 3
+1675 passed in 211.27s (0:03:31)
+
+## Follow-ups
+- Revoked set bounded: each mark kept for ACCESS_TTL (15 min) + CLOCK_SKEW (2 min), evicted by
+  the sweep and on each new revocation; after eviction the handshake's database check refuses
+  the device. 3 tests in tests/ws/test_revocation_closes_socket.py.
+- Simulated agent: a handshake refused with 401 DEVICE_REVOKED wipes the local state like the
+  REST 403; 1009 is handled exactly like 4400.
+- Contract Pack v1.3.7 (documentation only): websocket-protocol.md section 2 (max frame) and
+  section 7 (1009 row), both copies; changelog; drift test green.
+- tasks.md: T123 names PolicyPushNotifier; correction notes under T121 and T124.
+- tests/api/households/test_children.py::test_invalid_updates_are_rejected[body2]: one failure
+  in the first group (h) gate run only (us3-h-gates.txt); it passed in every run since (group
+  (h) gates and seeds 1-3, and the gates and seeds above). Recorded as a single occurrence, not
+  investigated further.

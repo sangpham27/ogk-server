@@ -76,6 +76,7 @@ uv run mypy src
 uv run lint-imports                    # Clean Architecture + module-boundary contracts
 uv run pytest -m "not perf and not e2e_agent"     # `red` tests run as strict expected failures (R-34)
 uv run python scripts/check_traceability.py --mode milestone   # progressive; --mode release at release
+uv run pytest -m perf tests/perf       # SC-015 propagation, 300-socket memory; JSON reports in build/perf
 uv run python scripts/check_performance.py                     # nightly; --mode release at release
 uv run alembic upgrade head && uv run alembic downgrade base && uv run alembic upgrade head
 uvx pip-audit                          # dependency vulnerabilities
@@ -106,9 +107,12 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q2 | US1 Lockout | 5× wrong password → correct password; then an unknown e-mail | 6th attempt → **401** `INVALID_CREDENTIALS`, identical to the unknown e-mail (no `Retry-After`); succeeds after 15 min; the counter is then reset (4 new failures do not lock); security events recorded (`LOGIN_FAILED`, one `ACCOUNT_LOCKED`). Evidence: `tests/acceptance/test_q01_q02_accounts.py`, `docs/evidence/t265-*.txt` |
 | Q3 | US2 Enrollment | Parent `POST /children/{id}/enrollment-codes` (consent acknowledged) → sim agent `POST /device/enrollments` | 201 with tokens + signing key; second use of code → 400 `PAIRING_CODE_INVALID`; code after 10 min (clock advanced) → 400; access token refused after 15 min, refresh rotates it; a reused refresh token → 401 `REFRESH_REUSED` and the device is `REVOKED`; a refresh token past 90 days → 401 |
 | Q4 | US2 Revocation | Sim agent connected on WS → parent `POST /devices/{id}/revoke`, then `DELETE /devices/{id}` | WS closed `4403` immediately (User Story 3); any `/device/**` call → 403 `DEVICE_REVOKED`, also days later for as long as the old credential would have been valid (revocation list); after removal the same computer enrolls again with a new code as a new device |
-| Q5 | US3 Policy publish & propagation | Parent `POST /children/{id}/policy/versions` (expected_version = current) | 201, version +1, `policy.updated` received by sim agent, signature verifies; **acceptance target**: applied within 60 s in each of 20 trials (record the measured values; design estimate ≈ 8 s) |
-| Q6 | US3 Conflict & invalid | Two publishes with same `expected_version`; schedule of 335 chars | Second → **409** `VERSION_CONFLICT`; invalid → 422, previous version still served |
-| Q7 | US3 Anti-rollback | Create device override (v1..v3) → remove override | `effective_revision` strictly increases on each change; agent rejects any lower revision |
+| Q5 | US3 Policy publish & propagation | Parent `POST /children/{id}/policy/versions` (expected_version = current); repeat with a sim agent that has **no** WebSocket (heartbeat only, virtual clock) | 201, version +1, `policy.updated` (only `effective_revision`) received by the sim agent, signature verifies with the enrollment key. **Acceptance target**: WebSocket path applied within 60 s in each of 20 trials (record the measured values; design estimate ≈ 8 s). Heartbeat path: `sync_required` on the **first** heartbeat after publish, then the fetch; the new version is held then (R-44, SC-015) |
+| Q5a | US3 Signed delivery | Sim agent `GET /device/policy`, then again with `If-None-Match: "rev-<n>"`; flip each byte of the document in turn | 200 with `ETag: "rev-<n>"`, then **304**; every one-byte change fails verification and the agent keeps its last valid policy (SC-016); a revoked device → 403 `DEVICE_REVOKED` |
+| Q5b | US3 Default policy & backfill | Create a child; separately, upgrade a database copy at 0004 that holds children to head (twice) | The new child has policy v1 at once, audited with the parent and request IP. After the upgrade every live child has exactly one v1, audited as `SYSTEM` with origin `migration:0005_policies`; the second upgrade adds nothing; `ogk audit verify` reports 0 breaks on both chains (SC-017) |
+| Q5c | US3 Usage | Sim agent heartbeats with `usage` and `usage_backfill` (today − 7 … today + 1); then one entry dated today − 8, and separately one with 86 401 s | Device view shows `used_today_sec` and `remaining_today_sec` per device; the today − 8 entry is dropped silently (200, the other entries stored); the 86 401 s heartbeat → **422** and nothing from it is stored; the sim agent drops the entries named in `details[].field`, retries at once, and a publish made meanwhile still reaches it |
+| Q6 | US3 Conflict & invalid | Two publishes with same `expected_version`; schedule of 335 chars; a publish through a path with no resolvable client IP | Second → **409** `VERSION_CONFLICT` with `details[0].context.current_version`; invalid → 422 with `field` and `issue`, previous version still served; no client IP → **503** `CLIENT_ADDRESS_UNAVAILABLE`, nothing stored |
+| Q7 | US3 Anti-rollback & revoke race | Create device override (v1..v3) → remove override; publish and revoke the same device concurrently (both orders) | `effective_revision` strictly increases on each change; agent rejects any lower revision; after the revoke commits no `policy.updated` reaches the device, the socket closes `4403` (SC-018, SC-019) |
 | Q8 | US4 Rules & exemptions | Publish block rule equal to an exempted domain; block parent domain covering an exempted subdomain | 422 `EXEMPTION_CONFLICT`; 201 with warning `EXEMPTION_PRESERVED`; compiled doc lists exemption first |
 | Q9 | US5 Events | Sim agent uploads batch (valid + `window_title` extra field + full URL subject) twice | 1st: ACCEPTED / REJECTED `PROHIBITED_FIELD` / REJECTED `INVALID_SUBJECT`; 2nd: DUPLICATE; DB + logs contain no rejected content |
 | Q10 | US6 Commands | Connected sim agent; parent issues LOCK | **Acceptance target**: EXECUTED within 5 s in each of 20 trials (record the measured values); status never EXECUTED before agent result; duplicate delivery executes once |
@@ -166,3 +170,43 @@ To restore, stop the service and run `uv run ogk backup restore <file>`. This on
 5. Removes the marker.
 
 Startup refuses to serve while the marker exists (research R-32). Validated by Q19.
+
+## 9. User Story 3 on the VPS: migration rehearsal and smoke test
+
+Design: research R-47. Run these before and after the US3 release update (`docs/deployment/vps.md`
+"Updating to a new release"). Each step needs explicit approval, as for US2.
+
+1. **Rehearsal on a copy** (on the VPS; the data key never leaves it):
+   1. Copy the latest nightly backup into a scratch directory owned by `ogk`.
+   2. Run the new release's `alembic upgrade head` against the copy, with the database URL
+      overridden for that run only.
+   3. Check the copy (**acceptance**):
+      - `ogk audit verify` was run on the copy before step 2 too. After the upgrade: the
+        household chain's household and record counts are unchanged, the policy chain holds
+        exactly the backfill records, and breaks are 0 on both chains;
+      - children without a child policy = 0;
+      - `SYSTEM` backfill records = live children;
+      - the count of legacy `SYSTEM` household rows is reported;
+      - the upgrade duration is recorded.
+   4. Run the upgrade again (it must be a no-op), then delete the copy.
+   5. **Evidence**: before and after counts, backfill count, no-op result and duration go to
+      `docs/evidence/vps-us3.txt`, section "Migration 0005 rehearsal" (counts only).
+2. **nginx**: the WebSocket location uses the shared header include (the `X-Forwarded-For`
+   overwrite is kept). `nginx -t` passes, and `nginx -T` shows the include in the server block
+   and the WebSocket location. Ports: 443 only for the WebSocket; 8443 stays closed in ufw and in
+   the DigitalOcean Cloud Firewall `ogk-vps-fw` (`docs/deployment/vps.md`).
+3. **Update**: as for US2. Take a backup first, then install, migrate, switch and restart.
+   Rollback = restore the pre-update backup. `alembic downgrade` is never run.
+4. **Smoke test**: `scripts/vps_smoke_us3.py --base https://<host> --admin-email <admin>`, with
+   `@example.test` data only, over **one HTTP connection plus one WebSocket**:
+   - a new child has v1;
+   - enroll, then open the WebSocket (header token);
+   - publish, then `policy.updated`, then fetch, then verify;
+   - `304` on `If-None-Match`;
+   - heartbeat usage shows up in the device view;
+   - override set and removed, with the revision rising;
+   - the child view shows the policy and its history, every source address empty;
+   - revoke, then close `4403` and `403`;
+   - wipe.
+
+   Evidence: `docs/evidence/vps-us3.txt` (no host, no local paths).

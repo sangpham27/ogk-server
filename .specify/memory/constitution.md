@@ -1,6 +1,36 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.0.0 → 1.1.0 (2026-12-07)
+Bump rationale: MINOR. Materially expanded guidance in XII (Auditability): how a change that no
+request triggered is audited. Nothing is removed or weakened: every request-triggered change still
+records its source IP, and system changes must now record their origin.
+
+Amendment approved by the project team on 2026-12-07 (User Story 3 planning; research R-39).
+
+Modified principles:
+  - XII. Auditability and Observability: new rule "Changes no request triggered" (SYSTEM actor,
+    no source IP, origin required; SYSTEM never for request-triggered changes, enforced by a test),
+    with one named exception: the automatic revocation after refresh-token reuse records the
+    device as actor and its source IP when one is resolvable.
+
+Added sections: none. Removed sections: none.
+
+Templates requiring updates:
+  - .specify/templates/*: ✅ no change needed (no principle names or counts changed).
+Dependent artifacts re-checked (Governance, amendment procedure):
+  - specs/001-backend-management-system/plan.md, research.md (R-14, R-39), data-model.md:
+    ✅ updated 2026-12-07.
+  - specs/001-backend-management-system/spec.md: ✅ updated 2026-12-07 (FR-022a, US2.21, the
+    2026-12-05 clarification, FR-090, FR-100).
+  - specs/001-backend-management-system/tasks.md: ⚠ pending (/speckit-tasks): refresh-reuse
+    actor change, audit origin columns, the SYSTEM-only-without-request test.
+
+Follow-up TODOs: RATIFICATION_DATE is still pending formal team ratification of the whole
+document (unchanged by this amendment).
+
+Previous report (1.0.0) follows.
+==================
 Version change: (unversioned template) → 1.0.0
 Bump rationale: Initial adoption. Every template placeholder replaced with concrete,
 project-specific governance for the OpenGuard Kids Backend.
@@ -472,6 +502,16 @@ Every policy modification MUST produce an audit record containing:
 - Previous value.
 - New value.
 
+**Changes no request triggered.** A change that no user or device request triggered (a data
+migration, a scheduled retention or purge job) MUST record the actor type `SYSTEM`, no source IP
+address, and its origin instead: the migration revision identifier or the job name, plus the run
+timestamp. Any change that a user or device request triggered MUST record that request's source IP
+address; `SYSTEM` MUST NOT be used for request-triggered changes, and an automated test MUST
+enforce this. One named exception: the automatic revocation of a device after refresh-token reuse
+records the device as actor, its source IP when one is resolvable, and the origin
+`refresh-reuse`; it MUST NOT be refused for lack of an address, because revocation protects the
+child.
+
 Audit records MUST be protected against unauthorized modification.
 
 Children MUST be able to review policy change history through an authorized child-view interface.
@@ -719,4 +759,4 @@ restrictions MUST NOT be weakened by any amendment or deviation.
 
 **Status**: Proposed — Pending Team Ratification
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): pending formal team ratification | **Last Amended**: 2026-11-28
+**Version**: 1.1.0 | **Ratified**: TODO(RATIFICATION_DATE): pending formal team ratification | **Last Amended**: 2026-12-07

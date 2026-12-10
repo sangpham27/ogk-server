@@ -121,7 +121,7 @@ def test_hash_covers_plaintext_not_ciphertext(env) -> None:  # type: ignore[no-u
 def test_non_system_actor_requires_source_ip() -> None:
     with pytest.raises(ValueError, match="source IP"):
         AuditContext(actor_user_id=uuid.uuid4(), actor_role="PARENT", source_ip=None)
-    AuditContext(actor_user_id=None, actor_role="SYSTEM", source_ip=None)
+    AuditContext.system("job:test", NOW)  # SYSTEM carries its origin instead (R-39, T304)
 
 
 def test_database_check_rejects_parent_record_without_ip(env) -> None:  # type: ignore[no-untyped-def]
@@ -130,9 +130,10 @@ def test_database_check_rejects_parent_record_without_ip(env) -> None:  # type: 
         uow.session.execute(
             text(
                 "INSERT INTO policy_audit_records (id, parent_id, seq, child_id, policy_id, "
-                "action, actor_role, occurred_at, prev_hash, record_hash, created_at) "
+                "action, actor_role, occurred_at, prev_hash, record_hash, hash_version, "
+                "created_at) "
                 "VALUES (:id, :p, 1, :c, :pol, "
-                "'POLICY_CREATED', 'PARENT', :ts, x'00', x'00', :ts)"
+                "'POLICY_CREATED', 'PARENT', :ts, x'00', x'00', 1, :ts)"
             ),
             {
                 "id": str(uuid.uuid4()),

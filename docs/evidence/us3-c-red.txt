@@ -1,0 +1,16 @@
+# User Story 3, group (c): RED for T101, T102, T103, T309 (2026-12-08, before T108)
+# Command: pytest -q -W error -p no:randomly --continue-on-collection-errors tests/unit/policies -rfE --tb=line
+# Every module fails at import: ogk.modules.policies.domain has no canonical, content,
+# default_profile, effective, exemptions or validator module yet (T108 creates them).
+# Note: the canonical serializer itself already exists (ogk.shared.domain.canonical_json, used by
+# the audit chains); T101's property tests turn green as soon as the policies domain exposes it.
+
+E   ModuleNotFoundError: No module named 'ogk.modules.policies.domain.canonical'
+E   ModuleNotFoundError: No module named 'ogk.modules.policies.domain.content'
+E   ModuleNotFoundError: No module named 'ogk.modules.policies.domain.canonical'
+E   ModuleNotFoundError: No module named 'ogk.modules.policies.domain.content'
+ERROR tests/unit/policies/test_canonical_json.py
+ERROR tests/unit/policies/test_default_profile.py
+ERROR tests/unit/policies/test_effective_policy.py
+ERROR tests/unit/policies/test_validator.py
+4 errors in 0.28s

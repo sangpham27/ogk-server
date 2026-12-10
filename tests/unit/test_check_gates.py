@@ -78,8 +78,9 @@ def test_quick_mode_skips_the_test_suite_and_traceability() -> None:
     assert any("--no-cache" in cmd for cmd in ran)
 
 
-def test_no_red_marker_is_left_and_the_documentation_line_is_ignored() -> None:
-    assert check_gates.red_markers() == []
+def test_the_documentation_line_is_not_a_red_marker() -> None:
+    """The rules themselves are in tests/unit/test_red_marker_rules.py."""
+    assert not any(m.where.startswith("tests/conftest.py") for m in check_gates.red_markers())
 
 
 def test_the_import_contracts_gate_really_checks_the_contracts() -> None:

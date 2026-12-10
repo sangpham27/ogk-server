@@ -77,6 +77,33 @@ class DeviceRepository(Protocol):
         ...
 
 
+class DeviceUsageRepository(Protocol):
+    """``device_status`` and ``device_daily_usage`` (R-25, R-45): written by heartbeats only."""
+
+    def report_status(
+        self,
+        device_id: uuid.UUID,
+        *,
+        reported_state: str,
+        applied_effective_revision: int,
+        at: dt.datetime,
+    ) -> None:
+        """Overwrite the device's last reported status."""
+        ...
+
+    def merge_usage(
+        self,
+        device_id: uuid.UUID,
+        child_id: uuid.UUID,
+        entries: list[tuple[dt.date, int]],
+        now: dt.datetime,
+    ) -> None:
+        """Upsert each ``(local_date, used_sec)``, keeping the maximum per device and day."""
+        ...
+
+    def used_on(self, device_id: uuid.UUID, local_date: dt.date) -> int | None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class DeviceView:
     """A device and its last reported status (``device_status``), for the parent's views."""
