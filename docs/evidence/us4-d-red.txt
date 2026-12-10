@@ -1,0 +1,49 @@
+# User Story 4, group (d): RED for T129 (categories list, lookup, RegistrableDomain, reader)
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/unit/classification/test_registrable_domain.py tests/api/classification tests/integration/classification -rxX
+# Every function was red(story="US4", task="T134"): the routes answered 404 and the module did not exist.
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                                       [100%]
+=========================== short test summary info ===========================
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_accepted_and_kept_as_sent[example.com] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_accepted_and_kept_as_sent[example.co.uk] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_accepted_and_kept_as_sent[example.com.vn] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_accepted_and_kept_as_sent[xn--bcher-kva.com] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_accepted_and_kept_as_sent[1example.org] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[Example.com] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[example.com.] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[b\xfccher.com] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[example.com/x] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[example.com:443] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[1.2.3.44] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[com] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_value_that_is_not_a_normalised_hostname_is_invalid_hostname[value10] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_subdomain_a_bare_suffix_or_an_unknown_suffix_is_not_registrable[www.example.com] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_subdomain_a_bare_suffix_or_an_unknown_suffix_is_not_registrable[a.b.example.co.uk] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_subdomain_a_bare_suffix_or_an_unknown_suffix_is_not_registrable[co.uk] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_subdomain_a_bare_suffix_or_an_unknown_suffix_is_not_registrable[com.vn] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_a_subdomain_a_bare_suffix_or_an_unknown_suffix_is_not_registrable[example.notatld] - RED test for US4 until T134
+XFAIL tests/unit/classification/test_registrable_domain.py::test_the_suffix_list_never_opens_a_network_connection - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_the_six_categories_come_with_their_dataset_counts[parent] - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_the_six_categories_come_with_their_dataset_counts[admin] - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_a_classified_domain_is_looked_up_with_its_category - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_a_domain_without_a_row_is_unclassified - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_a_malformed_or_non_registrable_domain_is_422[Example.com-INVALID_HOSTNAME] - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_a_malformed_or_non_registrable_domain_is_422[1.2.3.44-INVALID_HOSTNAME] - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_a_malformed_or_non_registrable_domain_is_422[example.com:443-INVALID_HOSTNAME] - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_a_malformed_or_non_registrable_domain_is_422[www.example.com-NOT_REGISTRABLE] - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_a_malformed_or_non_registrable_domain_is_422[co.uk-NOT_REGISTRABLE] - RED test for US4 until T134
+XFAIL tests/api/classification/test_categories_and_lookup.py::test_the_lookup_is_for_parents_only - RED test for US4 until T134
+XFAIL tests/integration/classification/test_reader.py::test_the_snapshot_maps_each_classified_category_to_its_sorted_domains - RED test for US4 until T134
+XFAIL tests/integration/classification/test_reader.py::test_the_snapshot_carries_the_classification_revision - RED test for US4 until T134
+34 xfailed in 2.59s
+
+# Why (--runxfail --tb=line), counted:
+      3     assert 404 == 200
+      1     assert 404 == 403
+      5     assert 404 == 422
+      8 E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"…"}}
+      2 E   ImportError: cannot import name 'read_classification' from 'ogk.modules.classification.public' (src\ogk\modules\classification\public.py)
+# Unit and integration functions: ModuleNotFoundError ogk.modules.classification.domain.registrable / public.read_classification (ImportError).

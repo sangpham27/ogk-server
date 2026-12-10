@@ -105,6 +105,8 @@ def _compare(model: type[BaseModel], schema: dict[str, Any], where: str) -> list
                 "DisplayName",
                 "Hostname",
                 "CommandType",
+                "CategoryCode",
+                "RegistrableDomain",
             }:
                 continue
             if nested is None or nested.__name__ != ref_name:

@@ -56,7 +56,10 @@ this.
     at once. After a dataset release a device then holds the new revision within one heartbeat
     interval (60 s ± 5 s) of its first successful contact, plus the fetch.
   - `openapi.yaml`, `lookupClassification`: **Dashboard**: a malformed or non-registrable domain
-    is refused with 422 `VALIDATION_FAILED` (newly declared).
+    is refused with 422 `VALIDATION_FAILED` (newly declared), one detail with `field` `domain`
+    and `issue` `INVALID_HOSTNAME` (not a lowercase A-label hostname, or an IP literal) or
+    `NOT_REGISTRABLE` (a subdomain, a bare or unknown public suffix). A domain without a row is
+    `UNCLASSIFIED` with no `updated_at`.
 - **v1.3.11 (2026-12-10)**: **Dashboard**: documentation only; no route, field or schema removed.
   User Story 12 (System administration) is deferred (out of v1 scope). These `openapi.yaml`
   operations stay in the contract but are **not implemented in v1** (marked in their summary):
