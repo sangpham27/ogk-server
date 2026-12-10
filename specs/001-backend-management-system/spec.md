@@ -1296,8 +1296,9 @@ each heading for traceability.
   raise the dataset version, raise the effective revision of every ACTIVE device by exactly one,
   notify connected ACTIVE devices with `policy.updated` after the change commits (FR-098), and
   leave REVOKED and REMOVED devices unchanged. No request triggers it, so it MUST be recorded as a
-  system change: one history record per affected household with action `DATASET_CHANGED`, the
-  system as actor and no network address, as for FR-090 and FR-100 (constitution 1.1.0); it is
+  system change: one history record per affected child policy (the child policy of each child
+  with at least one raised device) with action `DATASET_CHANGED`, the system as actor and no
+  network address, as for FR-090 and FR-100 (constitution 1.1.0); it is
   never recorded as a parent change (US4.14). The record's origin (schema change revision and run
   timestamp) is stored and checked by the audit verification, and is not returned by the API. The
   same update mechanism MUST be reusable for administrator edits of the dataset (User Story 12,
@@ -1831,8 +1832,8 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   repeated fetches of the same revision compile 0 additional times.
 - **SC-022**: After a dataset update, 100% of ACTIVE devices have an effective revision exactly
   one higher, 100% of connected ACTIVE devices receive `policy.updated` after commit, 0 REVOKED or
-  REMOVED devices change, and each affected household has exactly one system-change history record
-  with its origin.
+  REMOVED devices change, and each affected child policy has exactly one system-change history
+  record with its origin.
 - **SC-023**: Across every tested combination of application, domain and category rules (including
   randomly generated ones), 0 exempted resources are blocked in the signed document's outcome.
 

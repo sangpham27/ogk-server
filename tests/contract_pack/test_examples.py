@@ -122,6 +122,35 @@ def test_committed_vectors_are_reproducible() -> None:
     assert _vectors() == json.loads(json.dumps(build_vectors(), ensure_ascii=False))
 
 
+# The vectors published before v1.3.10 never change: later versions only add vectors.
+PUBLISHED_SHA256 = {
+    "policy-basic": "580892ce81faa6f943fdc96cdab9f899faa98e327a5a99214aab848dad02efda",
+    "policy-unicode-reason": "2e74c2854f2d23523f27ae94e9ca6508c1b22b2f7a2bd74b5e426d7f1c0e374d",
+    "policy-revision-42": "9f02a3304d905bc9464c91b9d74ed6b04533f0d9845f558b3f9acb11861b28a3",
+    "policy-tampered": "e1fabd46847060acc9c9c77e0580fb8d6800a22af89fe00ee03f1b18d1f451b4",
+    "policy-wrong-device": "9b2126cb23c3775765abe57bab068100dbe9fee70cc032426a8b421ed9c9214d",
+}
+
+
+def test_published_vectors_are_unchanged_and_new_ones_only_added() -> None:
+    vectors = _vectors()["vectors"]
+    assert [v["name"] for v in vectors[: len(PUBLISHED_SHA256)]] == list(PUBLISHED_SHA256)
+    for vector in vectors[: len(PUBLISHED_SHA256)]:
+        assert vector["sha256_hex"] == PUBLISHED_SHA256[vector["name"]], vector["name"]
+
+
+def test_the_populated_categories_vector() -> None:
+    vector = next(v for v in _vectors()["vectors"] if v["name"] == "policy-populated-categories")
+    categories = vector["document"]["categories"]
+    assert vector["expect"] == "accept"
+    assert categories["UNCLASSIFIED"] == {"action": "BLOCK", "domains": []}
+    for code, category in categories.items():
+        assert category["domains"] == sorted(category["domains"]), code
+        if code != "UNCLASSIFIED":
+            assert category["domains"], code
+    assert {c["action"] for c in categories.values()} == {"ALLOW", "BLOCK"}
+
+
 @pytest.mark.parametrize(
     "vector", _vectors()["vectors"] if (PACK / "vectors").exists() else [], ids=lambda v: v["name"]
 )

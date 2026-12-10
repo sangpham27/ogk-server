@@ -164,7 +164,12 @@ Document notes (Contract Pack v1.3.9, documentation only; no field changes):
   maximum number of rules (500 applications, 1000 domains).
 - **Category domains.** Each domain in `categories.<code>.domains[]` covers itself and all of its
   subdomains. The lists come from the classification dataset version in force
-  (`classification_revision`); each domain belongs to exactly one category.
+  (`classification_revision`); each domain belongs to exactly one category. Every category
+  carries its list, allowed or blocked.
+- **`UNCLASSIFIED`** (Contract Pack v1.3.10). Its list is always empty. When its action is
+  `BLOCK`, a host that no category list covers is blocked as `CATEGORY_BLOCK`; precedence still
+  applies, so an `ALLOW_RULE` or an exemption keeps such a host reachable, and exempted resources
+  are always reachable. The Dashboard warns the parent before enabling it.
 - **Precedence.** `precedence` lists, highest first, which kind of rule decides when several
   match: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` > `SCHEDULE_OR_QUOTA` >
   `DEFAULT_ALLOW`. The first kind that matches decides; there is no "more specific domain wins"

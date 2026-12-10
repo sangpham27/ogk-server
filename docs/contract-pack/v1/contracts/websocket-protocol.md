@@ -129,6 +129,10 @@ repeats are no-ops. The reply is `deletion.confirm.ok`.
 Sent once after the upgrade (§3). Contains `device_id`, `server_time`, `heartbeat_interval_sec`,
 `token_expires_at`, and `latest_effective_revision`.
 
+The agent SHOULD fetch the policy at once when `latest_effective_revision` is higher than its
+applied revision (Contract Pack v1.3.10). The server does not depend on it: the reconnect
+heartbeat's `sync_required` (agent-sync-protocol §9) delivers the same revision.
+
 ### 6.2 `heartbeat.ack`
 
 ```json

@@ -1396,7 +1396,9 @@ components:
         a domain lower-case, without a trailing dot, an internationalised name in punycode, at most
         253 characters and 63 per label, no scheme, path, port or IP literal (issue
         INVALID_HOSTNAME). Each is 422 VALIDATION_FAILED
-        (Contract Pack v1.3.9, documentation only).
+        (Contract Pack v1.3.9, documentation only). The server is stricter than the Hostname
+        pattern: a host whose last label is all digits (an IP literal such as 1.2.3.44) is refused
+        with INVALID_HOSTNAME (Contract Pack v1.3.10).
       required: [weekday_quota_min, weekend_quota_min, schedule_slots, safesearch_enabled, categories, applications, domains]
       properties:
         weekday_quota_min: { type: integer, minimum: 0, maximum: 1440 }
@@ -1406,6 +1408,11 @@ components:
         categories:
           type: object
           additionalProperties: false
+          description: >-
+            UNCLASSIFIED = BLOCK blocks every domain that is in no category list of the classification
+            dataset and that no ALLOW rule allows; exempted resources stay reachable (Contract Pack
+            v1.3.10). Dashboard: warn the parent before enabling it, because most of the web is
+            unclassified.
           required: [EDUCATION, ENTERTAINMENT, SOCIAL_NETWORKING, GAMING, AGE_INAPPROPRIATE, UNCLASSIFIED]
           properties:
             EDUCATION: { type: string, enum: [ALLOW, BLOCK] }

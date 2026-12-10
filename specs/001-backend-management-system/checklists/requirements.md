@@ -111,3 +111,7 @@
     `purpose`; dataset editing delivered by User Story 12; FR-107 origin internal only.
   - Contract Pack v1.3.9 (documentation only): issue codes, 1 MiB document, category subdomains,
     precedence examples. 0 markers; 16/16 items pass.
+- Iteration 10 (2026-12-10, plan approval): FR-107 and SC-022 record one `DATASET_CHANGED` per
+  affected child policy (not per household). Contract Pack v1.3.10: `UNCLASSIFIED` meaning and
+  Dashboard warning, IP-literal rule, `hello` SHOULD-fetch, populated-categories vector. 16/16
+  items pass.

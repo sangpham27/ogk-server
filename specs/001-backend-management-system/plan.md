@@ -1050,14 +1050,14 @@ US4.1 – US4.5 are regression of User Story 3: their US3 tests are re-tagged, n
 
 | # | Area | Decision | Research |
 |---|---|---|---|
-| 1 | Dataset | `data/classification/v1/domains.json` (version, sorted entries `{domain, category}`) with `PROVENANCE.md` (sources, curator, licence). Hand-curated: ≥ 200 registrable domains, ≥ 20 per classified category, Vietnamese sites in every category where they exist. Project-owner approval before release. A version directory is never edited; a new dataset is `v2/` plus a migration | R-49 |
+| 1 | Dataset | `data/classification/v1/domains.json` (version, sorted entries `{domain, category}`) with `PROVENANCE.md` (sources, curator, licence). Hand-curated: ≥ 200 registrable domains, ≥ 20 per classified category, Vietnamese sites in every category where they exist. The project owner reviews the list before release; the `AGE_INAPPROPRIATE` entries are printed separately at the dataset task; no descriptive comments in the file. A version directory is never edited; a new dataset is `v2/` plus a migration | R-49 |
 | 2 | Build-time check | A gate test validates the file: valid hostnames (`INVALID_HOSTNAME` rules), registrable (bundled suffix snapshot, offline), no duplicates, one category, never `UNCLASSIFIED`, counts, no exempted resource or parent of one, sorted, provenance present | R-49 |
 | 3 | Migration 0006 | Data only. Frozen copy of v1 pinned to the file; `system_revisions.classification` 0 → 1; idempotent by revision guard; propagation in the same transaction | R-50 |
-| 4 | Propagation | ACTIVE devices with a state row +1 (one statement); REVOKED, REMOVED and row-less devices unchanged. One `DATASET_CHANGED` record per household with a raised device: `SYSTEM`, origin `migration:0006_seed_classification` + run time, change summary and per-device revisions; origin verified, not exposed | R-51 |
+| 4 | Propagation | ACTIVE devices with a state row +1 (one statement); REVOKED, REMOVED and row-less devices unchanged. One `DATASET_CHANGED` record per affected child policy (each child with a raised device): `SYSTEM`, origin `migration:0006_seed_classification` + run time, change summary and per-device revisions; origin verified, not exposed | R-51 |
 | 5 | Delivery after restart | No push during the migration (service stopped). After restart every agent gets `sync_required` on its first heartbeat (a WebSocket agent sends it at once on reconnect, agent-sync §9) → fetch; `hello.latest_effective_revision` is informational. Bound: 60 s from the restart plus the fetch; tested with the virtual clock | R-51 |
 | 6 | Reuse for US12 | `policies.PropagateDatasetChange` behind `classification.DatasetChangeListener`; admin edits run it in their unit of work with admin actor and address and `policy.updated` from `on_commit`. A test pins the migration's frozen statements to the use case | R-51 |
 | 7 | Expansion | Every category lists its domains (needed for `UNCLASSIFIED` = BLOCK), sorted, from the dataset version in force; compile once per revision (R-42 cache); maximum document ≤ 1 MiB and ≤ 1 s p95 tested | R-52 |
-| 8 | Golden vectors | One new vector with populated categories, additive (Contract Pack v1.3.10); existing vectors unchanged | R-52 |
+| 8 | Golden vectors | Done in v1.3.10: `policy-populated-categories`; published vectors pinned. Still a task: the backend compiler reproduces it byte for byte. One new vector with populated categories, additive (Contract Pack v1.3.10); existing vectors unchanged | R-52 |
 | 9 | Precedence | The simulated agent evaluates applications and hosts from the signed document alone, reading `precedence`; tests for both US4.15 examples and a property test where exemptions are never blocked | R-53 |
 | 10 | Exemptions view | `PolicyView.exemptions` (label, purpose) in the parent and child views; removed from `NOT_YET_PRODUCED` (T138) | R-54 |
 | 11 | Validation | Codes unchanged (`INVALID_HOSTNAME`, `INVALID_EXE_NAME`, `INVALID_SHA256`, `DUPLICATE`). New: a host whose last label is all digits is refused as `INVALID_HOSTNAME` (IP literals, US4.8) | R-55 |
@@ -1078,7 +1078,7 @@ sequenceDiagram
     Op->>M: upgrade head
     M->>DB: insert dataset v1, classification 0 → 1
     M->>DB: ACTIVE devices with state +1, compiled_revision = NULL
-    M->>DB: DATASET_CHANGED per household (SYSTEM, origin)
+    M->>DB: DATASET_CHANGED per affected child policy (SYSTEM, origin)
     Op->>S: start
     A->>S: reconnect (backoff)
     S-->>A: hello {latest_effective_revision = n+1}
@@ -1100,8 +1100,7 @@ sequenceDiagram
   - category expansion in `EffectivePolicyCompiler`;
   - the all-digit last-label check in `hostname_issue`;
   - `PolicyView.exemptions` in parent and child views.
-- **audit**: the child-view history includes the household's `DATASET_CHANGED` records, with
-  `revisions` filtered to the child's own devices.
+- **audit**: no query change; `DATASET_CHANGED` records are per child and read by `child_id`.
 - **device_gateway**: no change (`hello` and the heartbeat's `sync_required` already use the
   device's latest revision).
 - **migrations**: `0006_seed_classification` with frozen copies (dataset, statements, hash
@@ -1115,11 +1114,10 @@ sequenceDiagram
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Real `AGE_INAPPROPRIATE` and other domain names in the repository; curation errors or licence doubts | Medium | Hand-curated, provenance per group, project-owner approval before release; tests rely on invariants, not on real names |
-| `DATASET_CHANGED` needs a `child_id` while the record is per household | Medium: sibling children could miss or over-see it | Record names the first affected child; the child-view query matches by household and filters `revisions` to the child's devices (tests for both children) |
 | Reconnect herd after the restart: every device fetches and compiles at once on one SQLite writer | Medium: 60 s bound and memory on the 1 GiB VPS | Compile once per revision; perf test 300 documents within 60 s and +64 MiB RSS; `MemoryCurrent` recorded in the smoke |
 | Worst-case cached documents grow the database (300 × ≤ 1 MiB) | Low | Typical documents are a few KiB; database size recorded in the rehearsal |
-| `UNCLASSIFIED` = BLOCK semantics not yet in the contract | Medium: an agent could block nothing or everything | All categories listed (R-52); documentation note in Contract Pack v1.3.10 before the agent team relies on it |
-| Contract `Hostname` pattern accepts `1.2.3.44` | Low | Validator refuses all-digit last labels (`INVALID_HOSTNAME`); documented in v1.3.10 |
+| `UNCLASSIFIED` = BLOCK blocks most of the web | Medium: a parent could cut off almost everything | All categories listed (R-52); meaning documented in Contract Pack v1.3.10; Dashboard warns before enabling it; exemptions stay reachable |
+| Contract `Hostname` pattern accepts `1.2.3.44` | Low | Validator refuses all-digit last labels (`INVALID_HOSTNAME`, approved 2026-12-10); documented in v1.3.10 |
 | Frozen copies drift from the use case or the file | Medium | Pin tests (dataset file, statements, hash formula), as for 0005 |
 | A later dataset version reclassifies a domain a parent allowed | Low | Allow rules beat category blocks by precedence (FR-108); tested |
 
@@ -1128,8 +1126,10 @@ sequenceDiagram
 > **User Story 4 (2026-12-10)**: design complete (R-49 – R-57); constitution gates pass on
 > 1.1.0; spec markers resolved by the 2026-12-10 clarifications. Ready for `/speckit-tasks`,
 > which regenerates the US4 phase (dataset, migration 0006, propagation, expansion, precedence
-> in the simulated agent, `PolicyView.exemptions`, IP-literal check, Contract Pack v1.3.10,
-> deployment). Open before release, not before tasks: project-owner approval of the dataset.
+> in the simulated agent, `PolicyView.exemptions`, IP-literal check, the backend reproducing
+> the v1.3.10 vector, deployment). Contract Pack v1.3.10 is published (2026-12-10). Open before
+> release, not before tasks: the project owner's review of the dataset, with the
+> `AGE_INAPPROPRIATE` entries printed separately at the dataset task.
 
 > **User Story 3 (2026-12-07)**: design complete (R-39 – R-48), and constitution gates pass
 > on v1.1.0. R-44 is decided and the amendment follow-ups are applied to spec.md. Ready for

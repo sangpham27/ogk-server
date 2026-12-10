@@ -222,6 +222,7 @@ def test_pack_metadata() -> None:
         "policy-revision-42",
         "policy-tampered",
         "policy-wrong-device",
+        "policy-populated-categories",  # Contract Pack v1.3.10, additive
     }
 
 

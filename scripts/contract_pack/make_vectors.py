@@ -222,6 +222,60 @@ def build_vectors() -> dict[str, Any]:
         "reject-device",
         "Valid signature, but device_id differs from the agent's own id.",
     )
+    # Contract Pack v1.3.10 (additive; the vectors above are unchanged): every category carries
+    # a sorted domain list as compiled from a classification dataset (R-52). UNCLASSIFIED is
+    # blocked and lists nothing: it blocks every domain in no list. The rules are the two
+    # precedence examples of US4.15: both hosts are allowed (ALLOW_RULE beats CATEGORY_BLOCK and
+    # BLOCK_RULE).
+    add(
+        "policy-populated-categories",
+        sample_document(
+            classification_revision=1,
+            domains=[
+                {
+                    "action": "ALLOW",
+                    "domain": "example.com",
+                    "include_subdomains": True,
+                    "reason": "Allowed with its subdomains",
+                },
+                {
+                    "action": "ALLOW",
+                    "domain": "vn.example-game.example",
+                    "include_subdomains": False,
+                    "reason": "Allowed although its category is blocked",
+                },
+                {
+                    "action": "BLOCK",
+                    "domain": "ads.example.com",
+                    "include_subdomains": False,
+                    "reason": "Blocked, but the allow rule for example.com wins",
+                },
+            ],
+            categories={
+                "AGE_INAPPROPRIATE": {
+                    "action": "BLOCK",
+                    "domains": ["adult-one.example", "adult-two.example"],
+                },
+                "EDUCATION": {"action": "ALLOW", "domains": ["learn.example", "school.example"]},
+                "ENTERTAINMENT": {
+                    "action": "ALLOW",
+                    "domains": ["movies.example", "music.example"],
+                },
+                "GAMING": {
+                    "action": "BLOCK",
+                    "domains": ["example-game.example", "play.example"],
+                },
+                "SOCIAL_NETWORKING": {
+                    "action": "BLOCK",
+                    "domains": ["chat.example", "friends.example"],
+                },
+                "UNCLASSIFIED": {"action": "BLOCK", "domains": []},
+            },
+        ),
+        "accept",
+        "Populated categories, both actions, UNCLASSIFIED blocked; every category domain covers "
+        "its subdomains; ALLOW_RULE beats CATEGORY_BLOCK and BLOCK_RULE.",
+    )
     return {
         "schema": "ogk.contract-pack.vectors/1",
         "warning": "TEST-ONLY key derived from a public seed. Never trust this key in production.",

@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.9
+# OpenGuard Kids Contract Pack v1.3.10
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,20 @@ this.
 
 ## Revision notes
 
+- **v1.3.10 (2026-12-10)**: **Agent and Dashboard**: additive; no message, field, route or
+  schema change, and the published vectors are byte-for-byte unchanged.
+  - `vectors/policy-vectors.json`: new vector `policy-populated-categories` (`accept`): every
+    category lists sorted domains, both actions, `UNCLASSIFIED` blocked with an empty list, and
+    the two US4.15 precedence examples as rules.
+  - `agent-sync-protocol.md` §5 and `openapi.yaml` (`PolicyContent.categories`): blocking
+    `UNCLASSIFIED` blocks every host in no category list, unless an allow rule or an exemption
+    applies; exempted resources stay reachable. **Dashboard**: warn the parent before enabling
+    it.
+  - `openapi.yaml` (`PolicyContent`): a host whose last label is all digits (an IP literal) is
+    refused with `INVALID_HOSTNAME`; the server is stricter than the `Hostname` pattern.
+  - `websocket-protocol.md` §6.1: the agent SHOULD fetch at once when
+    `hello.latest_effective_revision` is higher than its applied revision; the server does not
+    depend on it.
 - **v1.3.9 (2026-12-10)**: **Agent and Dashboard**: documentation only; no new message, field,
   route or schema change. `openapi.yaml`, `PolicyContent`: clients send normalised values and the
   server never rewrites them; the issue codes are `INVALID_EXE_NAME`, `INVALID_SHA256` and

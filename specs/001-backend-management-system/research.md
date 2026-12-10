@@ -1594,9 +1594,11 @@ amendment is needed.
   - Domain names are facts; the file is released under the repository's licence, and
     `PROVENANCE.md` records where each group came from (the curator's review, public
     rankings consulted).
-  - The `AGE_INAPPROPRIATE` list and the final file need the **project owner's approval**
-    before release, as the exemption baseline does. Tests never depend on a particular
-    real domain; they use the file's invariants and `.example` / `.test` fixtures.
+  - The project owner reviews the whole domain list before release, as for the exemption
+    baseline. At the dataset task the `AGE_INAPPROPRIATE` entries are printed separately for
+    that review. The file holds no descriptive comments: domain and category only. Tests
+    never depend on a particular real domain; they use the file's invariants and `.example` /
+    `.test` fixtures.
 - **Build-time validation** (`tests/unit/classification/test_dataset_file.py`, runs in the
   gates):
   - every domain passes the policy hostname check (`INVALID_HOSTNAME` rules, R-55), so it is
@@ -1638,23 +1640,24 @@ amendment is needed.
   raised by exactly one (`effective_revision + 1`, `compiled_revision = NULL`, one statement,
   data-model §3.5). A device without a row has never held a document; it compiles the new
   dataset on its first fetch. REVOKED and REMOVED devices are unchanged.
-- **History**: one `DATASET_CHANGED` record per household with at least one raised device.
+- **History** (approved 2026-12-10): one `DATASET_CHANGED` record per **affected child policy**:
+  the child-scope policy of each child with at least one raised device (including devices
+  governed by an override).
   - `actor_role = 'SYSTEM'`, no address, `origin = 'migration:0006_seed_classification'`,
     `origin_run_at` = the upgrade start; chained per household with a frozen copy of the R-40
     hash formula (as 0005).
   - `new_value` holds the change summary, not the entries:
     `{"dataset":"classification","from_version":0,"to_version":1,"added":n,"removed":0,"changed":0,"revisions":{"<device_id>":r,…}}`.
-  - `child_id` and `policy_id` are NOT NULL: the record names the household's first affected
-    child (earliest `created_at`, then id) and that child's child policy. The child-view
-    history query includes `DATASET_CHANGED` records of the child's household (same
-    `parent_id`) and shows only the child's own devices from `revisions` (no sibling data).
+  - `child_id` and `policy_id` are that child and its child policy, `device_id` is NULL;
+    `revisions` lists only that child's raised devices. The child view reads the record through
+    the existing `child_id` query: no household matching, no sibling data.
   - The origin is stored and verified by `ogk audit verify`; it is not returned by the API.
 - **Delivery after a migration**: 0006 runs while the service is stopped, so no socket is open
   and no `policy.updated` can be sent; nothing is lost.
   - WebSocket agents reconnect after the restart (backoff, websocket-protocol §8) and follow the
     contract's reconnect sequence (agent-sync-protocol §9): heartbeat at once, `sync_required`
-    is true, fetch. `hello.latest_effective_revision` is already higher; the contract does not
-    require a fetch on it, so the design does not rely on it (the simulated agent follows §9).
+    is true, fetch. `hello.latest_effective_revision` is already higher; since v1.3.10 the agent
+    SHOULD fetch on it, but the design does not rely on it (the simulated agent follows §9).
   - Heartbeat-only agents get `sync_required` on their first heartbeat after the restart.
   - **Bound**: within 60 s of the service accepting connections again, plus the fetch (R-44
     applies from the restart, not from the migration commit). A test restarts the in-process
@@ -1679,8 +1682,9 @@ amendment is needed.
   agent needs the full classified set to apply `UNCLASSIFIED` = BLOCK ("a domain in no list"),
   which an allowed-only-empty layout cannot express. FR-105 requires the blocked lists; the
   allowed ones are a superset at small cost (≈ 200 domains, a few KiB).
-  - Contract gap: the contract does not yet state the `UNCLASSIFIED` meaning; documentation
-    note in the next pack version (R-56).
+  - `UNCLASSIFIED` = BLOCK blocks every host in no category list unless an allow rule or an
+    exemption applies; documented in Contract Pack v1.3.10 (agent-sync §5, `PolicyContent`),
+    with a Dashboard note to warn the parent before enabling it.
 - **Determinism**: domains sorted by code point within each category; categories keyed by code;
   canonical JSON (R-17). The snapshot is read in the same transaction as the revision.
 - **Size**: worst case = every category blocked, 500 application rules and 1000 domain rules,
@@ -1735,7 +1739,7 @@ amendment is needed.
   overridden through a second `EnvironmentFile` (the T330 method, docs/deployment/vps.md).
   Acceptance: `ogk audit verify` before and after with 0 breaks; `domain_classifications` count
   = the v1 count; `system_revisions.classification` = 1; raised devices = ACTIVE devices with a
-  state row; `DATASET_CHANGED` records = households with a raised device; a second upgrade is a
+  state row; `DATASET_CHANGED` records = children with a raised device; a second upgrade is a
   no-op; duration recorded. Counts only in `docs/evidence/vps-us4.txt`.
 - **Smoke**: new `scripts/vps_smoke_us4.py`, two phases around the update, `@example.test`
   data only:
@@ -1752,17 +1756,19 @@ amendment is needed.
   ≤ 64 MiB and all finish within 60 s; on the VPS the smoke records `MemoryCurrent` of
   `ogk.service` before and after. The database grows by at most 300 × 1 MiB in the worst case
   (≈ a few KiB per device in practice); the disk check is part of the rehearsal.
-- **Contract Pack v1.3.10** (additive): the populated-categories golden vector (R-52), the
-  `UNCLASSIFIED` meaning, and the all-digit last label refused as `INVALID_HOSTNAME` (R-55).
-  Optional guidance: an agent may fetch at once when `hello.latest_effective_revision` is
-  higher than its applied revision (R-51); the bound does not depend on it.
+- **Contract Pack v1.3.10** (additive, published 2026-12-10): the populated-categories golden
+  vector `policy-populated-categories` (R-52; the five published vectors unchanged and pinned
+  by SHA-256 in the drift test), the `UNCLASSIFIED` meaning with a Dashboard warning, the
+  all-digit last label refused as `INVALID_HOSTNAME` (R-55), and websocket-protocol §6.1: the
+  agent SHOULD fetch when `hello.latest_effective_revision` is higher than its applied
+  revision; the server does not depend on it (R-51).
 
 ### R-57 Test strategy for User Story 4
 
 - **RED first**, with the per-function red markers already used by the gates: dataset-file
   invariants, frozen-copy pin, migration 0006 (counts, idempotency, revision, records,
-  downgrade), propagation (revisions, REVOKED and REMOVED untouched, one record per household,
-  child-view filtering), compiler expansion and determinism, size and compile-once, IP literal,
+  downgrade), propagation (revisions, REVOKED and REMOVED untouched, one record per affected
+  child policy, none for a child without a raised device, each child sees only its own record), compiler expansion and determinism, size and compile-once, IP literal,
   `PolicyView.exemptions`, simulated-agent precedence.
 - **No real sleeps**: the restart delivery test uses the virtual clock for heartbeats and event
   waits bounded at 5 s for `hello` and fetch, as R-48.
