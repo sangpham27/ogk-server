@@ -757,8 +757,8 @@ rewrites them, and the Dashboard normalises before sending)**
 
 **C. Classification dataset**
 10. **Given** the dataset shipped with the release, **Then** it has at least
-    200 distinct domains across the six contract categories, at least
-    20 per category,
+    200 distinct domains in total, at least 20 in each of the five classified
+    categories (UNCLASSIFIED holds none; 2026-12-10),
     includes domains popular in Vietnam, every entry is validated by the rules
     of scenario 8 (the server never rewrites values), and no exempt resource
     appears in any category.
@@ -812,7 +812,8 @@ rewrites them, and the Dashboard normalises before sending)**
 
 #### Edge Cases
 - A parent allow rule for a domain that a later dataset version adds to a
-  blocked category: the allow rule still wins (scenario 15).
+  blocked category: the allow rule still wins while use is permitted
+  (scenario 15); a lock, bedtime or an exhausted quota still blocks it.
 - Dataset update while a device is offline: it catches up on reconnect through
   the usual revision check.
 

@@ -152,7 +152,10 @@ def basic_inputs(**overrides: Any) -> EffectivePolicyInputs:
     return EffectivePolicyInputs(**values)
 
 
+@pytest.mark.req("FR-029", "FR-031", "FR-032", "FR-036", "FR-037")
 def test_the_document_has_the_contract_shape() -> None:
+    """US4.1 and US4.3 regression (delivered by US3): application and domain rules reach the
+    document with their reason and `include_subdomains`, with SafeSearch."""
     document = EffectivePolicyCompiler().compile(basic_inputs())
     expected = dict(VECTORS["policy-basic"]["document"])
     # The compiler orders exemptions by (kind, value); the hand-written vector lists them in
