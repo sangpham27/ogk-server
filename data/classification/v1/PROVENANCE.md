@@ -31,16 +31,16 @@ after release; a new dataset is `v2/` with a new migration.
 ## Curator and date
 
 - Curator: the OpenGuard Kids project. The draft was prepared with an AI coding assistant on
-  2026-12-10 and must be reviewed by the project owner before release (R-49). The owner's
-  review, including the separate review of the `AGE_INAPPROPRIATE` entries, is recorded in
-  tasks.md T334. Until then this is a draft.
+  2026-12-10. Reviewed by the project team on 2026-12-10: the 38 `AGE_INAPPROPRIATE` entries
+  one by one, the other categories skimmed; approved as is (recorded in tasks.md T334).
 - Date: 2026-12-10 (dataset version 1).
 
 ## Licence
 
-- Domain names are facts. The list is released under the repository's licence.
-- **Open point**: the repository has no licence file yet. The project owner chooses the
-  licence before the US4 release, and this section names it then.
+- The dataset (a list of domain names and their categories) is released under
+  **CC0-1.0** (Creative Commons Zero v1.0 Universal, public domain dedication):
+  https://creativecommons.org/publicdomain/zero/1.0/
+- The rest of the repository is under the MIT licence (`LICENSE` at the repository root).
 
 ## Known limits
 

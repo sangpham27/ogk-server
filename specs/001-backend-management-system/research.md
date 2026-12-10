@@ -1597,9 +1597,9 @@ amendment is needed.
   - At least 200 domains and at least 20 per category (FR-103), with sites popular in Vietnam
     in every category where they exist (for example Vietnamese news, education and
     entertainment sites).
-  - Domain names are facts; the file is released under the repository's licence, and
-    `PROVENANCE.md` records where each group came from (the curator's review, public
-    rankings consulted).
+  - Domain names are facts; the file (a list of domain names) is released under CC0-1.0, while
+    the repository is under MIT (`LICENSE`; decided 2026-12-10). `PROVENANCE.md` records the
+    licence and where each group came from (the curator's review, public rankings consulted).
   - The project owner reviews the whole domain list before release, as for the exemption
     baseline. At the dataset task the `AGE_INAPPROPRIATE` entries are printed separately for
     that review. The file holds no descriptive comments: domain and category only. Tests
