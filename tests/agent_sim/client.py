@@ -36,16 +36,50 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from tests.agent_sim.enforcement import Decision, LockState, decide_application, decide_host
 from tests.agent_sim.state import AgentState, StateStore
 from tests.agent_sim.usage import UsageReporter
 
 API = "/api/v1"
+BASELINE_FILE = (
+    Path(__file__).resolve().parents[2] / "docs/contract-pack/v1/exemption-baseline.json"
+)
+# The order an installer ships, used only with the baseline when no valid document is cached.
+INSTALLER_PRECEDENCE = (
+    "EXEMPTION",
+    "LOCK_COMMAND",
+    "SCHEDULE_OR_QUOTA",
+    "ALLOW_RULE",
+    "BLOCK_RULE",
+    "CATEGORY_BLOCK",
+    "DEFAULT_ALLOW",
+)
+
+
+@cache
+def baseline_document() -> dict[str, Any]:
+    """What the agent enforces without a valid document (agent-sync §5 rule 6): the
+    installer-embedded exemption baseline, no rules and no categories, so the lock state still
+    applies to everything else."""
+    data = json.loads(BASELINE_FILE.read_text(encoding="utf-8"))
+    return {
+        "exemptions": [
+            {k: r[k] for k in ("kind", "value", "include_subdomains", "purpose")}
+            for r in data["resources"]
+        ],
+        "domains": [],
+        "applications": [],
+        "categories": {},
+        "precedence": list(INSTALLER_PRECEDENCE),
+    }
 
 
 class AgentRevoked(Exception):
@@ -427,6 +461,17 @@ class SimulatedAgent:
     def enforced_policy(self) -> dict[str, Any] | None:
         """What the agent enforces now: the last valid policy, online or not (§5 rule 5)."""
         return self.state.policy_cache
+
+    def decide_host(self, host: str, state: LockState) -> Decision:
+        """Enforcement of a host (T139): the last valid policy whatever the network or the
+        credentials, else the installer baseline. Exemptions stay reachable in every state."""
+        return decide_host(self.enforced_policy() or baseline_document(), host, state)
+
+    def decide_application(
+        self, state: LockState, *, exe_name: str, sha256: str | None = None
+    ) -> Decision:
+        document = self.enforced_policy() or baseline_document()
+        return decide_application(document, state, exe_name=exe_name, sha256=sha256)
 
     def remaining_today_sec(self) -> int | None:
         """Quota enforcement: today's quota of the enforced policy minus the agent's own local

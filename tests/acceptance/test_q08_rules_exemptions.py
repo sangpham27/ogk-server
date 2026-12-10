@@ -164,7 +164,6 @@ def test_q8a_invalid_values_are_refused_and_valid_ones_never_rewritten(
 
 
 # ----------------------------------------------------------------------------- Q8d
-@pytest.mark.red(story="US4", task="T139")
 @pytest.mark.req("FR-038", "FR-105", "FR-106", "SC-021", "SC-023")
 def test_q8d_precedence_time_limits_and_the_maximum_document(
     bclient: TestClient, home: Household
@@ -256,4 +255,5 @@ def test_q8d_precedence_time_limits_and_the_maximum_document(
     response = bclient.get(f"{API}/device/policy", headers=agent.headers())
     assert response.status_code == 200, response.text
     assert len(base64.b64decode(response.json()["document"])) <= MIB
-    assert all(apply(bclient, agent)["categories"][code]["domains"] for code in CODES)
+    largest = apply(bclient, agent)  # applied once: a second apply of one revision is a no-op
+    assert all(largest["categories"][code]["domains"] for code in CODES)

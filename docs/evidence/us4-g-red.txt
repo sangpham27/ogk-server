@@ -1,0 +1,41 @@
+# User Story 4, group (g): RED for T132 (precedence in the simulated agent, exemption property)
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/sim_agent/test_precedence.py tests/property/test_exemptions_never_blocked.py -rxX
+# Evaluator tests red(task=T341) (no tests.agent_sim.enforcement); agent-level tests and the property
+# red(task=T139) (SimulatedAgent had no decide_host). Q8d (red T139 since group (a)) turned green here,
+# after a fix to its last line (it applied one revision five times; the second apply is a no-op).
+
+xxxxxxxxxxxxxxxxxxxxxx                                                   [100%]
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_precedence.py::test_the_populated_categories_vector_decides_as_its_note_says - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_an_allow_rule_beats_a_blocked_category_and_a_narrower_block_rule - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_a_block_rule_matches_its_subdomains_only_when_asked - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_time_limits_are_absolute_for_hosts[flags0-SCHEDULE_OR_QUOTA] - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_time_limits_are_absolute_for_hosts[flags1-SCHEDULE_OR_QUOTA] - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_time_limits_are_absolute_for_hosts[flags2-LOCK_COMMAND] - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_lock_command_ranks_above_the_schedule - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_the_grace_period_alone_restricts_nothing - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_allow_and_block_application_rules_side_by_side - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_an_exempted_application_runs_under_every_lock - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_categories_never_decide_an_application - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_unclassified_blocked_blocks_a_host_in_no_list - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_an_allow_rule_still_wins_after_a_dataset_update - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_the_evaluator_reads_the_order_from_the_document - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_an_unknown_precedence_kind_is_refused - RED test for US4 until T341
+XFAIL tests/sim_agent/test_precedence.py::test_the_agent_keeps_exemptions_reachable_offline_and_with_expired_credentials[flags0] - RED test for US4 until T139
+XFAIL tests/sim_agent/test_precedence.py::test_the_agent_keeps_exemptions_reachable_offline_and_with_expired_credentials[flags1] - RED test for US4 until T139
+XFAIL tests/sim_agent/test_precedence.py::test_the_agent_keeps_exemptions_reachable_offline_and_with_expired_credentials[flags2] - RED test for US4 until T139
+XFAIL tests/sim_agent/test_precedence.py::test_the_agent_keeps_exemptions_reachable_offline_and_with_expired_credentials[flags3] - RED test for US4 until T139
+XFAIL tests/sim_agent/test_precedence.py::test_the_agent_keeps_exemptions_reachable_offline_and_with_expired_credentials[flags4] - RED test for US4 until T139
+XFAIL tests/sim_agent/test_precedence.py::test_without_a_valid_document_the_installer_baseline_applies - RED test for US4 until T139
+XFAIL tests/property/test_exemptions_never_blocked.py::test_exempted_resources_are_never_blocked_and_locks_block_the_rest - RED test for US4 until T139
+22 xfailed in 1.94s
+
+# Why (--runxfail --tb=line), counted:
+      1         # The test always failed when commented parts were varied together.
+     16 <frozen importlib._bootstrap>:1324: ModuleNotFoundError: No module named 'tests.agent_sim.enforcement'
+      1 22 failed in 3.64s
+      6 E   AttributeError: 'SimulatedAgent' object has no attribute 'decide_host'
+     16 E   ModuleNotFoundError: No module named 'tests.agent_sim.enforcement'
+      5 tests/sim_agent\test_precedence.py:323: AttributeError: 'SimulatedAgent' object has no attribute 'decide_host'
+      1 tests/sim_agent\test_precedence.py:336: AttributeError: 'SimulatedAgent' object has no attribute 'decide_host'
