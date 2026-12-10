@@ -19,7 +19,7 @@ class SqlExemptionRepository:
         return ExemptionSet(
             revision=read_system_revisions(self._session).exemptions,
             items=tuple(
-                ExemptedResource(r.kind, r.value, r.include_subdomains, r.purpose, r.label)
+                ExemptedResource(r.kind, r.value, r.include_subdomains, r.purpose, r.label, id=r.id)
                 for r in rows
             ),
         )

@@ -1261,7 +1261,17 @@ components:
         purpose: { type: string, enum: [EDUCATION, EMERGENCY] }
         label: { type: string, maxLength: 100 }
     ExemptedResource:
-      allOf: [ { $ref: '#/components/schemas/ExemptedResourceCreate' }, { type: object, required: [id], properties: { id: { $ref: '#/components/schemas/Uuid' } } } ]
+      type: object
+      additionalProperties: false
+      description: An ExemptedResourceCreate with its id. Stated in full (Contract Pack v1.4.0) because an allOf over the closed ExemptedResourceCreate refused the id.
+      required: [id, kind, value, include_subdomains, purpose, label]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind: { type: string, enum: [EXE_NAME, SHA256, DOMAIN] }
+        value: { type: string, maxLength: 253 }
+        include_subdomains: { type: boolean }
+        purpose: { type: string, enum: [EDUCATION, EMERGENCY] }
+        label: { type: string, maxLength: 100 }
     AdminAuditRecord:
       type: object
       required: [id, actor_user_id, action, target_type, occurred_at]

@@ -6,7 +6,8 @@ stay reachable offline and under every lock state.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 
 EXEMPTION_KINDS = ("EXE_NAME", "SHA256", "DOMAIN")
 EXEMPTION_PURPOSES = ("EDUCATION", "EMERGENCY")
@@ -19,6 +20,9 @@ class ExemptedResource:
     include_subdomains: bool
     purpose: str
     label: str
+    # The stored row's id, shown in the policy views (FR-110); not part of the document or of
+    # equality, so a compiled document never depends on it.
+    id: uuid.UUID | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if self.kind not in EXEMPTION_KINDS:

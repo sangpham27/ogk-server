@@ -2,8 +2,9 @@
 
 The token names the child, the device and the household; nothing in the request can point
 elsewhere. The answer is the policy governing that device (its active override, otherwise the
-child's policy) as stored: screen time, categories, SafeSearch and rules. Block reasons and the
-exemption texts come with T138 (US4). Read-only: nothing is created or audited.
+child's policy) as stored: screen time, categories, SafeSearch and rules with their reasons, and
+the exemptions with their label and purpose, the same list as the parent's (T138; FR-031,
+FR-037, FR-110). Read-only: nothing is created or audited.
 """
 
 from __future__ import annotations

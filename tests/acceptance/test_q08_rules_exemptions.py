@@ -74,7 +74,6 @@ def issues(response: Any) -> list[tuple[str, str]]:
 
 
 # ----------------------------------------------------------------------------- Q8
-@pytest.mark.red(story="US4", task="T138")
 @pytest.mark.req("FR-038", "SC-012")
 def test_q8_rules_reach_the_device_and_exemptions_are_listed(
     bclient: TestClient, home: Household, db: sqlite3.Connection

@@ -63,6 +63,11 @@ this.
     malformed host, an IP literal or a bare public suffix (`co.uk`) is refused with 422
     `VALIDATION_FAILED` (newly declared), one detail with `field` `domain` and `issue`
     `INVALID_HOSTNAME`; no new issue code.
+  - `openapi.yaml`, `ExemptedResource` and `PolicyView.exemptions`: **Dashboard**: the schema is
+    stated in full (`id`, `kind`, `value`, `include_subdomains`, `purpose`, `label`, all
+    required). It was an `allOf` over the closed `ExemptedResourceCreate`, which refused the `id`
+    it required, so no answer could validate. The payload is unchanged; the parent policy views
+    and `/child-view/policy` now return `exemptions[]` (FR-110).
 - **v1.3.11 (2026-12-10)**: **Dashboard**: documentation only; no route, field or schema removed.
   User Story 12 (System administration) is deferred (out of v1 scope). These `openapi.yaml`
   operations stay in the contract but are **not implemented in v1** (marked in their summary):
