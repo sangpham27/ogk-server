@@ -4,9 +4,13 @@ How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
 **production-like test deployment with synthetic data only**. It is not a statement of production
 readiness: see the production blockers in `fastapi-cloud.md` and `client-ip.md`.
 
-`<host>` stands for the server's public DNS name in every command and file. Commands run as the
-sudo user (`ogkadmin`) unless marked *local* (your workstation, Git Bash). Each numbered step is
-done only after it has been approved.
+`<host>` stands for the server's public DNS name in every command and file. Since 2026-12-10 the
+public name is **`api.openguardkids.com`** (see "Changing the public host"); the files in the
+repository keep the placeholder, and evidence files show `<host>`. The name must resolve straight
+to the droplet: no CDN or other proxy in front of nginx (see "Client addresses").
+
+Commands run as the sudo user (`ogkadmin`) unless marked *local* (your workstation, Git Bash).
+Each numbered step is done only after it has been approved.
 
 For the setup only, `ogkadmin` has password-free sudo through `/etc/sudoers.d/90-ogk-setup`, which
 the operator creates and checks with `visudo -c`. Step 12 removes it, so sudo asks for a password
@@ -65,6 +69,11 @@ In production the app refuses to start without its own TLS certificate (`OGK_TLS
   T268 (a startup guard) is still planned.
 - The app listens on 127.0.0.1 only, so it can't be reached except through nginx (client-ip.md
   step 4). ufw keeps allowing only 22, 80 and 443.
+- **No CDN or proxy in front of nginx.** nginx must be the first hop: it overwrites
+  `X-Forwarded-For` with the address that connected to it, so behind a CDN (for example a
+  proxied, "orange cloud" DNS record) every client would be recorded and rate-limited as the
+  CDN's address. The DNS record must point straight at the droplet (DNS only). This setup is not
+  supported (client-ip.md).
 
 ### Firewalls: ufw and the DigitalOcean Cloud Firewall
 
@@ -609,18 +618,49 @@ accepts it. That way a mistake can't lock the operator out.
 
    **Only for the first release that contains User Story 3** (migration 0005, the policy tables
    and the default-policy backfill): rehearse the migration on a copy of the backup from item 2
-   **first**, on the VPS, as for T298 (a private `mktemp -d` folder under `/var/tmp` owned by
-   `ogk`, mode 700; `systemd-run` with the service's settings, overriding only
-   `OGK_DATABASE_PATH` and `OGK_DATA_DIR`; the data key never leaves the VPS). Run
-   `ogk audit verify` on the copy with the current release, `alembic upgrade head` with the new
-   one, and `ogk audit verify` again; continue only if the household chain's counts are
-   unchanged, the policy chain holds exactly one backfill record per live child, both show 0
-   breaks, and a second upgrade is a no-op. Record the counts (no host, no paths), then delete
-   the folder. Also install the shared header file and the new site **before** the restart,
-   keeping a copy of the old one:
+   **first**, on the VPS, as for T298. The data key never leaves the VPS. Every command runs as
+   `ogk` with the service's settings plus **a second `EnvironmentFile` loaded after
+   `/etc/ogk/ogk.env`** that overrides only `OGK_DATABASE_PATH` and `OGK_DATA_DIR`.
+
+   Do **not** override them with `-p Environment=OGK_DATA_DIR=...`: in systemd, values from
+   `EnvironmentFile=` always win over `Environment=`, so such an override is silently ignored
+   and the command would run against the real database. A later `EnvironmentFile=` does
+   override an earlier one. Always print the resolved values (step b) before any write.
 
    ```sh
-   HOST=...   # the real public name
+   REV=<rev>                                   # the new release folder
+   BACKUP=/var/backups/ogk/<backup from item 2>.sqlite3
+   # a) private folder (owner ogk, mode 700) and the copy
+   REH=$(sudo -u ogk mktemp -d /var/tmp/ogk-rehearsal.XXXXXX)
+   sudo -u ogk cp "$BACKUP" "$REH/ogk.sqlite3"
+   printf 'OGK_DATABASE_PATH=%s\nOGK_DATA_DIR=%s\n' "$REH/ogk.sqlite3" "$REH" \
+     | sudo -u ogk tee "$REH/rehearsal.env" > /dev/null
+   RUN="sudo systemd-run --quiet --wait --pipe --collect --uid=ogk --gid=ogk -p EnvironmentFile=/etc/ogk/ogk.env -p EnvironmentFile=$REH/rehearsal.env"
+   # b) the override must win: both lines must name the rehearsal folder, not /var/lib/ogk
+   $RUN /usr/bin/env | grep -E '^OGK_(DATABASE_PATH|DATA_DIR)='
+   # c) before: the current release on the copy (still at the previous head)
+   $RUN -p WorkingDirectory=$REH /opt/ogk/current/venv/bin/ogk audit verify
+   # d) upgrade the copy with the new release, then again (must be a no-op)
+   $RUN -p WorkingDirectory=/opt/ogk/releases/$REV /opt/ogk/releases/$REV/venv/bin/alembic upgrade head
+   $RUN -p WorkingDirectory=/opt/ogk/releases/$REV /opt/ogk/releases/$REV/venv/bin/alembic upgrade head
+   $RUN -p WorkingDirectory=/opt/ogk/releases/$REV /opt/ogk/releases/$REV/venv/bin/alembic current
+   # e) after: the new release on the copy
+   $RUN -p WorkingDirectory=$REH /opt/ogk/releases/$REV/venv/bin/ogk audit verify
+   # f) the real database is untouched (still at the previous head)
+   sudo systemd-run --quiet --wait --pipe --collect --uid=ogk --gid=ogk -p EnvironmentFile=/etc/ogk/ogk.env \
+     -p WorkingDirectory=/opt/ogk/current /opt/ogk/current/venv/bin/alembic current
+   # g) clean up
+   sudo rm -rf "$REH"
+   ```
+
+   Continue only if the household chain's counts are unchanged, the policy chain holds exactly
+   one backfill record per live child, both show 0 breaks, the second upgrade is a no-op and the
+   real database is still at the previous head. Record the counts (no host, no paths). Also
+   install the shared header file and the new site **before** the restart, keeping a copy of
+   the old one:
+
+   ```sh
+   HOST=api.openguardkids.com   # the current public name
    STAMP=$(date -u +%Y%m%dT%H%M%SZ)
    sudo cp /etc/nginx/sites-available/ogk /etc/nginx/ogk.bak-$STAMP
    sudo install -m 644 /opt/ogk/releases/<rev>/deploy/vps/ogk-proxy-headers.conf /etc/nginx/ogk-proxy-headers.conf
@@ -670,6 +710,66 @@ Anything written between the update and the rollback is lost with the restore.
 The User Story 3 nginx site also works with an older release (the WebSocket path is then a 404
 from the app), so a rollback need not touch nginx; to restore it anyway, copy
 `/etc/nginx/ogk.bak-<stamp>` back, run `sudo nginx -t`, and reload.
+
+## Changing the public host
+
+Done on 2026-12-10 to move to `api.openguardkids.com`. The app has no host setting on the VPS
+(`OGK_ALLOWED_HOSTS` is for cloud staging only), so only DNS, the certificate and the nginx site
+change. Every step needs approval; keep the SSH session open throughout.
+
+1. **DNS**: an `A` (and, if used, `AAAA`) record for the new name pointing straight at the
+   droplet, **not proxied by a CDN** (see "Client addresses"). Check from your workstation:
+   `dig +short <new-name>` shows the droplet's address.
+2. **Temporary port-80 block for ACME.** The site answers only the current name; any other name
+   on port 80 hits the `default_server` block, which returns 444 (connection closed), so the first
+   ACME challenge for the new name fails. Add a temporary block for the new name:
+
+   ```sh
+   NEW=api.openguardkids.com
+   OLD=<the previous name>
+   sudo tee /etc/nginx/sites-enabled/ogk-acme-tmp > /dev/null <<EOF
+   server {
+       listen 80;
+       listen [::]:80;
+       server_name $NEW;
+       location ^~ /.well-known/acme-challenge/ { root /var/www/html; }
+       location / { return 404; }
+   }
+   EOF
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+3. **Certificate** for the new name, through the same webroot:
+
+   ```sh
+   sudo certbot certonly --webroot -w /var/www/html -d "$NEW" --agree-tos --no-eff-email \
+     --register-unsafely-without-email --non-interactive --deploy-hook "systemctl reload nginx"
+   ```
+
+4. **Remove the temporary block**: `sudo rm /etc/nginx/sites-enabled/ogk-acme-tmp`.
+5. **Regenerate the site** for the new name from the running release, keeping a copy:
+
+   ```sh
+   STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+   sudo cp /etc/nginx/sites-available/ogk /etc/nginx/ogk.bak-$STAMP
+   sed "s/<host>/$NEW/g" /opt/ogk/current/deploy/vps/nginx-ogk.conf | sudo tee /etc/nginx/sites-available/ogk > /dev/null
+   sudo nginx -t        # on failure: restore /etc/nginx/ogk.bak-$STAMP and stop
+   sudo nginx -T 2>/dev/null | grep -c 'include /etc/nginx/ogk-proxy-headers.conf'   # 2
+   sudo systemctl reload nginx
+   ```
+
+6. **Delete the old certificate** (its renewal would otherwise keep running and fail):
+   `sudo certbot delete --cert-name "$OLD" --non-interactive`.
+7. **Renewal**: `sudo certbot renew --dry-run --no-random-sleep-on-renew` must succeed, and
+   `/etc/letsencrypt/renewal/$NEW.conf` must name the webroot and the reload hook (step 8 checks).
+8. **Checks from your workstation**: the step 8 checks with the new name (`http` → 301, live and
+   ready 200, HSTS, TLS 1.0/1.1 refused, 8443 not reachable), then `scripts/vps_smoke_us3.py
+   --base https://<new-name>` (one HTTP connection plus one WebSocket through 443).
+
+Agents pin the server's public key (SPKI). The new certificate has a new key, so once real agents
+exist, ship them a backup pin for the new key **before** changing the name (SECURITY.md, Key
+management). Until then nothing is affected: the simulated agent pins only the policy-signing
+key, not the TLS key.
 
 ## Not covered
 

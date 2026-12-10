@@ -1,0 +1,116 @@
+# User Story 3 on the VPS (tasks T330, T331) and the public host change, 2026-12-10.
+# Counts only: no addresses, no paths, no secrets; the host is shown as <host>, except the new
+# public name recorded below. Every command ran
+# as ogk through systemd-run with the service's settings (vps.md "Updating to a new release").
+
+== Migration 0005 rehearsal (T330), on a copy of a backup, on the VPS
+Private temporary folder under /var/tmp (owner ogk, mode 700), deleted afterwards.
+Settings: /etc/ogk/ogk.env plus a second EnvironmentFile loaded after it, overriding only
+OGK_DATABASE_PATH and OGK_DATA_DIR to the copy.
+  Note: the recipe documented before this rehearsal overrode them with -p Environment=..., but in
+  systemd values from EnvironmentFile= win over Environment=, so that override would have been
+  ignored. The rehearsal used the second EnvironmentFile instead; vps.md now documents exactly
+  that, with a check that prints the resolved values before any write.
+before (copy at 0004, current release):
+  household audit: households checked: 5, records checked: 16, breaks: 0
+after alembic upgrade head (copy at 0005, new release):
+  household audit: households checked: 5, records checked: 16, breaks: 0   (unchanged)
+  policy audit: households checked: 3, records checked: 3, breaks: 0       (the backfill)
+children: 3 (live children without a child policy before the upgrade, one backfill record each)
+second alembic upgrade head: no-op
+the real database afterwards: still at 0004
+
+== US3 update (T331)
+release: 8b5249337ff6 (merge of PR #17); previous release 2d93ff5bd8bf
+backup before the update: ogk-20261210T031447Z.sqlite3
+nginx: shared header file and new site installed; nginx -t ok; include count in nginx -T: 2
+alembic current: 0005 (head)
+/api/v1/health/ready through nginx: 200
+ogk audit verify after the migration:
+  household audit: households checked: 5, records checked: 16, breaks: 0
+  policy audit: households checked: 3, records checked: 3, breaks: 0
+smoke US2: run d06e4745 all checks passed (output in vps-us2.txt)
+smoke US3: run a4299c42 all checks passed (on the previous host name; output below)
+ogk audit verify after the smoke tests:
+  household audit: households checked: 7, records checked: 28, breaks: 0
+  policy audit: households checked: 5, records checked: 8, breaks: 0
+systemctl show ogk: MemoryCurrent about 82 MiB, MemoryPeak about 145 MiB
+  (MemoryHigh=450M, MemoryMax=600M)
+journal: 0 ERROR lines
+no rollback
+
+== Public host change (vps.md "Changing the public host")
+new public name: api.openguardkids.com (DNS only, straight to the droplet; no CDN)
+certificate for the new name through a temporary port-80 server block for ACME: the first
+  attempt failed because the site's default_server returns 444 for unknown names
+temporary block removed; site regenerated for the new name; nginx -t ok; include count 2; reload
+old certificate (previous sslip.io name) deleted; certbot renew --dry-run: succeeded
+smoke US3 on the new host: run id PENDING (to be added by the operator)
+
+== Smoke runs as printed (in order; host shown as <host>)
+us3 smoke  run a4299c42  started 2026-12-10T03:23:57Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] the new child has the default policy, version 1  (200)
+  [PASS] a pairing code (201)  (201)
+  [PASS] the agent enrolls and pins the signing key
+  [PASS] the WebSocket opens with the header token (hello)
+  [PASS] a heartbeat over the socket applies revision 1
+  [PASS] the parent publishes version 2 (201)  (201)
+  [PASS] policy.updated arrives; the signed fetch verifies with the pinned key and applies  (policy-applied)
+  [PASS] the same fetch with If-None-Match is 304  (304)
+  [PASS] a heartbeat with today's usage is in sync
+  [PASS] the device view shows today's usage and the applied revision  (200)
+  [PASS] the parent sets an override (201)  (201)
+  [PASS] the override is pushed and applied (revision 3)
+  [PASS] the parent removes the override (204)  (204)
+  [PASS] the removal is pushed and applied (revision 4)
+  [PASS] the child view shows the child policy, version 2  (200)
+  [PASS] the child's policy history lists the changes, every source address empty  (200, 4 records)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] the socket closes with 4403
+  [PASS] the agent wiped its state
+  [PASS] the old access token is 403 DEVICE_REVOKED  (403 DEVICE_REVOKED)
+  [PASS] the parent removes the device (204)  (204)
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  agent state folder deleted: True
+us3 smoke: all checks passed
+
+us3 smoke  run 85ccd725  started 2026-12-10T03:28:57Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] the new child has the default policy, version 1  (200)
+  [PASS] a pairing code (201)  (201)
+  [PASS] the agent enrolls and pins the signing key
+  [PASS] the WebSocket opens with the header token (hello)
+  [PASS] a heartbeat over the socket applies revision 1
+  [PASS] the parent publishes version 2 (201)  (201)
+  [PASS] policy.updated arrives; the signed fetch verifies with the pinned key and applies  (policy-applied)
+  [PASS] the same fetch with If-None-Match is 304  (304)
+  [PASS] a heartbeat with today's usage is in sync
+  [PASS] the device view shows today's usage and the applied revision  (200)
+  [PASS] the parent sets an override (201)  (201)
+  [PASS] the override is pushed and applied (revision 3)
+  [PASS] the parent removes the override (204)  (204)
+  [PASS] the removal is pushed and applied (revision 4)
+  [PASS] the child view shows the child policy, version 2  (200)
+  [PASS] the child's policy history lists the changes, every source address empty  (200, 4 records)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] the socket closes with 4403
+  [PASS] the agent wiped its state
+  [PASS] the old access token is 403 DEVICE_REVOKED  (403 DEVICE_REVOKED)
+  [PASS] the parent removes the device (204)  (204)
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  agent state folder deleted: True
+us3 smoke: all checks passed
+

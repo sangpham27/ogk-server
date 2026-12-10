@@ -81,6 +81,12 @@ refuse to start when it is `*`.
 
 With no proxy, leave `OGK_TRUSTED_PROXIES` empty.
 
+**A CDN or other proxy in front of the trusted proxy is not supported.** On the VPS, nginx is the
+first hop and overwrites `X-Forwarded-For` with the address that connected to it. Put a CDN in
+front (for example a proxied DNS record) and that address is the CDN's: every client is recorded
+in the audit and security events, and rate-limited, as the CDN. Point the public name
+(`api.openguardkids.com`) straight at the server, DNS only.
+
 ## Policy writes and the device WebSocket
 
 - **Policy writes are refused without a client address.** Publishing a child policy, setting or
