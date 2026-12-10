@@ -124,7 +124,6 @@ def test_q8_rules_reach_the_device_and_exemptions_are_listed(
 
 
 # ----------------------------------------------------------------------------- Q8a
-@pytest.mark.red(story="US4", task="T136")
 @pytest.mark.req("FR-026")
 def test_q8a_invalid_values_are_refused_and_valid_ones_never_rewritten(
     bclient: TestClient, home: Household, db: sqlite3.Connection

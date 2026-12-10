@@ -82,9 +82,14 @@ def app_value_issue(match_type: str, value: Any) -> str | None:
 
 
 def hostname_issue(value: Any) -> str | None:
+    """The contract's Hostname, stricter on one point (FR-102, R-55, Contract Pack v1.3.10): a
+    host whose last label is all digits is an IP literal (no top-level domain is all digits) and
+    is refused, whatever the number of digits."""
     if not isinstance(value, str):
         return "MUST_BE_STRING"
-    return None if HOSTNAME.fullmatch(value) else "INVALID_HOSTNAME"
+    if not HOSTNAME.fullmatch(value) or value.rsplit(".", 1)[-1].isdigit():
+        return "INVALID_HOSTNAME"
+    return None
 
 
 def boolean_issue(value: Any) -> str | None:
