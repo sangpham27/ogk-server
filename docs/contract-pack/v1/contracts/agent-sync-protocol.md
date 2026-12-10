@@ -158,6 +158,26 @@ The decoded `document` (canonical JSON, RFC 8785 subset, no floats) has this sha
 }
 ```
 
+Document notes (Contract Pack v1.3.9, documentation only; no field changes):
+
+- **Size.** The decoded `document` is at most 1 MiB, even with every category blocked and the
+  maximum number of rules (500 applications, 1000 domains).
+- **Category domains.** Each domain in `categories.<code>.domains[]` covers itself and all of its
+  subdomains. The lists come from the classification dataset version in force
+  (`classification_revision`); each domain belongs to exactly one category.
+- **Precedence.** `precedence` lists, highest first, which kind of rule decides when several
+  match: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` > `SCHEDULE_OR_QUOTA` >
+  `DEFAULT_ALLOW`. The first kind that matches decides; there is no "more specific domain wins"
+  and no "hash beats name" tie-break. Examples:
+  - `GAMING` blocked and an allow rule for `vn.example-game.com` → allowed (`ALLOW_RULE` beats
+    `CATEGORY_BLOCK`).
+  - An allow rule for `example.com` with `include_subdomains: true` and a block rule for
+    `ads.example.com` → `ads.example.com` is allowed (`ALLOW_RULE` beats `BLOCK_RULE`).
+  - An exempted resource is never blocked, under any rule, category, schedule, quota or lock.
+- **Applications.** ALLOW and BLOCK rules apply side by side (`action`); there is no
+  allowlist-only mode. An application no rule names is allowed unless a schedule or quota
+  restricts it.
+
 The agent **must**:
 
 1. Verify the signature with the pinned public key for `signing_key_id`. Contract Pack v1 golden

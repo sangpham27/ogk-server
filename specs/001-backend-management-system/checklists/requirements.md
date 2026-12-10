@@ -92,3 +92,21 @@
   - Contract Pack v1.3.1 declares 503 on the three policy write routes.
   - FR-089 – FR-100 and SC-015 – SC-019 are in the traceability manifest as pending.
   - 3 markers remain: offline mode and N, filter scope, category budgets. 15/16 items pass.
+- Iteration 8 (2026-12-10, User Story 4 rewrite, author's text kept as written):
+  - US4 replaced: 17 scenarios in groups A – H; US4.1 – US4.5 are regression of Story 3, mapped to
+    FR-026, FR-030, FR-034, FR-036, FR-038 and US3.1 – US3.4, US3.7 (no new FRs).
+  - Added FR-101 – FR-110 (normalisation, dataset, provenance and idempotent load, category
+    expansion, size limit and compile-once, dataset update as a system change, precedence,
+    application rule mode, `PolicyView.exemptions`) and SC-020 – SC-023; Key Entities use the
+    data-model names; manifest lists them under US4 as pending.
+  - Compile time 1 s stays in SC-021 only.
+- Iteration 9 (2026-12-10, Clarifications — Session 2026-12-10 (US4), author decisions in place of
+  `/speckit-clarify`):
+  - Markers resolved: 20 per category; precedence is the contract's array (no specificity or
+    hash-over-name tie-break); ALLOW and BLOCK application rules side by side.
+  - Server validates and never normalises (US4.6 – US4.8, FR-101, FR-102); allow + block on one
+    domain is `DUPLICATE`; issue codes `INVALID_EXE_NAME`, `INVALID_SHA256`, `INVALID_DOMAIN`.
+  - `GAMING` in US4.15; one category per domain (edge case dropped); exemptions use `label` and
+    `purpose`; dataset editing delivered by User Story 12; FR-107 origin internal only.
+  - Contract Pack v1.3.9 (documentation only): issue codes, 1 MiB document, category subdomains,
+    precedence examples. 0 markers; 16/16 items pass.

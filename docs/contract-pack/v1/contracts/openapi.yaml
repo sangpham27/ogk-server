@@ -1390,6 +1390,13 @@ components:
         NFC (issue UNSUPPORTED_CHARACTER); a second application rule with the same match_type and value,
         or a second domain rule for the same domain, is refused (issue DUPLICATE). Both are 422
         VALIDATION_FAILED with details[].field the JSON path (Contract Pack v1.3.3, clarification).
+        A domain both allowed and blocked is such a duplicate. Clients send normalised values and the
+        server never rewrites them: an executable name lower-case, a bare file name ending in .exe
+        (issue INVALID_EXE_NAME); a SHA-256 as 64 lower-case hex characters (issue INVALID_SHA256);
+        a domain lower-case, without a trailing dot, an internationalised name in punycode, at most
+        253 characters and 63 per label, no scheme, path, port or IP literal (issue INVALID_DOMAIN;
+        servers before User Story 4 return INVALID_HOSTNAME). Each is 422 VALIDATION_FAILED
+        (Contract Pack v1.3.9, documentation only).
       required: [weekday_quota_min, weekend_quota_min, schedule_slots, safesearch_enabled, categories, applications, domains]
       properties:
         weekday_quota_min: { type: integer, minimum: 0, maximum: 1440 }

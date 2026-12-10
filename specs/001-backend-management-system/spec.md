@@ -207,6 +207,44 @@ Windows agent and the client applications and is out of scope here.
   of version 1? → A: No. They stay an Optional Enhancement, built only after all mandatory
   requirements; contract v1.3.1 is unchanged.
 
+### Clarifications — Session 2026-12-10 (US4)
+
+Decided by the author in place of `/speckit-clarify`; Contract Pack v1.3.9 records the contract
+side (documentation only, no schema change).
+
+- Q: What is the minimum number of classified domains per category? → A: 20 (US4.10, FR-103,
+  SC-020).
+- Q: In which order do disagreeing rules resolve? → A: Exactly the contract's existing precedence
+  array: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` > `SCHEDULE_OR_QUOTA` >
+  `DEFAULT_ALLOW`. No "more specific domain wins" rule and no "hash beats name" rule: an allow
+  rule beats any block rule that also matches (US4.15, FR-108).
+- Q: Allowlist-only mode or allow and block side by side for applications? → A: ALLOW and BLOCK
+  rules side by side (`AppRule.action`); there is no allowlist-only mode (US4.16, FR-109).
+- Q: Does the server normalise rule values? → A: No. The contract stays strict: clients send
+  normalised values (domains lower-case, no trailing dot, internationalised names in punycode;
+  executable names lower-case ending in `.exe`; SHA-256 as 64 lower-case hex characters). The
+  server validates and refuses anything else with 422 `VALIDATION_FAILED`; it never rewrites a
+  value. The Dashboard normalises before sending (US4.6 – US4.8, FR-101, FR-102).
+- Q: How is the same domain both allowed and blocked reported? → A: As `DUPLICATE` (Contract Pack
+  v1.3.3: a second rule for the same domain, whatever its action); no new code (US4.9).
+- Q: Which issue codes name invalid rule values? → A: `INVALID_EXE_NAME`, `INVALID_SHA256` and
+  `INVALID_DOMAIN`, named in the contract (v1.3.9). The US3 release returns `INVALID_HOSTNAME` for
+  the domain check; US4 renames it.
+- Q: Document size? → A: The contract states the signed document is at most 1 MiB; the compile
+  time stays a success criterion only (SC-021).
+- Q: Do a category's domains cover subdomains? → A: Yes, each domain in a category's list covers
+  its subdomains; the contract states it (US4.12, FR-105).
+- Q: Is a system change's origin exposed? → A: No. The origin is internal, checked by
+  `ogk audit verify`, and not returned by the API (FR-107).
+- Q: Category name in examples? → A: The contract code `GAMING`.
+- Q: Who delivers dataset editing? → A: Not User Story 4. Administrator editing of the dataset
+  (FR-084, with its history records per FR-073) is delivered by User Story 12 (System
+  administration). The update mechanism of FR-107 must be reusable for those edits.
+- Q: Can a domain belong to two categories? → A: No: one category per domain (data-model.md,
+  `domain_classifications.domain` is the key). The two-category edge case is dropped (FR-103).
+- Q: How are exemptions described to parents and children? → A: With the contract's `label` and
+  `purpose`, not "reasons" (US4.17, FR-110).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Parent accounts, authentication, child profiles, and household isolation (Priority: P1)
@@ -617,40 +655,121 @@ appears in the dashboard view, and the audit log holds old/new values.
   long proxy_read_timeout), not a functional requirement.
 
 ---
-
 ### User Story 4 - Application and website rules with classifications (Priority: P2)
 
-A parent adds application allowlist/blocklist rules (by executable name or SHA-256 hash) and website
-rules (by domain, optionally including subdomains, or by category), enables SafeSearch, and can rely
-on a sensible default filtering profile for children aged 6–11. Permanently exempted educational and
-emergency resources can never be blocked by ordinary rules.
+A parent filters what the child can run and visit: application rules (by
+executable name or SHA-256 hash), website rules (by domain, optionally with
+subdomains) and category rules backed by a shipped classification dataset,
+plus SafeSearch. Story 3 already stores, validates the shape of, signs and
+delivers these fields; Story 4 gives them their meaning: normalisation,
+precedence, the classification dataset, category expansion in the signed
+document, dataset updates reaching every device, and the exemption list
+shown to parents and children.
 
-**Why this priority**: Content filtering is the second pillar of protection, built on top of the
-policy and distribution foundation in Story 3.
+**Why this priority**: Content filtering is the second pillar of protection,
+built on the signed policy and distribution of Story 3.
 
-**Independent Test**: Create application and domain rules, publish, and inspect the distributed
-policy; verify rule validation, category defaults, SafeSearch setting, human-readable reasons, and
-that exempted resources survive conflicting block rules.
+**Independent Test**: With the API and the agent simulator only: publish
+application, domain and category rules; fetch the signed document and check
+that categories are expanded from the dataset, inputs are normalised, the
+precedence order is explicit, exemptions are listed and never blocked, and a
+dataset update raises every active device's revision and reaches it.
 
-**Acceptance Scenarios**:
+#### Acceptance Scenarios
 
-1. **Given** a valid executable-name rule or a well-formed SHA-256 hash rule, **When** the parent
-   adds it to a policy and publishes, **Then** it is included in the distributed policy with its
-   human-readable reason.
-2. **Given** a malformed SHA-256 value or an empty executable name, **When** submitted, **Then** the
-   rule is rejected with an explanation.
-3. **Given** a domain rule marked to include subdomains, **When** the policy is distributed,
-   **Then** the rule unambiguously covers the domain and all of its subdomains and carries its
-   human-readable reason.
-4. **Given** a new child in any age band with no custom filtering, **When** their policy is
-   created, **Then** the default filtering profile (FR-034) applies (blocking the age-inappropriate
-   category at minimum).
-5. **Given** a block rule that matches a permanently exempted educational or emergency resource,
-   **When** the policy is validated, **Then** the exemption is preserved and the parent is told the
-   rule cannot override it.
-6. **Given** the classification dataset, **When** it is inspected, **Then** it contains at least
-   200 classified domains across the six supported categories.
+**A. Regression (completed by Story 3; verify only, no new implementation)**
+1. **Given** a valid executable-name or SHA-256 rule with a reason, **When**
+   published, **Then** it is in the signed document with its reason (US3.3).
+2. **Given** a malformed SHA-256 or an empty executable name, **Then** 422
+   VALIDATION_FAILED with details[].field and details[].issue (US3.4).
+3. **Given** a domain rule with include_subdomains, **Then** it is in the signed
+   document with that flag and its reason (US3.3).
+4. **Given** a new child, or one backfilled by migration 0005, **Then** the
+   default profile applies: AGE_INAPPROPRIATE blocked, SafeSearch on (FR-034,
+   US3.1/US3.2).
+5. **Given** a rule that blocks an exempt resource exactly, **Then** 422
+   EXEMPTION_CONFLICT; a wider rule covering one is accepted with warning
+   EXEMPTION_PRESERVED (US3.7).
 
+**B. Input validation (clients send normalised values; the server never
+rewrites them, and the Dashboard normalises before sending)**
+6. **Given** an executable name, **Then** it is accepted only as a bare file
+   name, lower-case, ending in `.exe` (no path separator); an upper-case name,
+   a path or an empty name gets 422 VALIDATION_FAILED with issue
+   INVALID_EXE_NAME.
+7. **Given** a SHA-256 value, **Then** exactly 64 lower-case hex characters are
+   accepted; anything else (upper-case included) gets 422 with issue
+   INVALID_SHA256.
+8. **Given** a domain, **Then** it is accepted only lower-case, without a
+   trailing dot, an internationalised name in punycode, at most 253 characters
+   with each label at most 63; an upper-case or Unicode name, a trailing dot, a
+   URL with a scheme, path or port, an IP literal, or an empty label gets 422
+   with issue INVALID_DOMAIN.
+9. **Given** two rules for the same executable name, hash or domain, **Then**
+   422 with issue DUPLICATE (FR-026); the same domain both allowed and blocked
+   is a duplicate too (Contract Pack v1.3.3).
+
+**C. Classification dataset**
+10. **Given** the dataset shipped with the release, **Then** it has at least
+    200 distinct domains across the six contract categories, at least
+    20 per category,
+    includes domains popular in Vietnam, every entry is valid after
+    normalisation (scenario 8), and no exempt resource appears in any category.
+11. **Given** the dataset file, **Then** its source and licence are recorded
+    next to it in the repository, and it is loaded by an idempotent migration
+    that records the dataset version.
+
+**D. Category expansion in the signed document**
+12. **Given** a policy that blocks a category, **When** its document is
+    compiled, **Then** the document carries that category's domains from the
+    dataset version in force (each dataset domain covers its subdomains), so the
+    agent needs no separate download.
+13. **Given** a policy blocking every category, **Then** the compiled document
+    stays under a stated size limit and compiles once per revision (cached).
+
+**E. Dataset updates reach every device**
+14. **Given** a new release changes the dataset, **When** its migration runs,
+    **Then** the dataset version increases, every ACTIVE device's effective
+    revision increases by exactly one, policy.updated is sent after commit, and
+    REVOKED or REMOVED devices are unchanged. The change is recorded as a
+    system change with its origin (constitution 1.1.0), not as a parent change.
+
+**F. Precedence**
+15. **Given** rules that disagree, **Then** the outcome follows the contract's
+    precedence order: EXEMPTION > ALLOW_RULE > BLOCK_RULE > CATEGORY_BLOCK >
+    SCHEDULE_OR_QUOTA > DEFAULT_ALLOW. The contract documents it with examples,
+    and the signed document carries it so the agent applies it without
+    guessing. Examples to test: category GAMING blocked and
+    vn.example-game.com allowed → allowed; example.com allowed with
+    include_subdomains and ads.example.com blocked → allowed (the allow rule
+    wins).
+
+**G. Application rule mode**
+16. **Given** application rules, **Then** ALLOW and BLOCK rules apply side by
+    side (AppRule.action); there is no allowlist-only mode, and an application
+    no rule names is allowed unless a schedule or quota restricts it.
+
+**H. Exemptions visible**
+17. **Given** a parent or child view of a policy, **Then** PolicyView.exemptions
+    lists the always-allowed resources with their label and purpose (T138
+    removes it from the response-model known-exception list), and the child view
+    shows the same list.
+
+#### Edge Cases
+- A parent allow rule for a domain that a later dataset version adds to a
+  blocked category: the allow rule still wins (scenario 15).
+- Dataset update while a device is offline: it catches up on reconnect through
+  the usual revision check.
+
+#### Out of Scope
+- Enforcement on the PC (DNS or hosts filtering, SafeSearch enforcement,
+  process blocking): agent team.
+- Child requests to unblock a site or application: child-requests story.
+- Reports of blocked attempts: reports story.
+- Editing the dataset through an API: not in User Story 4; the dataset ships
+  with the release. Administrator editing (FR-084, history per FR-073) is
+  delivered by User Story 12 and reuses the update mechanism of FR-107.
+- Per-category time budgets: out of v1 (US3 clarification).
 ---
 
 ### User Story 5 - Privacy-safe activity event synchronization (Priority: P2)
@@ -1126,6 +1245,16 @@ each heading for traceability.
   the executable; malformed identifiers MUST be rejected.
 - **FR-031**: Each application rule MUST carry a human-readable reason that can be shown to the child
   when the application is blocked.
+- **FR-101**: Application identifiers MUST arrive normalised; the server validates them and never
+  rewrites them (US4.6, US4.7). An executable name MUST be a bare file name, lower-case, ending in
+  `.exe`, with no path separator (issue `INVALID_EXE_NAME`); a SHA-256 value MUST be exactly 64
+  lower-case hexadecimal characters (issue `INVALID_SHA256`). Anything else MUST be refused with
+  422 `VALIDATION_FAILED`, one detail entry per invalid field (`field`, `issue`), and nothing
+  stored. A second rule with the same match type and value is a duplicate (FR-026, issue
+  `DUPLICATE`). Clients (the Dashboard) normalise before sending.
+- **FR-109**: Application rules MUST apply as ALLOW and BLOCK rules side by side (`AppRule.action`);
+  there is no allowlist-only mode. An application no rule names is allowed unless a schedule or
+  quota restricts it (US4.16).
 
 #### Website Filtering and Classification (input FR-006)
 
@@ -1141,6 +1270,44 @@ each heading for traceability.
 - **FR-036**: Parents MUST be able to enable or disable SafeSearch enforcement per policy.
 - **FR-037**: Each website restriction MUST carry a human-readable reason (rule or category) that can
   be shown to the child.
+- **FR-102**: Domains in rules MUST arrive normalised; the server validates them and never rewrites
+  them (US4.8, US4.9): lower-case, no trailing dot, an internationalised name in its ASCII
+  (punycode) form, at most 253 characters with every label at most 63. An upper-case or Unicode
+  name, a trailing dot, a value with a scheme, path or port, an IP literal, or an empty label MUST
+  be refused with 422 `VALIDATION_FAILED`, issue `INVALID_DOMAIN`, and nothing stored. A second
+  rule for the same domain, whatever its action, is a duplicate (issue `DUPLICATE`, Contract Pack
+  v1.3.3). Clients (the Dashboard) normalise before sending.
+- **FR-103**: The classification dataset shipped with a release (FR-035) MUST hold at least 200
+  distinct domains across the six categories of FR-033 and at least 20 in each category, MUST
+  include domains popular in Vietnam, MUST hold only domains valid under FR-102, and MUST NOT
+  classify any exempted resource (FR-038). Each domain belongs to exactly one category.
+- **FR-104**: The dataset's source and licence MUST be recorded next to the dataset in the
+  repository. The dataset MUST be loaded by an idempotent schema change (applying it twice changes
+  nothing the second time) that records the dataset version. User Story 4 provides no API to edit
+  it; administrator editing is delivered by User Story 12 (FR-084).
+- **FR-105**: The signed policy document MUST carry, for every blocked category, that category's
+  domains from the dataset version in force, each covering its subdomains, together with that
+  dataset version, so the agent needs no separate download (US4.12).
+- **FR-106**: A compiled policy document MUST be at most 1 MiB, the contract's limit, even when
+  every category is blocked and the policy holds the maximum number of rules (FR-026), and MUST be
+  compiled at most once per effective revision; later fetches of the same revision reuse it
+  (US4.13).
+- **FR-107**: A release that changes the classification dataset MUST, when its schema change runs,
+  raise the dataset version, raise the effective revision of every ACTIVE device by exactly one,
+  notify connected ACTIVE devices with `policy.updated` after the change commits (FR-098), and
+  leave REVOKED and REMOVED devices unchanged. No request triggers it, so it MUST be recorded as a
+  system change: one history record per affected household with action `DATASET_CHANGED`, the
+  system as actor and no network address, as for FR-090 and FR-100 (constitution 1.1.0); it is
+  never recorded as a parent change (US4.14). The record's origin (schema change revision and run
+  timestamp) is stored and checked by the audit verification, and is not returned by the API. The
+  same update mechanism MUST be reusable for administrator edits of the dataset (User Story 12,
+  FR-084), which record the administrator as actor with the request's address instead (FR-073).
+- **FR-108**: Disagreeing rules MUST resolve in the contract's precedence order, carried in the
+  signed document: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` >
+  `SCHEDULE_OR_QUOTA` > `DEFAULT_ALLOW` (US4.15). An allow rule beats every block rule that also
+  matches, however specific; there is no specificity or hash-over-name tie-break. An exempted
+  resource is never blocked (FR-038), and a parent's allow rule keeps winning when a later dataset
+  version adds its domain to a blocked category.
 
 #### Exempted Resources (input FR-004, FR-006, FR-010)
 
@@ -1152,6 +1319,9 @@ each heading for traceability.
   blocks an exempted resource exactly MUST be refused with 422 `EXEMPTION_CONFLICT`; a wider rule
   (for example a wildcard) that would also cover one MUST be accepted with the warning
   `EXEMPTION_PRESERVED`, and the exempted resource MUST stay reachable.
+- **FR-110**: The policy view for parents and the child view MUST list the always-allowed
+  (exempted) resources with their `label` and `purpose` (`PolicyView.exemptions`); the child view
+  MUST show the same list as the parent's (US4.17).
 
 #### Policy Versioning, Integrity, and Distribution (input FR-004, FR-007)
 
@@ -1473,12 +1643,22 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-093 | US3.17 |
 | FR-094 | US3.18 |
 | FR-095 | US3.19 |
-| FR-029, FR-031 | US4.1 |
-| FR-030 | US4.1, US4.2 |
-| FR-032, FR-037 | US4.3 |
-| FR-033, FR-035 | US4.6 |
-| FR-034, FR-036 | US4.4 |
-| FR-038 | US3.7, US4.5, US6.6 |
+| FR-026, FR-029, FR-031 | US3.3, US4.1 (regression, completed by Story 3) |
+| FR-026, FR-030 | US3.4, US4.2 (regression, completed by Story 3) |
+| FR-026, FR-032, FR-037 | US3.3, US4.3 (regression, completed by Story 3) |
+| FR-034, FR-036 | US3.1, US3.2, US4.4 (regression, completed by Story 3) |
+| FR-038 | US3.7, US4.5 (regression, completed by Story 3), US6.6 |
+| FR-033, FR-035 | US4.10 |
+| FR-101 | US4.6, US4.7 |
+| FR-102 | US4.8, US4.9 |
+| FR-103 | US4.10 |
+| FR-104 | US4.11 |
+| FR-105 | US4.12 |
+| FR-106 | US4.13 |
+| FR-107 | US4.14 |
+| FR-108 | US4.15 |
+| FR-109 | US4.16 |
+| FR-110 | US4.17 |
 | FR-039 | US3.3, US3.8, US3.9 |
 | FR-040 | US3.10, US3.11 |
 | FR-096 | US3.20 |
@@ -1564,9 +1744,15 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **Application Rule**: Allow or block entry identified by executable name or SHA-256 hash, with a
   human-readable reason.
 - **Domain Rule**: Allow or block entry for a domain, optionally including subdomains, with a reason.
-- **Domain Category**: One of six categories; each classified domain in the dataset belongs to one.
-- **Exempted Resource**: An educational or emergency application or domain that no ordinary
-  restriction can block.
+- **Domain Category** (`domain_categories`): One of six categories; parents allow or block each.
+- **Domain Classification** (`domain_classifications`): The shipped classification dataset: a
+  normalised domain and its one category; covers the domain's subdomains; carries its source and
+  licence (recorded with the dataset) and belongs to one dataset version.
+- **Exempted Resource** (`exempted_resources`): An educational or emergency application or domain
+  that no ordinary restriction can block; has a human-readable label and purpose, shown to parents
+  and children.
+- **System Revisions** (`system_revisions`): The dataset versions of the classification dataset
+  and of the exempted resources; raising one raises every ACTIVE device's effective revision.
 - **Activity Event**: A permitted metadata record with exactly `ts`, `device_id`, `child_id`, `type`,
   `subject`, `duration_sec`, `policy_id`; retained for at most 90 days. Deduplication metadata is
   kept separately from the event content.
@@ -1636,6 +1822,19 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **SC-019**: In 100% of revocation and removal trials, an open real-time connection of the device
   is closed with the revoked code, and 0 policy notifications reach the device after the
   revocation commits.
+- **SC-020**: The shipped classification dataset holds at least 200 distinct domains, at least 20
+  in each of the six categories, 100% of entries valid after
+  normalisation, 0 exempted resources classified, and a recorded source and licence; applying its
+  schema change twice adds 0 entries the second time.
+- **SC-021**: With every category blocked and the maximum number of rules, the signed policy
+  document is at most 1 MiB, its compilation takes at most 1 second (p95 over 20 trials), and
+  repeated fetches of the same revision compile 0 additional times.
+- **SC-022**: After a dataset update, 100% of ACTIVE devices have an effective revision exactly
+  one higher, 100% of connected ACTIVE devices receive `policy.updated` after commit, 0 REVOKED or
+  REMOVED devices change, and each affected household has exactly one system-change history record
+  with its origin.
+- **SC-023**: Across every tested combination of application, domain and category rules (including
+  randomly generated ones), 0 exempted resources are blocked in the signed document's outcome.
 
 ## Assumptions
 
@@ -1667,7 +1866,10 @@ planning.
   exempted resources, system configuration, and health monitoring only; they have no access to household data and cannot
   issue commands.
 - **Classification dataset**: An initial dataset of at least 200 domains is supplied with the
-  system; tests use only safe, neutral domains.
+  system; tests use only safe, neutral domains. Within User Story 4 it changes only with a
+  release; administrator editing (FR-084, history per FR-073) is delivered by User Story 12.
+- **Policy document compile time**: At most 1 second (SC-021); the 1 MiB size limit is stated in
+  the contract (v1.3.9).
 - **Dependencies**: A Windows agent implementing the agent-server protocol is required to validate
   end-to-end targets (60-second policy propagation, 5-second commands); parent and child user
   interfaces are separate clients consuming the backend.
