@@ -170,7 +170,8 @@ Modules form a strict layer order and import only lower-layer `public.py` module
 
 Every upward call is inverted through a consumer-owned Protocol (port) bound in `bootstrap.py`,
 for example `DeviceConnectionTerminator`, `DeviceLifecycleListener`, `ChildPolicyInitializer`,
-`DeviceScopeReader`, `DatasetChangeListener`, `HouseholdPurger`. The full table is in R-33. Ports
+`DeviceScopeReader` (`DatasetChangeListener` and the account purge's `HouseholdPurger` are deferred
+with User Story 12, out of v1). The full table is in R-33. Ports
 that join a business transaction receive the active `UnitOfWork`. import-linter's `layers`
 contract enforces the order, which also guarantees there are no cycles.
 
@@ -1054,11 +1055,11 @@ US4.1 – US4.5 are regression of User Story 3: their US3 tests are re-tagged, n
 | 2 | Build-time check | A gate test validates the file: valid hostnames (`INVALID_HOSTNAME` rules), registrable (bundled suffix snapshot, offline), no duplicates, one category, never `UNCLASSIFIED`, counts, no exempted resource or parent of one, sorted, provenance present | R-49 |
 | 3 | Migration 0006 | Data only. Frozen copy of v1 pinned to the file; `system_revisions.classification` 0 → 1; idempotent by revision guard; propagation in the same transaction | R-50 |
 | 4 | Propagation | ACTIVE devices with a state row +1 (one statement); REVOKED, REMOVED and row-less devices unchanged. One `DATASET_CHANGED` record per affected child policy (each child with a raised device): `SYSTEM`, origin `migration:0006_seed_classification` + run time, change summary and per-device revisions; origin verified, not exposed | R-51 |
-| 5 | Delivery after restart | No push during the migration (service stopped). After restart every agent gets `sync_required` on its first heartbeat (a WebSocket agent sends it at once on reconnect, agent-sync §9) → fetch; `hello.latest_effective_revision` is informational. Bound: 60 s from the restart plus the fetch; tested with the virtual clock | R-51 |
+| 5 | Delivery after restart | No push during the migration (service stopped). After restart every agent gets `sync_required` on its first heartbeat (a WebSocket agent sends it at once on reconnect, agent-sync §9) → fetch; `hello.latest_effective_revision` is informational. Bound (2026-12-10): one heartbeat interval (60 s ± 5 s) from the device's first successful contact after the restart, plus the fetch; the agent resets its backoff and sends a heartbeat at once on every successful (re)connection (Contract Pack v1.4.0); tested with the virtual clock from the worst-case backoff | R-51 |
 | 6 | Migrations only (revised 2026-12-10) | User Story 12 is deferred (out of v1), so the dataset changes only by release and migration and the propagation serves migrations only: no `PropagateDatasetChange` use case and no `DatasetChangeListener` binding in US4. Pin tests freeze the dataset copy (to the file) and the hash formula (to the audit module's) | R-51 |
 | 7 | Expansion | Every category lists its domains (needed for `UNCLASSIFIED` = BLOCK), sorted, from the dataset version in force; compile once per revision (R-42 cache); maximum document ≤ 1 MiB and ≤ 1 s p95 tested | R-52 |
 | 8 | Golden vectors | Done in v1.3.10: `policy-populated-categories`; published vectors pinned. Still a task: the backend compiler reproduces it byte for byte. One new vector with populated categories, additive (Contract Pack v1.3.10); existing vectors unchanged | R-52 |
-| 9 | Precedence | The simulated agent evaluates applications and hosts from the signed document alone, reading `precedence`; tests for both US4.15 examples and a property test where exemptions are never blocked | R-53 |
+| 9 | Precedence | Time limits are absolute (2026-12-10, Contract Pack v1.4.0): `EXEMPTION` > `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` > `DEFAULT_ALLOW`, signed by the server (`PRECEDENCE`) and reflected in the regenerated vectors. The simulated agent evaluates applications and hosts from the signed document and its lock state, reading `precedence`; tests for the US4.15 examples (including bedtime, `LOCK` and an exemption at bedtime) and a property test where exemptions are never blocked and nothing else passes a lock | R-19, R-53 |
 | 10 | Exemptions view | `PolicyView.exemptions` (label, purpose) in the parent and child views; removed from `NOT_YET_PRODUCED` (T138) | R-54 |
 | 11 | Validation | Codes unchanged (`INVALID_HOSTNAME`, `INVALID_EXE_NAME`, `INVALID_SHA256`, `DUPLICATE`). New: a host whose last label is all digits is refused as `INVALID_HOSTNAME` (IP literals, US4.8) | R-55 |
 | 12 | Deployment | 0006 rehearsal on a backup copy (second `EnvironmentFile`, T330 method); `scripts/vps_smoke_us4.py --phase before/after` around the update; `MemoryCurrent` and database size recorded | R-56 |
@@ -1117,7 +1118,7 @@ sequenceDiagram
 | `UNCLASSIFIED` = BLOCK blocks most of the web | Medium: a parent could cut off almost everything | All categories listed (R-52); meaning documented in Contract Pack v1.3.10; Dashboard warns before enabling it; exemptions stay reachable |
 | Contract `Hostname` pattern accepts `1.2.3.44` | Low | Validator refuses all-digit last labels (`INVALID_HOSTNAME`, approved 2026-12-10); documented in v1.3.10 |
 | Frozen copies drift from the file or the audit formula | Medium | Pin tests (dataset file, hash formula), as for 0005 |
-| A later dataset version reclassifies a domain a parent allowed | Low | Allow rules beat category blocks by precedence (FR-108); tested |
+| A later dataset version reclassifies a domain a parent allowed | Low | Allow rules beat category blocks by precedence while use is permitted (FR-108); tested |
 
 ## Readiness for `/speckit-tasks`
 

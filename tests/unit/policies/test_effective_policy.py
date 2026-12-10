@@ -171,10 +171,11 @@ def test_thresholds_grace_precedence_and_no_offline_mode() -> None:
         == list(PRECEDENCE)
         == [
             "EXEMPTION",
+            "LOCK_COMMAND",
+            "SCHEDULE_OR_QUOTA",
             "ALLOW_RULE",
             "BLOCK_RULE",
             "CATEGORY_BLOCK",
-            "SCHEDULE_OR_QUOTA",
             "DEFAULT_ALLOW",
         ]
     )

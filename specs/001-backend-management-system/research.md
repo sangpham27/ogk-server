@@ -533,18 +533,24 @@ items that need *team confirmation* (not blockers) are collected in §9.
 ### R-19 Exemptions and rule precedence
 
 - **Decision**:
-  - The **exempted resource set** is global and admin-managed, seeded with neutral educational and
+  - The **exempted resource set** is global, changed only by release and migration in v1
+    (administrator management is deferred with User Story 12), seeded with neutral educational and
     emergency resources (placeholder entries in tests). Its revision is tracked in
     `system_revisions('exemptions')`.
-  - **Compile-time precedence**, from highest to lowest:
-    1. exempted;
-    2. explicit allow rule;
-    3. explicit block rule;
-    4. blocked category;
-    5. schedule or quota lock;
-    6. default allow.
+  - **Compile-time precedence**, from highest to lowest (revised 2026-12-10, Contract Pack
+    v1.4.0: time limits are absolute):
+    1. exempted (`EXEMPTION`);
+    2. LOCK command in force (`LOCK_COMMAND`, reserved before remote commands are built);
+    3. schedule or quota lock (`SCHEDULE_OR_QUOTA`);
+    4. explicit allow rule (`ALLOW_RULE`);
+    5. explicit block rule (`BLOCK_RULE`);
+    6. blocked category (`CATEGORY_BLOCK`);
+    7. default allow (`DEFAULT_ALLOW`).
 
-    Schedule and quota locks block everything except exempted resources.
+    A LOCK command, a restricted schedule slot and an exhausted quota block everything except
+    exempted resources; allow and block rules apply only while use is permitted. (Before
+    2026-12-10 the array put allow and block rules above the schedule and quota lock, which let an
+    allowed site through at bedtime; the order and the sentence now agree.)
   - **Validation**: a block rule that *exactly* matches an exempted resource is rejected with 422
     `EXEMPTION_CONFLICT`. A broader rule that would cover an exempted resource (a parent domain with
     `include_subdomains`, or a blocked category that contains an exempted domain) is accepted with a
@@ -993,15 +999,15 @@ responses would mean storing plaintext secrets.
   |---|---|
   | `households.ChildPolicyInitializer` → `policies` | Create the default policy inside the `CreateChild` transaction |
   | `policies.DeviceScopeReader` → `devices` | Device ownership, status, and child for override and `GetDevicePolicyView` |
-  | `classification.DatasetChangeListener` → `policies` | Bump revisions and write household audit records (P-1) on dataset change |
+  | `classification.DatasetChangeListener` → `policies` | *Deferred with User Story 12 (out of v1): not built; migration 0006 raises revisions itself (R-51).* Bump revisions and write household audit records (P-1) on dataset change |
   | `devices.DeviceConnectionTerminator` → `device_gateway` | Close the socket with 4403 after commit on revoke or remove |
   | `devices.PresenceProvider` → `device_gateway` | Online status |
   | `devices.DeviceLifecycleListener` → `commands`, `privacy` | End open commands; mark instructions `UNCONFIRMABLE` |
   | `devices.UsageTombstonePolicy` → `privacy` | Discard usage for tombstoned dates |
   | `devices.GrantedTimeReader` → `commands` | Executed grants for remaining time |
   | `devices.DeviceReferenceChecker` → `activity`, `commands`, `privacy`, `child_requests` | Removed-device purge (G2) |
-  | `identity.HouseholdDeviceRevoker` → `devices` | Purge step 2 |
-  | `identity.HouseholdPurger` → `privacy` | Purge data deletion |
+  | `identity.HouseholdDeviceRevoker` → `devices` | *Deferred with User Story 12 (out of v1).* Purge step 2 |
+  | `identity.HouseholdPurger` → `privacy` | *Deferred with User Story 12 (out of v1).* Purge data deletion |
 
 - **Enforcement**: import-linter `layers` contract across `ogk.modules` with the order above, which
   guarantees acyclicity. A `forbidden` contract blocks imports of another module's `domain`,
@@ -1659,9 +1665,12 @@ amendment is needed.
     is true, fetch. `hello.latest_effective_revision` is already higher; since v1.3.10 the agent
     SHOULD fetch on it, but the design does not rely on it (the simulated agent follows §9).
   - Heartbeat-only agents get `sync_required` on their first heartbeat after the restart.
-  - **Bound**: within 60 s of the service accepting connections again, plus the fetch (R-44
-    applies from the restart, not from the migration commit). A test restarts the in-process
-    app over a database upgraded by 0006 and asserts both paths under the virtual clock.
+  - **Bound** (revised 2026-12-10): within one heartbeat interval (60 s ± 5 s) of the device's
+    first successful contact after the restart, plus the fetch. Contract Pack v1.4.0 makes the
+    agent reset its heartbeat and reconnect backoff and send a heartbeat at once on every
+    successful (re)connection, so the backoff built up while the app was stopped adds nothing
+    after that contact. A test restarts the in-process app over a database upgraded by 0006 and
+    asserts both paths under the virtual clock, starting from the agent's maximum backoff.
 - **Migrations only** (revised 2026-12-10): User Story 12 is deferred (out of v1), so the
   dataset changes only by release and migration. The raise statement and the record writing live
   in migration 0006 alone: no application use case (`PropagateDatasetChange`) and no
@@ -1703,10 +1712,16 @@ amendment is needed.
 - Host matching: a rule or category domain matches the host and, with `include_subdomains`
   (always true for category lists), its subdomains; the first matching kind in `precedence`
   decides.
-- Tests: both US4.15 examples (`GAMING` blocked + `vn.example-game.com` allowed → allowed;
-  `example.com` allowed with subdomains + `ads.example.com` blocked → allowed); and a property
+- Lock state (v1.4.0): the evaluator also takes the agent's state: a `LOCK` command in force
+  (`LOCK_COMMAND`), a restricted schedule slot or an exhausted quota (`SCHEDULE_OR_QUOTA`). Either
+  matches every host and application, so only an exemption ranks above it.
+- Tests: the US4.15 examples (`GAMING` blocked + `vn.example-game.com` allowed → allowed;
+  `example.com` allowed with subdomains + `ads.example.com` blocked → allowed; an allowed host at
+  bedtime → blocked; the same host under `LOCK` → blocked; an exempted resource at bedtime →
+  allowed); and a property
   test with random rules, categories, schedule lock, quota lock and LOCK command where every
-  exempted resource is always allowed (SC-023). A mutated `precedence` in an unsigned test
+  exempted resource is always allowed and every non-exempted one is blocked while a lock applies
+  (SC-023). A mutated `precedence` in an unsigned test
   document changes the outcome, proving the evaluator reads it.
 
 ### R-54 `PolicyView.exemptions` (T138)
@@ -1820,7 +1835,7 @@ decisions).
 
 | ID | Decision | Where reflected |
 |---|---|---|
-| G-1 | Admin disable, enable, and purge of parent accounts | spec FR-087, FR-088, US12.5–7, SC-014; R-29; openapi `/admin/parents/*` |
+| G-1 | Admin disable, enable, and purge of parent accounts (deferred with User Story 12, out of v1) | spec FR-087, FR-088, US12.5–7, SC-014; R-29; openapi `/admin/parents/*` |
 | G-2 | Admin audit records retained 365 days | spec FR-078; data-model §3.9, §5 |
 | G-3 | Terminal commands, resolved requests, and deletion-request metadata retained 90 days after reaching a terminal state; tombstones independent and kept until `range_end + 90 d` | spec FR-078, FR-082; R-26; data-model §3.6, §3.10, §5 |
 | G-4 | Parent source IP redacted in the child-view policy history | spec FR-075; openapi `PolicyAuditRecord.source_ip` |

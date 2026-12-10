@@ -124,7 +124,11 @@ Notation: **PK** primary key, **FK** foreign key (with `ON DELETE` action), **UQ
 | version | INT | ✔ | |
 | updated_at | TS | ✔ | |
 
-Lifecycle: `ACTIVE ⇄ DISABLED → PURGING → (row deleted)`. Retention: for the life of the account.
+Lifecycle: `ACTIVE ⇄ DISABLED → PURGING → (row deleted)`. **In v1 an account stays `ACTIVE`**:
+disable, re-enable and purge (FR-087, FR-088) are deferred with User Story 12, out of v1 scope,
+and no v1 code writes `DISABLED` or `PURGING` (the PURGING writer guard enforces the latter); the
+statuses stay in the schema for a later version. Retention: for the life of the account; account
+deletion is not available in v1 (only per-child deletion, User Story 8).
 Admins are bootstrapped through the CLI (`ogk admin create`).
 
 #### `sessions`
@@ -831,8 +835,8 @@ stateDiagram-v2
 | Event sync records | `event_ts` + 90 days | `retention_activity` | System only |
 | Deletion tombstones | Until `range_end` + 90 days (independent of request metadata) | `retention_activity` | System only |
 | Deletion journal (file, outside the DB) | 30 days | `retention_operational` | Operator only (ids and ranges, no content) |
-| Policy versions and policy audit | Life of parent account | Account purge | Parent; the child (source IP redacted, G-4) |
-| Household audit (account, child-profile, and device changes) | Life of parent account | Account purge | Parent |
+| Policy versions and policy audit | Life of parent account | Policy versions go with a deleted child's policy (User Story 8); otherwise none in v1: account purge is deferred with User Story 12 | Parent; the child (source IP redacted, G-4) |
+| Household audit (account, child-profile, and device changes) | Life of parent account | None in v1: account purge is deferred with User Story 12 | Parent |
 | Admin audit | 365 days | `retention_security` | Admin |
 | Security events | 365 days | `retention_security` | Admin (operational); parent sees own sign-in events (optional) |
 | Remote commands | 90 days after terminal | `retention_operational` | Parent |

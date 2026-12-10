@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.11
+# OpenGuard Kids Contract Pack v1.4.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,25 @@ this.
 
 ## Revision notes
 
+- **v1.4.0 (2026-12-10)**: **Agent: behaviour change** (approved 2026-12-10; `schema` stays
+  `ogk.policy/1` because the order was always carried in the signed array).
+  - **Note for the agent team: time limits are now absolute.** The signed `precedence` array is
+    now `EXEMPTION` > `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` > `BLOCK_RULE` >
+    `CATEGORY_BLOCK` > `DEFAULT_ALLOW`. A `LOCK` command, a restricted schedule slot and an
+    exhausted quota lock the whole computer except exempted resources; allow and block rules
+    apply only while use is permitted. Read the order from the array and never hard-code it;
+    accept the new kind `LOCK_COMMAND` (reserved now; remote commands come later). Examples in
+    `agent-sync-protocol.md` §5: an allowed host during bedtime → blocked; under `LOCK` →
+    blocked; an exempted resource during bedtime → allowed.
+  - `vectors/policy-vectors.json` and `examples/signed-policy-envelope.json`: **every vector was
+    regenerated** because the signed array changed (new bytes, SHA-256 and signatures). This is a
+    one-time exception to "published vectors never change"; re-run your vector tests.
+  - `agent-sync-protocol.md` §9 and `websocket-protocol.md` §8: on every successful connection
+    or reconnection the agent MUST reset its heartbeat and reconnect backoff and send a heartbeat
+    at once. After a dataset release a device then holds the new revision within one heartbeat
+    interval (60 s ± 5 s) of its first successful contact, plus the fetch.
+  - `openapi.yaml`, `lookupClassification`: **Dashboard**: a malformed or non-registrable domain
+    is refused with 422 `VALIDATION_FAILED` (newly declared).
 - **v1.3.11 (2026-12-10)**: **Dashboard**: documentation only; no route, field or schema removed.
   User Story 12 (System administration) is deferred (out of v1 scope). These `openapi.yaml`
   operations stay in the contract but are **not implemented in v1** (marked in their summary):

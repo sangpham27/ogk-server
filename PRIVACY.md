@@ -83,3 +83,17 @@ events, and activity data.
 | Pairing codes | Expiry or use + 24 hours |
 | Devices (revoked or removed) | 90 days after revocation or removal, once no other data refers to the device; an active device is kept while enrolled |
 | Backups | 7 daily copies (deleted data can stay in backup files at rest for up to 7 days, but is never served again) |
+
+## Deleting data
+
+- **What a parent can delete in v1**: a child's activity data (all, or a date range), and a
+  whole child, which erases the child's name at once and removes the child's data once its
+  devices are revoked or removed (at most 30 days) (User Story 8, planned for v1 and not yet
+  released).
+- **Deleting the parent account is not available in v1.** There is no account purge: the parent
+  account, its household audit history and its policy history are kept for as long as the
+  account exists. Account deletion is future work (it was part of the deferred administration
+  story). Where this table says "Lifetime of the parent account", that lifetime has no end in v1
+  other than deleting each child.
+- **Administrative audit records** are kept 365 days; the deletion job that enforces it is
+  scheduled with the audit history work (User Story 7). Until then nothing deletes them.

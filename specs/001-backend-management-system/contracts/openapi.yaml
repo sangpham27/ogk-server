@@ -656,6 +656,7 @@ paths:
       parameters: [ { name: domain, in: path, required: true, schema: { $ref: '#/components/schemas/RegistrableDomain' } } ]
       responses:
         '200': { description: Classification (UNCLASSIFIED if absent), content: { application/json: { schema: { $ref: '#/components/schemas/Classification' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   # ───────────────────────────── commands ─────────────────────────────
   /devices/{device_id}/commands:

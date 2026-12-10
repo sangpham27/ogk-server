@@ -214,10 +214,11 @@ side (documentation only, no schema change).
 
 - Q: What is the minimum number of classified domains per category? → A: 20 (US4.10, FR-103,
   SC-020).
-- Q: In which order do disagreeing rules resolve? → A: Exactly the contract's existing precedence
-  array: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` > `SCHEDULE_OR_QUOTA` >
-  `DEFAULT_ALLOW`. No "more specific domain wins" rule and no "hash beats name" rule: an allow
-  rule beats any block rule that also matches (US4.15, FR-108).
+- Q: In which order do disagreeing rules resolve? → A: *(Superseded on 2026-12-10 by "Session
+  2026-12-10 (US4 analysis)": time limits are absolute.)* Exactly the contract's existing
+  precedence array: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` >
+  `SCHEDULE_OR_QUOTA` > `DEFAULT_ALLOW`. No "more specific domain wins" rule and no "hash beats
+  name" rule: an allow rule beats any block rule that also matches (US4.15, FR-108).
 - Q: Allowlist-only mode or allow and block side by side for applications? → A: ALLOW and BLOCK
   rules side by side (`AppRule.action`); there is no allowlist-only mode (US4.16, FR-109).
 - Q: Does the server normalise rule values? → A: No. The contract stays strict: clients send
@@ -263,6 +264,30 @@ side (documentation only, no schema change).
 - Q: What changes for dependent behaviour? → A: Unused pairing codes are revoked when their
   child is deleted (User Story 8); revocation on account disable waits for User Story 12. The
   classification dataset changes only by release and migration (FR-104, FR-107).
+
+### Clarifications — Session 2026-12-10 (US4 analysis)
+
+- Q: Does a parent's allow rule keep a site or application reachable during bedtime, after the
+  daily quota is used up, or under a LOCK command? → A: No. Time limits are absolute. The
+  precedence is `EXEMPTION` > `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` >
+  `BLOCK_RULE` > `CATEGORY_BLOCK` > `DEFAULT_ALLOW`. A schedule restriction, an exhausted quota
+  and a LOCK command lock the whole computer except the exempted resources; allow and block
+  rules apply only while use is permitted. `LOCK_COMMAND` is reserved now, before remote
+  commands are built (Contract Pack v1.4.0, a behaviour change) (US4.15, FR-108).
+- Q: How many domains must each category hold? → A: At least 20 in each of the five classified
+  categories; `UNCLASSIFIED` holds none by definition; at least 200 in total (FR-103, SC-020).
+- Q: From when is the 60-second delivery bound after a dataset release measured? → A: From the
+  device's first successful contact after the restart: the device holds the new revision within
+  one heartbeat interval (60 s ± 5 s) of that contact, plus the fetch. On every successful
+  connection or reconnection the agent MUST reset its heartbeat backoff and send a heartbeat at
+  once (Contract Pack v1.4.0) (FR-107, SC-022).
+- Q: Can a parent have their whole account deleted in v1? → A: No. Account deletion was part of
+  User Story 12 (FR-088), deferred. In v1 a parent can delete each child's data (User Story 8,
+  FR-079a); deleting the account and its remaining data is future work, and the privacy notice
+  says so.
+- Q: Does a compromised account stay signed in elsewhere? → A: No (verified, delivered by User
+  Story 1): a password change revokes every other session of the parent, and an administrator's
+  temporary-password reset revokes all of them.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -755,7 +780,8 @@ rewrites them, and the Dashboard normalises before sending)**
     revision of every ACTIVE device that has received a policy document
     increases by exactly one, and REVOKED or REMOVED devices are unchanged.
     Devices learn of it through `sync_required` on their first heartbeat after
-    the restart and then fetch (within 60 s plus the fetch), not through
+    the restart and then fetch (within one heartbeat interval, 60 s ± 5 s, of
+    its first successful contact after the restart, plus the fetch), not through
     policy.updated. The change is recorded as a system change (constitution
     1.1.0), one DATASET_CHANGED record per affected child policy, not as a
     parent change; its origin is stored internally and not returned by the
@@ -763,13 +789,15 @@ rewrites them, and the Dashboard normalises before sending)**
 
 **F. Precedence**
 15. **Given** rules that disagree, **Then** the outcome follows the contract's
-    precedence order: EXEMPTION > ALLOW_RULE > BLOCK_RULE > CATEGORY_BLOCK >
-    SCHEDULE_OR_QUOTA > DEFAULT_ALLOW. The contract documents it with examples,
-    and the signed document carries it so the agent applies it without
-    guessing. Examples to test: category GAMING blocked and
-    vn.example-game.com allowed → allowed; example.com allowed with
-    include_subdomains and ads.example.com blocked → allowed (the allow rule
-    wins).
+    precedence order: EXEMPTION > LOCK_COMMAND > SCHEDULE_OR_QUOTA > ALLOW_RULE >
+    BLOCK_RULE > CATEGORY_BLOCK > DEFAULT_ALLOW (time limits are absolute,
+    2026-12-10). The contract documents it with examples, and the signed
+    document carries it so the agent applies it without guessing. Examples to
+    test: category GAMING blocked and vn.example-game.com allowed → allowed;
+    example.com allowed with include_subdomains and ads.example.com blocked →
+    allowed (the allow rule wins); a host with an allow rule during bedtime (a
+    restricted schedule slot) → blocked; the same host under a LOCK command →
+    blocked; an exempted resource during bedtime → allowed.
 
 **G. Application rule mode**
 16. **Given** application rules, **Then** ALLOW and BLOCK rules apply side by
@@ -1312,7 +1340,8 @@ each heading for traceability.
   rule for the same domain, whatever its action, is a duplicate (issue `DUPLICATE`, Contract Pack
   v1.3.3). Clients (the Dashboard) normalise before sending.
 - **FR-103**: The classification dataset shipped with a release (FR-035) MUST hold at least 200
-  distinct domains across the six categories of FR-033 and at least 20 in each category, MUST
+  distinct domains in total and at least 20 in each of the five classified categories of FR-033
+  (`UNCLASSIFIED` holds none by definition), MUST
   include domains popular in Vietnam, MUST hold only domains valid under FR-102, and MUST NOT
   classify any exempted resource (FR-038). Each domain belongs to exactly one category.
 - **FR-104**: The dataset's source and licence MUST be recorded next to the dataset in the
@@ -1320,7 +1349,7 @@ each heading for traceability.
   nothing the second time) that records the dataset version. There is no API to edit it; it
   changes only by release and migration (administrator editing, FR-084, is deferred with User
   Story 12).
-- **FR-105**: The signed policy document MUST carry, for every blocked category, that category's
+- **FR-105**: The signed policy document MUST carry, for every category (allowed or blocked), that category's
   domains from the dataset version in force, each covering its subdomains, together with that
   dataset version, so the agent needs no separate download (US4.12).
 - **FR-106**: A compiled policy document MUST be at most 1 MiB, the contract's limit, even when
@@ -1331,7 +1360,10 @@ each heading for traceability.
   (the app is stopped), raise the dataset version, raise by exactly one the effective revision of
   every ACTIVE device that has received a policy document, and leave REVOKED and REMOVED devices
   unchanged. Devices learn of the change through `sync_required` on their first heartbeat after
-  the restart and then fetch, within 60 s plus the fetch; `policy.updated` is not used, because
+  the restart and then fetch: a device holds the new revision within one heartbeat interval
+  (60 s ± 5 s) of its first successful contact after the restart, plus the fetch (on a
+  successful connection or reconnection the agent resets its heartbeat backoff and sends a
+  heartbeat at once); `policy.updated` is not used, because
   no connection is open during the migration. A device that has never received a document gets
   the new dataset on its first fetch. No request triggers it, so it MUST be recorded as a
   system change: one history record per affected child policy (the child policy of each child
@@ -1341,11 +1373,14 @@ each heading for traceability.
   timestamp) is stored and checked by the audit verification, and is not returned by the API. The
   mechanism serves migrations only.
 - **FR-108**: Disagreeing rules MUST resolve in the contract's precedence order, carried in the
-  signed document: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` >
-  `SCHEDULE_OR_QUOTA` > `DEFAULT_ALLOW` (US4.15). An allow rule beats every block rule that also
-  matches, however specific; there is no specificity or hash-over-name tie-break. An exempted
-  resource is never blocked (FR-038), and a parent's allow rule keeps winning when a later dataset
-  version adds its domain to a blocked category.
+  signed document: `EXEMPTION` > `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` >
+  `BLOCK_RULE` > `CATEGORY_BLOCK` > `DEFAULT_ALLOW` (US4.15). Time limits are absolute: a LOCK
+  command, a restricted schedule slot and an exhausted quota lock the whole computer except the
+  exempted resources, and allow and block rules apply only while use is permitted. While use is
+  permitted, an allow rule beats every block rule that also matches, however specific; there is
+  no specificity or hash-over-name tie-break. An exempted resource is never blocked (FR-038), and
+  a parent's allow rule keeps winning over a category when a later dataset version adds its
+  domain to a blocked category.
 
 #### Exempted Resources (input FR-004, FR-006, FR-010)
 
@@ -1864,18 +1899,21 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   is closed with the revoked code, and 0 policy notifications reach the device after the
   revocation commits.
 - **SC-020**: The shipped classification dataset holds at least 200 distinct domains, at least 20
-  in each of the six categories, 100% of entries passing the rule validation (never rewritten),
+  in each of the five classified categories (`UNCLASSIFIED` holds none), 100% of entries passing the rule validation (never rewritten),
   0 exempted resources classified, and a recorded source and licence; applying its
   schema change twice adds 0 entries the second time.
 - **SC-021**: With every category blocked and the maximum number of rules, the signed policy
   document is at most 1 MiB, its compilation takes at most 1 second (p95 over 20 trials), and
   repeated fetches of the same revision compile 0 additional times.
 - **SC-022**: After a dataset update, 100% of ACTIVE devices that had received a policy document
-  have an effective revision exactly one higher and hold the new document within 60 s of the
-  restart plus the fetch (first heartbeat's `sync_required`), 0 REVOKED or REMOVED devices change, and each affected child policy has exactly one system-change history
+  have an effective revision exactly one higher and hold the new document within one heartbeat
+  interval (60 s ± 5 s) of their first successful contact after the restart, plus the fetch
+  (first heartbeat's `sync_required`, starting from the agent's maximum backoff), 0 REVOKED or REMOVED devices change, and each affected child policy has exactly one system-change history
   record with its origin.
 - **SC-023**: Across every tested combination of application, domain and category rules (including
-  randomly generated ones), 0 exempted resources are blocked in the signed document's outcome.
+  randomly generated ones), 0 exempted resources are blocked in the signed document's outcome,
+  and 0 non-exempted resources are reachable while a LOCK command, a restricted schedule slot or
+  an exhausted quota applies (time limits are absolute, 2026-12-10).
 
 ## Assumptions
 

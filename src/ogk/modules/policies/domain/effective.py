@@ -27,12 +27,16 @@ from ogk.modules.policies.domain.exemptions import ExemptionSet
 POLICY_SCHEMA = "ogk.policy/1"
 WARNING_THRESHOLDS_MIN = (10, 5, 1)  # FR-025
 GRACE_PERIOD_SEC = 60  # FR-025
-PRECEDENCE = (  # highest first (R-19)
+# Highest first (R-19; Contract Pack v1.4.0). Time limits are absolute: a LOCK command, bedtime and
+# an exhausted quota lock everything but exemptions; allow and block rules apply only while use is
+# permitted. LOCK_COMMAND is reserved before remote commands are built.
+PRECEDENCE = (
     "EXEMPTION",
+    "LOCK_COMMAND",
+    "SCHEDULE_OR_QUOTA",
     "ALLOW_RULE",
     "BLOCK_RULE",
     "CATEGORY_BLOCK",
-    "SCHEDULE_OR_QUOTA",
     "DEFAULT_ALLOW",
 )
 SCOPES = ("CHILD", "DEVICE")

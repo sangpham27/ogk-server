@@ -153,12 +153,13 @@ def sample_document(**overrides: Any) -> dict[str, Any]:
                 "purpose": "EDUCATION",
             },
         ],
-        "precedence": [
+        "precedence": [  # Contract Pack v1.4.0: time limits are absolute
             "EXEMPTION",
+            "LOCK_COMMAND",
+            "SCHEDULE_OR_QUOTA",
             "ALLOW_RULE",
             "BLOCK_RULE",
             "CATEGORY_BLOCK",
-            "SCHEDULE_OR_QUOTA",
             "DEFAULT_ALLOW",
         ],
     }
