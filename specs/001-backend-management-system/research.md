@@ -1662,14 +1662,11 @@ amendment is needed.
   - **Bound**: within 60 s of the service accepting connections again, plus the fetch (R-44
     applies from the restart, not from the migration commit). A test restarts the in-process
     app over a database upgraded by 0006 and asserts both paths under the virtual clock.
-- **Reusable mechanism**: the use case `PropagateDatasetChange(dataset, change, actor)` lives in
-  `policies` (it owns `device_policy_state`). `classification` defines the consumer-owned port
-  `DatasetChangeListener` (R-33), bound in the composition root, so User Story 12's admin
-  routes (FR-084) call it inside their unit of work with the admin as actor and the request
-  address (FR-073, P-1), and `policy.updated` goes out from `on_commit`. The migration holds a
-  frozen copy of the two statements and the record shape; a test runs the use case and the
-  migration's function on identical fixtures and asserts identical revisions and record
-  fields (apart from ids, times and actor), pinning the copy.
+- **Migrations only** (revised 2026-12-10): User Story 12 is deferred (out of v1), so the
+  dataset changes only by release and migration. The raise statement and the record writing live
+  in migration 0006 alone: no application use case (`PropagateDatasetChange`) and no
+  `DatasetChangeListener` binding are built. Pin tests freeze the dataset copy (to the file) and
+  the hash formula (to the audit module's); the migration imports no application code.
 - **Alternatives**: bump at the first request after start-up (rejected: a hidden write on a read
   path, and the history record would have no clear origin); a post-start job (rejected: more
   moving parts for the same result, and devices could fetch the new dataset under the old

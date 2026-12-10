@@ -441,8 +441,9 @@ IX `(category_code)`. A seed migration loads ≥ 200 entries (FR-035).
   category per domain (the PK), every domain a valid policy hostname (`INVALID_HOSTNAME` rules),
   no exempted resource or parent domain of one. Source and licence are in `PROVENANCE.md` next
   to the file. A domain covers its subdomains when compiled (R-52).
-- `updated_by_user_id` is NULL for rows loaded by a migration; User Story 12's admin edits
-  (FR-084) set it.
+- `updated_by_user_id` is NULL for rows loaded by a migration. The dataset changes only by
+  release and migration in v1 (administrator editing, FR-084, is deferred with User Story 12),
+  so the column stays NULL.
 
 #### `exempted_resources`
 
@@ -471,9 +472,8 @@ runs `UPDATE device_policy_state SET effective_revision = effective_revision + 1
   (empty dataset), 1 after 0006. A device without a `device_policy_state` row is not raised; it
   has never held a document. The same transaction writes one `DATASET_CHANGED` record per
   affected child policy, i.e. each child with a raised device (`policy_audit_records`). The
-  statements are owned by the
-  `policies` use case `PropagateDatasetChange`, reached through the `classification` port
-  `DatasetChangeListener`; migrations use a pinned frozen copy.
+  statements live in the migration only (dataset changes by release and migration; User Story
+  12 deferred).
 
 ### 3.6 Activity
 
@@ -641,7 +641,7 @@ lifecycle.
 | child_id | UUID | ✔ | |
 | policy_id | UUID | ✔ | |
 | device_id | UUID | | set for device-scope policies |
-| action | TEXT | ✔ | CK `IN ('POLICY_CREATED','POLICY_PUBLISHED','OVERRIDE_CREATED','OVERRIDE_REMOVED','DATASET_CHANGED')`. `DATASET_CHANGED` is included from migration 0001 (P-1); no rebuild, which preserves the triggers: one row per affected child policy (R-51, 2026-12-10; P-1 said per household), actor `SYSTEM` with origin for a migration or the admin with the address for a User Story 12 edit, `child_id` is the affected child, and `policy_id` is that child's child-scope policy |
+| action | TEXT | ✔ | CK `IN ('POLICY_CREATED','POLICY_PUBLISHED','OVERRIDE_CREATED','OVERRIDE_REMOVED','DATASET_CHANGED')`. `DATASET_CHANGED` is included from migration 0001 (P-1); no rebuild, which preserves the triggers: one row per affected child policy (R-51, 2026-12-10; P-1 said per household), actor `SYSTEM` with origin (migrations only in v1; administrator edits are deferred with User Story 12), `child_id` is the affected child, and `policy_id` is that child's child-scope policy |
 | policy_version | INT | | |
 | actor_user_id | UUID | | |
 | actor_role | TEXT | ✔ | CK `IN ('PARENT','ADMIN','SYSTEM')`. A request-triggered change (including the default policy created by `CreateChild`) records the requesting user. `SYSTEM` only for changes no request triggered (constitution 1.1.0, R-39); in v1 that is the 0005 backfill |
@@ -666,7 +666,8 @@ IX `(child_id, occurred_at)`. Retention: for the lifetime of the parent account 
   - `DATASET_CHANGED` (US4, R-51): one per affected child policy (each child with a raised
     device). From migration 0006:
     `SYSTEM`, no address, origin `migration:0006_seed_classification`, `origin_run_at` = the
-    upgrade start. From User Story 12's admin edits: the admin and the request address (P-1).
+    upgrade start. No other writer in v1 (administrator edits, P-1, are deferred with User
+    Story 12).
     `child_id` and `policy_id` are the affected child and its child-scope policy, `device_id`
     NULL; `new_value` holds the change summary (`dataset`, `from_version`, `to_version`,
     `added`, `removed`, `changed`) and `revisions` (that child's device id → new effective

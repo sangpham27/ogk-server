@@ -135,7 +135,7 @@ Windows agent and the client applications and is out of scope here.
   creates a new device identity with its own consent record. Revocation is final; a device is
   never reactivated (US2.20, FR-021).
 - Q: When is an unused pairing code revoked? → A: When its child is deleted (User Story 8) and when
-  the parent account is disabled (User Story 12) (FR-016a).
+  the parent account is disabled (User Story 12, deferred 2026-12-10, out of v1 scope) (FR-016a).
 - Q: Are device changes audited like account and child-profile changes? → A: Yes (course brief
   F4). Code issued, device enrolled, renamed, revoked and removed each write a household audit
   record with the actor (the parent, the device, or the system), time, encrypted source address,
@@ -244,6 +244,25 @@ side (documentation only, no schema change).
   `domain_classifications.domain` is the key). The two-category edge case is dropped (FR-103).
 - Q: How are exemptions described to parents and children? → A: With the contract's `label` and
   `purpose`, not "reasons" (US4.17, FR-110).
+
+### Clarifications — Session 2026-12-10 (scope: parent features only)
+
+- Q: Does System administration development continue in v1? → A: No. From 2026-12-10 only
+  PARENT-role features are developed. Every admin feature already delivered stays (User Story 1:
+  parent provisioning with a temporary password, temporary-password reset, account list);
+  parents still cannot self-register (FR-010).
+- Q: What happens to User Story 12? → A: It is **deferred (out of v1 scope)** in full: parent
+  disable and re-enable (FR-087), account purge (FR-088, SC-014), administrator dataset and
+  exemption editing (FR-084 except provisioning, and the administrator part of FR-073, US7.7),
+  the admin audit and security-event listings, and every other admin route not built yet. The
+  requirements stay in this specification, marked deferred, and are not release criteria for
+  v1. Their contract routes stay, documented as not implemented in v1 (Contract Pack v1.3.11).
+- Q: What stays mandatory from User Story 12's list? → A: The properties already delivered:
+  administrators have no access to household data (FR-085) and the health check reveals nothing
+  sensitive (FR-086); they are verified across stories.
+- Q: What changes for dependent behaviour? → A: Unused pairing codes are revoked when their
+  child is deleted (User Story 8); revocation on account disable waits for User Story 12. The
+  classification dataset changes only by release and migration (FR-104, FR-107).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -485,8 +504,9 @@ every change is audited.
 - Policy delivery and the signed policy document (the signing public key is only handed over here).
   *Completed by US3* (US3.10 – US3.14).
 - Devices of a deleted child (DELETION_PENDING) — US8.
-- Disabled parent accounts refusing pairing codes — US12.
-- Revoking unused pairing codes when a child is deleted (US8) or an account is disabled (US12).
+- Disabled parent accounts refusing pairing codes — US12 (deferred, out of v1 scope).
+- Revoking unused pairing codes when a child is deleted (US8) or an account is disabled (US12,
+  deferred).
 
 ---
 
@@ -874,7 +894,8 @@ cannot be altered, and are visible only to the owning parent and the affected ch
 6. **Given** sign-in failures, lockouts, and device revocations, **When** they occur, **Then** they
    are recorded as security events separate from activity data and policy history, contain no
    passwords or credentials, and are not visible in the child view.
-7. **Given** an administrator reclassifies a domain that a household's policy blocks by category,
+7. *(Deferred with User Story 12, out of v1 scope: no administrator dataset editing in v1.)*
+   **Given** an administrator reclassifies a domain that a household's policy blocks by category,
    **When** the change is saved, **Then** that household's policy history gains exactly one record
    describing the change, parents see the administrator and source address, the child sees the
    record without either, and households whose policies are unaffected gain no record.
@@ -1009,7 +1030,12 @@ report's numbers and that the parent's and child's views match.
 
 ---
 
-### User Story 12 - System administration (Priority: P3)
+### User Story 12 - System administration (Priority: P3) — deferred (out of v1 scope)
+
+> **Deferred 2026-12-10** (Clarifications, scope: parent features only). Scenario 1 (parent
+> provisioning) was delivered by User Story 1 and stays; scenario 3 (no household access) and
+> scenario 4 (health check) are already-delivered properties verified across stories (FR-085,
+> FR-086). Scenarios 2, 5, 6 and 7 are not built in v1.
 
 An administrator maintains the website classification dataset and system-level configuration and
 monitors operational health, without any ability to view children's activity data or bypass
@@ -1128,7 +1154,8 @@ each heading for traceability.
 - **FR-009**: System MUST verify, for every request, that the requested resource belongs to the
   requester's household (or, for a child-view identity, to that child).
 - **FR-010**: Parent accounts MUST be created only by an administrator; self-registration MUST NOT
-  be available. Administrators MUST be able to create, disable, and re-enable parent accounts and
+  be available. Administrators MUST be able to create, disable, and re-enable parent accounts
+  (disable and re-enable deferred with User Story 12, out of v1 scope; FR-087) and
   issue an initial credential that the parent must replace at first sign-in. Account provisioning
   MUST NOT grant the administrator any access to the household's data.
 - **FR-011**: The child view MUST be accessible only through an enrolled device's identity: a child
@@ -1156,7 +1183,8 @@ each heading for traceability.
 - **FR-016a**: A parent MUST hold at most 3 unused, unexpired pairing codes across all their
   children. A code MUST be issued only when the parent acknowledges the consent text version
   currently set in the server configuration. Unused codes MUST be revoked when their child is
-  deleted or the parent account is disabled.
+  deleted or the parent account is disabled (the latter deferred with User Story 12, out of v1
+  scope).
 - **FR-017**: System MUST reject pairing codes more than 10 minutes after issue.
 - **FR-018**: System MUST accept each pairing code at most once, even under concurrent attempts.
 - **FR-019**: On successful enrollment, System MUST register the device identity and device
@@ -1471,7 +1499,8 @@ each heading for traceability.
   classification dataset or the exempted resources that changes a household's effective policy MUST
   produce exactly one history record per affected household. The record carries the administrator
   as actor, the source network address, the time, the affected policy revisions, and the change
-  details. It is saved together with the change.
+  details. It is saved together with the change. *(This administrator part is deferred with User
+  Story 12, out of v1 scope; in v1 the dataset changes only by release and migration, FR-107.)*
 - **FR-073a**: Every change to a parent account (provisioning, temporary-password reset, password
   change, profile update) and every creation, update, and deletion of a child profile MUST produce
   an audit record with actor, timestamp, source network address, previous value, and new value,
@@ -1540,18 +1569,20 @@ each heading for traceability.
 
 #### Administration (input §3 Administrator)
 
-- **FR-084**: Administrators MUST be able to provision parent accounts (FR-010), manage the domain
-  classification dataset and the set of permanently exempted resources, and view operational
-  health; these changes MUST be audited.
+- **FR-084** *(deferred with User Story 12, out of v1 scope)*: Administrators MUST be able to
+  provision parent accounts (FR-010), manage the domain classification dataset and the set of
+  permanently exempted resources, and view operational health; these changes MUST be audited.
+  Provisioning is delivered by User Story 1 (FR-010) and health by FR-086; the dataset and
+  exemption management is not built in v1.
 - **FR-085**: Administrators MUST NOT be able to read children's profiles, activity data, reports,
   requests, or issue commands; no role may bypass child privacy restrictions.
 - **FR-086**: System MUST provide a health check that reveals no credentials, stored data, or
   sensitive infrastructure details.
-- **FR-087**: Administrators MUST be able to disable and re-enable a parent account. Disabling MUST
+- **FR-087** *(deferred with User Story 12, out of v1 scope)*: Administrators MUST be able to disable and re-enable a parent account. Disabling MUST
   end all of the parent's sessions and refuse sign-in, pairing-code generation, and every parent
   action; the household's enrolled devices MUST keep authenticating and enforcing their policies.
   Both actions MUST be recorded in the administrative audit trail.
-- **FR-088**: Administrators MUST be able to purge a disabled parent account; purging an active
+- **FR-088** *(deferred with User Story 12, out of v1 scope)*: Administrators MUST be able to purge a disabled parent account; purging an active
   account MUST be refused. A purge MUST irreversibly delete the account and all household data
   (children, devices, credentials, policies and policy history, activity data, usage, requests,
   commands, deletion records), revoke all household device credentials immediately, remove the
@@ -1814,7 +1845,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   blocked by any combination of ordinary rules, schedules, quota locks, or lock commands.
 - **SC-013**: Every functional requirement in this specification is linked to at least one passing
   acceptance test before release.
-- **SC-014**: After a purge, zero records belonging to the purged household remain (other than
+- **SC-014** *(deferred with User Story 12, out of v1 scope)*: After a purge, zero records belonging to the purged household remain (other than
   unlinked security events), and 100% of the household's device credentials are refused.
 - **SC-015**: In 20 consecutive trials for each path: a device with a real-time connection holds a
   newly published policy within 60 seconds of publication in every trial (expected: a few
@@ -1872,9 +1903,10 @@ planning.
 - **Deletion completion for offline devices**: Server-side deletion completes immediately; the
   request stays "awaiting device confirmation" per device until each confirms; for removed devices
   the instruction is marked unconfirmable and the parent is informed.
-- **Administrator boundaries**: Administrators provision parent accounts and manage classifications,
-  exempted resources, system configuration, and health monitoring only; they have no access to household data and cannot
-  issue commands.
+- **Administrator boundaries**: Administrators provision parent accounts, reset temporary
+  passwords and list accounts (User Story 1); they have no access to household data and cannot
+  issue commands. Further administration (classifications, exempted resources, disable, purge)
+  is deferred with User Story 12 (out of v1 scope).
 - **Classification dataset**: An initial dataset of at least 200 domains is supplied with the
   system; tests use only safe, neutral domains. It changes only by release and migration;
   administrator editing (FR-084, FR-073) is deferred with User Story 12 (out of v1).

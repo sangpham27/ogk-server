@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.10
+# OpenGuard Kids Contract Pack v1.3.11
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,13 @@ this.
 
 ## Revision notes
 
+- **v1.3.11 (2026-12-10)**: **Dashboard**: documentation only; no route, field or schema removed.
+  User Story 12 (System administration) is deferred (out of v1 scope). These `openapi.yaml`
+  operations stay in the contract but are **not implemented in v1** (marked in their summary):
+  `adminDisableParent`, `adminEnableParent`, `adminPurgeParent`, `adminListClassifications`,
+  `adminPutClassification`, `adminDeleteClassification`, `adminListExemptions`,
+  `adminAddExemption`, `adminRemoveExemption`, `adminListAudit`, `adminListSecurityEvents`.
+  Still implemented: `adminCreateParent`, `adminListParents`, `adminResetTemporaryPassword`.
 - **v1.3.10 (2026-12-10)**: **Agent and Dashboard**: additive; no message, field, route or
   schema change, and the published vectors are byte-for-byte unchanged.
   - `vectors/policy-vectors.json`: new vector `policy-populated-categories` (`accept`): every

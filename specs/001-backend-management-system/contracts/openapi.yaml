@@ -180,7 +180,7 @@ paths:
   /admin/parents/{parent_id}/disable:
     post:
       tags: [admin]
-      summary: Disable parent account (FR-087)
+      summary: Disable parent account (FR-087) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       description: Revokes all parent sessions and refuses sign-in, pairing codes and every parent action. Household devices keep authenticating and enforcing policy. Admin-audited.
       operationId: adminDisableParent
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
@@ -195,7 +195,7 @@ paths:
   /admin/parents/{parent_id}/enable:
     post:
       tags: [admin]
-      summary: Re-enable parent account (FR-087; admin-audited)
+      summary: Re-enable parent account (FR-087; admin-audited) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminEnableParent
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -221,7 +221,7 @@ paths:
   /admin/parents/{parent_id}:
     delete:
       tags: [admin]
-      summary: Purge a disabled parent account and all household data (FR-088)
+      summary: Purge a disabled parent account and all household data (FR-088) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       description: |
         Irreversible. 409 ACCOUNT_NOT_DISABLED if the account is active. Revokes all household device credentials
         immediately (WS close 4403), deletes all household data in chunks, unlinks security events, writes an admin
@@ -239,7 +239,7 @@ paths:
   /admin/domain-classifications:
     get:
       tags: [admin]
-      summary: List classification dataset
+      summary: List classification dataset — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminListClassifications
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
       security: [ { sessionCookie: [] } ]
@@ -254,7 +254,7 @@ paths:
   /admin/domain-classifications/{domain}:
     put:
       tags: [admin]
-      summary: Create or change a domain's category (bumps classification revision → affected devices re-sync)
+      summary: Create or change a domain's category (bumps classification revision → affected devices re-sync) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminPutClassification
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -268,7 +268,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
     delete:
       tags: [admin]
-      summary: Remove classification (domain becomes UNCLASSIFIED)
+      summary: Remove classification (domain becomes UNCLASSIFIED) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminDeleteClassification
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -280,7 +280,7 @@ paths:
   /admin/exempted-resources:
     get:
       tags: [admin]
-      summary: List permanently exempted resources
+      summary: List permanently exempted resources — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminListExemptions
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
       security: [ { sessionCookie: [] } ]
@@ -289,7 +289,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [admin]
-      summary: Add exempted resource (bumps exemption revision)
+      summary: Add exempted resource (bumps exemption revision) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminAddExemption
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -304,7 +304,7 @@ paths:
   /admin/exempted-resources/{exemption_id}:
     delete:
       tags: [admin]
-      summary: Remove exempted resource (bumps exemption revision)
+      summary: Remove exempted resource (bumps exemption revision) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminRemoveExemption
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: true }
       security: [ { sessionCookie: [], csrfToken: [] } ]
@@ -316,7 +316,7 @@ paths:
   /admin/audit-records:
     get:
       tags: [admin, audit]
-      summary: Administrative audit trail (no household content)
+      summary: Administrative audit trail (no household content) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminListAudit
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
       security: [ { sessionCookie: [] } ]
@@ -327,7 +327,7 @@ paths:
   /admin/security-events:
     get:
       tags: [admin, audit]
-      summary: Security events (operational; codes only, IPs decrypted for admin)
+      summary: Security events (operational; codes only, IPs decrypted for admin) — not implemented in v1 (User Story 12 deferred, Contract Pack v1.3.11)
       operationId: adminListSecurityEvents
       x-authorization: { access: authenticated, principals: [session], roles: [ADMIN], ownership: none, csrf: false }
       security: [ { sessionCookie: [] } ]

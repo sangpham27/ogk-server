@@ -1093,7 +1093,13 @@ figures.
 
 ---
 
-## Phase 14: User Story 12: System administration (Priority: P3)
+## Phase 14: User Story 12: System administration (Priority: P3) — deferred (out of v1 scope)
+
+> **Deferred 2026-12-10** (spec Clarifications, scope: parent features only). No task in this
+> phase is started in v1; the tasks are kept for a later version, not deleted. The manifest
+> marks US12 `deferred` (FR-084, FR-087, FR-088, SC-014), which the traceability gate accepts
+> without tests. FR-085 (no household access) and FR-086 (health) are already delivered and
+> verified across stories.
 
 **Goal**: disable and re-enable (FR-087); purge of a disabled account (FR-088); classification and
 exemption administration; admin audit and security-event listings; admin audit retention of 365
@@ -1102,10 +1108,10 @@ days; and no admin access to household data.
 **Independent test**: quickstart Q17, Q17a, and Q18; spec scenarios US12.1 – US12.7 and US7.7
 (dataset-change history, P-1). Provisioning was delivered in US1.
 
-- [ ] T219 [P] [US12] Write acceptance tests for Q17, Q17a, and Q18, covering US12.1 – US12.7 and **US7.7** (dataset-change history, delivered in this story). In the manifest, the dataset-change part of FR-073 and FR-075 is credited to US12 (C1). Target: tests/acceptance/test_q17_q18_admin.py. Deps: T050. ~3h
-- [ ] T220 [P] [US12] Write disable and enable contract tests: sessions are revoked, login is refused, devices are still served, and an admin audit record is written. Target: tests/api/identity/test_disable_enable.py. Deps: T051. ~1h
-- [ ] T221 [P] [US12] Write admin endpoint contract tests: classification CRUD and exemption CRUD (both bump the revision and trigger device re-sync), `/admin/audit-records`, and `/admin/security-events`. Target: tests/api/admin/test_admin_endpoints.py. Deps: T051. ~2h
-- [ ] T222 [P] [US12] Write purge integration tests (SC-014):
+- [ ] T219 [P] [US12] **Deferred (out of v1 scope).** Write acceptance tests for Q17, Q17a, and Q18, covering US12.1 – US12.7 and **US7.7** (dataset-change history, delivered in this story). In the manifest, the dataset-change part of FR-073 and FR-075 is credited to US12 (C1). Target: tests/acceptance/test_q17_q18_admin.py. Deps: T050. ~3h
+- [ ] T220 [P] [US12] **Deferred (out of v1 scope).** Write disable and enable contract tests: sessions are revoked, login is refused, devices are still served, and an admin audit record is written. Target: tests/api/identity/test_disable_enable.py. Deps: T051. ~1h
+- [ ] T221 [P] [US12] **Deferred (out of v1 scope).** Write admin endpoint contract tests: classification CRUD and exemption CRUD (both bump the revision and trigger device re-sync), `/admin/audit-records`, and `/admin/security-events`. Target: tests/api/admin/test_admin_endpoints.py. Deps: T051. ~2h
+- [ ] T222 [P] [US12] **Deferred (out of v1 scope).** Write purge integration tests (SC-014):
   - 409 `ACCOUNT_NOT_DISABLED` for an active account;
   - schema introspection finds zero household rows;
   - the household's credentials are refused;
@@ -1114,12 +1120,12 @@ days; and no admin access to household data.
   - a purge resumes after a crash.
 
   Target: tests/integration/identity/test_purge.py. Deps: T050. ~3h
-- [ ] T223 [P] [US12] Write a test that a purge closes the household's sockets with `4403`. Target: tests/ws/test_purge_closes_sockets.py. Deps: T050. ~1h
-- [ ] T224 [P] [US12] Write admin boundary tests (FR-085): no household reads, no commands, reports return 403. Target: tests/security/test_admin_boundaries.py. Deps: T050. ~1h
-- [ ] T225 [P] [US12] Write the admin audit retention test: records older than 365 days are deleted (G-2). Target: tests/privacy/test_retention_admin_audit.py. Deps: T050. ~1h
-- [ ] T226 [US12] Implement `DisableParent` and `EnableParent` (FR-087): sessions revoked, devices untouched, an admin audit record, and the routes. Must pass T220. Target: src/ogk/modules/identity/application/account_lifecycle.py. Deps: T220, T070. ~3h
-- [ ] T227 [US12] Implement `privacy.PurgeHouseholdData`: the privacy adapter implementing `identity.HouseholdPurger`. It deletes all household data in chunks, deletes policy audit records explicitly while the owner is `PURGING` (before the user row), and unlinks security events. Target: src/ogk/modules/privacy/application/purge.py. Deps: T222, T188. ~3h
-- [ ] T228 [US12] Implement `PurgeParent` (FR-088) to pass T219, T222, T223. Target: src/ogk/modules/identity/application/purge_parent.py and src/ogk/modules/devices/infrastructure/household_revoker_adapter.py. Deps: T226, T227, T187. ~4h
+- [ ] T223 [P] [US12] **Deferred (out of v1 scope).** Write a test that a purge closes the household's sockets with `4403`. Target: tests/ws/test_purge_closes_sockets.py. Deps: T050. ~1h
+- [ ] T224 [P] [US12] **Deferred (out of v1 scope).** Write admin boundary tests (FR-085): no household reads, no commands, reports return 403. Target: tests/security/test_admin_boundaries.py. Deps: T050. ~1h
+- [ ] T225 [P] [US12] **Deferred (out of v1 scope).** Write the admin audit retention test: records older than 365 days are deleted (G-2). Target: tests/privacy/test_retention_admin_audit.py. Deps: T050. ~1h
+- [ ] T226 [US12] **Deferred (out of v1 scope).** Implement `DisableParent` and `EnableParent` (FR-087): sessions revoked, devices untouched, an admin audit record, and the routes. Must pass T220. Target: src/ogk/modules/identity/application/account_lifecycle.py. Deps: T220, T070. ~3h
+- [ ] T227 [US12] **Deferred (out of v1 scope).** Implement `privacy.PurgeHouseholdData`: the privacy adapter implementing `identity.HouseholdPurger`. It deletes all household data in chunks, deletes policy audit records explicitly while the owner is `PURGING` (before the user row), and unlinks security events. Target: src/ogk/modules/privacy/application/purge.py. Deps: T222, T188. ~3h
+- [ ] T228 [US12] **Deferred (out of v1 scope).** Implement `PurgeParent` (FR-088) to pass T219, T222, T223. Target: src/ogk/modules/identity/application/purge_parent.py and src/ogk/modules/devices/infrastructure/household_revoker_adapter.py. Deps: T226, T227, T187. ~4h
   1. Require `DISABLED`, then set `PURGING`.
   2. Revoke the device credentials through the `identity.HouseholdDeviceRevoker` port (devices adapter), and write the admin audit record.
   3. Write the journal line.
@@ -1128,11 +1134,11 @@ days; and no admin access to household data.
   6. Delete the user.
 
   On startup, resume any purge left in `PURGING`.
-- [ ] T229 [US12] Implement classification admin CRUD calling the `DatasetChangeListener` port, an admin audit record, and the `/admin/domain-classifications*` routes. Must pass T221. Target: src/ogk/modules/classification/application/admin.py. Deps: T221, T137, T045. ~3h
-- [ ] T230 [US12] Implement exemption admin CRUD with the exemption-revision bump, an admin audit record, and the `/admin/exempted-resources*` routes. Must pass T221. Target: src/ogk/modules/policies/application/exemptions.py. Deps: T221, T137, T045. ~2h
-- [ ] T231 [US12] Implement the admin audit and security-event listing use cases and routes, to pass T221 and T224. Target: src/ogk/modules/audit/presentation/admin.py. Deps: T221, T174. ~2h
-- [ ] T232 [US12] Extend `retention_security` to admin audit records older than 365 days, to pass T225. Target: src/ogk/modules/audit/application/retention.py. Deps: T225, T175. ~1h
-- [ ] T233 [US12] (P-1) Write dataset-change audit tests:
+- [ ] T229 [US12] **Deferred (out of v1 scope).** Implement classification admin CRUD calling the `DatasetChangeListener` port, an admin audit record, and the `/admin/domain-classifications*` routes. Must pass T221. Target: src/ogk/modules/classification/application/admin.py. Deps: T221, T137, T045. ~3h
+- [ ] T230 [US12] **Deferred (out of v1 scope).** Implement exemption admin CRUD with the exemption-revision bump, an admin audit record, and the `/admin/exempted-resources*` routes. Must pass T221. Target: src/ogk/modules/policies/application/exemptions.py. Deps: T221, T137, T045. ~2h
+- [ ] T231 [US12] **Deferred (out of v1 scope).** Implement the admin audit and security-event listing use cases and routes, to pass T221 and T224. Target: src/ogk/modules/audit/presentation/admin.py. Deps: T221, T174. ~2h
+- [ ] T232 [US12] **Deferred (out of v1 scope).** Extend `retention_security` to admin audit records older than 365 days, to pass T225. Target: src/ogk/modules/audit/application/retention.py. Deps: T225, T175. ~1h
+- [ ] T233 [US12] **Deferred (out of v1 scope).** (P-1) Write dataset-change audit tests:
   - exactly one `DATASET_CHANGED` record per affected household and none for unaffected households;
   - the record is atomic with the dataset change and the revision bump;
   - it carries the admin actor, the trusted IP, the change details, and the affected revisions;
@@ -1140,7 +1146,7 @@ days; and no admin access to household data.
   - the admin audit record is unchanged.
 
   Target: tests/integration/audit/test_dataset_change_audit.py. Deps: T229, T230. ~2h
-- [ ] T234 [US12] (P-1) Implement the `DATASET_CHANGED` household audit, to pass T233:
+- [ ] T234 [US12] **Deferred (out of v1 scope).** (P-1) Implement the `DATASET_CHANGED` household audit, to pass T233:
   - affected-household resolution in the policies `DatasetChangeListener` adapter and the exemption path, writing one record per affected household in the same transaction;
   - the child-view audit serializer (from T174) returns `actor_user_id: null` for `ADMIN` actors, alongside the existing IP redaction (C2).
 
@@ -1297,7 +1303,10 @@ the new routes.
 
 ### Mandatory vs optional
 
-All of US1 – US12 and every FR, NFR, and SC are **mandatory**. Optional enhancements (TOTP 2FA,
+US1 – US11 and every FR, NFR, and SC not marked deferred are **mandatory**. User Story 12
+(System administration) is **deferred (out of v1 scope)** since 2026-12-10, with FR-084, FR-087,
+FR-088 and SC-014: only PARENT-role features are developed from then on, and the admin features
+already delivered by User Story 1 stay. Phase 14 and T291 are kept, marked deferred. Optional enhancements (TOTP 2FA,
 category budgets, reward time) have **no tasks** and may start only after T256.
 
 ---
@@ -1336,7 +1345,7 @@ developer's effort.
 | US9 | T197–T200 | 11 | 532 | 15.2 | — |
 | US10 | T201–T211 | 21 | 553 | 15.8 | — |
 | US11 | T212–T218 | 18 | 571 | 16.3 | — |
-| US12 | T219–T234 | 36 | 607 | 17.3 | **M5** |
+| US12 | T219–T234 | 36 | 607 | 17.3 | **M5** — deferred 2026-12-10 (out of v1 scope); the 36 h leave the v1 plan |
 | Final | T235–T256 | 61 | 668 | 19.1 | **M6** (external items PENDING) |
 
 **Note (2026-12-07)**: the US3 regeneration (61 tasks, about 152 h instead of 85 h) adds the
@@ -1488,7 +1497,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-070 | T216 | T214 |
 | FR-071 | T216 | T214 |
 | FR-072 | T217 | T215 |
-| FR-073 | T045, T110, T113, T234 | T027, T104, T106, T233 |
+| FR-073 | T045, T110, T113 (T234, the administrator part, deferred) | T027, T104, T106 (T233 deferred) |
 | FR-073a | T261, T264, T272 | T263, T272 |
 | FR-074 | T044, T297, T307 | T027, T173, T297, T304 |
 | FR-075 | T333, T174, T234 | T332, T172, T233 |
@@ -1501,11 +1510,11 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-081 | T188, T192, T193 | T184, T195 |
 | FR-082 | T147, T150, T191, T194 | T181, T183 |
 | FR-083 | T196 | T185 |
-| FR-084 | T069, T229, T230 | T058, T221 |
-| FR-085 | T039, T231 | T224, T055 |
+| FR-084 (deferred with US12, out of v1; provisioning delivered by T069) | T069, T229, T230 | T058, T221 |
+| FR-085 | T039 (T231 deferred) | T055 (T224 deferred) |
 | FR-086 | T049 | T046 |
-| FR-087 | T226 | T220, T219 |
-| FR-088 | T227, T228 | T222, T223 |
+| FR-087 (deferred with US12, out of v1) | T226 | T220, T219 |
+| FR-088 (deferred with US12, out of v1) | T227, T228 | T222, T223 |
 | FR-089 | T108, T113 | T309, T106, T098, T329; final tests: `acceptance/test_q05_q07_policies.py`, `integration/audit/test_audit_actor_ip.py`, `sim_agent/test_vps_smoke_us3.py`, `unit/policies/test_default_profile.py` |
 | FR-090 | T311 | T310, T330; final tests: `acceptance/test_q05_q07_policies.py`, `acceptance/test_q05b_backfill.py`, `integration/platform/test_migration_0005.py`, `integration/platform/test_migration_0005_backfill.py` |
 | FR-091 | T110 | T099; final tests: `acceptance/test_q05_q07_policies.py` |
@@ -1567,7 +1576,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-011 | T201, T204 |
 | SC-012 | T132, T139, T241 |
 | SC-013 | T054, T248 |
-| SC-014 | T222 |
+| SC-014 (deferred with US12, out of v1) | T222 |
 | SC-015 | T127 (WebSocket path), T321 (heartbeat-only path); final tests: `acceptance/test_q05_q07_policies.py`, `perf/test_policy_propagation.py`, `perf/test_policy_propagation_heartbeat.py` |
 | SC-016 | T313, T100; final tests: `acceptance/test_q05_q07_policies.py` |
 | SC-017 | T310, T303, T330 (VPS copy); final tests: `acceptance/test_q05b_backfill.py`, `integration/audit/test_audit_origin_and_policy_chain.py`, `integration/audit/test_audit_verify_cli.py`, `integration/audit/test_policy_audit.py`, `integration/platform/test_migration_0005_backfill.py` |
@@ -1684,7 +1693,7 @@ deployed and never edited.
 - [X] T288 [P] [US2] (RED) Write device list and purge tests: without a filter the list shows ACTIVE and REVOKED devices, REMOVED only with the filter; `purge_removed_devices` deletes REVOKED and REMOVED rows 90 days after the change once no data refers to them (US2.19; FR-021a). Target: tests/api/devices/test_device_list_and_purge.py. Deps: T051. ~1.5h Status 2026-12-05: done. The purge tests use a fake `DeviceReferenceChecker`; the real adapters are T236.
 - [X] T289 [US2] (GREEN) Implement the decisions to pass T283 – T288 and the T083 expiry bullet: the 3-code limit and the `OGK_CONSENT_TEXT_VERSION` setting, the consent copy, lifecycle guards, reuse → REVOKED, the fingerprint-mismatch path, the revocation-list lookup and credential retention, household audit writes for devices, the list default, and the purge rule. This overrides T095's rule for revoked credentials: they are no longer deleted 24 h after revocation but kept until `expires_at + 24 h` (revocation list, FR-022). Target: src/ogk/modules/devices/, src/ogk/modules/audit/, src/ogk/platform/config.py. Deps: T283 – T288, T093. ~6h Done 2026-12-05: the purge job is src/ogk/modules/devices/application/purge.py (registered as `purge_removed_devices`); the `DeviceReferenceChecker` port is declared and bound to no checkers until T236.
 - [ ] T290 [US8] Revoke the child's unused pairing codes (`enrollment_codes.revoked_at`) in the child-deletion transaction, RED first (FR-016a). Target: src/ogk/modules/devices/, tests/integration/privacy/test_child_deletion_codes.py. Deps: T267, T289. ~1h
-- [ ] T291 [US12] Revoke the parent's unused pairing codes when the account is disabled, RED first (FR-016a). Target: src/ogk/modules/identity/application/account_lifecycle.py, tests/api/identity/test_disable_enable.py. Deps: T226, T289. ~1h
+- [ ] T291 [US12] **Deferred (out of v1 scope), with User Story 12.** Revoke the parent's unused pairing codes when the account is disabled, RED first (FR-016a). Target: src/ogk/modules/identity/application/account_lifecycle.py, tests/api/identity/test_disable_enable.py. Deps: T226, T289. ~1h
 - [X] T292 [US2] Extend the acceptance journeys to US2.1 – US2.27, and quickstart Q3 and Q4 to expiry, reuse, the revocation list, and re-enrollment after removal. Target: tests/acceptance/test_q03_q04_enrollment_revocation.py, specs/001-backend-management-system/quickstart.md. Deps: T078, T289. ~2h Done 2026-12-05: 13 journeys. Access tokens are checked through the devices service until an agent route accepts them (US3), and the WebSocket close with 4403 (US2.18) is T122. Written after the implementation, so not RED first.
 - [X] T293 [P] [US2] Update PRIVACY.md (the consent record and its withdrawal by removal, device rows in household audit, 90-day retention of revoked and removed devices) and SECURITY.md (refresh reuse revokes the device; the revocation list). Target: PRIVACY.md, SECURITY.md. Deps: T289. ~1h
 - [X] T294 [US2] Update the tasks.md Requirement Traceability Matrix for FR-016a, FR-019 – FR-022, FR-021a, and FR-022a. Deps: T289. ~0.5h Done 2026-12-05; FR-074 also lists T297.
