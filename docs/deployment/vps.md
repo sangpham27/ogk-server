@@ -584,28 +584,29 @@ socket closes with `4403` and a REST call is 403 `DEVICE_REVOKED`; the agent wip
 
 ### User Story 4 smoke test
 
-`scripts/vps_smoke_us4.py` runs in **two phases around the update** that brings the
-classification dataset, with the same arguments and rules as the US3 script (`@example.test`
-data only, PASS/FAIL lines without tokens, passwords, codes, ids, e-mail addresses or the host):
+`scripts/vps_smoke_us4.py` runs after the update to the release with User Story 4 (item 6),
+with the same arguments and rules as the US3 script: host and admin e-mail as arguments, the
+admin password at its prompt, `@example.test` data only, PASS/FAIL lines without tokens,
+passwords, codes, ids, e-mail addresses or the host, **exactly one HTTP connection plus one
+WebSocket**. Record `MemoryCurrent` and the database size before the update and after the
+smoke (numbers only):
 
 ```sh
-systemctl show ogk -p MemoryCurrent -p MemoryPeak                 # before
+systemctl show ogk -p MemoryCurrent -p MemoryPeak
 sudo du -b /var/lib/ogk/ogk.sqlite3
-PYTHONPATH=. python scripts/vps_smoke_us4.py --phase before --base https://<host>   --admin-email <admin-email> --evidence docs/evidence/vps-us4.txt
-# ... the update (items 2 to 6 of "Updating to a new release") ...
-PYTHONPATH=. python scripts/vps_smoke_us4.py --phase after --base https://<host>   --admin-email <admin-email> --evidence docs/evidence/vps-us4.txt
-systemctl show ogk -p MemoryCurrent -p MemoryPeak                 # after
-sudo du -b /var/lib/ogk/ogk.sqlite3
+PYTHONPATH=. python scripts/vps_smoke_us4.py --base https://<host>   --admin-email <admin-email> --evidence docs/evidence/vps-us4.txt
 ```
 
-`--phase before`, on the old release, creates a child and a simulated device, fetches its
-policy and keeps the device's credentials and revision in a local state file outside the
-repository. `--phase after` checks that the same device sees a revision one higher (through
-`hello` or `sync_required`, with no push needed), fetches and verifies it; that the document has
-classification revision 1 and `AGE_INAPPROPRIATE` lists at least 20 domains; that a publish
-blocking `GAMING` gives a non-empty `GAMING` list; and that the child view lists the exemptions
-with their label and purpose. It then wipes the device and deletes the state file. Record
-`MemoryCurrent` and the database size before and after (numbers only).
+It checks: every classified category lists at least 20 domains in `/domain-categories` and
+`UNCLASSIFIED` none; the lookup of `m.youtube.com` answers `youtube.com` with the category of
+`youtube.com`; an IP literal is 422 `INVALID_HOSTNAME`; the simulated agent enrolls, opens the
+WebSocket and applies revision 1 with its heartbeat at once; the document's dataset revision is
+at least 1; a publish blocking `GAMING` is pushed, and the signed document verifies with the
+pinned key, blocks `GAMING` with its domains and carries the Contract Pack v1.4.0 `precedence`;
+`exemptions[]` (label and purpose) is in the parent's view and the same in the child view; the
+simulated evaluator allows a host allowed by rule, and blocks it during a blocked schedule slot;
+the parent revokes the device, the socket closes with `4403` and the agent wipes its state; the
+device is removed.
 
 ## Step 12 — end password-free sudo
 
@@ -679,15 +680,38 @@ accepts it. That way a mistake can't lock the operator out.
    ```
 
    **Only for the first release that contains User Story 4** (migration 0006, the classification
-   dataset v1): rehearse the same way, steps a) to g) above, and also record before d) and after
-   d) the database size (`sudo du -b "$REH/ogk.sqlite3"`) and the duration of the upgrade
-   (`time`). Continue only if both chains show 0 breaks; `domain_classifications` holds the v1
-   count (210) and the classification revision is 1; the raised devices are exactly the ACTIVE
-   devices with a state row, and there is one `DATASET_CHANGED` record per child with a raised
-   device; REVOKED and REMOVED devices are unchanged; the second upgrade is a no-op; and the
-   real database is still at the previous head. Counts only, in section "Migration 0006
-   rehearsal" of `docs/evidence/vps-us4.txt`. Before item 4, run the first phase of the US4
-   smoke test (step 11) **on the old release** and record `MemoryCurrent`.
+   dataset v1; task T348): rehearse the same way, steps a) to g) above, with these additions.
+   Before d) and after the first upgrade in d), record the database size and the dataset
+   revision of the copy, and time the first upgrade (read-only; no write to the copy):
+
+   ```sh
+   $RUN /usr/bin/du -b "$REH/ogk.sqlite3"
+   $RUN /opt/ogk/releases/$REV/venv/bin/python -c "import os, sqlite3; c = sqlite3.connect('file:' + os.environ['OGK_DATABASE_PATH'] + '?mode=ro', uri=True); print('dataset revision', c.execute(\"SELECT revision FROM system_revisions WHERE name = 'classification'\").fetchone()[0], 'domains', c.execute('SELECT count(*) FROM domain_classifications').fetchone()[0])"
+   time $RUN -p WorkingDirectory=/opt/ogk/releases/$REV /opt/ogk/releases/$REV/venv/bin/alembic upgrade head
+   ```
+
+   Expected, exactly:
+
+   - **Household chain** (first line of `ogk audit verify`): households, records and breaks the
+     same before and after (`breaks: 0`). Migration 0006 writes no household record.
+   - **Policy chain** (second line): `breaks: 0` before and after; households checked unchanged;
+     records checked grows by exactly **N**, the number of children that have at least one
+     ACTIVE device with a policy-state row (one `DATASET_CHANGED` record per such child, however
+     many devices it has). A device gets its state row the first time it fetches its policy (or
+     when a publish or a time-zone change raises it), so without SQL: N is the number of
+     children with a computer that is still ACTIVE (not revoked, not removed) and has fetched
+     its policy at least once; the parent's device view shows such a computer with an applied
+     revision. The US2 and US3 smoke scripts revoke and remove every device they enrol, so
+     **N = 0 if no real computer is enrolled and active**, and then the policy chain's counts are
+     unchanged.
+   - **Dataset**: revision **0** before and **1** after; domains **0** before and **210** (the v1
+     count) after.
+   - **Second upgrade**: a no-op (no output beyond the context lines, `alembic current` shows
+     `0006 (head)`, and the dataset line and both chains are the same as after the first).
+   - **Real database untouched**: step f) still shows the previous head (`0005`).
+
+   Record the counts, sizes and duration (no host, no paths) in section "Migration 0006
+   rehearsal" of `docs/evidence/vps-us4.txt`. Any other result: stop, keep the old release.
 
    Continue only if the household chain's counts are unchanged, the policy chain holds exactly
    one backfill record per live child, both show 0 breaks, the second upgrade is a no-op and the
@@ -725,8 +749,8 @@ accepts it. That way a mistake can't lock the operator out.
    On any break, or "could not be read", stop and investigate before parents use the release;
    if the update caused it, roll back as below. Then run the User Story 2 smoke test
    (step 11, `scripts/vps_smoke_us2.py`), from User Story 3 also `scripts/vps_smoke_us3.py`, and
-   `ogk audit verify` once more. For the User Story 4 release, run the second phase of the US4
-   smoke test, then record `MemoryCurrent` and the database size again.
+   `ogk audit verify` once more. For the User Story 4 release, also run
+   `scripts/vps_smoke_us4.py`, then record `MemoryCurrent` and the database size again.
 
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.

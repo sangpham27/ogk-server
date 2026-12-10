@@ -1753,15 +1753,15 @@ amendment is needed.
   = the v1 count; `system_revisions.classification` = 1; raised devices = ACTIVE devices with a
   state row; `DATASET_CHANGED` records = children with a raised device; a second upgrade is a
   no-op; duration recorded. Counts only in `docs/evidence/vps-us4.txt`.
-- **Smoke**: new `scripts/vps_smoke_us4.py`, two phases around the update, `@example.test`
-  data only:
-  - `--phase before`: create a child, enroll a simulated device, fetch, and save the revision
-    in a local state file (no secrets beyond the test device's own credentials);
-  - `--phase after`: the same device sees `hello.latest_effective_revision` (or
-    `sync_required`) one higher, fetches, verifies; `classification_revision` = 1;
-    `AGE_INAPPROPRIATE` lists ≥ 20 domains; a publish blocking `GAMING` yields a document whose
-    `GAMING` list is non-empty; the child view lists exemptions with label and purpose; then
-    wipe.
+- **Smoke** (revised 2026-12-10, owner): new `scripts/vps_smoke_us4.py`, one run after the
+  update, like the US3 script (one HTTP connection plus one WebSocket, `@example.test` data
+  only): dataset revision ≥ 1; `/domain-categories` counts (≥ 20 per classified category);
+  lookup `m.youtube.com` → the category of `youtube.com`; an IP literal → 422
+  `INVALID_HOSTNAME`; a policy blocking a category carries its domains in the signed document
+  (signature verified); `precedence` is the v1.4.0 order; `exemptions[]` in the parent and child
+  views; an allowed host is blocked by the simulated evaluator during a blocked schedule slot;
+  revoke → `4403`. Delivery to an already-enrolled device after the restart is covered offline
+  by T343 (no state file is carried across the update).
 - **Memory** on the 1 GiB VPS: documents are cached in SQLite, not in RAM; the risk is the
   reconnect herd after the restart (every device fetches and compiles once). A performance
   test compiles and serves 300 maximum-size documents in a row and asserts process RSS grows by

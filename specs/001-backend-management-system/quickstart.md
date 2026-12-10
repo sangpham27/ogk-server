@@ -228,16 +228,11 @@ Design: research R-56. Each step needs explicit approval, as for US3.
    - a second upgrade is a no-op; duration and database size before and after recorded.
 
    Evidence: counts only in `docs/evidence/vps-us4.txt`, section "Migration 0006 rehearsal".
-2. **Before the update**: `scripts/vps_smoke_us4.py --phase before --base https://<host>
-   --admin-email <admin>` creates an `@example.test` child and a simulated device, fetches its
-   policy and saves the revision in a local state file.
-3. **Update**: as for US3 (backup, install, migrate, switch, restart). Record `MemoryCurrent` of
-   `ogk.service` before. `alembic downgrade` is never run.
-4. **After the update**: `scripts/vps_smoke_us4.py --phase after …`:
-   - the saved device sees a revision one higher (`hello` or `sync_required`), fetches and
-     verifies; `classification_revision` = 1; `AGE_INAPPROPRIATE` lists ≥ 20 domains;
-   - a publish blocking `GAMING` gives a document with a non-empty `GAMING` list;
-   - the child view lists the exemptions with label and purpose;
-   - wipe; record `MemoryCurrent` again.
+2. **Before the update**: record `MemoryCurrent` of `ogk.service` and the database size.
+3. **Update**: as for US3 (backup, install, migrate, switch, restart). `alembic downgrade` is
+   never run.
+4. **After the update**: `scripts/vps_smoke_us4.py --base https://<host> --admin-email <admin>`
+   (revised 2026-12-10, owner: one run; the checks are listed in docs/deployment/vps.md, "User
+   Story 4 smoke test"); record `MemoryCurrent` and the database size again.
 
    Evidence: `docs/evidence/vps-us4.txt` (no host, no local paths).

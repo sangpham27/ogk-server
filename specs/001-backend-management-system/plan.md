@@ -1062,7 +1062,7 @@ US4.1 – US4.5 are regression of User Story 3: their US3 tests are re-tagged, n
 | 9 | Precedence | Time limits are absolute (2026-12-10, Contract Pack v1.4.0): `EXEMPTION` > `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` > `DEFAULT_ALLOW`, signed by the server (`PRECEDENCE`) and reflected in the regenerated vectors. The simulated agent evaluates applications and hosts from the signed document and its lock state, reading `precedence`; tests for the US4.15 examples (including bedtime, `LOCK` and an exemption at bedtime) and a property test where exemptions are never blocked and nothing else passes a lock | R-19, R-53 |
 | 10 | Exemptions view | `PolicyView.exemptions` (label, purpose) in the parent and child views; removed from `NOT_YET_PRODUCED` (T138) | R-54 |
 | 11 | Validation | Codes unchanged (`INVALID_HOSTNAME`, `INVALID_EXE_NAME`, `INVALID_SHA256`, `DUPLICATE`). New: a host whose last label is all digits is refused as `INVALID_HOSTNAME` (IP literals, US4.8) | R-55 |
-| 12 | Deployment | 0006 rehearsal on a backup copy (second `EnvironmentFile`, T330 method); `scripts/vps_smoke_us4.py --phase before/after` around the update; `MemoryCurrent` and database size recorded | R-56 |
+| 12 | Deployment | 0006 rehearsal on a backup copy (second `EnvironmentFile`, T330 method); `scripts/vps_smoke_us4.py` after the update (one run; revised 2026-12-10); `MemoryCurrent` and database size recorded | R-56 |
 | 13 | Tests | RED first, per-function red markers, no real sleeps; migration tests from 0005 with ACTIVE, REVOKED, REMOVED and row-less devices | R-57 |
 
 ### Flow: dataset release (migration 0006) → devices
