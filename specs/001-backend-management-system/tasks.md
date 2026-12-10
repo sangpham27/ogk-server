@@ -782,8 +782,8 @@ is deferred (out of v1), so the propagation serves migrations only and lives in 
 
 ### Group (j): documentation, traceability and story done
 
-- [ ] T345 [P] [US4] Update PRIVACY.md (the account-deletion and administrator wording was corrected on 2026-12-10 with the US12 deferral, together with SECURITY.md and data-model.md; keep it consistent) with: the classification dataset holds domain names only; `DATASET_CHANGED` records per child policy, their origin, what the child sees), README.md (dataset location and review rule) and docs/deployment/vps.md (0006 rehearsal with the second `EnvironmentFile`, the US4 smoke in two phases, `MemoryCurrent` and database size checks). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T135, T138. ~1.5h
-- [ ] T346 [US4] Turn T128 green (no US4 red marker left), refresh the Requirement Traceability Matrix rows FR-029 – FR-038, FR-101 – FR-110 and SC-012, SC-020 – SC-023 with the final test files, mark US4 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q08_rules_exemptions.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us4-j-gates.txt. Deps: T128 – T139, T334 – T336, T339 – T345, T350. ~1.5h
+- [X] T345 [P] [US4] Update PRIVACY.md (the account-deletion and administrator wording was corrected on 2026-12-10 with the US12 deferral, together with SECURITY.md and data-model.md; keep it consistent) with: the classification dataset holds domain names only; `DATASET_CHANGED` records per child policy, their origin, what the child sees), README.md (dataset location and review rule) and docs/deployment/vps.md (0006 rehearsal with the second `EnvironmentFile`, the US4 smoke in two phases, `MemoryCurrent` and database size checks). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T135, T138. ~1.5h
+- [X] T346 [US4] Turn T128 green (no US4 red marker left), refresh the Requirement Traceability Matrix rows FR-029 – FR-038, FR-101 – FR-110 and SC-012, SC-020 – SC-023 with the final test files, mark US4 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q08_rules_exemptions.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us4-j-gates.txt. Deps: T128 – T139, T334 – T336, T339 – T345, T350. ~1.5h
 
 **Gate (j)**: US4 `done`; zero red markers for US4.
 
@@ -1420,7 +1420,7 @@ Simulated-agent results never close C7.
 
 ## Requirement Traceability Matrix
 
-Format: requirement → implementation tasks / verification tasks. For FR-089 – FR-100 and SC-015 – SC-019, "final tests" lists the passing test files tagged with the requirement at the US3 close (paths under `tests/`; `perf/` files run with `-m perf`).
+Format: requirement → implementation tasks / verification tasks. For FR-089 – FR-100 and SC-015 – SC-019, "final tests" lists the passing test files tagged with the requirement at the US3 close; for FR-029 – FR-038, FR-101 – FR-110, SC-012 and SC-020 – SC-023, at the US4 close (paths under `tests/`; `perf/` files run with `-m perf`).
 
 ### Functional requirements
 
@@ -1458,16 +1458,16 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-026 | T108, T110 | T099, T102 |
 | FR-027 | T115, T318, T200 | T105, T316, T198 |
 | FR-028 | T115, T200 | T105, T197 |
-| FR-029 | T136, T341 | T130, T131, T128 |
-| FR-030 | T136 | T130, T131 |
-| FR-031 | T138 | T130, T342 |
-| FR-032 | T136, T137 | T130, T131, T128 |
-| FR-033 | T134, T137 | T129, T339 |
-| FR-034 | T113, T137 | T130 |
-| FR-035 | T334, T135 | T133, T335 |
-| FR-036 | T137 | T130, T128 |
-| FR-037 | T138 | T130, T342 |
-| FR-038 | T108, T136, T137, T139, T341 | T130, T132, T103, T241 |
+| FR-029 | T136, T341 | T130, T131, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `unit/policies/test_app_rules.py`, `unit/policies/test_effective_policy.py`, `unit/policies/test_validator.py` |
+| FR-030 | T136 | T130, T131; final tests: `acceptance/test_q08_rules_exemptions.py`, `unit/policies/test_app_rules.py`, `unit/policies/test_validator.py` |
+| FR-031 | T138 | T130, T342; final tests: `acceptance/test_q08_rules_exemptions.py`, `api/policies/test_policy_view_exemptions.py`, `unit/policies/test_effective_policy.py`, `unit/policies/test_validator.py` |
+| FR-032 | T136, T137 | T130, T131, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `unit/policies/test_domain_rules.py`, `unit/policies/test_effective_policy.py`, `unit/policies/test_validator.py` |
+| FR-033 | T134, T137 | T129, T339; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `api/classification/test_categories_and_lookup.py`, `unit/classification/test_registrable_domain.py` |
+| FR-034 | T113, T137 | T130; final tests: `api/policies/test_publish_and_override.py`, `integration/platform/test_migration_0005_backfill.py`, `unit/policies/test_default_profile.py` |
+| FR-035 | T334, T135 | T133, T335; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `api/classification/test_categories_and_lookup.py`, `integration/classification/test_reader.py`, `integration/platform/test_schema_at_head.py`, `unit/classification/test_dataset_file.py`, `unit/classification/test_registrable_domain.py` |
+| FR-036 | T137 | T130, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `api/policies/test_publish_and_override.py`, `unit/policies/test_default_profile.py`, `unit/policies/test_effective_policy.py` |
+| FR-037 | T138 | T130, T342; final tests: `acceptance/test_q08_rules_exemptions.py`, `api/policies/test_policy_view_exemptions.py`, `unit/policies/test_effective_policy.py`, `unit/policies/test_validator.py` |
+| FR-038 | T108, T136, T137, T139, T341 | T130, T132, T103, T241; final tests: `acceptance/test_q08_rules_exemptions.py`, `api/policies/test_publish_and_override.py`, `integration/platform/test_migration_0005.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py`, `unit/classification/test_dataset_file.py`, `unit/policies/test_validator.py` |
 | FR-039 | T109, T110 | T103, T322, T098 |
 | FR-040 | T108, T109, T314 | T101, T103, T313 |
 | FR-041 | T110 | T104, T099 |
@@ -1534,16 +1534,16 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-098 | T110, T116, T123 | T120, T320, T127, T321, T329; final tests: `acceptance/test_q05_q07_policies.py`, `concurrency/test_publish_vs_revoke.py`, `sim_agent/test_agent_websocket.py`, `sim_agent/test_vps_smoke_us3.py`, `ws/test_heartbeat_and_policy_push.py` |
 | FR-099 | T121, T122, T328 | T118, T119, T327, T329; final tests: `acceptance/test_q05_q07_policies.py`, `integration/platform/test_nginx_config.py`, `sim_agent/test_agent_websocket.py`, `sim_agent/test_vps_smoke_us3.py`, `ws/test_revocation_closes_socket.py`, `ws/test_ws_handshake.py` |
 | FR-100 | T107, T110, T307, T311 | T312, T099, T305, T310, T327; final tests: `acceptance/test_q05_q07_policies.py`, `architecture/test_refresh_reuse_audit_context.py`, `architecture/test_system_actor_not_request_triggered.py`, `integration/audit/test_audit_origin_and_policy_chain.py`, `integration/audit/test_policy_audit.py`, `integration/platform/test_migration_0005.py`, `integration/platform/test_migration_0005_backfill.py`, `integration/platform/test_nginx_config.py`, `unit/platform/test_request_context.py`, `unit/shared/test_audit_context.py` |
-| FR-101 | T136 | T131, T130, T128 |
-| FR-102 | T136 | T131, T130, T128 |
-| FR-103 | T334, T135 | T133, T335 |
-| FR-104 | T334, T135 | T133, T335, T336, T348 |
-| FR-105 | T137 | T339, T128 |
-| FR-106 | T137 | T339, T340 |
-| FR-107 | T135 | T335, T336, T343, T348 |
-| FR-108 | T341 | T132, T128 |
-| FR-109 | T341 | T131, T132 |
-| FR-110 | T138 | T342, T128 |
+| FR-101 | T136 | T131, T130, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `unit/policies/test_app_rules.py` |
+| FR-102 | T136 | T131, T130, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `unit/policies/test_domain_rules.py` |
+| FR-103 | T334, T135 | T133, T335; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `unit/classification/test_dataset_file.py` |
+| FR-104 | T334, T135 | T133, T335, T336, T348; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `integration/platform/test_migration_0006.py`, `integration/platform/test_migration_0006_frozen.py`, `unit/classification/test_dataset_file.py` |
+| FR-105 | T137 | T339, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `acceptance/test_q08b_q08c_dataset_release.py`, `api/policies/test_device_policy_categories.py`, `unit/policies/test_effective_policy.py` |
+| FR-106 | T137 | T339, T340; final tests: `acceptance/test_q08_rules_exemptions.py`, `api/policies/test_device_policy_categories.py`, `perf/test_policy_compile_time.py`, `unit/policies/test_document_size.py`, `unit/policies/test_effective_policy.py` |
+| FR-107 | T135 | T335, T336, T343, T348; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `integration/platform/test_migration_0006.py`, `integration/platform/test_migration_0006_frozen.py`, `perf/test_restart_herd.py`, `sim_agent/test_dataset_update_restart.py` |
+| FR-108 | T341 | T132, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
+| FR-109 | T341 | T131, T132; final tests: `acceptance/test_q08_rules_exemptions.py`, `sim_agent/test_precedence.py`, `unit/policies/test_app_rules.py` |
+| FR-110 | T138 | T342, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `api/policies/test_policy_view_exemptions.py` |
 ### Non-functional requirements
 
 | NFR | Implementation | Verification |
@@ -1581,7 +1581,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-009 | T181, T183 |
 | SC-010 | T143 |
 | SC-011 | T201, T204 |
-| SC-012 | T132, T139, T241 |
+| SC-012 | T132, T139, T241; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 | SC-013 | T054, T248 |
 | SC-014 (deferred with US12, out of v1) | T222 |
 | SC-015 | T127 (WebSocket path), T321 (heartbeat-only path); final tests: `acceptance/test_q05_q07_policies.py`, `perf/test_policy_propagation.py`, `perf/test_policy_propagation_heartbeat.py` |
@@ -1589,10 +1589,10 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-017 | T310, T303, T330 (VPS copy); final tests: `acceptance/test_q05b_backfill.py`, `integration/audit/test_audit_origin_and_policy_chain.py`, `integration/audit/test_audit_verify_cli.py`, `integration/audit/test_policy_audit.py`, `integration/platform/test_migration_0005_backfill.py` |
 | SC-018 | T322, T103, T313; final tests: `acceptance/test_q05_q07_policies.py`, `property/test_effective_revision_monotonic.py` |
 | SC-019 | T119, T320; final tests: `acceptance/test_q05_q07_policies.py`, `concurrency/test_publish_vs_revoke.py`, `ws/test_revocation_closes_socket.py` |
-| SC-020 | T133, T335, T348 |
-| SC-021 | T340, T339 |
-| SC-022 | T335, T343, T344, T348 |
-| SC-023 | T132 |
+| SC-020 | T133, T335, T348; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `integration/platform/test_migration_0006.py`, `integration/platform/test_migration_0006_frozen.py`, `integration/platform/test_schema_at_head.py`, `unit/classification/test_dataset_file.py` |
+| SC-021 | T340, T339; final tests: `acceptance/test_q08_rules_exemptions.py`, `perf/test_policy_compile_time.py`, `unit/policies/test_document_size.py` |
+| SC-022 | T335, T343, T344, T348; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `integration/platform/test_migration_0006.py`, `perf/test_restart_herd.py`, `sim_agent/test_dataset_update_restart.py` |
+| SC-023 | T132; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 ### User stories, accepted decisions, and validation scenarios
 
 | Item | Tasks |

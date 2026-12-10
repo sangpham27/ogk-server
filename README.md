@@ -96,6 +96,13 @@ secrets, deployment, verification, rollback, and the approved staging-only excep
   retries. A busy database returns 503 `DATABASE_BUSY`.
 - **TLS ≥ 1.2 is mandatory** for any network-facing deployment. Agents pin the server's public key
   (SPKI).
+- **The classification dataset is data, reviewed before release.** Website categories come from
+  `data/classification/v<n>/domains.json` (registrable domains and their category only) with its
+  `PROVENANCE.md` (sources, curator, review, licence CC0-1.0). A release changes the dataset
+  only through a migration (0006 loads v1); the project team reviews every entry of
+  `AGE_INAPPROPRIATE` and the other categories before release, and a gate test checks the
+  format, the counts and the provenance. Devices receive it at their next heartbeat after the
+  restart (`sync_required`).
 - **Backups are point-in-time.** Restore with `ogk backup restore`, which replays the deletion
   journal before the server starts serving again. Deleted data is never served again.
 

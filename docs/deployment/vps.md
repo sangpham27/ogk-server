@@ -1,4 +1,4 @@
-# Single-VPS deployment (production-like, US1 – US3)
+# Single-VPS deployment (production-like, US1 – US4)
 
 How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
 **production-like test deployment with synthetic data only**. It is not a statement of production
@@ -582,6 +582,31 @@ device view; an override set and removed raises the revision each time; the chil
 policy and its history with every source address empty; the parent revokes the device, the
 socket closes with `4403` and a REST call is 403 `DEVICE_REVOKED`; the agent wipes its state.
 
+### User Story 4 smoke test
+
+`scripts/vps_smoke_us4.py` runs in **two phases around the update** that brings the
+classification dataset, with the same arguments and rules as the US3 script (`@example.test`
+data only, PASS/FAIL lines without tokens, passwords, codes, ids, e-mail addresses or the host):
+
+```sh
+systemctl show ogk -p MemoryCurrent -p MemoryPeak                 # before
+sudo du -b /var/lib/ogk/ogk.sqlite3
+PYTHONPATH=. python scripts/vps_smoke_us4.py --phase before --base https://<host>   --admin-email <admin-email> --evidence docs/evidence/vps-us4.txt
+# ... the update (items 2 to 6 of "Updating to a new release") ...
+PYTHONPATH=. python scripts/vps_smoke_us4.py --phase after --base https://<host>   --admin-email <admin-email> --evidence docs/evidence/vps-us4.txt
+systemctl show ogk -p MemoryCurrent -p MemoryPeak                 # after
+sudo du -b /var/lib/ogk/ogk.sqlite3
+```
+
+`--phase before`, on the old release, creates a child and a simulated device, fetches its
+policy and keeps the device's credentials and revision in a local state file outside the
+repository. `--phase after` checks that the same device sees a revision one higher (through
+`hello` or `sync_required`, with no push needed), fetches and verifies it; that the document has
+classification revision 1 and `AGE_INAPPROPRIATE` lists at least 20 domains; that a publish
+blocking `GAMING` gives a non-empty `GAMING` list; and that the child view lists the exemptions
+with their label and purpose. It then wipes the device and deletes the state file. Record
+`MemoryCurrent` and the database size before and after (numbers only).
+
 ## Step 12 — end password-free sudo
 
 Done last, after step 11:
@@ -653,6 +678,17 @@ accepts it. That way a mistake can't lock the operator out.
    sudo rm -rf "$REH"
    ```
 
+   **Only for the first release that contains User Story 4** (migration 0006, the classification
+   dataset v1): rehearse the same way, steps a) to g) above, and also record before d) and after
+   d) the database size (`sudo du -b "$REH/ogk.sqlite3"`) and the duration of the upgrade
+   (`time`). Continue only if both chains show 0 breaks; `domain_classifications` holds the v1
+   count (210) and the classification revision is 1; the raised devices are exactly the ACTIVE
+   devices with a state row, and there is one `DATASET_CHANGED` record per child with a raised
+   device; REVOKED and REMOVED devices are unchanged; the second upgrade is a no-op; and the
+   real database is still at the previous head. Counts only, in section "Migration 0006
+   rehearsal" of `docs/evidence/vps-us4.txt`. Before item 4, run the first phase of the US4
+   smoke test (step 11) **on the old release** and record `MemoryCurrent`.
+
    Continue only if the household chain's counts are unchanged, the policy chain holds exactly
    one backfill record per live child, both show 0 breaks, the second upgrade is a no-op and the
    real database is still at the previous head. Record the counts (no host, no paths). Also
@@ -689,7 +725,8 @@ accepts it. That way a mistake can't lock the operator out.
    On any break, or "could not be read", stop and investigate before parents use the release;
    if the update caused it, roll back as below. Then run the User Story 2 smoke test
    (step 11, `scripts/vps_smoke_us2.py`), from User Story 3 also `scripts/vps_smoke_us3.py`, and
-   `ogk audit verify` once more.
+   `ogk audit verify` once more. For the User Story 4 release, run the second phase of the US4
+   smoke test, then record `MemoryCurrent` and the database size again.
 
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
