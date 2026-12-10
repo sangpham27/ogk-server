@@ -95,7 +95,8 @@ class EffectivePolicyInputs:
     issued_at: dt.datetime
     time_zone: str
     content: PolicyContent
-    # Domains per category from the classification snapshot; empty until US4 seeds the dataset.
+    # Domains per classified category, from the classification snapshot at
+    # ``classification_revision`` (R-52). UNCLASSIFIED never has any: absence means unclassified.
     category_domains: Mapping[str, Sequence[str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -110,6 +111,8 @@ class EffectivePolicyInputs:
         unknown = set(self.category_domains) - set(CATEGORY_CODES)
         if unknown:
             raise ValueError("domains for an unknown category")
+        if self.category_domains.get("UNCLASSIFIED"):
+            raise ValueError("UNCLASSIFIED lists no domain: absence means unclassified")
 
 
 def _timestamp(instant: dt.datetime) -> str:

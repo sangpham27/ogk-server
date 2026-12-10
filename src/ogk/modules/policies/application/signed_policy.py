@@ -12,8 +12,9 @@ also 403. Then:
 2. **Compile** (write unit of work, only when the fast path cannot answer): the state row is
    created at revision 1 if missing (lazy, R-18). A document cached under another signing key id
    raises the revision by one first (a key rotation, R-42), so the ETag changes whenever the
-   bytes do. The governing version, the exemption set, the classification revision and the
-   child's time zone are compiled (``EffectivePolicyCompiler``), signed, and cached under the
+   bytes do. The governing version, the exemption set, the classification revision with the
+   dataset's domains per category (read in the same transaction, R-52; T137) and the child's
+   time zone are compiled (``EffectivePolicyCompiler``), signed, and cached under the
    revision guard, so ``issued_at`` is stable for a revision.
 
 Fetching writes no audit record.
@@ -173,6 +174,10 @@ class GetSignedDevicePolicy:
         zone = ctx.children.time_zone_of(uow, ParentScope(fetcher.parent_id), fetcher.child_id)
         if version is None or zone is None:
             raise NotFound()
+        # The dataset in force, read in this transaction with the revision above (R-52).
+        dataset = ctx.classification(uow)
+        if dataset.revision != revisions.classification:  # pragma: no cover - one transaction
+            raise RuntimeError("the classification snapshot and revision disagree")
         document = self._compiler.canonical(
             EffectivePolicyInputs(
                 device_id=fetcher.device_id,
@@ -184,6 +189,7 @@ class GetSignedDevicePolicy:
                 issued_at=now,
                 time_zone=zone.name,
                 content=version.content,
+                category_domains=dataset.domains,
             )
         )
         signer = ctx.signer

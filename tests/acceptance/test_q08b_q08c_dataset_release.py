@@ -154,7 +154,6 @@ def test_q8c_a_dataset_release_reaches_every_device_after_the_restart(
 
 
 # ----------------------------------------------------------------------------- Q8b
-@pytest.mark.red(story="US4", task="T137")
 @pytest.mark.req("SC-020")
 def test_q8b_the_dataset_is_shipped_listed_and_expanded_in_the_document(
     business_app: Any,

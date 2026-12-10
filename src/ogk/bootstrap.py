@@ -30,7 +30,7 @@ from ogk.modules.classification.application.use_cases import (
 from ogk.modules.classification.infrastructure.reader import SqlClassificationReader
 from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
 from ogk.modules.classification.presentation.routers import build_classification_router
-from ogk.modules.classification.public import read_system_revisions
+from ogk.modules.classification.public import read_classification, read_system_revisions
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
@@ -215,6 +215,7 @@ def build_business_services(
             states=lambda u: SqlDevicePolicyStateRepository(u.session),
             exemptions=lambda u: SqlExemptionRepository(u.session),
             system_revisions=lambda u: read_system_revisions(u.session),
+            classification=lambda u: read_classification(u.session),
             children=SqlChildDirectory(cipher),
             devices=cast(DeviceScopeReader, PORT_BINDINGS[DeviceScopeReader]),
             notifier=notifier(registry),
