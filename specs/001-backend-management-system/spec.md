@@ -237,9 +237,9 @@ side (documentation only, no schema change).
 - Q: Is a system change's origin exposed? → A: No. The origin is internal, checked by
   `ogk audit verify`, and not returned by the API (FR-107).
 - Q: Category name in examples? → A: The contract code `GAMING`.
-- Q: Who delivers dataset editing? → A: Not User Story 4. Administrator editing of the dataset
-  (FR-084, with its history records per FR-073) is delivered by User Story 12 (System
-  administration). The update mechanism of FR-107 must be reusable for those edits.
+- Q: Who delivers dataset editing? → A: Not User Story 4. Administrator dataset editing (FR-084,
+  FR-073) is deferred with User Story 12 (out of v1); the dataset changes only by release and
+  migration, and the FR-107 mechanism serves migrations only (revised 2026-12-10).
 - Q: Can a domain belong to two categories? → A: No: one category per domain (data-model.md,
   `domain_classifications.domain` is the key). The two-category edge case is dropped (FR-103).
 - Q: How are exemptions described to parents and children? → A: With the contract's `label` and
@@ -661,7 +661,7 @@ A parent filters what the child can run and visit: application rules (by
 executable name or SHA-256 hash), website rules (by domain, optionally with
 subdomains) and category rules backed by a shipped classification dataset,
 plus SafeSearch. Story 3 already stores, validates the shape of, signs and
-delivers these fields; Story 4 gives them their meaning: normalisation,
+delivers these fields; Story 4 gives them their meaning: strict validation,
 precedence, the classification dataset, category expansion in the signed
 document, dataset updates reaching every device, and the exemption list
 shown to parents and children.
@@ -671,7 +671,8 @@ built on the signed policy and distribution of Story 3.
 
 **Independent Test**: With the API and the agent simulator only: publish
 application, domain and category rules; fetch the signed document and check
-that categories are expanded from the dataset, inputs are normalised, the
+that categories are expanded from the dataset, inputs are validated (the
+server never rewrites values), the
 precedence order is explicit, exemptions are listed and never blocked, and a
 dataset update raises every active device's revision and reaches it.
 
@@ -713,8 +714,9 @@ rewrites them, and the Dashboard normalises before sending)**
 10. **Given** the dataset shipped with the release, **Then** it has at least
     200 distinct domains across the six contract categories, at least
     20 per category,
-    includes domains popular in Vietnam, every entry is valid after
-    normalisation (scenario 8), and no exempt resource appears in any category.
+    includes domains popular in Vietnam, every entry is validated by the rules
+    of scenario 8 (the server never rewrites values), and no exempt resource
+    appears in any category.
 11. **Given** the dataset file, **Then** its source and licence are recorded
     next to it in the repository, and it is loaded by an idempotent migration
     that records the dataset version.
@@ -728,11 +730,16 @@ rewrites them, and the Dashboard normalises before sending)**
     stays under a stated size limit and compiles once per revision (cached).
 
 **E. Dataset updates reach every device**
-14. **Given** a new release changes the dataset, **When** its migration runs,
-    **Then** the dataset version increases, every ACTIVE device's effective
-    revision increases by exactly one, policy.updated is sent after commit, and
-    REVOKED or REMOVED devices are unchanged. The change is recorded as a
-    system change with its origin (constitution 1.1.0), not as a parent change.
+14. **Given** a new release changes the dataset, **When** its migration runs
+    (the app is stopped), **Then** the dataset version increases, the effective
+    revision of every ACTIVE device that has received a policy document
+    increases by exactly one, and REVOKED or REMOVED devices are unchanged.
+    Devices learn of it through `sync_required` on their first heartbeat after
+    the restart and then fetch (within 60 s plus the fetch), not through
+    policy.updated. The change is recorded as a system change (constitution
+    1.1.0), one DATASET_CHANGED record per affected child policy, not as a
+    parent change; its origin is stored internally and not returned by the
+    API.
 
 **F. Precedence**
 15. **Given** rules that disagree, **Then** the outcome follows the contract's
@@ -766,9 +773,8 @@ rewrites them, and the Dashboard normalises before sending)**
   process blocking): agent team.
 - Child requests to unblock a site or application: child-requests story.
 - Reports of blocked attempts: reports story.
-- Editing the dataset through an API: not in User Story 4; the dataset ships
-  with the release. Administrator editing (FR-084, history per FR-073) is
-  delivered by User Story 12 and reuses the update mechanism of FR-107.
+- Administrator dataset editing (FR-084, FR-073) is deferred with User Story 12
+  (out of v1); the dataset changes only by release + migration.
 - Per-category time budgets: out of v1 (US3 clarification).
 ---
 
@@ -1283,8 +1289,9 @@ each heading for traceability.
   classify any exempted resource (FR-038). Each domain belongs to exactly one category.
 - **FR-104**: The dataset's source and licence MUST be recorded next to the dataset in the
   repository. The dataset MUST be loaded by an idempotent schema change (applying it twice changes
-  nothing the second time) that records the dataset version. User Story 4 provides no API to edit
-  it; administrator editing is delivered by User Story 12 (FR-084).
+  nothing the second time) that records the dataset version. There is no API to edit it; it
+  changes only by release and migration (administrator editing, FR-084, is deferred with User
+  Story 12).
 - **FR-105**: The signed policy document MUST carry, for every blocked category, that category's
   domains from the dataset version in force, each covering its subdomains, together with that
   dataset version, so the agent needs no separate download (US4.12).
@@ -1292,17 +1299,19 @@ each heading for traceability.
   every category is blocked and the policy holds the maximum number of rules (FR-026), and MUST be
   compiled at most once per effective revision; later fetches of the same revision reuse it
   (US4.13).
-- **FR-107**: A release that changes the classification dataset MUST, when its schema change runs,
-  raise the dataset version, raise the effective revision of every ACTIVE device by exactly one,
-  notify connected ACTIVE devices with `policy.updated` after the change commits (FR-098), and
-  leave REVOKED and REMOVED devices unchanged. No request triggers it, so it MUST be recorded as a
+- **FR-107**: A release that changes the classification dataset MUST, when its schema change runs
+  (the app is stopped), raise the dataset version, raise by exactly one the effective revision of
+  every ACTIVE device that has received a policy document, and leave REVOKED and REMOVED devices
+  unchanged. Devices learn of the change through `sync_required` on their first heartbeat after
+  the restart and then fetch, within 60 s plus the fetch; `policy.updated` is not used, because
+  no connection is open during the migration. A device that has never received a document gets
+  the new dataset on its first fetch. No request triggers it, so it MUST be recorded as a
   system change: one history record per affected child policy (the child policy of each child
   with at least one raised device) with action `DATASET_CHANGED`, the system as actor and no
   network address, as for FR-090 and FR-100 (constitution 1.1.0); it is
   never recorded as a parent change (US4.14). The record's origin (schema change revision and run
   timestamp) is stored and checked by the audit verification, and is not returned by the API. The
-  same update mechanism MUST be reusable for administrator edits of the dataset (User Story 12,
-  FR-084), which record the administrator as actor with the request's address instead (FR-073).
+  mechanism serves migrations only.
 - **FR-108**: Disagreeing rules MUST resolve in the contract's precedence order, carried in the
   signed document: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` >
   `SCHEDULE_OR_QUOTA` > `DEFAULT_ALLOW` (US4.15). An allow rule beats every block rule that also
@@ -1824,15 +1833,15 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   is closed with the revoked code, and 0 policy notifications reach the device after the
   revocation commits.
 - **SC-020**: The shipped classification dataset holds at least 200 distinct domains, at least 20
-  in each of the six categories, 100% of entries valid after
-  normalisation, 0 exempted resources classified, and a recorded source and licence; applying its
+  in each of the six categories, 100% of entries passing the rule validation (never rewritten),
+  0 exempted resources classified, and a recorded source and licence; applying its
   schema change twice adds 0 entries the second time.
 - **SC-021**: With every category blocked and the maximum number of rules, the signed policy
   document is at most 1 MiB, its compilation takes at most 1 second (p95 over 20 trials), and
   repeated fetches of the same revision compile 0 additional times.
-- **SC-022**: After a dataset update, 100% of ACTIVE devices have an effective revision exactly
-  one higher, 100% of connected ACTIVE devices receive `policy.updated` after commit, 0 REVOKED or
-  REMOVED devices change, and each affected child policy has exactly one system-change history
+- **SC-022**: After a dataset update, 100% of ACTIVE devices that had received a policy document
+  have an effective revision exactly one higher and hold the new document within 60 s of the
+  restart plus the fetch (first heartbeat's `sync_required`), 0 REVOKED or REMOVED devices change, and each affected child policy has exactly one system-change history
   record with its origin.
 - **SC-023**: Across every tested combination of application, domain and category rules (including
   randomly generated ones), 0 exempted resources are blocked in the signed document's outcome.
@@ -1867,8 +1876,8 @@ planning.
   exempted resources, system configuration, and health monitoring only; they have no access to household data and cannot
   issue commands.
 - **Classification dataset**: An initial dataset of at least 200 domains is supplied with the
-  system; tests use only safe, neutral domains. Within User Story 4 it changes only with a
-  release; administrator editing (FR-084, history per FR-073) is delivered by User Story 12.
+  system; tests use only safe, neutral domains. It changes only by release and migration;
+  administrator editing (FR-084, FR-073) is deferred with User Story 12 (out of v1).
 - **Policy document compile time**: At most 1 second (SC-021); the 1 MiB size limit is stated in
   the contract (v1.3.9).
 - **Dependencies**: A Windows agent implementing the agent-server protocol is required to validate

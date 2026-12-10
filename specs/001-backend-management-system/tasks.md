@@ -680,12 +680,14 @@ the second, which already lives in `audit`, to the parent scope (verified by T17
 **Regenerated 2026-12-10** by `/speckit-tasks` from the rewritten and clarified US4 (spec
 US4.1 – US4.17, FR-101 – FR-110, SC-020 – SC-023), plan.md "User Story 4 Design Update",
 research R-49 – R-57, data-model.md §3.5, §3.9 and §6, and Contract Pack v1.3.10. IDs T128 –
-T139 are kept with updated content; new tasks are T334 – T349. US4.1 – US4.5 are regression of
+T139 are kept with updated content; new tasks are T334 – T349 (T337 and T338 dropped
+2026-12-10). US4.1 – US4.5 are regression of
 User Story 3: their US3 tests are re-tagged (T130), with no new implementation.
 
-**Goal**: rules get their meaning. Strict validation of normalised values (IP literals
-refused), the shipped classification dataset (migration 0006, version 1), every category
-expanded in the signed document, dataset changes raising every ACTIVE device's revision with
+**Goal**: rules get their meaning. Strict validation, the server never rewriting a value (IP
+literals refused), the shipped classification dataset (migration 0006, version 1), every
+category expanded in the signed document, a dataset release raising the revision of every ACTIVE
+device that has received a document (delivered by the first heartbeat after the restart) with
 one `SYSTEM` record per affected child policy, the contract's precedence applied by the
 simulated agent, and the exemption list shown to parents and children.
 
@@ -718,7 +720,7 @@ local paths). No test sleeps: clocks are injected and waits are event-based, bou
 
 ### Group (c): classification dataset file (US4.10, US4.11)
 
-- [ ] T133 [P] [US4] (RED) Write the dataset-file gate test for `data/classification/v1/domains.json` (R-49): `version` = 1 and matches the directory; entries sorted by domain; every domain passes the policy hostname check (`INVALID_HOSTNAME` rules, so it is normalised) and is a registrable domain per `tldextract` with its bundled suffix snapshot only (no network); no duplicate domain, one category per domain (data-model.md `domain_classifications.domain`), categories from the five classified codes, never `UNCLASSIFIED` (data-model.md `domain_classifications.category_code`); ≥ 200 entries and ≥ 20 per classified category; no entry equals, or is a parent domain of, an exempted resource of docs/contract-pack/v1/exemption-baseline.json; entries hold `domain` and `category` only (no comments or other keys); `PROVENANCE.md` exists next to it and names sources and a licence (FR-035, FR-103, FR-104, SC-020). Target: tests/unit/classification/test_dataset_file.py. Deps: —. ~2.5h
+- [ ] T133 [P] [US4] (RED) Write the dataset-file gate test for `data/classification/v1/domains.json` (R-49): `version` = 1 and matches the directory; entries sorted by domain; every domain passes the policy hostname check (`INVALID_HOSTNAME` rules; values are validated, never rewritten) and is a registrable domain per `tldextract` with its bundled suffix snapshot only (no network); no duplicate domain, one category per domain (data-model.md `domain_classifications.domain`), categories from the five classified codes, never `UNCLASSIFIED` (data-model.md `domain_classifications.category_code`); ≥ 200 entries and ≥ 20 per classified category; no entry equals, or is a parent domain of, an exempted resource of docs/contract-pack/v1/exemption-baseline.json; entries hold `domain` and `category` only (no comments or other keys); `PROVENANCE.md` exists next to it and names sources and a licence (FR-035, FR-103, FR-104, SC-020). Target: tests/unit/classification/test_dataset_file.py. Deps: —. ~2.5h
 - [ ] T334 [US4] (GREEN) Curate dataset v1 to pass T133: `data/classification/v1/domains.json` (hand-curated, ≥ 200 domains, ≥ 20 per classified category, sites popular in Vietnam in every category where they exist; domain and category only, no descriptive comments) and `data/classification/v1/PROVENANCE.md` (sources and public rankings consulted per group, curator, date, licence). Print the `AGE_INAPPROPRIATE` entries separately in the session for the project owner's review; the owner reviews the whole list before release, and T349 does not start until that review is recorded in this task's Done note (R-49). Target: data/classification/v1/domains.json, data/classification/v1/PROVENANCE.md. Deps: T133. ~8h
 
 **Gate (c)**.
@@ -726,17 +728,19 @@ local paths). No test sleeps: clocks are injected and waits are event-based, bou
 ### Group (d): classification module, reader and lookups
 
 - [ ] T129 [P] [US4] (RED) Write contract tests for `GET /domain-categories` (`listCategories`: the six categories with `classified_domains` counts from the dataset; PARENT and ADMIN) and `GET /domain-classifications/{domain}` (`lookupClassification`: PARENT; the category, or `UNCLASSIFIED` when absent). The contract (v1.3.10) declares only `200` for the lookup, so a malformed or non-registrable domain is not asserted here (contract gap, reported 2026-12-10). Also unit tests for `RegistrableDomain` (IDNA A-labels, ≤ 253, offline suffix list) and the `ClassificationReader` snapshot (code → sorted domains, read in the caller's transaction with the revision) (FR-033, FR-035). Target: tests/api/classification/test_categories_and_lookup.py, tests/unit/classification/test_registrable_domain.py, tests/integration/classification/test_reader.py. Deps: T334. ~2h
-- [ ] T134 [US4] (GREEN) Implement the classification module to pass T129: `DomainCategory`, `RegistrableDomain`, a `SuffixList` adapter (tldextract with the bundled snapshot, network disabled), `ClassificationReader` (snapshot of data-model.md `domain_classifications.domain` / `domain_classifications.category_code` with `system_revisions.revision`), lookup and list use cases, the two routers, `public.py`, and the consumer-owned `DatasetChangeListener` port definition (R-33; admin CRUD stays with User Story 12). Target: src/ogk/modules/classification/. Deps: T129. ~5h
+- [ ] T134 [US4] (GREEN) Implement the classification module to pass T129: `DomainCategory`, `RegistrableDomain`, a `SuffixList` adapter (tldextract with the bundled snapshot, network disabled), `ClassificationReader` (snapshot of data-model.md `domain_classifications.domain` / `domain_classifications.category_code` with `system_revisions.revision`), lookup and list use cases, the two routers, `public.py`, (admin CRUD and the `DatasetChangeListener` binding are deferred with User Story 12, out of v1). Target: src/ogk/modules/classification/. Deps: T129. ~5h
 
 **Gate (d)**.
 
 ### Group (e): migration 0006 and dataset-change propagation (US4.11, US4.14)
 
-- [ ] T335 [P] [US4] (RED) Write migration 0006 tests on a database at 0005 holding two households, children with and without devices, ACTIVE, REVOKED and REMOVED devices, an ACTIVE device without a `device_policy_state` row, a device under an override, and existing policy audit records (R-50, R-51): after upgrade `domain_classifications` holds the v1 entries and data-model.md `system_revisions.revision` (`classification`) = 1; every ACTIVE device with a state row has data-model.md `device_policy_state.effective_revision` + 1 and `device_policy_state.compiled_revision` NULL; REVOKED, REMOVED and row-less devices unchanged; exactly one `DATASET_CHANGED` record per affected child policy, i.e. per child with a raised device (data-model.md `policy_audit_records.action`, `policy_audit_records.actor_role` `SYSTEM`, `policy_audit_records.source_ip_enc` NULL, `policy_audit_records.origin` `migration:0006_seed_classification`, `policy_audit_records.origin_run_at`, `policy_audit_records.child_id`, `policy_audit_records.policy_id` the child-scope policy, `policy_audit_records.device_id` NULL, `policy_audit_records.new_value` with the change summary and only that child's devices in `revisions`, `policy_audit_records.hash_version` 1), none for a child without a raised device, chained per household after existing records; `ogk audit verify` 0 breaks; a second upgrade adds 0 rows, revisions and records; downgrade (rows removed, counter 0, revisions and records kept) then upgrade (FR-104, FR-107, SC-020, SC-022). Extend T052 schema-at-head with the data. Target: tests/integration/platform/test_migration_0006.py, tests/integration/platform/test_schema_at_head.py. Deps: T334, T107. ~4h
-- [ ] T336 [P] [US4] (RED) Write the frozen-copy pin tests: the migration's embedded v1 entries equal `data/classification/v1/domains.json`; the migration's propagation function and the `PropagateDatasetChange` use case, run on identical fixtures, give identical revisions and record fields apart from ids, times and actor; the migration's frozen hash formula equals the audit module's policy formula 1; the migration imports nothing from `ogk.` (AST scan) (R-50, R-51). Target: tests/integration/platform/test_migration_0006_frozen.py. Deps: T335. ~2h
-- [ ] T337 [P] [US4] (RED) Write `PropagateDatasetChange` tests through the `classification.DatasetChangeListener` port bound in bootstrap, so User Story 12 reuses it (FR-084, FR-073): in one unit of work the counter rises, ACTIVE devices with a state row rise by one, one `DATASET_CHANGED` record per affected child policy is written; with a system context the record has `SYSTEM` and the origin, with an admin context the admin and the request address (and 503 without an address, as every audited write); `policy.updated` is sent after commit only to connected ACTIVE devices, never on rollback; each child's view of its history shows only its own record and devices (FR-107, FR-110 history visibility, SC-022). Target: tests/integration/policies/test_dataset_change_propagation.py, tests/ws/test_dataset_change_push.py. Deps: T134. ~3h
-- [ ] T338 [US4] (GREEN) Implement `PropagateDatasetChange` in policies (the raise statement over data-model.md `device_policy_state.effective_revision` / `device_policy_state.compiled_revision`, the per-child-policy `DATASET_CHANGED` records through `audit.public`, the `on_commit` push) and its `DatasetChangeListener` adapter, bound in bootstrap PORT_BINDINGS, to pass T337 (R-33, R-51). Target: src/ogk/modules/policies/application/dataset_change.py, src/ogk/modules/policies/infrastructure/dataset_change_listener.py, src/ogk/bootstrap.py. Deps: T337, T134. ~4h
-- [ ] T135 [US4] (GREEN) Write data migration `0006_seed_classification` to pass T335 and T336: frozen v1 entries for data-model.md `domain_classifications.domain`, `domain_classifications.category_code` (`domain_classifications.updated_by_user_id` NULL), `system_revisions.revision` 0 → 1, idempotent by the revision guard, and in the same transaction a frozen copy of the T338 propagation with `SYSTEM`, origin `migration:0006_seed_classification` and `origin_run_at` = the upgrade start, chained with the frozen policy hash formula; no import of application code; tested downgrade (R-50). Target: migrations/versions/0006_seed_classification.py. Deps: T335, T336, T338. ~4h
+T337 and T338 (an application `PropagateDatasetChange` use case behind the
+`DatasetChangeListener` port, for administrator edits) were dropped on 2026-12-10: User Story 12
+is deferred (out of v1), so the propagation serves migrations only and lives in T135.
+
+- [ ] T335 [P] [US4] (RED) Write migration 0006 tests on a database at 0005 holding two households, children with and without devices, ACTIVE, REVOKED and REMOVED devices, an ACTIVE device without a `device_policy_state` row, a device under an override, and existing policy audit records (R-50, R-51): after upgrade `domain_classifications` holds the v1 entries and data-model.md `system_revisions.revision` (`classification`) = 1; every ACTIVE device with a state row has data-model.md `device_policy_state.effective_revision` + 1 and `device_policy_state.compiled_revision` NULL; REVOKED, REMOVED and row-less devices unchanged; exactly one `DATASET_CHANGED` record per affected child policy, i.e. per child with a raised device (data-model.md `policy_audit_records.action`, `policy_audit_records.actor_role` `SYSTEM`, `policy_audit_records.source_ip_enc` NULL, `policy_audit_records.origin` `migration:0006_seed_classification`, `policy_audit_records.origin_run_at`, `policy_audit_records.child_id`, `policy_audit_records.policy_id` the child-scope policy, `policy_audit_records.device_id` NULL, `policy_audit_records.new_value` with the change summary and only that child's devices in `revisions`, `policy_audit_records.hash_version` 1), none for a child without a raised device, chained per household after existing records; `ogk audit verify` 0 breaks; each child's history view (`/child-view/policy-history`) shows only its own record and devices; a second upgrade adds 0 rows, revisions and records; downgrade (rows removed, counter 0, revisions and records kept) then upgrade (FR-104, FR-107, SC-020, SC-022). Extend T052 schema-at-head with the data. Target: tests/integration/platform/test_migration_0006.py, tests/integration/platform/test_schema_at_head.py. Deps: T334, T107. ~4h
+- [ ] T336 [P] [US4] (RED) Write the frozen-copy pin tests: the migration's embedded v1 entries equal `data/classification/v1/domains.json`; the migration's frozen hash formula equals the audit module's policy formula 1; the migration imports nothing from `ogk.` (AST scan) (R-50, R-51). Target: tests/integration/platform/test_migration_0006_frozen.py. Deps: T335. ~2h
+- [ ] T135 [US4] (GREEN) Write data migration `0006_seed_classification` to pass T335 and T336: frozen v1 entries for data-model.md `domain_classifications.domain`, `domain_classifications.category_code` (`domain_classifications.updated_by_user_id` NULL), `system_revisions.revision` 0 → 1, idempotent by the revision guard, and in the same transaction the propagation (raise over data-model.md `device_policy_state.effective_revision` / `device_policy_state.compiled_revision` for ACTIVE devices with a state row; one `DATASET_CHANGED` record per affected child policy) with `SYSTEM`, origin `migration:0006_seed_classification` and `origin_run_at` = the upgrade start, chained with the frozen policy hash formula; no import of application code; tested downgrade (R-50). The propagation serves migrations only (no application use case; User Story 12 deferred). Target: migrations/versions/0006_seed_classification.py. Deps: T335, T336. ~5h
 
 **Gate (e)**: also `alembic upgrade head` / `downgrade base` / `upgrade head` on an empty database and `alembic check`.
 
@@ -766,14 +770,14 @@ local paths). No test sleeps: clocks are injected and waits are event-based, bou
 ### Group (i): delivery after a restart and the reconnect load
 
 - [ ] T343 [US4] (RED for the agent's reconnect sequence) Write the restart-delivery test (R-51): a WebSocket agent and a heartbeat-only agent hold a document on one virtual clock; the in-process app stops; the database is upgraded through 0006 (fixture at 0005); the app starts. The WebSocket agent reconnects, `hello.latest_effective_revision` is one higher, it sends its heartbeat at once (agent-sync §9), gets `sync_required` and fetches; the heartbeat-only agent gets `sync_required` on its first heartbeat; both hold the new revision within 60 s of the restart plus the fetch; no `policy.updated` was needed. Then make the simulated agent follow agent-sync §9 (heartbeat at once after `hello`) and fetch on a higher `hello` revision (websocket-protocol §6.1 SHOULD, v1.3.10) (FR-107, SC-022). Target: tests/sim_agent/test_dataset_update_restart.py, tests/agent_sim/client.py. Deps: T135, T137. ~3h
-- [ ] T344 [US4] (lock-in, perf) Write the reconnect-load test: 300 ACTIVE devices with state rows are raised by a dataset change, then each fetches once with maximum-size documents: all hold the new revision within 60 s, each compiles exactly once, process RSS grows by ≤ 64 MiB; values in the report artifact (R-56; plan risk "Reconnect herd"). Target: tests/perf/test_restart_herd.py. Deps: T126, T137, T338. ~3h
+- [ ] T344 [US4] (lock-in, perf) Write the reconnect-load test: 300 ACTIVE devices with state rows are raised by a dataset change, then each fetches once with maximum-size documents: all hold the new revision within 60 s, each compiles exactly once, process RSS grows by ≤ 64 MiB; values in the report artifact (R-56; plan risk "Reconnect herd"). Target: tests/perf/test_restart_herd.py. Deps: T126, T137, T135. ~3h
 
 **Gate (i)**: includes the performance suite once, with the report artifacts saved as evidence.
 
 ### Group (j): documentation, traceability and story done
 
 - [ ] T345 [P] [US4] Update PRIVACY.md (the classification dataset holds domain names only; `DATASET_CHANGED` records per child policy, their origin, what the child sees), README.md (dataset location and review rule) and docs/deployment/vps.md (0006 rehearsal with the second `EnvironmentFile`, the US4 smoke in two phases, `MemoryCurrent` and database size checks). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T135, T138. ~1.5h
-- [ ] T346 [US4] Turn T128 green (no US4 red marker left), refresh the Requirement Traceability Matrix rows FR-029 – FR-038, FR-101 – FR-110 and SC-012, SC-020 – SC-023 with the final test files, mark US4 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q08_rules_exemptions.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us4-j-gates.txt. Deps: T128 – T139, T334 – T345. ~1.5h
+- [ ] T346 [US4] Turn T128 green (no US4 red marker left), refresh the Requirement Traceability Matrix rows FR-029 – FR-038, FR-101 – FR-110 and SC-012, SC-020 – SC-023 with the final test files, mark US4 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q08_rules_exemptions.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us4-j-gates.txt. Deps: T128 – T139, T334 – T336, T339 – T345. ~1.5h
 
 **Gate (j)**: US4 `done`; zero red markers for US4.
 
@@ -1324,7 +1328,7 @@ developer's effort.
 | US1 | T055–T077 | 61 | 213 | 6.1 | **M1a** |
 | US2 | T078–T097 | 57 | 270 | 7.7 | **M1** |
 | US3 | T098–T127 | 85 | 355 | 10.1 | **M-S** at T117, **M2 (MVP)** at end (regenerated 2026-12-07: T098–T127 and T303–T333, about 152 h; see the note below) |
-| US4 | T128–T139 | 29 | 384 | 11.0 | — (regenerated 2026-12-10: T128–T139 and T334–T349, 28 tasks, about 81 h; see the note below) |
+| US4 | T128–T139 | 29 | 384 | 11.0 | — (regenerated 2026-12-10: T128–T139 and T334–T349 without T337 and T338, 26 tasks, about 75 h; see the note below) |
 | US5 | T140–T153 | 36 | 420 | 12.0 | — |
 | US6 | T154–T170 | 41 | 461 | 13.2 | **M3** |
 | US7 | T171–T176 | 12 | 473 | 13.5 | — |
@@ -1339,9 +1343,10 @@ developer's effort.
 constitution 1.1.0 audit follow-ups, the backfill, the usage read model, two-path propagation
 timing and the VPS deployment group; the cumulative columns above are the original baseline.
 
-**Note (2026-12-10)**: the US4 regeneration (28 tasks, about 81 h instead of 29 h) adds input
+**Note (2026-12-10)**: the US4 regeneration (26 tasks, about 75 h instead of 29 h) adds input
 validation for IP literals, the curated dataset with its gate test and owner review, migration
-0006 with the reusable dataset-change propagation and its frozen-copy pins, category expansion
+0006 with the dataset-change propagation (migrations only; User Story 12 deferred) and its
+frozen-copy pins, category expansion
 with the 1 MiB / 1 s limits and the populated-categories vector, the simulated agent's
 precedence evaluator, the exemption views, restart delivery and load, and the VPS deployment
 group.
@@ -1519,7 +1524,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-104 | T334, T135 | T133, T335, T336, T348 |
 | FR-105 | T137 | T339, T128 |
 | FR-106 | T137 | T339, T340 |
-| FR-107 | T338, T135 | T335, T336, T337, T343, T348 |
+| FR-107 | T135 | T335, T336, T343, T348 |
 | FR-108 | T341 | T132, T128 |
 | FR-109 | T341 | T131, T132 |
 | FR-110 | T138 | T342, T128 |
@@ -1570,7 +1575,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-019 | T119, T320; final tests: `acceptance/test_q05_q07_policies.py`, `concurrency/test_publish_vs_revoke.py`, `ws/test_revocation_closes_socket.py` |
 | SC-020 | T133, T335, T348 |
 | SC-021 | T340, T339 |
-| SC-022 | T335, T337, T343, T344, T348 |
+| SC-022 | T335, T343, T344, T348 |
 | SC-023 | T132 |
 ### User stories, accepted decisions, and validation scenarios
 

@@ -1037,12 +1037,12 @@ US4.1 – US4.5 are regression of User Story 3: their US3 tests are re-tagged, n
 
 | # | Principle | US4 gate | Status |
 |---|---|---|---|
-| I, II | Clean architecture, modular monolith | `classification` never imports `policies`: propagation goes through the existing consumer-owned port `DatasetChangeListener` (R-33); migrations import no application code (frozen copy pinned by a test) | **PASS** |
+| I, II | Clean architecture, modular monolith | Propagation lives in migration 0006 only (no application use case, no new port); `classification` never imports `policies`; migrations import no application code (frozen copies pinned by tests) | **PASS** |
 | IV | API-first | No new route or field; contract documentation in v1.3.9; v1.3.10 is additive (one golden vector, two documentation notes) | **PASS** |
 | V | Database integrity | Data-only migration, idempotent, tested downgrade; revisions and append-only audit untouched by downgrade | **PASS** |
 | VII | Privacy | The dataset holds domain names only; the child view sees only its own devices in `DATASET_CHANGED` records | **PASS** |
 | VIII | Policy integrity | Deterministic expansion, signed, revision +1 on every dataset change, exemptions win in the agent's evaluation | **PASS** |
-| XII | Audit | Migration change recorded as `SYSTEM` with origin `migration:0006_seed_classification` (1.1.0); admin edits (US12) record the admin and address | **PASS** |
+| XII | Audit | Migration change recorded as `SYSTEM` with origin `migration:0006_seed_classification` (1.1.0); administrator editing is deferred with User Story 12 (out of v1) | **PASS** |
 | XIII | Test-first | RED first with per-function red markers; no real sleeps (R-57) | **PASS** |
 | XIV | Performance | ≤ 1 MiB document, ≤ 1 s compile, 300-document herd within 60 s and +64 MiB RSS | **PASS** (to be measured) |
 
@@ -1055,7 +1055,7 @@ US4.1 – US4.5 are regression of User Story 3: their US3 tests are re-tagged, n
 | 3 | Migration 0006 | Data only. Frozen copy of v1 pinned to the file; `system_revisions.classification` 0 → 1; idempotent by revision guard; propagation in the same transaction | R-50 |
 | 4 | Propagation | ACTIVE devices with a state row +1 (one statement); REVOKED, REMOVED and row-less devices unchanged. One `DATASET_CHANGED` record per affected child policy (each child with a raised device): `SYSTEM`, origin `migration:0006_seed_classification` + run time, change summary and per-device revisions; origin verified, not exposed | R-51 |
 | 5 | Delivery after restart | No push during the migration (service stopped). After restart every agent gets `sync_required` on its first heartbeat (a WebSocket agent sends it at once on reconnect, agent-sync §9) → fetch; `hello.latest_effective_revision` is informational. Bound: 60 s from the restart plus the fetch; tested with the virtual clock | R-51 |
-| 6 | Reuse for US12 | `policies.PropagateDatasetChange` behind `classification.DatasetChangeListener`; admin edits run it in their unit of work with admin actor and address and `policy.updated` from `on_commit`. A test pins the migration's frozen statements to the use case | R-51 |
+| 6 | Migrations only (revised 2026-12-10) | User Story 12 is deferred (out of v1), so the dataset changes only by release and migration and the propagation serves migrations only: no `PropagateDatasetChange` use case and no `DatasetChangeListener` binding in US4. Pin tests freeze the dataset copy (to the file) and the hash formula (to the audit module's) | R-51 |
 | 7 | Expansion | Every category lists its domains (needed for `UNCLASSIFIED` = BLOCK), sorted, from the dataset version in force; compile once per revision (R-42 cache); maximum document ≤ 1 MiB and ≤ 1 s p95 tested | R-52 |
 | 8 | Golden vectors | Done in v1.3.10: `policy-populated-categories`; published vectors pinned. Still a task: the backend compiler reproduces it byte for byte. One new vector with populated categories, additive (Contract Pack v1.3.10); existing vectors unchanged | R-52 |
 | 9 | Precedence | The simulated agent evaluates applications and hosts from the signed document alone, reading `precedence`; tests for both US4.15 examples and a property test where exemptions are never blocked | R-53 |
@@ -1092,19 +1092,17 @@ sequenceDiagram
 
 ### Module impact
 
-- **classification**: the dataset reader for the compiler (snapshot per revision), the
-  `DatasetChangeListener` port definition, the dataset-file validation; admin CRUD stays for
-  User Story 12.
+- **classification**: the dataset reader for the compiler (snapshot per revision), the lookup
+  routes, the dataset-file validation; admin CRUD is deferred with User Story 12.
 - **policies**:
-  - `PropagateDatasetChange` (implements the port);
   - category expansion in `EffectivePolicyCompiler`;
   - the all-digit last-label check in `hostname_issue`;
   - `PolicyView.exemptions` in parent and child views.
 - **audit**: no query change; `DATASET_CHANGED` records are per child and read by `child_id`.
 - **device_gateway**: no change (`hello` and the heartbeat's `sync_required` already use the
   device's latest revision).
-- **migrations**: `0006_seed_classification` with frozen copies (dataset, statements, hash
-  formula).
+- **migrations**: `0006_seed_classification` with frozen copies (dataset, hash formula) and
+  the propagation statements, which live only there.
 - **tests/agent_sim**: precedence evaluator; the reconnect sequence of agent-sync §9 (heartbeat
   at once after `hello`, then fetch on `sync_required`) for the restart delivery test.
 - **scripts**: `vps_smoke_us4.py`.
@@ -1118,7 +1116,7 @@ sequenceDiagram
 | Worst-case cached documents grow the database (300 × ≤ 1 MiB) | Low | Typical documents are a few KiB; database size recorded in the rehearsal |
 | `UNCLASSIFIED` = BLOCK blocks most of the web | Medium: a parent could cut off almost everything | All categories listed (R-52); meaning documented in Contract Pack v1.3.10; Dashboard warns before enabling it; exemptions stay reachable |
 | Contract `Hostname` pattern accepts `1.2.3.44` | Low | Validator refuses all-digit last labels (`INVALID_HOSTNAME`, approved 2026-12-10); documented in v1.3.10 |
-| Frozen copies drift from the use case or the file | Medium | Pin tests (dataset file, statements, hash formula), as for 0005 |
+| Frozen copies drift from the file or the audit formula | Medium | Pin tests (dataset file, hash formula), as for 0005 |
 | A later dataset version reclassifies a domain a parent allowed | Low | Allow rules beat category blocks by precedence (FR-108); tested |
 
 ## Readiness for `/speckit-tasks`
