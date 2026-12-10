@@ -1,0 +1,18 @@
+# User Story 4, group (i): RED for T343 (restart delivery from the worst-case backoff) and the performance suite
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/sim_agent/test_dataset_update_restart.py -rxX (red(task=T350))
+
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_dataset_update_restart.py::test_a_dataset_release_reaches_both_agents_from_the_worst_case_backoff - RED test for US4 until T350
+1 xfailed in 0.82s
+
+# Why (--runxfail --tb=short), before T350:
+tests/sim_agent/test_dataset_update_restart.py:148: in test_a_dataset_release_reaches_both_agents_from_the_worst_case_backoff
+E   AttributeError: 'SimulatedAgent' object has no attribute 'next_heartbeat_delay'
+1 failed in 1.46s
+
+# Performance suite, once (gate (i)): pytest -q -p no:randomly -m perf tests/perf
+.....                                                                    [100%]
+5 passed, 3 deselected in 66.59s (0:01:06)
+# restart_herd_total: 29.73 s for 299 fetches after the warm-up fetch (limit 60 s); RSS growth 1.64 MiB (limit 64 MiB); 300 compiles, one per device.
+# Reports: docs/evidence/perf/*.json

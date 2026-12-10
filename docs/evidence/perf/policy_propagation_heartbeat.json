@@ -1,6 +1,6 @@
 {
   "clock": "virtual",
-  "created_at": "2026-12-09T17:06:18+00:00",
+  "created_at": "2026-12-10T14:42:55+00:00",
   "description": "publish -> the first heartbeat after it delivers the new version (no socket)",
   "name": "policy_propagation_heartbeat",
   "platform": "Windows",

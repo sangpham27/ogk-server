@@ -1,0 +1,25 @@
+# User Story 4, group (a): RED journeys (T128) and the US3 regression re-tag (T130)
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/acceptance/test_q08_rules_exemptions.py tests/acceptance/test_q08b_q08c_dataset_release.py -rxX
+# Each journey is red(story="US4", task=<GREEN task>) (strict xfail). Why each fails (--runxfail --tb=line):
+# Q8 no PolicyView.exemptions (T138); Q8a 1.2.3.44 accepted, so one INVALID_HOSTNAME short (T136);
+# Q8d no simulated-agent evaluator (T341, completed by T139); Q8c revisions not raised (no 0006, T135);
+# Q8b GET /domain-categories is 404 (T134, completed by T137). T130 re-tags pass at once (lock-in).
+
+XFAIL tests/acceptance/test_q08_rules_exemptions.py::test_q8_rules_reach_the_device_and_exemptions_are_listed - RED test for US4 until T138
+XFAIL tests/acceptance/test_q08_rules_exemptions.py::test_q8a_invalid_values_are_refused_and_valid_ones_never_rewritten - RED test for US4 until T136
+XFAIL tests/acceptance/test_q08_rules_exemptions.py::test_q8d_precedence_time_limits_and_the_maximum_document - RED test for US4 until T139
+XFAIL tests/acceptance/test_q08b_q08c_dataset_release.py::test_q8c_a_dataset_release_reaches_every_device_after_the_restart - RED test for US4 until T135
+XFAIL tests/acceptance/test_q08b_q08c_dataset_release.py::test_q8b_the_dataset_is_shipped_listed_and_expanded_in_the_document - RED test for US4 until T137
+5 xfailed in 2.20s
+E   KeyError: 'exemptions'
+tests/acceptance/test_q08_rules_exemptions.py:114: KeyError: 'exemptions'
+E   AssertionError: assert [('content.ap... 'DUPLICATE')] == [('content.ap...STNAME'), ...]
+tests/acceptance/test_q08_rules_exemptions.py:146: AssertionError: assert [('content.ap... 'DUPLICATE')] == [('content.ap...STNAME')
+E   ModuleNotFoundError: No module named 'tests.agent_sim.enforcement'
+tests/acceptance/test_q08_rules_exemptions.py:173: ModuleNotFoundError: No module named 'tests.agent_sim.enforcement'
+E   AssertionError: assert {'c888cbc9-11...b78dc54e7': 1} == {'c888cbc9-11...b78dc54e7': 1}
+tests/acceptance/test_q08b_q08c_dataset_release.py:128: AssertionError: assert {'c888cbc9-11...b78dc54e7': 1} == {'c888cbc9-11...b78
+E   AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"<uuid>"}}
+    assert 404 == 200
+tests/acceptance/test_q08b_q08c_dataset_release.py:178: AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not

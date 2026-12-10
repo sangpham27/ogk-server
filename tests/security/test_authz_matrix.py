@@ -216,7 +216,11 @@ def test_the_matrix_covers_this_stories_routes(business_app: Any) -> None:
     assert expected_routes <= routes
 
 
+@pytest.mark.req("FR-085")
 def test_every_cell_of_the_authorization_matrix(world: World) -> None:
+    """Every principal against every implemented operation, including FR-085: the ``admin``
+    principal is refused (403 ``ROLE_NOT_PERMITTED``) on every household route, so an
+    administrator can read no child, activity, report or policy and issue no command."""
     operations = contract_operations()
     failures = []
     cells = 0

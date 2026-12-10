@@ -533,18 +533,24 @@ items that need *team confirmation* (not blockers) are collected in §9.
 ### R-19 Exemptions and rule precedence
 
 - **Decision**:
-  - The **exempted resource set** is global and admin-managed, seeded with neutral educational and
+  - The **exempted resource set** is global, changed only by release and migration in v1
+    (administrator management is deferred with User Story 12), seeded with neutral educational and
     emergency resources (placeholder entries in tests). Its revision is tracked in
     `system_revisions('exemptions')`.
-  - **Compile-time precedence**, from highest to lowest:
-    1. exempted;
-    2. explicit allow rule;
-    3. explicit block rule;
-    4. blocked category;
-    5. schedule or quota lock;
-    6. default allow.
+  - **Compile-time precedence**, from highest to lowest (revised 2026-12-10, Contract Pack
+    v1.4.0: time limits are absolute):
+    1. exempted (`EXEMPTION`);
+    2. LOCK command in force (`LOCK_COMMAND`, reserved before remote commands are built);
+    3. schedule or quota lock (`SCHEDULE_OR_QUOTA`);
+    4. explicit allow rule (`ALLOW_RULE`);
+    5. explicit block rule (`BLOCK_RULE`);
+    6. blocked category (`CATEGORY_BLOCK`);
+    7. default allow (`DEFAULT_ALLOW`).
 
-    Schedule and quota locks block everything except exempted resources.
+    A LOCK command, a restricted schedule slot and an exhausted quota block everything except
+    exempted resources; allow and block rules apply only while use is permitted. (Before
+    2026-12-10 the array put allow and block rules above the schedule and quota lock, which let an
+    allowed site through at bedtime; the order and the sentence now agree.)
   - **Validation**: a block rule that *exactly* matches an exempted resource is rejected with 422
     `EXEMPTION_CONFLICT`. A broader rule that would cover an exempted resource (a parent domain with
     `include_subdomains`, or a blocked category that contains an exempted domain) is accepted with a
@@ -993,15 +999,15 @@ responses would mean storing plaintext secrets.
   |---|---|
   | `households.ChildPolicyInitializer` → `policies` | Create the default policy inside the `CreateChild` transaction |
   | `policies.DeviceScopeReader` → `devices` | Device ownership, status, and child for override and `GetDevicePolicyView` |
-  | `classification.DatasetChangeListener` → `policies` | Bump revisions and write household audit records (P-1) on dataset change |
+  | `classification.DatasetChangeListener` → `policies` | *Deferred with User Story 12 (out of v1): not built; migration 0006 raises revisions itself (R-51).* Bump revisions and write household audit records (P-1) on dataset change |
   | `devices.DeviceConnectionTerminator` → `device_gateway` | Close the socket with 4403 after commit on revoke or remove |
   | `devices.PresenceProvider` → `device_gateway` | Online status |
   | `devices.DeviceLifecycleListener` → `commands`, `privacy` | End open commands; mark instructions `UNCONFIRMABLE` |
   | `devices.UsageTombstonePolicy` → `privacy` | Discard usage for tombstoned dates |
   | `devices.GrantedTimeReader` → `commands` | Executed grants for remaining time |
   | `devices.DeviceReferenceChecker` → `activity`, `commands`, `privacy`, `child_requests` | Removed-device purge (G2) |
-  | `identity.HouseholdDeviceRevoker` → `devices` | Purge step 2 |
-  | `identity.HouseholdPurger` → `privacy` | Purge data deletion |
+  | `identity.HouseholdDeviceRevoker` → `devices` | *Deferred with User Story 12 (out of v1).* Purge step 2 |
+  | `identity.HouseholdPurger` → `privacy` | *Deferred with User Story 12 (out of v1).* Purge data deletion |
 
 - **Enforcement**: import-linter `layers` contract across `ogk.modules` with the order above, which
   guarantees acyclicity. A `forbidden` contract blocks imports of another module's `domain`,
@@ -1571,6 +1577,220 @@ decisions are kept, except where R-39 changes how one US2 audit entry is written
 
 ---
 
+## 6e. User Story 4 Design Decisions (2026-12-10)
+
+Input: spec.md US4 (US4.1 – US4.17, FR-101 – FR-110, SC-020 – SC-023) with the clarifications
+of 2026-12-10, and Contract Pack v1.3.9. US1 – US3 decisions are kept; no constitution
+amendment is needed.
+
+### R-49 Classification dataset: format, location, provenance, curation
+
+- **Decision**: one versioned, append-only file per dataset version:
+  `data/classification/v1/domains.json`, with `PROVENANCE.md` next to it (source of every
+  entry, curator, date, licence).
+  - Shape: `{"version": 1, "entries": [{"domain": "…", "category": "GAMING"}, …]}`, entries
+    sorted by domain, one entry per domain, no `UNCLASSIFIED` entries (absence means
+    unclassified, data-model §3.5).
+  - A version directory is never edited after release; a new dataset is `v2/` plus a new
+    migration (R-50).
+- **Curation**: hand-curated by the project, not imported from a third-party blocklist.
+  - At least 200 domains and at least 20 per category (FR-103), with sites popular in Vietnam
+    in every category where they exist (for example Vietnamese news, education and
+    entertainment sites).
+  - Domain names are facts; the file (a list of domain names) is released under CC0-1.0, while
+    the repository is under MIT (`LICENSE`; decided 2026-12-10). `PROVENANCE.md` records the
+    licence and where each group came from (the curator's review, public rankings consulted).
+  - The project owner reviews the whole domain list before release, as for the exemption
+    baseline. At the dataset task the `AGE_INAPPROPRIATE` entries are printed separately for
+    that review. The file holds no descriptive comments: domain and category only. Tests
+    never depend on a particular real domain; they use the file's invariants and `.example` /
+    `.test` fixtures.
+- **Build-time validation** (`tests/unit/classification/test_dataset_file.py`, runs in the
+  gates):
+  - every domain passes the policy hostname check (`INVALID_HOSTNAME` rules, R-55), so it is
+    already normalised: lower-case, no trailing dot, punycode, ≤ 253 / 63;
+  - every domain is a registrable domain (eTLD+1, data-model §3.5), checked with `tldextract`
+    using its bundled suffix snapshot only (no network fetch in tests or migrations);
+  - no duplicate domain; one category per domain; categories from the six codes, never
+    `UNCLASSIFIED`;
+  - counts: ≥ 200 in total and ≥ 20 per classified category;
+  - no entry equals an exempted resource of the baseline, or is a parent domain of one
+    (`include_subdomains` would cover it);
+  - sorted, `version` equals the directory, `PROVENANCE.md` exists and names a licence.
+- **Alternatives**: a third-party list such as a CC BY-SA blocklist (rejected: share-alike
+  terms on a mixed dataset, foreign-centric, much larger than needed); CSV (rejected: JSON
+  carries the version and validates with the existing tooling).
+
+### R-50 Migration `0006_seed_classification`
+
+- **Content**: inserts the v1 entries into `domain_classifications` and sets
+  `system_revisions.classification` to the dataset version (1; seeded 0 by 0005). No schema
+  change.
+- **Frozen copy**: the migration embeds the v1 entries as a frozen tuple, as 0005 embeds the
+  exemption baseline; migrations never import application code or read files that may change.
+  A test pins the frozen tuple to `data/classification/v1/domains.json` (same entries, same
+  version).
+- **Idempotent**: guarded by the version. When `system_revisions.classification` is already
+  ≥ 1 the migration changes nothing; inserts are `INSERT … WHERE NOT EXISTS`. Running it twice
+  adds 0 rows, 0 revisions, 0 audit records (SC-020).
+- **Propagation**: the same transaction performs the dataset-change propagation of R-51 with a
+  `SYSTEM` actor and origin `migration:0006_seed_classification`.
+- **Downgrade**: deletes the v1 rows and resets the counter to 0; device revisions only rise and
+  audit records are append-only, so both are left as they are. Tested in CI like every revision,
+  never run on the VPS.
+
+### R-51 Dataset change propagation (FR-107), reusable for administrator edits
+
+- **What changes**: every document carries `classification_revision`, so a dataset change
+  alters every compiled document. All **ACTIVE devices with a `device_policy_state` row** are
+  raised by exactly one (`effective_revision + 1`, `compiled_revision = NULL`, one statement,
+  data-model §3.5). A device without a row has never held a document; it compiles the new
+  dataset on its first fetch. REVOKED and REMOVED devices are unchanged.
+- **History** (approved 2026-12-10): one `DATASET_CHANGED` record per **affected child policy**:
+  the child-scope policy of each child with at least one raised device (including devices
+  governed by an override).
+  - `actor_role = 'SYSTEM'`, no address, `origin = 'migration:0006_seed_classification'`,
+    `origin_run_at` = the upgrade start; chained per household with a frozen copy of the R-40
+    hash formula (as 0005).
+  - `new_value` holds the change summary, not the entries:
+    `{"dataset":"classification","from_version":0,"to_version":1,"added":n,"removed":0,"changed":0,"revisions":{"<device_id>":r,…}}`.
+  - `child_id` and `policy_id` are that child and its child policy, `device_id` is NULL;
+    `revisions` lists only that child's raised devices. The child view reads the record through
+    the existing `child_id` query: no household matching, no sibling data.
+  - The origin is stored and verified by `ogk audit verify`; it is not returned by the API.
+- **Delivery after a migration**: 0006 runs while the service is stopped, so no socket is open
+  and no `policy.updated` can be sent; nothing is lost.
+  - WebSocket agents reconnect after the restart (backoff, websocket-protocol §8) and follow the
+    contract's reconnect sequence (agent-sync-protocol §9): heartbeat at once, `sync_required`
+    is true, fetch. `hello.latest_effective_revision` is already higher; since v1.3.10 the agent
+    SHOULD fetch on it, but the design does not rely on it (the simulated agent follows §9).
+  - Heartbeat-only agents get `sync_required` on their first heartbeat after the restart.
+  - **Bound** (revised 2026-12-10): within one heartbeat interval (60 s ± 5 s) of the device's
+    first successful contact after the restart, plus the fetch. Contract Pack v1.4.0 makes the
+    agent reset its heartbeat and reconnect backoff and send a heartbeat at once on every
+    successful (re)connection, so the backoff built up while the app was stopped adds nothing
+    after that contact. A test restarts the in-process app over a database upgraded by 0006 and
+    asserts both paths under the virtual clock, starting from the agent's maximum backoff.
+- **Migrations only** (revised 2026-12-10): User Story 12 is deferred (out of v1), so the
+  dataset changes only by release and migration. The raise statement and the record writing live
+  in migration 0006 alone: no application use case (`PropagateDatasetChange`) and no
+  `DatasetChangeListener` binding are built. Pin tests freeze the dataset copy (to the file) and
+  the hash formula (to the audit module's); the migration imports no application code.
+- **Alternatives**: bump at the first request after start-up (rejected: a hidden write on a read
+  path, and the history record would have no clear origin); a post-start job (rejected: more
+  moving parts for the same result, and devices could fetch the new dataset under the old
+  revision in between).
+
+### R-52 Category expansion in the compiler
+
+- **Lists**: `categories.<code>.domains[]` comes from the dataset version in force
+  (`classification_revision`). **Every** category lists its domains, allowed or blocked. The
+  agent needs the full classified set to apply `UNCLASSIFIED` = BLOCK ("a domain in no list"),
+  which an allowed-only-empty layout cannot express. FR-105 requires the blocked lists; the
+  allowed ones are a superset at small cost (≈ 200 domains, a few KiB).
+  - `UNCLASSIFIED` = BLOCK blocks every host in no category list unless an allow rule or an
+    exemption applies; documented in Contract Pack v1.3.10 (agent-sync §5, `PolicyContent`),
+    with a Dashboard note to warn the parent before enabling it.
+- **Determinism**: domains sorted by code point within each category; categories keyed by code;
+  canonical JSON (R-17). The snapshot is read in the same transaction as the revision.
+- **Size**: worst case = every category blocked, 500 application rules and 1000 domain rules,
+  each reason 200 characters, plus the dataset. Estimate ≈ 0.6 MiB; a test builds that document
+  and asserts ≤ 1 MiB (contract v1.3.9) and compile ≤ 1 s p95 over 20 trials (SC-021). The
+  dataset-growth headroom is the test's margin.
+- **Compile once per revision**: unchanged R-42 cache in `device_policy_state.compiled_document`
+  (stored in SQLite, not in process memory); a test counts compiler calls across repeated
+  fetches of one revision (0 extra).
+- **Golden vectors**: add one vector with populated categories (both actions, subdomain-bearing
+  domains, all six codes) as an **additive** Contract Pack change; existing vectors stay byte
+  for byte. It lets the agent team test parsing of non-empty lists before the dataset ships.
+
+### R-53 Precedence in the simulated agent
+
+- The simulated agent's enforcement evaluator reads the order from the signed document's
+  `precedence` array only (no hard-coded order) and decides an application or a host from the
+  document alone.
+- Host matching: a rule or category domain matches the host and, with `include_subdomains`
+  (always true for category lists), its subdomains; the first matching kind in `precedence`
+  decides.
+- Lock state (v1.4.0): the evaluator also takes the agent's state: a `LOCK` command in force
+  (`LOCK_COMMAND`), a restricted schedule slot or an exhausted quota (`SCHEDULE_OR_QUOTA`). Either
+  matches every host and application, so only an exemption ranks above it.
+- Tests: the US4.15 examples (`GAMING` blocked + `vn.example-game.com` allowed → allowed;
+  `example.com` allowed with subdomains + `ads.example.com` blocked → allowed; an allowed host at
+  bedtime → blocked; the same host under `LOCK` → blocked; an exempted resource at bedtime →
+  allowed); and a property
+  test with random rules, categories, schedule lock, quota lock and LOCK command where every
+  exempted resource is always allowed and every non-exempted one is blocked while a lock applies
+  (SC-023). A mutated `precedence` in an unsigned test
+  document changes the outcome, proving the evaluator reads it.
+
+### R-54 `PolicyView.exemptions` (T138)
+
+- The parent policy views and the child view return `exemptions[]` (`kind`, `value`,
+  `include_subdomains`, `purpose`, `label`, `id` per the contract), sorted by `(kind, value)`,
+  read from `exempted_resources` through the existing exemption reader. The child view shows
+  the same list as the parent's (FR-110).
+- `PolicyView.exemptions` leaves `NOT_YET_PRODUCED` in `tests/api/test_response_models.py`, so
+  the response-model test enforces it from then on.
+
+### R-55 Validation codes (no new code) and IP literals
+
+- Codes stay `INVALID_HOSTNAME`, `INVALID_EXE_NAME`, `INVALID_SHA256`, `DUPLICATE` (deployed
+  since US3). US4.1 – US4.5 are regression: the US3 tests are re-tagged with the US4 scenario ids
+  rather than duplicated.
+- **Gap found**: the contract `Hostname` pattern and the US3 validator accept a dotted-quad
+  whose last label has two or more digits (`1.2.3.44`), but US4.8 refuses IP literals. Decision:
+  the validator refuses a host whose last label is all digits, with `INVALID_HOSTNAME` (no new
+  code; IPv6 already fails the pattern). The server becomes stricter than the schema pattern,
+  so the next pack version documents it (R-56). A regression test covers `1.2.3.44` and
+  `10.0.0.1`.
+
+### R-56 Deployment for User Story 4
+
+- **Rehearsal** of 0006 on a VPS-side copy of the nightly backup, with the database URL
+  overridden through a second `EnvironmentFile` (the T330 method, docs/deployment/vps.md).
+  Acceptance: `ogk audit verify` before and after with 0 breaks; `domain_classifications` count
+  = the v1 count; `system_revisions.classification` = 1; raised devices = ACTIVE devices with a
+  state row; `DATASET_CHANGED` records = children with a raised device; a second upgrade is a
+  no-op; duration recorded. Counts only in `docs/evidence/vps-us4.txt`.
+- **Smoke** (revised 2026-12-10, owner): new `scripts/vps_smoke_us4.py`, one run after the
+  update, like the US3 script (one HTTP connection plus one WebSocket, `@example.test` data
+  only): dataset revision ≥ 1; `/domain-categories` counts (≥ 20 per classified category);
+  lookup `m.youtube.com` → the category of `youtube.com`; an IP literal → 422
+  `INVALID_HOSTNAME`; a policy blocking a category carries its domains in the signed document
+  (signature verified); `precedence` is the v1.4.0 order; `exemptions[]` in the parent and child
+  views; an allowed host is blocked by the simulated evaluator during a blocked schedule slot;
+  revoke → `4403`. Delivery to an already-enrolled device after the restart is covered offline
+  by T343 (no state file is carried across the update).
+- **Memory** on the 1 GiB VPS: documents are cached in SQLite, not in RAM; the risk is the
+  reconnect herd after the restart (every device fetches and compiles once). A performance
+  test compiles and serves 300 maximum-size documents in a row and asserts process RSS grows by
+  ≤ 64 MiB and all finish within 60 s; on the VPS the smoke records `MemoryCurrent` of
+  `ogk.service` before and after. The database grows by at most 300 × 1 MiB in the worst case
+  (≈ a few KiB per device in practice); the disk check is part of the rehearsal.
+- **Contract Pack v1.3.10** (additive, published 2026-12-10): the populated-categories golden
+  vector `policy-populated-categories` (R-52; the five published vectors unchanged and pinned
+  by SHA-256 in the drift test), the `UNCLASSIFIED` meaning with a Dashboard warning, the
+  all-digit last label refused as `INVALID_HOSTNAME` (R-55), and websocket-protocol §6.1: the
+  agent SHOULD fetch when `hello.latest_effective_revision` is higher than its applied
+  revision; the server does not depend on it (R-51).
+
+### R-57 Test strategy for User Story 4
+
+- **RED first**, with the per-function red markers already used by the gates: dataset-file
+  invariants, frozen-copy pin, migration 0006 (counts, idempotency, revision, records,
+  downgrade), propagation (revisions, REVOKED and REMOVED untouched, one record per affected
+  child policy, none for a child without a raised device, each child sees only its own record), compiler expansion and determinism, size and compile-once, IP literal,
+  `PolicyView.exemptions`, simulated-agent precedence.
+- **No real sleeps**: the restart delivery test uses the virtual clock for heartbeats and event
+  waits bounded at 5 s for `hello` and fetch, as R-48.
+- **Migration tests** start from a database at 0005 holding children, ACTIVE, REVOKED and
+  REMOVED devices, devices with and without a state row, and existing policy audit records;
+  `ogk audit verify` must report 0 breaks after the upgrade.
+- **Performance** (perf marker): size and compile time (SC-021), the 300-document herd RSS.
+
+---
+
 ## 7. Dependencies (all declared in `pyproject.toml`, locked with `uv.lock`)
 
 | Package | Purpose |
@@ -1615,7 +1835,7 @@ decisions).
 
 | ID | Decision | Where reflected |
 |---|---|---|
-| G-1 | Admin disable, enable, and purge of parent accounts | spec FR-087, FR-088, US12.5–7, SC-014; R-29; openapi `/admin/parents/*` |
+| G-1 | Admin disable, enable, and purge of parent accounts (deferred with User Story 12, out of v1) | spec FR-087, FR-088, US12.5–7, SC-014; R-29; openapi `/admin/parents/*` |
 | G-2 | Admin audit records retained 365 days | spec FR-078; data-model §3.9, §5 |
 | G-3 | Terminal commands, resolved requests, and deletion-request metadata retained 90 days after reaching a terminal state; tombstones independent and kept until `range_end + 90 d` | spec FR-078, FR-082; R-26; data-model §3.6, §3.10, §5 |
 | G-4 | Parent source IP redacted in the child-view policy history | spec FR-075; openapi `PolicyAuditRecord.source_ip` |

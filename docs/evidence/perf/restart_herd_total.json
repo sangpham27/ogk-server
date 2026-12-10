@@ -1,0 +1,25 @@
+{
+  "clock": "wall",
+  "created_at": "2026-12-10T14:43:52+00:00",
+  "description": "the last 299 fetches together; RSS growth over them in MiB",
+  "name": "restart_herd_total",
+  "platform": "Windows",
+  "python": "3.12.15",
+  "summary": {
+    "limit": 60.0,
+    "max": 29.727725899996585,
+    "min": 29.727725899996585,
+    "n": 1,
+    "p50": 29.727725899996585,
+    "p95": 29.727725899996585
+  },
+  "trials": [
+    {
+      "rss_growth_mib": 1.64,
+      "rss_limit_mib": 64.0,
+      "trial": 1,
+      "value": 29.727725899996585
+    }
+  ],
+  "unit": "s"
+}

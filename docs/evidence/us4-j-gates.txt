@@ -1,0 +1,103 @@
+# User Story 4, group (j) T345, T346; US4 marked done. 2026-12-10. Branch feat/us4-filtering,
+# Python 3.12, from the repository root. Every run in the foreground.
+
+## scripts/check_gates.py (full), with tests/traceability/manifest.yml US4: done
+== ruff check
+All checks passed!
+== ruff format
+488 files already formatted
+== mypy
+Success: no issues found in 220 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 269 files, 1156 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  3%]
+........................................................................ [  7%]
+........................................................................ [ 11%]
+........................................................................ [ 15%]
+........................................................................ [ 19%]
+........................................................................ [ 23%]
+........................................................................ [ 27%]
+........................................................................ [ 31%]
+........................................................................ [ 35%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 46%]
+........................................................................ [ 50%]
+........................................................................ [ 54%]
+........................................................................ [ 58%]
+........................................................................ [ 62%]
+........................................................................ [ 66%]
+........................................................................ [ 70%]
+........................................................................ [ 74%]
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+........................................................................ [ 85%]
+........................................................................ [ 89%]
+........................................................................ [ 93%]
+........................................................................ [ 97%]
+.............................................                            [100%]
+1845 passed, 5 deselected in 306.01s (0:05:06)
+== traceability
+  note: US5: pending (9 requirements)
+  note: US6: pending (7 requirements)
+  note: US7: pending (6 requirements)
+  note: US8: pending (7 requirements)
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+1845 passed, 5 deselected in 299.46s (0:04:59)
+== seed 2
+1845 passed, 5 deselected in 294.52s (0:04:54)
+== seed 3
+1845 passed, 5 deselected in 296.38s (0:04:56)
+
+## US4 done (T346)
+- Red markers: none for US4 (the red-marker gate passes); T128's acceptance files have none.
+- Milestone traceability with US4 done: OK. Every US4 requirement (FR-029 - FR-037, FR-101 - FR-110,
+  SC-020 - SC-023; 23 in all) has at least one passing, non-red tagged test; the files per requirement
+  are in the tasks.md matrix ("final tests"), also for FR-038 and SC-012.
+- The perf suite ran in group (i): us4-i-red.txt, perf/*.json.
+- Not here: group (k) (T347 smoke script, T348 rehearsal on the VPS, T349 VPS update).

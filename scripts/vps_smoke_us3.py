@@ -171,7 +171,8 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         report.check("the WebSocket opens with the header token (hello)", bool(sock.hello))
         need(
             "a heartbeat over the socket applies revision 1",
-            sock.heartbeat() == "applied" and agent.state.applied_revision == 1,
+            # Contract Pack v1.4.0: the agent sends that heartbeat at once on connecting.
+            sock.connected_heartbeat == "applied" and agent.state.applied_revision == 1,
         )
 
         r = parent.call(

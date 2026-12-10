@@ -36,16 +36,50 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from tests.agent_sim.enforcement import Decision, LockState, decide_application, decide_host
 from tests.agent_sim.state import AgentState, StateStore
 from tests.agent_sim.usage import UsageReporter
 
 API = "/api/v1"
+BASELINE_FILE = (
+    Path(__file__).resolve().parents[2] / "docs/contract-pack/v1/exemption-baseline.json"
+)
+# The order an installer ships, used only with the baseline when no valid document is cached.
+INSTALLER_PRECEDENCE = (
+    "EXEMPTION",
+    "LOCK_COMMAND",
+    "SCHEDULE_OR_QUOTA",
+    "ALLOW_RULE",
+    "BLOCK_RULE",
+    "CATEGORY_BLOCK",
+    "DEFAULT_ALLOW",
+)
+
+
+@cache
+def baseline_document() -> dict[str, Any]:
+    """What the agent enforces without a valid document (agent-sync §5 rule 6): the
+    installer-embedded exemption baseline, no rules and no categories, so the lock state still
+    applies to everything else."""
+    data = json.loads(BASELINE_FILE.read_text(encoding="utf-8"))
+    return {
+        "exemptions": [
+            {k: r[k] for k in ("kind", "value", "include_subdomains", "purpose")}
+            for r in data["resources"]
+        ],
+        "domains": [],
+        "applications": [],
+        "categories": {},
+        "precedence": list(INSTALLER_PRECEDENCE),
+    }
 
 
 class AgentRevoked(Exception):
@@ -143,6 +177,25 @@ class Backoff:
         if seconds >= self.STABLE_SEC:
             self._attempt = 0
 
+    def reset(self) -> None:
+        """v1.4.0: on every successful (re)connection the backoff starts again."""
+        self._attempt = 0
+
+
+class RestBackoff(Backoff):
+    """agent-sync §9: REST retries ``min(10 min, 5 s x 2^n) +/- 20 %`` after failed heartbeats."""
+
+    CAP = 600.0
+    BASE = 5.0
+
+    def next(self) -> float:
+        base = min(self.CAP, self.BASE * 2.0**self._attempt)
+        self._attempt += 1
+        return base * self._rng.uniform(0.8, 1.2)
+
+
+HEARTBEAT_SEC, HEARTBEAT_JITTER_SEC = 60.0, 5.0
+
 
 # ----------------------------------------------------------------------------- policy check
 class PolicyRejected(Exception):
@@ -210,7 +263,10 @@ class SimulatedAgent:
         self.today = today
         self.usage = usage
         self.ws = ws
-        self.backoff = Backoff(rng or random.Random())  # noqa: S311 - jitter only
+        self._rng = rng or random.Random()  # noqa: S311 - jitter only
+        self.backoff = Backoff(self._rng)
+        self.rest_backoff = RestBackoff(self._rng)
+        self._retry_in: float | None = None  # set while REST heartbeats fail
 
     def _save(self) -> None:
         self.store.save(self.state)
@@ -356,12 +412,28 @@ class SimulatedAgent:
                 self.usage.drop(fields, usage, backfill)
                 response = self._send_heartbeat(state, used_sec)
         except httpx.TransportError:
+            self._retry_in = self.rest_backoff.next()
             return "offline"
+        self.connected()  # a response: the first successful contact resets the backoff
         if response.status_code != 200:
             raise AgentError(response)
         if not response.json().get("sync_required"):
             return "in-sync"
         return self.sync_policy()
+
+    def connected(self) -> None:
+        """v1.4.0 (agent-sync §9, websocket-protocol §8): on every successful (re)connection,
+        REST or WebSocket, reset the heartbeat and reconnect backoff."""
+        self.backoff.reset()
+        self.rest_backoff.reset()
+        self._retry_in = None
+
+    def next_heartbeat_delay(self) -> float:
+        """Seconds to the next heartbeat: the REST backoff while heartbeats fail, otherwise the
+        interval of 60 s +/- 5 s."""
+        if self._retry_in is not None:
+            return self._retry_in
+        return HEARTBEAT_SEC + self._rng.uniform(-HEARTBEAT_JITTER_SEC, HEARTBEAT_JITTER_SEC)
 
     def _send_heartbeat(self, state: str, used_sec: int) -> httpx.Response:
         body = self.heartbeat_body(state, used_sec)
@@ -400,7 +472,9 @@ class SimulatedAgent:
                 raise self._revoked() from None
             raise
         try:
-            yield AgentSocket(self, session)
+            opened_socket = AgentSocket(self, session)
+            opened_socket.on_connected()
+            yield opened_socket
         except BaseException as exc:
             if not opened.__exit__(type(exc), exc, exc.__traceback__):
                 raise
@@ -427,6 +501,17 @@ class SimulatedAgent:
     def enforced_policy(self) -> dict[str, Any] | None:
         """What the agent enforces now: the last valid policy, online or not (§5 rule 5)."""
         return self.state.policy_cache
+
+    def decide_host(self, host: str, state: LockState) -> Decision:
+        """Enforcement of a host (T139): the last valid policy whatever the network or the
+        credentials, else the installer baseline. Exemptions stay reachable in every state."""
+        return decide_host(self.enforced_policy() or baseline_document(), host, state)
+
+    def decide_application(
+        self, state: LockState, *, exe_name: str, sha256: str | None = None
+    ) -> Decision:
+        document = self.enforced_policy() or baseline_document()
+        return decide_application(document, state, exe_name=exe_name, sha256=sha256)
 
     def remaining_today_sec(self) -> int | None:
         """Quota enforcement: today's quota of the enforced policy minus the agent's own local
@@ -461,6 +546,16 @@ class AgentSocket:
         if hello["type"] != "hello":
             raise RuntimeError(f"expected hello, got {hello['type']}")
         self.hello: dict[str, Any] = hello["payload"]
+        self.connected_heartbeat: str | None = None
+
+    def on_connected(self) -> None:
+        """v1.4.0, after ``hello``: reset the backoff and send a heartbeat at once (its
+        ``sync_required`` fetches); fetch as well if ``hello`` still shows a higher revision
+        than the one held (websocket-protocol §6.1 SHOULD)."""
+        self._agent.connected()
+        self.connected_heartbeat = self.heartbeat()
+        if int(self.hello.get("latest_effective_revision", 0)) > self._agent.state.applied_revision:
+            self.connected_heartbeat = self._agent.sync_policy()
 
     def _send(self, kind: str, payload: dict[str, Any]) -> str:
         message_id = str(uuid.uuid4())

@@ -29,9 +29,11 @@ from typing import Any
 
 from ogk.modules.policies.application.context import PoliciesContext
 from ogk.modules.policies.application.ports import REMOVED, DeviceScope
+from ogk.modules.policies.application.queries import current_exemptions
 from ogk.modules.policies.domain.content import PolicyContent
 from ogk.modules.policies.domain.effective import PolicySource
 from ogk.modules.policies.domain.errors import PolicyVersionConflict
+from ogk.modules.policies.domain.exemptions import ExemptedResource
 from ogk.modules.policies.domain.records import StoredPolicy, StoredVersion
 from ogk.modules.policies.domain.validator import PolicyValidator, PolicyWarning
 from ogk.platform.db.uow import UnitOfWork
@@ -55,6 +57,7 @@ class Published:
     version: StoredVersion
     warnings: tuple[PolicyWarning, ...]
     affected: tuple[AffectedDevice, ...]
+    exemptions: tuple[ExemptedResource, ...]  # for the returned policy view (FR-110)
 
 
 class _PolicyWriter:
@@ -202,7 +205,13 @@ class PublishChildPolicy(_PolicyWriter):
                 uow, governed, dict.fromkeys(governed, old), PolicySource(policy.id, CHILD, number)
             )
             stored = self._policy(uow, policy.id)
-            return Published(stored, self._version(uow, policy.id, number), warnings, affected)
+            return Published(
+                stored,
+                self._version(uow, policy.id, number),
+                warnings,
+                affected,
+                current_exemptions(ctx, uow),
+            )
 
         return ctx.uow.run(publish)
 
@@ -276,7 +285,13 @@ class PublishDeviceOverride(_PolicyWriter):
             affected = self._raise(
                 uow, raised, dict.fromkeys(raised, old), PolicySource(policy_id, DEVICE, number)
             )
-            return Published(stored, self._version(uow, policy_id, number), warnings, affected)
+            return Published(
+                stored,
+                self._version(uow, policy_id, number),
+                warnings,
+                affected,
+                current_exemptions(ctx, uow),
+            )
 
         return ctx.uow.run(publish)
 

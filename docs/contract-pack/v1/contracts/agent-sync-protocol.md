@@ -154,9 +154,47 @@ The decoded `document` (canonical JSON, RFC 8785 subset, no floats) has this sha
   "categories": { "AGE_INAPPROPRIATE": { "action": "BLOCK", "domains": ["…"] }, "EDUCATION": { "action": "ALLOW", "domains": [] } },
   "safesearch_enabled": true,
   "exemptions": [ { "kind": "DOMAIN", "value": "emergency.example", "include_subdomains": true, "purpose": "EMERGENCY" } ],
-  "precedence": ["EXEMPTION", "ALLOW_RULE", "BLOCK_RULE", "CATEGORY_BLOCK", "SCHEDULE_OR_QUOTA", "DEFAULT_ALLOW"]
+  "precedence": ["EXEMPTION", "LOCK_COMMAND", "SCHEDULE_OR_QUOTA", "ALLOW_RULE", "BLOCK_RULE", "CATEGORY_BLOCK", "DEFAULT_ALLOW"]
 }
 ```
+
+Document notes (Contract Pack v1.3.9, documentation only; no field changes):
+
+- **Size.** The decoded `document` is at most 1 MiB, even with every category blocked and the
+  maximum number of rules (500 applications, 1000 domains).
+- **Category domains.** Each domain in `categories.<code>.domains[]` covers itself and all of its
+  subdomains. The lists come from the classification dataset version in force
+  (`classification_revision`); each domain belongs to exactly one category. Every category
+  carries its list, allowed or blocked.
+- **`UNCLASSIFIED`** (Contract Pack v1.3.10). Its list is always empty. When its action is
+  `BLOCK`, a host that no category list covers is blocked as `CATEGORY_BLOCK`; precedence still
+  applies, so while use is permitted an `ALLOW_RULE` keeps such a host reachable, and exempted
+  resources are always reachable. The Dashboard warns the parent before enabling it.
+- **Precedence** (Contract Pack v1.4.0, behaviour change: time limits are absolute).
+  `precedence` lists, highest first, which kind decides when several match: `EXEMPTION` >
+  `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` >
+  `DEFAULT_ALLOW`. The first kind that matches decides; the agent MUST read the order from the
+  signed array, never hard-code it. `LOCK_COMMAND` matches every application and host while a
+  `LOCK` command is in force (reserved now; remote commands come in a later release);
+  `SCHEDULE_OR_QUOTA` matches every application and host while the schedule restricts the
+  current slot or the day's quota is used up (including after the grace period). So a lock,
+  bedtime or an exhausted quota locks the whole computer except the exempted resources, and
+  allow and block rules apply only while use is permitted. There is no "more specific domain
+  wins" and no "hash beats name" tie-break. Examples:
+  - `GAMING` blocked and an allow rule for `vn.example-game.com` → allowed (`ALLOW_RULE` beats
+    `CATEGORY_BLOCK`).
+  - An allow rule for `example.com` with `include_subdomains: true` and a block rule for
+    `ads.example.com` → `ads.example.com` is allowed (`ALLOW_RULE` beats `BLOCK_RULE`).
+  - An allow rule for `vn.example-game.com` during bedtime (a restricted schedule slot) →
+    blocked (`SCHEDULE_OR_QUOTA` beats `ALLOW_RULE`); under a `LOCK` command → blocked
+    (`LOCK_COMMAND`).
+  - An exempted resource during bedtime, after the quota or under a `LOCK` command → allowed
+    (`EXEMPTION`). An exempted resource is never blocked, under any rule, category, schedule,
+    quota or lock.
+- **Applications.** ALLOW and BLOCK rules apply side by side (`action`); there is no
+  allowlist-only mode. While use is permitted, an application no rule names is allowed; a lock,
+  a restricted schedule slot or an exhausted quota blocks every application, named in an ALLOW
+  rule or not, except exempted ones.
 
 The agent **must**:
 
@@ -296,7 +334,7 @@ The server reports device-side deletion as complete **only** after this confirma
 | Situation | Agent behavior | Server behavior |
 |---|---|---|
 | Network down (any duration) | Enforce the cached policy **including exemptions** (§5 rule 6); queue events and usage; keep executed-command and tombstone state | Device shown offline after 180 s; commands stay pending until they expire |
-| Reconnect | Refresh token if needed → WS connect → heartbeat with `usage_backfill` → fetch policy if `sync_required` → upload event queue → process commands and instructions | Re-send pending commands (seq order) and instructions; dedupe events |
+| Reconnect | (v1.4.0, MUST) On every successful connection or reconnection, REST or WebSocket, reset the heartbeat and reconnect backoff and send a heartbeat at once; then continue every 60 s ± 5 s. Refresh token if needed → WS connect → heartbeat with `usage_backfill` → fetch policy if `sync_required` → upload event queue → process commands and instructions | Re-send pending commands (seq order) and instructions; dedupe events |
 | Offline > 90 days (refresh expired) | Keep enforcing; show "re-pairing required"; old events past retention are discarded on upload | Refresh rejected; the parent removes the old device, then enrolls the computer again (a new device) |
 | Device revoked, removed, or household purged (online or offline, including a deleted child's device that stayed offline for more than 30 days; a revoked or removed device keeps getting 403 `DEVICE_REVOKED` until its credentials would have expired) | On close `4403` or 403 `DEVICE_REVOKED`: stop syncing and stop enforcing; **wipe the local cache**: activity events, usage history, request drafts, the policy cache, and the credentials; show "device removed by parent" | Open and new instructions for the device are `UNCONFIRMABLE`; device-side deletion is never reported as confirmed |
 

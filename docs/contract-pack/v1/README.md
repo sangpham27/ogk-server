@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.3.8
+# OpenGuard Kids Contract Pack v1.4.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,64 @@ this.
 
 ## Revision notes
 
+- **v1.4.0 (2026-12-10)**: **Agent: behaviour change** (approved 2026-12-10; `schema` stays
+  `ogk.policy/1` because the order was always carried in the signed array).
+  - **Note for the agent team: time limits are now absolute.** The signed `precedence` array is
+    now `EXEMPTION` > `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` > `BLOCK_RULE` >
+    `CATEGORY_BLOCK` > `DEFAULT_ALLOW`. A `LOCK` command, a restricted schedule slot and an
+    exhausted quota lock the whole computer except exempted resources; allow and block rules
+    apply only while use is permitted. Read the order from the array and never hard-code it;
+    accept the new kind `LOCK_COMMAND` (reserved now; remote commands come later). Examples in
+    `agent-sync-protocol.md` §5: an allowed host during bedtime → blocked; under `LOCK` →
+    blocked; an exempted resource during bedtime → allowed.
+  - `vectors/policy-vectors.json` and `examples/signed-policy-envelope.json`: **every vector was
+    regenerated** because the signed array changed (new bytes, SHA-256 and signatures). This is a
+    one-time exception to "published vectors never change"; re-run your vector tests.
+  - `agent-sync-protocol.md` §9 and `websocket-protocol.md` §8: on every successful connection
+    or reconnection the agent MUST reset its heartbeat and reconnect backoff and send a heartbeat
+    at once. After a dataset release a device then holds the new revision within one heartbeat
+    interval (60 s ± 5 s) of its first successful contact, plus the fetch.
+  - `openapi.yaml`, `lookupClassification`: **Dashboard**: the path takes any normalised
+    hostname (parameter schema `Hostname`, was `RegistrableDomain`) and is answered for its
+    registrable domain, as enforcement does (a dataset domain covers its subdomains, v1.3.9):
+    `m.youtube.com` returns `domain` `youtube.com` and its category. A host under an unknown
+    suffix, or a domain without a row, is `UNCLASSIFIED` with no `updated_at` (not an error). A
+    malformed host, an IP literal or a bare public suffix (`co.uk`) is refused with 422
+    `VALIDATION_FAILED` (newly declared), one detail with `field` `domain` and `issue`
+    `INVALID_HOSTNAME`; no new issue code.
+  - `openapi.yaml`, `ExemptedResource` and `PolicyView.exemptions`: **Dashboard**: the schema is
+    stated in full (`id`, `kind`, `value`, `include_subdomains`, `purpose`, `label`, all
+    required). It was an `allOf` over the closed `ExemptedResourceCreate`, which refused the `id`
+    it required, so no answer could validate. The payload is unchanged; the parent policy views
+    and `/child-view/policy` now return `exemptions[]` (FR-110).
+- **v1.3.11 (2026-12-10)**: **Dashboard**: documentation only; no route, field or schema removed.
+  User Story 12 (System administration) is deferred (out of v1 scope). These `openapi.yaml`
+  operations stay in the contract but are **not implemented in v1** (marked in their summary):
+  `adminDisableParent`, `adminEnableParent`, `adminPurgeParent`, `adminListClassifications`,
+  `adminPutClassification`, `adminDeleteClassification`, `adminListExemptions`,
+  `adminAddExemption`, `adminRemoveExemption`, `adminListAudit`, `adminListSecurityEvents`.
+  Still implemented: `adminCreateParent`, `adminListParents`, `adminResetTemporaryPassword`.
+- **v1.3.10 (2026-12-10)**: **Agent and Dashboard**: additive; no message, field, route or
+  schema change, and the published vectors are byte-for-byte unchanged.
+  - `vectors/policy-vectors.json`: new vector `policy-populated-categories` (`accept`): every
+    category lists sorted domains, both actions, `UNCLASSIFIED` blocked with an empty list, and
+    the two US4.15 precedence examples as rules.
+  - `agent-sync-protocol.md` §5 and `openapi.yaml` (`PolicyContent.categories`): blocking
+    `UNCLASSIFIED` blocks every host in no category list, unless an allow rule or an exemption
+    applies; exempted resources stay reachable. **Dashboard**: warn the parent before enabling
+    it.
+  - `openapi.yaml` (`PolicyContent`): a host whose last label is all digits (an IP literal) is
+    refused with `INVALID_HOSTNAME`; the server is stricter than the `Hostname` pattern.
+  - `websocket-protocol.md` §6.1: the agent SHOULD fetch at once when
+    `hello.latest_effective_revision` is higher than its applied revision; the server does not
+    depend on it.
+- **v1.3.9 (2026-12-10)**: **Agent and Dashboard**: documentation only; no new message, field,
+  route or schema change. `openapi.yaml`, `PolicyContent`: clients send normalised values and the
+  server never rewrites them; the issue codes are `INVALID_EXE_NAME`, `INVALID_SHA256` and
+  `INVALID_HOSTNAME` (the codes deployed since User Story 3); a domain both allowed
+  and blocked is `DUPLICATE`. `agent-sync-protocol.md` §5: the decoded document is at most 1 MiB;
+  each category domain covers its subdomains; the `precedence` order with examples (no
+  specificity or hash-over-name tie-break); ALLOW and BLOCK application rules side by side.
 - **v1.3.8 (2026-12-10)**: **Dashboard**: `openapi.yaml`, `publishDevicePolicy` and
   `removeDeviceOverride`: a REVOKED device's override is still accepted (201) or removed (204),
   but it changes no effective revision and reaches no device (only ACTIVE devices are raised).

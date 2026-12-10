@@ -129,6 +129,10 @@ repeats are no-ops. The reply is `deletion.confirm.ok`.
 Sent once after the upgrade (§3). Contains `device_id`, `server_time`, `heartbeat_interval_sec`,
 `token_expires_at`, and `latest_effective_revision`.
 
+The agent SHOULD fetch the policy at once when `latest_effective_revision` is higher than its
+applied revision (Contract Pack v1.3.10). The server does not depend on it: the reconnect
+heartbeat's `sync_required` (agent-sync-protocol §9) delivers the same revision.
+
 ### 6.2 `heartbeat.ack`
 
 ```json
@@ -219,6 +223,10 @@ before it confirms (agent-sync-protocol §8). An unrecognized `scope` value is h
 ## 8. Reconnection
 
 - Backoff: `min(60 s, 1 s × 2^n) ± 20 %` jitter, reset after 5 minutes of stable connection.
+- On a successful (re)connection, after `hello`, the agent MUST send a `heartbeat` at once and
+  reset its REST heartbeat backoff (Contract Pack v1.4.0); a dataset release is then delivered by
+  that heartbeat's `sync_required` within one heartbeat interval (60 s ± 5 s) of the first
+  successful contact, plus the fetch (agent-sync-protocol §9).
 - While disconnected, the agent sends REST heartbeats every 60 s and follows `sync_required` and
   the pending lists in the REST response (agent-sync-protocol §6).
 - On reconnect the server re-sends all non-terminal, non-expired commands (in `seq` order) and all

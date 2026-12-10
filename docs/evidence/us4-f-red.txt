@@ -1,0 +1,22 @@
+# User Story 4, group (f): RED for T339 and T340 (category expansion, document limits)
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/unit/policies/test_effective_policy.py tests/api/policies/test_device_policy_categories.py tests/unit/policies/test_document_size.py -rxX
+# Red until T137: the delivered document listed no domain; UNCLASSIFIED domains were accepted.
+# Already green (lock-in, the US3 compiler): the populated-categories vector (bytes, SHA-256,
+# signature), code-point sorting, and the 1 MiB limit (452,662 bytes for the maximum document).
+
+..........................x.xx.                                          [100%]
+=========================== short test summary info ===========================
+XFAIL tests/unit/policies/test_effective_policy.py::test_unclassified_never_lists_a_domain - RED test for US4 until T137
+XFAIL tests/api/policies/test_device_policy_categories.py::test_every_category_lists_the_dataset_in_force - RED test for US4 until T137
+XFAIL tests/api/policies/test_device_policy_categories.py::test_one_revision_is_compiled_once - RED test for US4 until T137
+28 passed, 3 xfailed in 1.30s
+
+# Why (--runxfail --tb=line):
+E   Failed: DID NOT RAISE ValueError
+tests/unit/policies/test_effective_policy.py:322: Failed: DID NOT RAISE ValueError
+E   AssertionError: EDUCATION
+tests/api/policies/test_device_policy_categories.py:57: AssertionError: EDUCATION
+E   assert 0 == 5
+tests/api/policies/test_device_policy_categories.py:84: assert 0 == 5
+3 failed, 28 passed in 1.34s

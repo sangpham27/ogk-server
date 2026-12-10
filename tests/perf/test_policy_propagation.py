@@ -51,7 +51,7 @@ def test_a_publish_reaches_the_agent_over_the_websocket(
         description="publish request start -> simulated agent holds the new version (WebSocket)",
     )
     with agent.socket() as sock:
-        assert sock.heartbeat() == "applied"
+        assert sock.connected_heartbeat == "applied"  # v1.4.0: a heartbeat at once on connect
         for trial in range(TRIALS):
             outcome: list[str] = []
             done = threading.Event()

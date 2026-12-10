@@ -1,0 +1,21 @@
+# User Story 4, group (h): RED for T342 (PolicyView.exemptions in parent and child views)
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/api/policies/test_policy_view_exemptions.py tests/api/test_response_models.py::test_every_json_route_declares_the_contract_response_model -rxX
+# The view tests were red(task=T138); the response-model test fails outright once
+# ("PolicyView", "exemptions") left NOT_YET_PRODUCED (gate (h)).
+
+
+tests/api/test_response_models.py:165: AssertionError
+=========================== short test summary info ===========================
+XFAIL tests/api/policies/test_policy_view_exemptions.py::test_every_parent_view_lists_the_exemptions - RED test for US4 until T138
+XFAIL tests/api/policies/test_policy_view_exemptions.py::test_the_child_view_shows_the_parents_exemptions_and_reasons - RED test for US4 until T138
+1 failed, 2 xfailed in 1.25s
+
+# Why (--runxfail --tb=line):
+E   KeyError: 'exemptions'
+tests/api/policies/test_policy_view_exemptions.py:86: KeyError: 'exemptions'
+E   KeyError: 'exemptions'
+tests/api/policies/test_policy_view_exemptions.py:101: KeyError: 'exemptions'
+E   AssertionError: PolicyView: contract field exemptions is missing
+tests/api/test_response_models.py:165: AssertionError: PolicyView: contract field exemptions is missing
+3 failed in 1.12s

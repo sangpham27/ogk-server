@@ -8,6 +8,8 @@ run pytest with ``OGK_TRACEABILITY_REPORT=.traceability.json``.
   test, which may still be red. ``pending`` requirements are listed and do not fail the gate.
 - ``--mode release``: every mandatory requirement needs a passing, non-red test. Only the
   ``external`` items may lack one; they are reported as pending external validation.
+- ``deferred`` stories (scope decision 2026-12-10, out of v1) are reported in both modes and need
+  no test; their requirements stay in spec.md and in the manifest.
 
 Every requirement id in spec.md must appear in the manifest exactly once.
 """
@@ -27,7 +29,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "specs" / "001-backend-management-system" / "spec.md"
 MANIFEST = ROOT / "tests" / "traceability" / "manifest.yml"
-STATUSES = {"pending", "in_progress", "done"}
+STATUSES = {"pending", "in_progress", "done", "deferred"}
 
 
 def spec_requirements() -> set[str]:
@@ -83,6 +85,8 @@ def _story_problems(
     passing, tagged = counts
     status = story.get("status")
     reqs = story.get("requirements") or []
+    if status == "deferred":  # out of v1 scope: never a release criterion
+        return []
     if mode == "release" or status == "done":
         return [
             f"{name} ({status}): {req} has no passing, non-red test"
@@ -106,8 +110,11 @@ def check(
     passing, tagged = coverage(report)
     for name, story in stories.items():
         problems += _story_problems(mode, name, story, external, (passing, tagged))
+        count = len(story.get("requirements") or [])
         if mode != "release" and story.get("status") == "pending":
-            notes.append(f"{name}: pending ({len(story.get('requirements') or [])} requirements)")
+            notes.append(f"{name}: pending ({count} requirements)")
+        if story.get("status") == "deferred":
+            notes.append(f"{name}: deferred (out of v1 scope, {count} requirements)")
     for req in sorted(external):
         state = "has backend-side evidence" if passing[req] else "no backend-side test yet"
         notes.append(f"external {req}: PENDING external validation ({state})")

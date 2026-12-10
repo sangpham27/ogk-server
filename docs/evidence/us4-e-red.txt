@@ -1,0 +1,40 @@
+# User Story 4, group (e): RED for T335 and T336 (migration 0006 behaviour and frozen-copy pins)
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/integration/platform/test_migration_0006.py tests/integration/platform/test_migration_0006_frozen.py tests/integration/platform/test_schema_at_head.py::test_the_classification_dataset_v1_is_seeded_at_head -rxX
+# Every function was red(story="US4", task="T135"): 0006 did not exist (head stayed at 0005: no rows,
+# revision 0, no raise, no record; the frozen tests could not load the migration file).
+# Migration 0006 ran only on temporary test databases.
+
+xxxxxxxxxxx                                                              [100%]
+=========================== short test summary info ===========================
+XFAIL tests/integration/platform/test_migration_0006.py::test_the_upgrade_loads_the_v1_entries_and_sets_the_revision_to_1 - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006.py::test_only_active_devices_with_a_state_row_are_raised_by_one - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006.py::test_one_dataset_changed_record_per_child_with_a_raised_device - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006.py::test_the_policy_chains_verify_with_0_breaks - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006.py::test_each_child_history_shows_only_its_own_record - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006.py::test_running_it_again_adds_nothing - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006.py::test_downgrade_then_upgrade_is_a_new_dataset_event - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006_frozen.py::test_the_embedded_entries_equal_the_dataset_file - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006_frozen.py::test_the_frozen_hash_formula_equals_the_audit_modules_formula_1 - RED test for US4 until T135
+XFAIL tests/integration/platform/test_migration_0006_frozen.py::test_the_migration_imports_nothing_from_ogk - RED test for US4 until T135
+XFAIL tests/integration/platform/test_schema_at_head.py::test_the_classification_dataset_v1_is_seeded_at_head - RED test for US4 until T135
+11 xfailed in 3.48s
+
+# Why (--runxfail --tb=line):
+E   AssertionError: assert [] == [('12bet.com'...', None), ...]
+tests/integration/platform/test_migration_0006.py:197: AssertionError: assert [] == [('12bet.com'...', None), ...]
+E   AssertionError: 17b2be6a-1331-456f-be49-4880f4c99e7b
+tests/integration/platform/test_migration_0006.py:210: AssertionError: 17b2be6a-1331-456f-be49-4880f4c99e7b
+E   AssertionError: assert [] == ['3630de85-e9...0ca4f7a55981']
+tests/integration/platform/test_migration_0006.py:226: AssertionError: assert [] == ['3630de85-e9...0ca4f7a55981']
+E   assert (4, 0) == (6, 0)
+tests/integration/platform/test_migration_0006.py:256: assert (4, 0) == (6, 0)
+E   assert 0 == 1
+tests/integration/platform/test_migration_0006.py:273: assert 0 == 1
+E   AssertionError: assert [] == [('12bet.com'...', None), ...]
+tests/integration/platform/test_migration_0006.py:296: AssertionError: assert [] == [('12bet.com'...', None), ...]
+E   AssertionError: assert [] == [('12bet.com'...', None), ...]
+tests/integration/platform/test_migration_0006.py:323: AssertionError: assert [] == [('12bet.com'...', None), ...]
+\migrations\\versions\\0006_seed_classification.py'
+E   assert 0 >= 200
+tests/integration/platform/test_schema_at_head.py:310: assert 0 >= 200

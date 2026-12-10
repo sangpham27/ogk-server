@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ogk.modules.audit.public import AuditRecorder
-from ogk.modules.classification.public import SystemRevisions
+from ogk.modules.classification.public import ClassificationSnapshot, SystemRevisions
 from ogk.modules.households.public import ChildDirectory
 from ogk.modules.policies.application.ports import DeviceScopeReader, PolicyChangeNotifier
 from ogk.modules.policies.domain.repositories import (
@@ -27,6 +27,7 @@ class PoliciesContext:
     states: Callable[[UnitOfWork], DevicePolicyStateRepository]
     exemptions: Callable[[UnitOfWork], ExemptionRepository]
     system_revisions: Callable[[UnitOfWork], SystemRevisions]
+    classification: Callable[[UnitOfWork], ClassificationSnapshot]  # the dataset in force (R-52)
     children: ChildDirectory
     devices: DeviceScopeReader
     notifier: PolicyChangeNotifier

@@ -135,7 +135,7 @@ Windows agent and the client applications and is out of scope here.
   creates a new device identity with its own consent record. Revocation is final; a device is
   never reactivated (US2.20, FR-021).
 - Q: When is an unused pairing code revoked? → A: When its child is deleted (User Story 8) and when
-  the parent account is disabled (User Story 12) (FR-016a).
+  the parent account is disabled (User Story 12, deferred 2026-12-10, out of v1 scope) (FR-016a).
 - Q: Are device changes audited like account and child-profile changes? → A: Yes (course brief
   F4). Code issued, device enrolled, renamed, revoked and removed each write a household audit
   record with the actor (the parent, the device, or the system), time, encrypted source address,
@@ -206,6 +206,88 @@ Windows agent and the client applications and is out of scope here.
 - Q: Should daily time budgets per category (for example games at most 45 minutes a day) be part
   of version 1? → A: No. They stay an Optional Enhancement, built only after all mandatory
   requirements; contract v1.3.1 is unchanged.
+
+### Clarifications — Session 2026-12-10 (US4)
+
+Decided by the author in place of `/speckit-clarify`; Contract Pack v1.3.9 records the contract
+side (documentation only, no schema change).
+
+- Q: What is the minimum number of classified domains per category? → A: 20 (US4.10, FR-103,
+  SC-020).
+- Q: In which order do disagreeing rules resolve? → A: *(Superseded on 2026-12-10 by "Session
+  2026-12-10 (US4 analysis)": time limits are absolute.)* Exactly the contract's existing
+  precedence array: `EXEMPTION` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` >
+  `SCHEDULE_OR_QUOTA` > `DEFAULT_ALLOW`. No "more specific domain wins" rule and no "hash beats
+  name" rule: an allow rule beats any block rule that also matches (US4.15, FR-108).
+- Q: Allowlist-only mode or allow and block side by side for applications? → A: ALLOW and BLOCK
+  rules side by side (`AppRule.action`); there is no allowlist-only mode (US4.16, FR-109).
+- Q: Does the server normalise rule values? → A: No. The contract stays strict: clients send
+  normalised values (domains lower-case, no trailing dot, internationalised names in punycode;
+  executable names lower-case ending in `.exe`; SHA-256 as 64 lower-case hex characters). The
+  server validates and refuses anything else with 422 `VALIDATION_FAILED`; it never rewrites a
+  value. The Dashboard normalises before sending (US4.6 – US4.8, FR-101, FR-102).
+- Q: How is the same domain both allowed and blocked reported? → A: As `DUPLICATE` (Contract Pack
+  v1.3.3: a second rule for the same domain, whatever its action); no new code (US4.9).
+- Q: Which issue codes name invalid rule values? → A: `INVALID_EXE_NAME`, `INVALID_SHA256` and
+  `INVALID_HOSTNAME`, named in the contract (v1.3.9). These are the codes deployed since User
+  Story 3; none is renamed.
+- Q: Document size? → A: The contract states the signed document is at most 1 MiB; the compile
+  time stays a success criterion only (SC-021).
+- Q: Do a category's domains cover subdomains? → A: Yes, each domain in a category's list covers
+  its subdomains; the contract states it (US4.12, FR-105).
+- Q: Is a system change's origin exposed? → A: No. The origin is internal, checked by
+  `ogk audit verify`, and not returned by the API (FR-107).
+- Q: Category name in examples? → A: The contract code `GAMING`.
+- Q: Who delivers dataset editing? → A: Not User Story 4. Administrator dataset editing (FR-084,
+  FR-073) is deferred with User Story 12 (out of v1); the dataset changes only by release and
+  migration, and the FR-107 mechanism serves migrations only (revised 2026-12-10).
+- Q: Can a domain belong to two categories? → A: No: one category per domain (data-model.md,
+  `domain_classifications.domain` is the key). The two-category edge case is dropped (FR-103).
+- Q: How are exemptions described to parents and children? → A: With the contract's `label` and
+  `purpose`, not "reasons" (US4.17, FR-110).
+
+### Clarifications — Session 2026-12-10 (scope: parent features only)
+
+- Q: Does System administration development continue in v1? → A: No. From 2026-12-10 only
+  PARENT-role features are developed. Every admin feature already delivered stays (User Story 1:
+  parent provisioning with a temporary password, temporary-password reset, account list);
+  parents still cannot self-register (FR-010).
+- Q: What happens to User Story 12? → A: It is **deferred (out of v1 scope)** in full: parent
+  disable and re-enable (FR-087), account purge (FR-088, SC-014), administrator dataset and
+  exemption editing (FR-084 except provisioning, and the administrator part of FR-073, US7.7),
+  the admin audit and security-event listings, and every other admin route not built yet. The
+  requirements stay in this specification, marked deferred, and are not release criteria for
+  v1. Their contract routes stay, documented as not implemented in v1 (Contract Pack v1.3.11).
+- Q: What stays mandatory from User Story 12's list? → A: The properties already delivered:
+  administrators have no access to household data (FR-085) and the health check reveals nothing
+  sensitive (FR-086); they are verified across stories.
+- Q: What changes for dependent behaviour? → A: Unused pairing codes are revoked when their
+  child is deleted (User Story 8); revocation on account disable waits for User Story 12. The
+  classification dataset changes only by release and migration (FR-104, FR-107).
+
+### Clarifications — Session 2026-12-10 (US4 analysis)
+
+- Q: Does a parent's allow rule keep a site or application reachable during bedtime, after the
+  daily quota is used up, or under a LOCK command? → A: No. Time limits are absolute. The
+  precedence is `EXEMPTION` > `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` >
+  `BLOCK_RULE` > `CATEGORY_BLOCK` > `DEFAULT_ALLOW`. A schedule restriction, an exhausted quota
+  and a LOCK command lock the whole computer except the exempted resources; allow and block
+  rules apply only while use is permitted. `LOCK_COMMAND` is reserved now, before remote
+  commands are built (Contract Pack v1.4.0, a behaviour change) (US4.15, FR-108).
+- Q: How many domains must each category hold? → A: At least 20 in each of the five classified
+  categories; `UNCLASSIFIED` holds none by definition; at least 200 in total (FR-103, SC-020).
+- Q: From when is the 60-second delivery bound after a dataset release measured? → A: From the
+  device's first successful contact after the restart: the device holds the new revision within
+  one heartbeat interval (60 s ± 5 s) of that contact, plus the fetch. On every successful
+  connection or reconnection the agent MUST reset its heartbeat backoff and send a heartbeat at
+  once (Contract Pack v1.4.0) (FR-107, SC-022).
+- Q: Can a parent have their whole account deleted in v1? → A: No. Account deletion was part of
+  User Story 12 (FR-088), deferred. In v1 a parent can delete each child's data (User Story 8,
+  FR-079a); deleting the account and its remaining data is future work, and the privacy notice
+  says so.
+- Q: Does a compromised account stay signed in elsewhere? → A: No (verified, delivered by User
+  Story 1): a password change revokes every other session of the parent, and an administrator's
+  temporary-password reset revokes all of them.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -447,8 +529,9 @@ every change is audited.
 - Policy delivery and the signed policy document (the signing public key is only handed over here).
   *Completed by US3* (US3.10 – US3.14).
 - Devices of a deleted child (DELETION_PENDING) — US8.
-- Disabled parent accounts refusing pairing codes — US12.
-- Revoking unused pairing codes when a child is deleted (US8) or an account is disabled (US12).
+- Disabled parent accounts refusing pairing codes — US12 (deferred, out of v1 scope).
+- Revoking unused pairing codes when a child is deleted (US8) or an account is disabled (US12,
+  deferred).
 
 ---
 
@@ -617,40 +700,131 @@ appears in the dashboard view, and the audit log holds old/new values.
   long proxy_read_timeout), not a functional requirement.
 
 ---
-
 ### User Story 4 - Application and website rules with classifications (Priority: P2)
 
-A parent adds application allowlist/blocklist rules (by executable name or SHA-256 hash) and website
-rules (by domain, optionally including subdomains, or by category), enables SafeSearch, and can rely
-on a sensible default filtering profile for children aged 6–11. Permanently exempted educational and
-emergency resources can never be blocked by ordinary rules.
+A parent filters what the child can run and visit: application rules (by
+executable name or SHA-256 hash), website rules (by domain, optionally with
+subdomains) and category rules backed by a shipped classification dataset,
+plus SafeSearch. Story 3 already stores, validates the shape of, signs and
+delivers these fields; Story 4 gives them their meaning: strict validation,
+precedence, the classification dataset, category expansion in the signed
+document, dataset updates reaching every device, and the exemption list
+shown to parents and children.
 
-**Why this priority**: Content filtering is the second pillar of protection, built on top of the
-policy and distribution foundation in Story 3.
+**Why this priority**: Content filtering is the second pillar of protection,
+built on the signed policy and distribution of Story 3.
 
-**Independent Test**: Create application and domain rules, publish, and inspect the distributed
-policy; verify rule validation, category defaults, SafeSearch setting, human-readable reasons, and
-that exempted resources survive conflicting block rules.
+**Independent Test**: With the API and the agent simulator only: publish
+application, domain and category rules; fetch the signed document and check
+that categories are expanded from the dataset, inputs are validated (the
+server never rewrites values), the
+precedence order is explicit, exemptions are listed and never blocked, and a
+dataset update raises every active device's revision and reaches it.
 
-**Acceptance Scenarios**:
+#### Acceptance Scenarios
 
-1. **Given** a valid executable-name rule or a well-formed SHA-256 hash rule, **When** the parent
-   adds it to a policy and publishes, **Then** it is included in the distributed policy with its
-   human-readable reason.
-2. **Given** a malformed SHA-256 value or an empty executable name, **When** submitted, **Then** the
-   rule is rejected with an explanation.
-3. **Given** a domain rule marked to include subdomains, **When** the policy is distributed,
-   **Then** the rule unambiguously covers the domain and all of its subdomains and carries its
-   human-readable reason.
-4. **Given** a new child in any age band with no custom filtering, **When** their policy is
-   created, **Then** the default filtering profile (FR-034) applies (blocking the age-inappropriate
-   category at minimum).
-5. **Given** a block rule that matches a permanently exempted educational or emergency resource,
-   **When** the policy is validated, **Then** the exemption is preserved and the parent is told the
-   rule cannot override it.
-6. **Given** the classification dataset, **When** it is inspected, **Then** it contains at least
-   200 classified domains across the six supported categories.
+**A. Regression (completed by Story 3; verify only, no new implementation)**
+1. **Given** a valid executable-name or SHA-256 rule with a reason, **When**
+   published, **Then** it is in the signed document with its reason (US3.3).
+2. **Given** a malformed SHA-256 or an empty executable name, **Then** 422
+   VALIDATION_FAILED with details[].field and details[].issue (US3.4).
+3. **Given** a domain rule with include_subdomains, **Then** it is in the signed
+   document with that flag and its reason (US3.3).
+4. **Given** a new child, or one backfilled by migration 0005, **Then** the
+   default profile applies: AGE_INAPPROPRIATE blocked, SafeSearch on (FR-034,
+   US3.1/US3.2).
+5. **Given** a rule that blocks an exempt resource exactly, **Then** 422
+   EXEMPTION_CONFLICT; a wider rule covering one is accepted with warning
+   EXEMPTION_PRESERVED (US3.7).
 
+**B. Input validation (clients send normalised values; the server never
+rewrites them, and the Dashboard normalises before sending)**
+6. **Given** an executable name, **Then** it is accepted only as a bare file
+   name, lower-case, ending in `.exe` (no path separator); an upper-case name,
+   a path or an empty name gets 422 VALIDATION_FAILED with issue
+   INVALID_EXE_NAME.
+7. **Given** a SHA-256 value, **Then** exactly 64 lower-case hex characters are
+   accepted; anything else (upper-case included) gets 422 with issue
+   INVALID_SHA256.
+8. **Given** a domain, **Then** it is accepted only lower-case, without a
+   trailing dot, an internationalised name in punycode, at most 253 characters
+   with each label at most 63; an upper-case or Unicode name, a trailing dot, a
+   URL with a scheme, path or port, an IP literal, or an empty label gets 422
+   with issue INVALID_HOSTNAME.
+9. **Given** two rules for the same executable name, hash or domain, **Then**
+   422 with issue DUPLICATE (FR-026); the same domain both allowed and blocked
+   is a duplicate too (Contract Pack v1.3.3).
+
+**C. Classification dataset**
+10. **Given** the dataset shipped with the release, **Then** it has at least
+    200 distinct domains in total, at least 20 in each of the five classified
+    categories (UNCLASSIFIED holds none; 2026-12-10),
+    includes domains popular in Vietnam, every entry is validated by the rules
+    of scenario 8 (the server never rewrites values), and no exempt resource
+    appears in any category.
+11. **Given** the dataset file, **Then** its source and licence are recorded
+    next to it in the repository, and it is loaded by an idempotent migration
+    that records the dataset version.
+
+**D. Category expansion in the signed document**
+12. **Given** a policy that blocks a category, **When** its document is
+    compiled, **Then** the document carries that category's domains from the
+    dataset version in force (each dataset domain covers its subdomains), so the
+    agent needs no separate download.
+13. **Given** a policy blocking every category, **Then** the compiled document
+    stays under a stated size limit and compiles once per revision (cached).
+
+**E. Dataset updates reach every device**
+14. **Given** a new release changes the dataset, **When** its migration runs
+    (the app is stopped), **Then** the dataset version increases, the effective
+    revision of every ACTIVE device that has received a policy document
+    increases by exactly one, and REVOKED or REMOVED devices are unchanged.
+    Devices learn of it through `sync_required` on their first heartbeat after
+    the restart and then fetch (within one heartbeat interval, 60 s ± 5 s, of
+    its first successful contact after the restart, plus the fetch), not through
+    policy.updated. The change is recorded as a system change (constitution
+    1.1.0), one DATASET_CHANGED record per affected child policy, not as a
+    parent change; its origin is stored internally and not returned by the
+    API.
+
+**F. Precedence**
+15. **Given** rules that disagree, **Then** the outcome follows the contract's
+    precedence order: EXEMPTION > LOCK_COMMAND > SCHEDULE_OR_QUOTA > ALLOW_RULE >
+    BLOCK_RULE > CATEGORY_BLOCK > DEFAULT_ALLOW (time limits are absolute,
+    2026-12-10). The contract documents it with examples, and the signed
+    document carries it so the agent applies it without guessing. Examples to
+    test: category GAMING blocked and vn.example-game.com allowed → allowed;
+    example.com allowed with include_subdomains and ads.example.com blocked →
+    allowed (the allow rule wins); a host with an allow rule during bedtime (a
+    restricted schedule slot) → blocked; the same host under a LOCK command →
+    blocked; an exempted resource during bedtime → allowed.
+
+**G. Application rule mode**
+16. **Given** application rules, **Then** ALLOW and BLOCK rules apply side by
+    side (AppRule.action); there is no allowlist-only mode, and an application
+    no rule names is allowed unless a schedule or quota restricts it.
+
+**H. Exemptions visible**
+17. **Given** a parent or child view of a policy, **Then** PolicyView.exemptions
+    lists the always-allowed resources with their label and purpose (T138
+    removes it from the response-model known-exception list), and the child view
+    shows the same list.
+
+#### Edge Cases
+- A parent allow rule for a domain that a later dataset version adds to a
+  blocked category: the allow rule still wins while use is permitted
+  (scenario 15); a lock, bedtime or an exhausted quota still blocks it.
+- Dataset update while a device is offline: it catches up on reconnect through
+  the usual revision check.
+
+#### Out of Scope
+- Enforcement on the PC (DNS or hosts filtering, SafeSearch enforcement,
+  process blocking): agent team.
+- Child requests to unblock a site or application: child-requests story.
+- Reports of blocked attempts: reports story.
+- Administrator dataset editing (FR-084, FR-073) is deferred with User Story 12
+  (out of v1); the dataset changes only by release + migration.
+- Per-category time budgets: out of v1 (US3 clarification).
 ---
 
 ### User Story 5 - Privacy-safe activity event synchronization (Priority: P2)
@@ -749,7 +923,8 @@ cannot be altered, and are visible only to the owning parent and the affected ch
 6. **Given** sign-in failures, lockouts, and device revocations, **When** they occur, **Then** they
    are recorded as security events separate from activity data and policy history, contain no
    passwords or credentials, and are not visible in the child view.
-7. **Given** an administrator reclassifies a domain that a household's policy blocks by category,
+7. *(Deferred with User Story 12, out of v1 scope: no administrator dataset editing in v1.)*
+   **Given** an administrator reclassifies a domain that a household's policy blocks by category,
    **When** the change is saved, **Then** that household's policy history gains exactly one record
    describing the change, parents see the administrator and source address, the child sees the
    record without either, and households whose policies are unaffected gain no record.
@@ -884,7 +1059,12 @@ report's numbers and that the parent's and child's views match.
 
 ---
 
-### User Story 12 - System administration (Priority: P3)
+### User Story 12 - System administration (Priority: P3) — deferred (out of v1 scope)
+
+> **Deferred 2026-12-10** (Clarifications, scope: parent features only). Scenario 1 (parent
+> provisioning) was delivered by User Story 1 and stays; scenario 3 (no household access) and
+> scenario 4 (health check) are already-delivered properties verified across stories (FR-085,
+> FR-086). Scenarios 2, 5, 6 and 7 are not built in v1.
 
 An administrator maintains the website classification dataset and system-level configuration and
 monitors operational health, without any ability to view children's activity data or bypass
@@ -1003,7 +1183,8 @@ each heading for traceability.
 - **FR-009**: System MUST verify, for every request, that the requested resource belongs to the
   requester's household (or, for a child-view identity, to that child).
 - **FR-010**: Parent accounts MUST be created only by an administrator; self-registration MUST NOT
-  be available. Administrators MUST be able to create, disable, and re-enable parent accounts and
+  be available. Administrators MUST be able to create, disable, and re-enable parent accounts
+  (disable and re-enable deferred with User Story 12, out of v1 scope; FR-087) and
   issue an initial credential that the parent must replace at first sign-in. Account provisioning
   MUST NOT grant the administrator any access to the household's data.
 - **FR-011**: The child view MUST be accessible only through an enrolled device's identity: a child
@@ -1031,7 +1212,8 @@ each heading for traceability.
 - **FR-016a**: A parent MUST hold at most 3 unused, unexpired pairing codes across all their
   children. A code MUST be issued only when the parent acknowledges the consent text version
   currently set in the server configuration. Unused codes MUST be revoked when their child is
-  deleted or the parent account is disabled.
+  deleted or the parent account is disabled (the latter deferred with User Story 12, out of v1
+  scope).
 - **FR-017**: System MUST reject pairing codes more than 10 minutes after issue.
 - **FR-018**: System MUST accept each pairing code at most once, even under concurrent attempts.
 - **FR-019**: On successful enrollment, System MUST register the device identity and device
@@ -1126,6 +1308,16 @@ each heading for traceability.
   the executable; malformed identifiers MUST be rejected.
 - **FR-031**: Each application rule MUST carry a human-readable reason that can be shown to the child
   when the application is blocked.
+- **FR-101**: Application identifiers MUST arrive normalised; the server validates them and never
+  rewrites them (US4.6, US4.7). An executable name MUST be a bare file name, lower-case, ending in
+  `.exe`, with no path separator (issue `INVALID_EXE_NAME`); a SHA-256 value MUST be exactly 64
+  lower-case hexadecimal characters (issue `INVALID_SHA256`). Anything else MUST be refused with
+  422 `VALIDATION_FAILED`, one detail entry per invalid field (`field`, `issue`), and nothing
+  stored. A second rule with the same match type and value is a duplicate (FR-026, issue
+  `DUPLICATE`). Clients (the Dashboard) normalise before sending.
+- **FR-109**: Application rules MUST apply as ALLOW and BLOCK rules side by side (`AppRule.action`);
+  there is no allowlist-only mode. An application no rule names is allowed unless a schedule or
+  quota restricts it (US4.16).
 
 #### Website Filtering and Classification (input FR-006)
 
@@ -1141,6 +1333,55 @@ each heading for traceability.
 - **FR-036**: Parents MUST be able to enable or disable SafeSearch enforcement per policy.
 - **FR-037**: Each website restriction MUST carry a human-readable reason (rule or category) that can
   be shown to the child.
+- **FR-102**: Domains in rules MUST arrive normalised; the server validates them and never rewrites
+  them (US4.8, US4.9): lower-case, no trailing dot, an internationalised name in its ASCII
+  (punycode) form, at most 253 characters with every label at most 63. An upper-case or Unicode
+  name, a trailing dot, a value with a scheme, path or port, an IP literal, or an empty label MUST
+  be refused with 422 `VALIDATION_FAILED`, issue `INVALID_HOSTNAME`, and nothing stored. A second
+  rule for the same domain, whatever its action, is a duplicate (issue `DUPLICATE`, Contract Pack
+  v1.3.3). Clients (the Dashboard) normalise before sending.
+- **FR-103**: The classification dataset shipped with a release (FR-035) MUST hold at least 200
+  distinct domains in total and at least 20 in each of the five classified categories of FR-033
+  (`UNCLASSIFIED` holds none by definition), MUST
+  include domains popular in Vietnam, MUST hold only domains valid under FR-102, and MUST NOT
+  classify any exempted resource (FR-038). Each domain belongs to exactly one category.
+- **FR-104**: The dataset's source and licence MUST be recorded next to the dataset in the
+  repository. The dataset MUST be loaded by an idempotent schema change (applying it twice changes
+  nothing the second time) that records the dataset version. There is no API to edit it; it
+  changes only by release and migration (administrator editing, FR-084, is deferred with User
+  Story 12).
+- **FR-105**: The signed policy document MUST carry, for every category (allowed or blocked), that category's
+  domains from the dataset version in force, each covering its subdomains, together with that
+  dataset version, so the agent needs no separate download (US4.12).
+- **FR-106**: A compiled policy document MUST be at most 1 MiB, the contract's limit, even when
+  every category is blocked and the policy holds the maximum number of rules (FR-026), and MUST be
+  compiled at most once per effective revision; later fetches of the same revision reuse it
+  (US4.13).
+- **FR-107**: A release that changes the classification dataset MUST, when its schema change runs
+  (the app is stopped), raise the dataset version, raise by exactly one the effective revision of
+  every ACTIVE device that has received a policy document, and leave REVOKED and REMOVED devices
+  unchanged. Devices learn of the change through `sync_required` on their first heartbeat after
+  the restart and then fetch: a device holds the new revision within one heartbeat interval
+  (60 s ± 5 s) of its first successful contact after the restart, plus the fetch (on a
+  successful connection or reconnection the agent resets its heartbeat backoff and sends a
+  heartbeat at once); `policy.updated` is not used, because
+  no connection is open during the migration. A device that has never received a document gets
+  the new dataset on its first fetch. No request triggers it, so it MUST be recorded as a
+  system change: one history record per affected child policy (the child policy of each child
+  with at least one raised device) with action `DATASET_CHANGED`, the system as actor and no
+  network address, as for FR-090 and FR-100 (constitution 1.1.0); it is
+  never recorded as a parent change (US4.14). The record's origin (schema change revision and run
+  timestamp) is stored and checked by the audit verification, and is not returned by the API. The
+  mechanism serves migrations only.
+- **FR-108**: Disagreeing rules MUST resolve in the contract's precedence order, carried in the
+  signed document: `EXEMPTION` > `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` >
+  `BLOCK_RULE` > `CATEGORY_BLOCK` > `DEFAULT_ALLOW` (US4.15). Time limits are absolute: a LOCK
+  command, a restricted schedule slot and an exhausted quota lock the whole computer except the
+  exempted resources, and allow and block rules apply only while use is permitted. While use is
+  permitted, an allow rule beats every block rule that also matches, however specific; there is
+  no specificity or hash-over-name tie-break. An exempted resource is never blocked (FR-038), and
+  a parent's allow rule keeps winning over a category when a later dataset version adds its
+  domain to a blocked category.
 
 #### Exempted Resources (input FR-004, FR-006, FR-010)
 
@@ -1152,6 +1393,9 @@ each heading for traceability.
   blocks an exempted resource exactly MUST be refused with 422 `EXEMPTION_CONFLICT`; a wider rule
   (for example a wildcard) that would also cover one MUST be accepted with the warning
   `EXEMPTION_PRESERVED`, and the exempted resource MUST stay reachable.
+- **FR-110**: The policy view for parents and the child view MUST list the always-allowed
+  (exempted) resources with their `label` and `purpose` (`PolicyView.exemptions`); the child view
+  MUST show the same list as the parent's (US4.17).
 
 #### Policy Versioning, Integrity, and Distribution (input FR-004, FR-007)
 
@@ -1291,7 +1535,8 @@ each heading for traceability.
   classification dataset or the exempted resources that changes a household's effective policy MUST
   produce exactly one history record per affected household. The record carries the administrator
   as actor, the source network address, the time, the affected policy revisions, and the change
-  details. It is saved together with the change.
+  details. It is saved together with the change. *(This administrator part is deferred with User
+  Story 12, out of v1 scope; in v1 the dataset changes only by release and migration, FR-107.)*
 - **FR-073a**: Every change to a parent account (provisioning, temporary-password reset, password
   change, profile update) and every creation, update, and deletion of a child profile MUST produce
   an audit record with actor, timestamp, source network address, previous value, and new value,
@@ -1360,18 +1605,20 @@ each heading for traceability.
 
 #### Administration (input §3 Administrator)
 
-- **FR-084**: Administrators MUST be able to provision parent accounts (FR-010), manage the domain
-  classification dataset and the set of permanently exempted resources, and view operational
-  health; these changes MUST be audited.
+- **FR-084** *(deferred with User Story 12, out of v1 scope)*: Administrators MUST be able to
+  provision parent accounts (FR-010), manage the domain classification dataset and the set of
+  permanently exempted resources, and view operational health; these changes MUST be audited.
+  Provisioning is delivered by User Story 1 (FR-010) and health by FR-086; the dataset and
+  exemption management is not built in v1.
 - **FR-085**: Administrators MUST NOT be able to read children's profiles, activity data, reports,
   requests, or issue commands; no role may bypass child privacy restrictions.
 - **FR-086**: System MUST provide a health check that reveals no credentials, stored data, or
   sensitive infrastructure details.
-- **FR-087**: Administrators MUST be able to disable and re-enable a parent account. Disabling MUST
+- **FR-087** *(deferred with User Story 12, out of v1 scope)*: Administrators MUST be able to disable and re-enable a parent account. Disabling MUST
   end all of the parent's sessions and refuse sign-in, pairing-code generation, and every parent
   action; the household's enrolled devices MUST keep authenticating and enforcing their policies.
   Both actions MUST be recorded in the administrative audit trail.
-- **FR-088**: Administrators MUST be able to purge a disabled parent account; purging an active
+- **FR-088** *(deferred with User Story 12, out of v1 scope)*: Administrators MUST be able to purge a disabled parent account; purging an active
   account MUST be refused. A purge MUST irreversibly delete the account and all household data
   (children, devices, credentials, policies and policy history, activity data, usage, requests,
   commands, deletion records), revoke all household device credentials immediately, remove the
@@ -1473,12 +1720,22 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-093 | US3.17 |
 | FR-094 | US3.18 |
 | FR-095 | US3.19 |
-| FR-029, FR-031 | US4.1 |
-| FR-030 | US4.1, US4.2 |
-| FR-032, FR-037 | US4.3 |
-| FR-033, FR-035 | US4.6 |
-| FR-034, FR-036 | US4.4 |
-| FR-038 | US3.7, US4.5, US6.6 |
+| FR-026, FR-029, FR-031 | US3.3, US4.1 (regression, completed by Story 3) |
+| FR-026, FR-030 | US3.4, US4.2 (regression, completed by Story 3) |
+| FR-026, FR-032, FR-037 | US3.3, US4.3 (regression, completed by Story 3) |
+| FR-034, FR-036 | US3.1, US3.2, US4.4 (regression, completed by Story 3) |
+| FR-038 | US3.7, US4.5 (regression, completed by Story 3), US6.6 |
+| FR-033, FR-035 | US4.10 |
+| FR-101 | US4.6, US4.7 |
+| FR-102 | US4.8, US4.9 |
+| FR-103 | US4.10 |
+| FR-104 | US4.11 |
+| FR-105 | US4.12 |
+| FR-106 | US4.13 |
+| FR-107 | US4.14 |
+| FR-108 | US4.15 |
+| FR-109 | US4.16 |
+| FR-110 | US4.17 |
 | FR-039 | US3.3, US3.8, US3.9 |
 | FR-040 | US3.10, US3.11 |
 | FR-096 | US3.20 |
@@ -1564,9 +1821,15 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **Application Rule**: Allow or block entry identified by executable name or SHA-256 hash, with a
   human-readable reason.
 - **Domain Rule**: Allow or block entry for a domain, optionally including subdomains, with a reason.
-- **Domain Category**: One of six categories; each classified domain in the dataset belongs to one.
-- **Exempted Resource**: An educational or emergency application or domain that no ordinary
-  restriction can block.
+- **Domain Category** (`domain_categories`): One of six categories; parents allow or block each.
+- **Domain Classification** (`domain_classifications`): The shipped classification dataset: a
+  normalised domain and its one category; covers the domain's subdomains; carries its source and
+  licence (recorded with the dataset) and belongs to one dataset version.
+- **Exempted Resource** (`exempted_resources`): An educational or emergency application or domain
+  that no ordinary restriction can block; has a human-readable label and purpose, shown to parents
+  and children.
+- **System Revisions** (`system_revisions`): The dataset versions of the classification dataset
+  and of the exempted resources; raising one raises every ACTIVE device's effective revision.
 - **Activity Event**: A permitted metadata record with exactly `ts`, `device_id`, `child_id`, `type`,
   `subject`, `duration_sec`, `policy_id`; retained for at most 90 days. Deduplication metadata is
   kept separately from the event content.
@@ -1618,7 +1881,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   blocked by any combination of ordinary rules, schedules, quota locks, or lock commands.
 - **SC-013**: Every functional requirement in this specification is linked to at least one passing
   acceptance test before release.
-- **SC-014**: After a purge, zero records belonging to the purged household remain (other than
+- **SC-014** *(deferred with User Story 12, out of v1 scope)*: After a purge, zero records belonging to the purged household remain (other than
   unlinked security events), and 100% of the household's device credentials are refused.
 - **SC-015**: In 20 consecutive trials for each path: a device with a real-time connection holds a
   newly published policy within 60 seconds of publication in every trial (expected: a few
@@ -1636,6 +1899,22 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **SC-019**: In 100% of revocation and removal trials, an open real-time connection of the device
   is closed with the revoked code, and 0 policy notifications reach the device after the
   revocation commits.
+- **SC-020**: The shipped classification dataset holds at least 200 distinct domains, at least 20
+  in each of the five classified categories (`UNCLASSIFIED` holds none), 100% of entries passing the rule validation (never rewritten),
+  0 exempted resources classified, and a recorded source and licence; applying its
+  schema change twice adds 0 entries the second time.
+- **SC-021**: With every category blocked and the maximum number of rules, the signed policy
+  document is at most 1 MiB, its compilation takes at most 1 second (p95 over 20 trials), and
+  repeated fetches of the same revision compile 0 additional times.
+- **SC-022**: After a dataset update, 100% of ACTIVE devices that had received a policy document
+  have an effective revision exactly one higher and hold the new document within one heartbeat
+  interval (60 s ± 5 s) of their first successful contact after the restart, plus the fetch
+  (first heartbeat's `sync_required`, starting from the agent's maximum backoff), 0 REVOKED or REMOVED devices change, and each affected child policy has exactly one system-change history
+  record with its origin.
+- **SC-023**: Across every tested combination of application, domain and category rules (including
+  randomly generated ones), 0 exempted resources are blocked in the signed document's outcome,
+  and 0 non-exempted resources are reachable while a LOCK command, a restricted schedule slot or
+  an exhausted quota applies (time limits are absolute, 2026-12-10).
 
 ## Assumptions
 
@@ -1663,11 +1942,15 @@ planning.
 - **Deletion completion for offline devices**: Server-side deletion completes immediately; the
   request stays "awaiting device confirmation" per device until each confirms; for removed devices
   the instruction is marked unconfirmable and the parent is informed.
-- **Administrator boundaries**: Administrators provision parent accounts and manage classifications,
-  exempted resources, system configuration, and health monitoring only; they have no access to household data and cannot
-  issue commands.
+- **Administrator boundaries**: Administrators provision parent accounts, reset temporary
+  passwords and list accounts (User Story 1); they have no access to household data and cannot
+  issue commands. Further administration (classifications, exempted resources, disable, purge)
+  is deferred with User Story 12 (out of v1 scope).
 - **Classification dataset**: An initial dataset of at least 200 domains is supplied with the
-  system; tests use only safe, neutral domains.
+  system; tests use only safe, neutral domains. It changes only by release and migration;
+  administrator editing (FR-084, FR-073) is deferred with User Story 12 (out of v1).
+- **Policy document compile time**: At most 1 second (SC-021); the 1 MiB size limit is stated in
+  the contract (v1.3.9).
 - **Dependencies**: A Windows agent implementing the agent-server protocol is required to validate
   end-to-end targets (60-second policy propagation, 5-second commands); parent and child user
   interfaces are separate clients consuming the backend.

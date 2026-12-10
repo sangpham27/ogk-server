@@ -66,6 +66,26 @@ def test_release_mode_requires_everything_except_external() -> None:
     assert any("PENDING external" in n for n in notes)
 
 
+def test_deferred_stories_are_out_of_scope_in_both_modes() -> None:
+    # Scope decision 2026-12-10: a deferred story (out of v1) needs no test in either mode, but is
+    # still listed (its requirements stay in spec.md) and reported.
+    deferred = {
+        "US1": {"status": "done", "requirements": ["FR-001"]},
+        "US12": {"status": "deferred", "requirements": ["FR-002"]},
+        "CROSS_CUTTING": {"status": "pending", "requirements": ["NFR-001"]},
+    }
+    report = _report((["FR-001", "NFR-001"], "passed", False))
+    for mode in ("milestone", "release"):
+        problems, notes = check(mode, deferred, set(), report, SPEC)
+        assert problems == []
+        assert any("US12: deferred (out of v1 scope, 1 requirements)" in n for n in notes)
+
+
+def test_an_unknown_status_is_still_refused() -> None:
+    odd = {"US1": {"status": "postponed", "requirements": ["FR-001", "FR-002", "NFR-001"]}}
+    assert any("invalid status" in p for p in check("milestone", odd, set(), _report(), SPEC)[0])
+
+
 def test_manifest_must_cover_spec_exactly_once() -> None:
     dup = {
         "US1": {"status": "pending", "requirements": ["FR-001", "FR-002"]},

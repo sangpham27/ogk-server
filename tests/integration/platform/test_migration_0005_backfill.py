@@ -212,7 +212,9 @@ def test_the_fixture_chains_verify_at_0004(at_0004: Path, settings: Settings) ->
     assert verify_all_chains(settings, at_0004) == [True, True, True]
 
 
+@pytest.mark.req("FR-034")
 def test_every_live_child_gets_one_default_v1(at_0004: Path) -> None:
+    """US4.4 regression (delivered by US3): a backfilled child gets the default profile."""
     deleted = at_0004_deleted_child(at_0004)
     migrate(at_0004)
     expected_hash = hashlib.sha256(canonical_json(DECIDED)).digest()

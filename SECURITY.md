@@ -108,7 +108,9 @@ Keys are supplied through environment variables or Docker secrets, never committ
 
 ## Administrator trust boundary
 
-Administrators provision and disable parent accounts and manage the classification dataset and the
-exempted resources. They cannot read household data or issue device commands through the
-application. Operators with direct host or database access are outside the application's trust
+Administrators provision parent accounts, reset a parent's temporary password (which ends all of
+that parent's sessions) and list accounts. In v1 they cannot disable, re-enable or delete
+accounts, or edit the classification dataset or the exempted resources: that administration is
+deferred (User Story 12, out of v1 scope), and the dataset and exemptions change only with a
+release. They cannot read household data or issue device commands through the application. Operators with direct host or database access are outside the application's trust
 boundary.

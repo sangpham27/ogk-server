@@ -42,7 +42,8 @@ can see, and the history of policies that apply to them.
 | policy_audit_records.parent_id, seq, child_id, policy_id, device_id, action, policy_version, occurred_at, prev_hash, record_hash, hash_version, created_at | Tamper-evident history of the child's policies: created, published, override created or removed (FR-075, FR-091). `previous_value` and `new_value` hold the policy content before and after, which is the parent's own settings, not activity | Lifetime of the parent account | Parent of that household; **the child sees the history of their own policies** (child view), with the source address always omitted and an administrator's identity anonymised |
 | policy_audit_records.actor_user_id, actor_role, source_ip_enc | Who changed the policy (`PARENT`, `ADMIN` or `SYSTEM`) and the source address of a parent's or administrator's change, encrypted with AES-GCM. A policy change without a resolvable client address is refused (503), so a `PARENT` record always has one | Lifetime of the parent account | Parent of that household (address included); the child view never shows the address |
 | policy_audit_records.origin, origin_run_at (the backfill `SYSTEM` record) | Upgrading to the policy release gave every existing child without a policy the default policy, version 1, and wrote one `POLICY_CREATED` record per child with actor `SYSTEM`, no user, no address, origin `migration:0005_policies` and the time the upgrade started. No other data about the child is read or written | Lifetime of the parent account | Parent of that household; the child sees it in their policy history |
-| domain_categories, domain_classifications, exempted_resources, system_revisions | Shared reference data (website categories, the classification dataset, websites that are never blocked such as emergency and school services) and their revision counters. No household data | Until changed by an administrator | Administrators manage them; every device receives the exemptions in its policy |
+| domain_categories, domain_classifications, exempted_resources, system_revisions | Shared reference data and its revision counters: the website categories; the classification dataset, which holds **domain names and their category only** (no household, child, device or browsing data; shipped in `data/classification/v1/`, reviewed by the project team before release and loaded by migration 0006); and the websites that are never blocked, such as emergency and school services. No household data | Until changed by an administrator or a later dataset release | Administrators manage them; every device receives the exemptions and the category lists in its policy; the child sees the exemptions (label and purpose) in the child view |
+| policy_audit_records (the `DATASET_CHANGED` `SYSTEM` record) | A dataset release (migration 0006 for dataset v1) writes **one record per child policy that had a device raised**: actor `SYSTEM`, no user, no address, no policy version, origin `migration:0006_seed_classification` and the time the upgrade started; `new_value` holds the dataset name, the versions before and after, the numbers of domains added, removed and changed, and the new revision of each raised device. No child activity is read or written | Lifetime of the parent account | Parent of that household; the child sees it in their policy history, without an address |
 | *(other tables are filled in as each is implemented)* | | | |
 
 ## Operational logs
@@ -83,3 +84,17 @@ events, and activity data.
 | Pairing codes | Expiry or use + 24 hours |
 | Devices (revoked or removed) | 90 days after revocation or removal, once no other data refers to the device; an active device is kept while enrolled |
 | Backups | 7 daily copies (deleted data can stay in backup files at rest for up to 7 days, but is never served again) |
+
+## Deleting data
+
+- **What a parent can delete in v1**: a child's activity data (all, or a date range), and a
+  whole child, which erases the child's name at once and removes the child's data once its
+  devices are revoked or removed (at most 30 days) (User Story 8, planned for v1 and not yet
+  released).
+- **Deleting the parent account is not available in v1.** There is no account purge: the parent
+  account, its household audit history and its policy history are kept for as long as the
+  account exists. Account deletion is future work (it was part of the deferred administration
+  story). Where this table says "Lifetime of the parent account", that lifetime has no end in v1
+  other than deleting each child.
+- **Administrative audit records** are kept 365 days; the deletion job that enforces it is
+  scheduled with the audit history work (User Story 7). Until then nothing deletes them.

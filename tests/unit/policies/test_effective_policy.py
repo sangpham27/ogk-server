@@ -152,7 +152,10 @@ def basic_inputs(**overrides: Any) -> EffectivePolicyInputs:
     return EffectivePolicyInputs(**values)
 
 
+@pytest.mark.req("FR-029", "FR-031", "FR-032", "FR-036", "FR-037")
 def test_the_document_has_the_contract_shape() -> None:
+    """US4.1 and US4.3 regression (delivered by US3): application and domain rules reach the
+    document with their reason and `include_subdomains`, with SafeSearch."""
     document = EffectivePolicyCompiler().compile(basic_inputs())
     expected = dict(VECTORS["policy-basic"]["document"])
     # The compiler orders exemptions by (kind, value); the hand-written vector lists them in
@@ -171,10 +174,11 @@ def test_thresholds_grace_precedence_and_no_offline_mode() -> None:
         == list(PRECEDENCE)
         == [
             "EXEMPTION",
+            "LOCK_COMMAND",
+            "SCHEDULE_OR_QUOTA",
             "ALLOW_RULE",
             "BLOCK_RULE",
             "CATEGORY_BLOCK",
-            "SCHEDULE_OR_QUOTA",
             "DEFAULT_ALLOW",
         ]
     )
@@ -222,6 +226,7 @@ def test_pack_metadata() -> None:
         "policy-revision-42",
         "policy-tampered",
         "policy-wrong-device",
+        "policy-populated-categories",  # Contract Pack v1.3.10, additive
     }
 
 
@@ -268,3 +273,59 @@ def test_the_compiled_basic_document_signs_like_the_vector() -> None:
     assert (
         base64.b64encode(signer().sign(data)).decode() == VECTORS["policy-basic"]["signature_b64"]
     )
+
+
+# ----------------------------------------------------------------------------- categories (US4)
+def populated_inputs() -> EffectivePolicyInputs:
+    """The inputs of the Contract Pack v1.3.10 vector ``policy-populated-categories``."""
+    document = VECTORS["policy-populated-categories"]["document"]
+    raw = {
+        "weekday_quota_min": document["screen_time"]["weekday_quota_min"],
+        "weekend_quota_min": document["screen_time"]["weekend_quota_min"],
+        "schedule_slots": document["screen_time"]["schedule_slots"],
+        "safesearch_enabled": document["safesearch_enabled"],
+        "categories": {code: c["action"] for code, c in document["categories"].items()},
+        "applications": document["applications"],
+        "domains": document["domains"],
+    }
+    content = PolicyValidator().validate(raw, ExemptionSet(revision=0, items=())).content
+    return basic_inputs(
+        effective_revision=document["effective_revision"],
+        classification_revision=document["classification_revision"],
+        content=content,
+        # Shuffled on purpose: the compiler sorts by code point; UNCLASSIFIED has no entry.
+        category_domains={
+            code: tuple(reversed(c["domains"]))
+            for code, c in document["categories"].items()
+            if code != "UNCLASSIFIED"
+        },
+    )
+
+
+@pytest.mark.req("FR-105", "FR-106")
+def test_the_compiler_reproduces_the_populated_categories_vector() -> None:
+    """US4.12 (T339): allowed and blocked categories alike list their domains, sorted; the
+    compiled bytes, SHA-256 and signature equal the vector's."""
+    vector = VECTORS["policy-populated-categories"]
+    document = EffectivePolicyCompiler().compile(populated_inputs())
+    document["exemptions"] = vector["document"]["exemptions"]  # the vector's hand-written order
+    data = canonical_json(document)
+    assert data == base64.b64decode(vector["canonical_b64"])
+    assert hashlib.sha256(data).hexdigest() == vector["sha256_hex"]
+    assert base64.b64encode(signer().sign(data)).decode() == vector["signature_b64"]
+
+
+@pytest.mark.req("FR-105")
+def test_unclassified_never_lists_a_domain() -> None:
+    """Absence means unclassified (R-52): domains offered for UNCLASSIFIED are a caller error."""
+    with pytest.raises(ValueError, match="UNCLASSIFIED"):
+        basic_inputs(category_domains={"UNCLASSIFIED": ("example.com",)})
+    document = EffectivePolicyCompiler().compile(populated_inputs())
+    assert document["categories"]["UNCLASSIFIED"] == {"action": "BLOCK", "domains": []}
+
+
+@pytest.mark.req("FR-105")
+def test_category_domains_are_sorted_by_code_point() -> None:
+    domains = ("b.example", "a-b.example", "a.example", "0.example", "z.example")
+    document = EffectivePolicyCompiler().compile(basic_inputs(category_domains={"GAMING": domains}))
+    assert document["categories"]["GAMING"]["domains"] == sorted(domains)

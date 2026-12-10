@@ -114,6 +114,10 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q6 | US3 Conflict & invalid | Two publishes with same `expected_version`; schedule of 335 chars; a publish through a path with no resolvable client IP | Second → **409** `VERSION_CONFLICT` with `details[0].context.current_version`; invalid → 422 with `field` and `issue`, previous version still served; no client IP → **503** `CLIENT_ADDRESS_UNAVAILABLE`, nothing stored |
 | Q7 | US3 Anti-rollback & revoke race | Create device override (v1..v3) → remove override; publish and revoke the same device concurrently (both orders) | `effective_revision` strictly increases on each change; agent rejects any lower revision; after the revoke commits no `policy.updated` reaches the device, the socket closes `4403` (SC-018, SC-019) |
 | Q8 | US4 Rules & exemptions | Publish block rule equal to an exempted domain; block parent domain covering an exempted subdomain | 422 `EXEMPTION_CONFLICT`; 201 with warning `EXEMPTION_PRESERVED`; compiled doc lists exemption first |
+| Q8a | US4 Validation (regression of US3) | Publish rules with `Game.exe`, a 63-character hash, `Example.com`, `example.com.`, `https://example.com/x`, `1.2.3.44`, and the same domain allowed and blocked | 422 `VALIDATION_FAILED` with `INVALID_EXE_NAME`, `INVALID_SHA256`, `INVALID_HOSTNAME` (×4) and `DUPLICATE`; nothing stored; the server never rewrites a value (R-55) |
+| Q8b | US4 Dataset & expansion | Upgrade a database at 0005 (children, ACTIVE / REVOKED / REMOVED devices) to head, twice; fetch the policy of an ACTIVE device; block `GAMING` and fetch again | ≥ 200 classified domains, ≥ 20 in each of the five classified categories (`UNCLASSIFIED` none), `classification_revision` 1; ACTIVE devices with a state row raised by exactly one, others unchanged; one `SYSTEM` `DATASET_CHANGED` record per affected child policy; second upgrade changes nothing; every category lists its domains, sorted; `ogk audit verify` 0 breaks (SC-020, SC-022) |
+| Q8c | US4 Delivery after restart | Sim agents (one WebSocket, one heartbeat-only, virtual clock) hold a document; stop the app, upgrade to 0006, start it | WebSocket agent: `hello.latest_effective_revision` is higher, its reconnect heartbeat gets `sync_required` and it fetches; heartbeat agent: `sync_required` on its first heartbeat; both hold the new revision within one heartbeat interval (60 s ± 5 s) of their first successful contact after the restart, plus the fetch, starting from the maximum backoff (R-51, Contract Pack v1.4.0) |
+| Q8d | US4 Precedence & size | Sim agent evaluates `vn.example-game.com` with `GAMING` blocked and an allow rule; `ads.example.com` with `example.com` allowed (subdomains) and `ads.example.com` blocked; the allowed `vn.example-game.com` at bedtime and under `LOCK`; an exempted resource at bedtime; build the maximum document | The first two allowed; the allowed host blocked at bedtime and under `LOCK` (time limits are absolute, Contract Pack v1.4.0); the exempted resource allowed; exempted resources allowed under every rule, lock and quota (SC-023); maximum document ≤ 1 MiB, compiled ≤ 1 s p95, 0 recompiles for one revision (SC-021) |
 | Q9 | US5 Events | Sim agent uploads batch (valid + `window_title` extra field + full URL subject) twice | 1st: ACCEPTED / REJECTED `PROHIBITED_FIELD` / REJECTED `INVALID_SUBJECT`; 2nd: DUPLICATE; DB + logs contain no rejected content |
 | Q10 | US6 Commands | Connected sim agent; parent issues LOCK | **Acceptance target**: EXECUTED within 5 s in each of 20 trials (record the measured values); status never EXECUTED before agent result; duplicate delivery executes once |
 | Q11 | US6 Offline & restart | Agent offline → LOCK issued → restart server → agent reconnects after 11 min | Command EXPIRED, never executed; GRANT issued at 23:00 local expires at 00:00 local |
@@ -122,9 +126,9 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q14 | US9 Status | Heartbeats then stop for 181 s | online → offline, `stale: true`, last-known values retained |
 | Q15 | US10 Requests | Child-view `POST /child-view/requests {ADDITIONAL_TIME}` → parent approves twice concurrently; a second request left pending 30 days (clock advanced) | Exactly one APPROVED + one GRANT_EXTRA_TIME (15 min) to originating device; second → 409 `REQUEST_ALREADY_RESOLVED`; the stale request becomes `EXPIRED` and approval → 409 `REQUEST_EXPIRED` |
 | Q16 | US11 Reports | Seed known events + usage → parent and child-view report endpoints | Identical figures; top domains labelled `DNS_LOOKUP_COUNT`; top apps `APPLICATION_RUNNING_TIME_SEC` |
-| Q17a | US7/US12 Dataset change history | Admin reclassifies a domain blocked by one household's category rule | Exactly one `DATASET_CHANGED` record in that household's history (admin + IP for parent; redacted for child); none for an unaffected household |
-| Q17 | US12 Admin | Admin tries `GET /children`, `POST /devices/{id}/commands`, reports | 403 `ROLE_NOT_PERMITTED` on every household route |
-| Q18 | US12 Disable & purge | Admin disables parent → parent login; sim agent heartbeat; admin purges active account; admin purges disabled account | Login refused, device still served; purge of active → 409 `ACCOUNT_NOT_DISABLED`; purge of disabled → 202, WS `4403`, zero household rows remain (SC-014), security events unlinked |
+| Q17a | US7/US12 Dataset change history — **deferred (out of v1 scope)** | Admin reclassifies a domain blocked by one household's category rule | Exactly one `DATASET_CHANGED` record in that household's history (admin + IP for parent; redacted for child); none for an unaffected household |
+| Q17 | US12 Admin boundaries (FR-085, delivered; stays in v1) | Admin tries `GET /children`, `POST /devices/{id}/commands`, reports | 403 `ROLE_NOT_PERMITTED` on every household route |
+| Q18 | US12 Disable & purge — **deferred (out of v1 scope)** | Admin disables parent → parent login; sim agent heartbeat; admin purges active account; admin purges disabled account | Login refused, device still served; purge of active → 409 `ACCOUNT_NOT_DISABLED`; purge of disabled → 202, WS `4403`, zero household rows remain (SC-014), security events unlinked |
 | Q19 | US8 No restoration | Upload events + usage → backup → deletion request → `ogk backup restore <file>` → sim agent replays old events and usage backfill | Server refuses to serve until `replay-deletions` completes; after restore, deleted events/usage absent; replays → DUPLICATE/DISCARDED |
 | Q20 | US4/US6 Offline exemptions | Sim agent `offline_long` profile: quota exhausted + LOCK + 7 days offline + corrupted cache | Exempted resources reachable in every state; baseline exemptions used when cache invalid |
 | Q21 | NFR-016 Idempotency | Repeat `POST /devices/{id}/commands`, `/children`, `/activity-deletions`, `/child-view/requests` with same `Idempotency-Key` across a server restart; reuse key with different body; lose a refresh response and retry within 60 s | One effect each, replay → 200 `Idempotent-Replayed: true`; different body → 422 `IDEMPOTENCY_KEY_REUSED`; refresh retry → fresh pair, no family revocation |
@@ -210,3 +214,25 @@ Design: research R-47. Run these before and after the US3 release update (`docs/
    - wipe.
 
    Evidence: `docs/evidence/vps-us3.txt` (no host, no local paths).
+
+## 10. User Story 4 on the VPS: migration 0006 rehearsal and smoke test
+
+Design: research R-56. Each step needs explicit approval, as for US3.
+
+1. **Rehearsal on a copy**: as section 9 step 1, with the database URL overridden through a
+   second `EnvironmentFile` (the T330 method, `docs/deployment/vps.md`). **Acceptance**:
+   - `ogk audit verify` before and after: 0 breaks on both chains;
+   - `domain_classifications` = the v1 count, `system_revisions.classification` = 1;
+   - raised devices = ACTIVE devices with a state row; `DATASET_CHANGED` records = children
+     with a raised device (one per affected child policy); REVOKED and REMOVED devices unchanged;
+   - a second upgrade is a no-op; duration and database size before and after recorded.
+
+   Evidence: counts only in `docs/evidence/vps-us4.txt`, section "Migration 0006 rehearsal".
+2. **Before the update**: record `MemoryCurrent` of `ogk.service` and the database size.
+3. **Update**: as for US3 (backup, install, migrate, switch, restart). `alembic downgrade` is
+   never run.
+4. **After the update**: `scripts/vps_smoke_us4.py --base https://<host> --admin-email <admin>`
+   (revised 2026-12-10, owner: one run; the checks are listed in docs/deployment/vps.md, "User
+   Story 4 smoke test"); record `MemoryCurrent` and the database size again.
+
+   Evidence: `docs/evidence/vps-us4.txt` (no host, no local paths).

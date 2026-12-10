@@ -23,7 +23,14 @@ from sqlalchemy import Engine
 
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
-from ogk.modules.classification.public import read_system_revisions
+from ogk.modules.classification.application.use_cases import (
+    ClassificationContext,
+    ClassificationServices,
+)
+from ogk.modules.classification.infrastructure.reader import SqlClassificationReader
+from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
+from ogk.modules.classification.presentation.routers import build_classification_router
+from ogk.modules.classification.public import read_classification, read_system_revisions
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
@@ -151,6 +158,7 @@ class BusinessServices:
     households: HouseholdsServices
     devices: DevicesServices
     policies: PoliciesServices
+    classification: ClassificationServices
     policy_history: ChildPolicyHistory
     gateway: GatewayServices
 
@@ -207,6 +215,7 @@ def build_business_services(
             states=lambda u: SqlDevicePolicyStateRepository(u.session),
             exemptions=lambda u: SqlExemptionRepository(u.session),
             system_revisions=lambda u: read_system_revisions(u.session),
+            classification=lambda u: read_classification(u.session),
             children=SqlChildDirectory(cipher),
             devices=cast(DeviceScopeReader, PORT_BINDINGS[DeviceScopeReader]),
             notifier=notifier(registry),
@@ -267,6 +276,13 @@ def build_business_services(
         households=households,
         devices=devices,
         policies=policies,
+        classification=ClassificationServices(
+            ClassificationContext(
+                uow=uow,
+                reader=lambda u: SqlClassificationReader(u.session),
+                suffixes=BundledSuffixList(),
+            )
+        ),
         policy_history=ChildPolicyHistory(uow, cipher),
         gateway=GatewayServices(
             GatewayContext(
@@ -368,6 +384,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_policy_router(business.policies, business.cursors))
     api.include_router(build_child_view_policy_router(business.policies))
     api.include_router(build_device_policy_router(business.policies))
+    api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 
 

@@ -757,6 +757,32 @@ change, and violations MUST be resolved or recorded as approved deviations befor
 **Non-weakening clause.** Child safety, transparency, privacy, and prohibited surveillance
 restrictions MUST NOT be weakened by any amendment or deviation.
 
+### Recorded deviations
+
+Approved deviations are listed here with the date of approval. A deviation is not an amendment:
+the principles and this constitution's version are unchanged.
+
+- **D-1 (approved 2026-12-10): `ogk.policy/1` keeps its schema value across a behaviour change
+  (Principle IV, breaking changes; agent-sync-protocol §11).**
+  - *Change*: Contract Pack v1.4.0 reorders the signed `precedence` array to `EXEMPTION` >
+    `LOCK_COMMAND` > `SCHEDULE_OR_QUOTA` > `ALLOW_RULE` > `BLOCK_RULE` > `CATEGORY_BLOCK` >
+    `DEFAULT_ALLOW` (time limits are absolute; spec FR-108, clarifications of 2026-12-10). An
+    agent that hard-coded the old order would enforce differently, so this is a behaviour change.
+  - *Justification*: no production agent has consumed `ogk.policy/1`; only synthetic smoke
+    devices have, and all of them are revoked. The order has always been carried in the signed
+    document, so an agent that reads it (as the contract requires) needs no schema switch.
+  - *Impact*: the published golden vectors and the signed-envelope example were regenerated once
+    and re-pinned (tests/contract_pack/test_examples.py); the server signs the new array from
+    its next release. Child safety is strengthened, not weakened: allow rules no longer pass a
+    lock, bedtime or an exhausted quota.
+  - *Alternatives*: `ogk.policy/2` with a migration window serving both schemas (rejected: no
+    consumer to migrate, and two schemas to sign, test and serve for nothing); keeping the old
+    order (rejected: it let an allowed site through at bedtime).
+  - *Approval*: project owner, 2026-12-10. *Documentation*: Contract Pack README v1.4.0 with a
+    note for the agent team; spec, research R-19 and R-53, and tasks T132 and T341. The next
+    breaking change to the signed document after any production agent exists MUST use a new
+    `schema` value.
+
 **Status**: Proposed — Pending Team Ratification
 
 **Version**: 1.1.0 | **Ratified**: TODO(RATIFICATION_DATE): pending formal team ratification | **Last Amended**: 2026-12-07

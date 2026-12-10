@@ -122,6 +122,40 @@ def test_committed_vectors_are_reproducible() -> None:
     assert _vectors() == json.loads(json.dumps(build_vectors(), ensure_ascii=False))
 
 
+# The published vectors never change: later versions only add vectors. The one exception is
+# Contract Pack v1.4.0 (2026-12-10, approved behaviour change): the signed `precedence` array
+# changed, so every vector was regenerated once and re-pinned here.
+PUBLISHED_SHA256 = {
+    "policy-basic": "724173eccdcc5dc64e2f59284f1800d86bff2cae5a87722248bec0a5576c76c8",
+    "policy-unicode-reason": "28f7ca3679087ba9205d16aaf0f6b484423dbc9bccb6d7abad4810cd52062039",
+    "policy-revision-42": "5f20025aaf1868c8337108cf9c6b6f9ce58b4bb74d4f262c3b5bcbbd36899730",
+    "policy-tampered": "b9f10a981050ac39a998724d45c6bae7877905c3a89668ed5c6648bb035d2854",
+    "policy-wrong-device": "57539ac6d31cb8df01c9af7a38ec6d83a26d23e43ba999d3bc4f8fe974819bd7",
+    "policy-populated-categories": (
+        "2db42e953d249436b8a9913a392fbfc1db211dc5bfb2795a07aef2e825570d89"
+    ),
+}
+
+
+def test_published_vectors_are_unchanged_and_new_ones_only_added() -> None:
+    vectors = _vectors()["vectors"]
+    assert [v["name"] for v in vectors[: len(PUBLISHED_SHA256)]] == list(PUBLISHED_SHA256)
+    for vector in vectors[: len(PUBLISHED_SHA256)]:
+        assert vector["sha256_hex"] == PUBLISHED_SHA256[vector["name"]], vector["name"]
+
+
+def test_the_populated_categories_vector() -> None:
+    vector = next(v for v in _vectors()["vectors"] if v["name"] == "policy-populated-categories")
+    categories = vector["document"]["categories"]
+    assert vector["expect"] == "accept"
+    assert categories["UNCLASSIFIED"] == {"action": "BLOCK", "domains": []}
+    for code, category in categories.items():
+        assert category["domains"] == sorted(category["domains"]), code
+        if code != "UNCLASSIFIED":
+            assert category["domains"], code
+    assert {c["action"] for c in categories.values()} == {"ALLOW", "BLOCK"}
+
+
 @pytest.mark.parametrize(
     "vector", _vectors()["vectors"] if (PACK / "vectors").exists() else [], ids=lambda v: v["name"]
 )

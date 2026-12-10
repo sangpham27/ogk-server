@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from ogk.modules.policies.application.context import PoliciesContext
 from ogk.modules.policies.application.ports import REMOVED
+from ogk.modules.policies.domain.exemptions import ExemptedResource
 from ogk.modules.policies.domain.records import StoredPolicy, StoredVersion
 from ogk.platform.db.uow import UnitOfWork
 from ogk.shared.domain.errors import NotFound
@@ -24,6 +25,8 @@ INITIAL_REVISION = 1
 class PolicyAtVersion:
     policy: StoredPolicy
     version: StoredVersion
+    # The current exemption set, sorted by (kind, value): shown with every view (FR-110, R-54).
+    exemptions: tuple[ExemptedResource, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +53,11 @@ def at_version(
     stored = ctx.policies(uow).version(policy.id, number)
     if stored is None:
         raise NotFound()
-    return PolicyAtVersion(policy, stored)
+    return PolicyAtVersion(policy, stored, current_exemptions(ctx, uow))
+
+
+def current_exemptions(ctx: PoliciesContext, uow: UnitOfWork) -> tuple[ExemptedResource, ...]:
+    return ctx.exemptions(uow).current().items
 
 
 def governing(
@@ -95,7 +102,9 @@ class PolicyQueries:
         def read(uow: UnitOfWork) -> tuple[list[PolicyAtVersion], bool]:
             policy = owned_child_policy(self._ctx, uow, scope, child_id)
             found = self._ctx.policies(uow).versions_page(policy.id, before=before, limit=limit + 1)
-            return [PolicyAtVersion(policy, v) for v in found[:limit]], len(found) > limit
+            exemptions = current_exemptions(self._ctx, uow)
+            page = [PolicyAtVersion(policy, v, exemptions) for v in found[:limit]]
+            return page, len(found) > limit
 
         return self._ctx.uow.run(read, write=False)
 

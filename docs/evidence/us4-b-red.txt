@@ -1,0 +1,17 @@
+# User Story 4, group (b): RED validator tests (T131)
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/unit/policies/test_app_rules.py tests/unit/policies/test_domain_rules.py -rxX
+# Lock-in (passes at once, delivered by US3): executable names, SHA-256, every other hostname case,
+# duplicates, values never rewritten, ALLOW and BLOCK side by side. Red until T136 (R-55): a host whose
+# last label is all digits with two or more digits; why (--runxfail --tb=line) below.
+
+XFAIL tests/unit/policies/test_domain_rules.py::test_a_host_whose_last_label_is_all_digits_is_refused[1.2.3.44] - RED test for US4 until T136
+XFAIL tests/unit/policies/test_domain_rules.py::test_a_host_whose_last_label_is_all_digits_is_refused[192.168.100.200] - RED test for US4 until T136
+XFAIL tests/unit/policies/test_domain_rules.py::test_a_host_whose_last_label_is_all_digits_is_refused[8.8.8.88] - RED test for US4 until T136
+XFAIL tests/unit/policies/test_domain_rules.py::test_a_host_whose_last_label_is_all_digits_is_refused[example.123] - RED test for US4 until T136
+34 passed, 4 xfailed in 0.25s
+E   Failed: DID NOT RAISE ValidationFailed
+E   Failed: DID NOT RAISE ValidationFailed
+E   Failed: DID NOT RAISE ValidationFailed
+E   Failed: DID NOT RAISE ValidationFailed
+4 failed, 19 deselected in 0.14s

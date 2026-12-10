@@ -27,12 +27,16 @@ from ogk.modules.policies.domain.exemptions import ExemptionSet
 POLICY_SCHEMA = "ogk.policy/1"
 WARNING_THRESHOLDS_MIN = (10, 5, 1)  # FR-025
 GRACE_PERIOD_SEC = 60  # FR-025
-PRECEDENCE = (  # highest first (R-19)
+# Highest first (R-19; Contract Pack v1.4.0). Time limits are absolute: a LOCK command, bedtime and
+# an exhausted quota lock everything but exemptions; allow and block rules apply only while use is
+# permitted. LOCK_COMMAND is reserved before remote commands are built.
+PRECEDENCE = (
     "EXEMPTION",
+    "LOCK_COMMAND",
+    "SCHEDULE_OR_QUOTA",
     "ALLOW_RULE",
     "BLOCK_RULE",
     "CATEGORY_BLOCK",
-    "SCHEDULE_OR_QUOTA",
     "DEFAULT_ALLOW",
 )
 SCOPES = ("CHILD", "DEVICE")
@@ -91,7 +95,8 @@ class EffectivePolicyInputs:
     issued_at: dt.datetime
     time_zone: str
     content: PolicyContent
-    # Domains per category from the classification snapshot; empty until US4 seeds the dataset.
+    # Domains per classified category, from the classification snapshot at
+    # ``classification_revision`` (R-52). UNCLASSIFIED never has any: absence means unclassified.
     category_domains: Mapping[str, Sequence[str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -106,6 +111,8 @@ class EffectivePolicyInputs:
         unknown = set(self.category_domains) - set(CATEGORY_CODES)
         if unknown:
             raise ValueError("domains for an unknown category")
+        if self.category_domains.get("UNCLASSIFIED"):
+            raise ValueError("UNCLASSIFIED lists no domain: absence means unclassified")
 
 
 def _timestamp(instant: dt.datetime) -> str:

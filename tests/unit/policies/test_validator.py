@@ -239,9 +239,12 @@ def test_more_rules_are_refused() -> None:
         ),
     ],
 )
+@pytest.mark.req("FR-029", "FR-030", "FR-031")
 def test_application_rules_follow_the_contract_schema(
     rule: dict[str, Any], found: list[tuple[str, str]]
 ) -> None:
+    """US4.2 regression (delivered by US3): a malformed SHA-256 or executable name, or a missing
+    reason, is refused with the field and the issue."""
     content = valid()
     content["applications"][0].update(rule)
     assert details(content) == [
@@ -249,7 +252,9 @@ def test_application_rules_follow_the_contract_schema(
     ]
 
 
+@pytest.mark.req("FR-030")
 def test_a_valid_sha256_rule_is_accepted() -> None:
+    """US4.1 regression (delivered by US3): a SHA-256 application rule is accepted."""
     content = valid()
     content["applications"][0].update({"match_type": "SHA256", "value": "0f" * 32})
     PolicyValidator().validate(content, NO_EXEMPTIONS)
@@ -267,9 +272,12 @@ def test_a_valid_sha256_rule_is_accepted() -> None:
         ({"reason": None}, [("reason", "MUST_BE_STRING")]),
     ],
 )
+@pytest.mark.req("FR-032", "FR-037")
 def test_domain_rules_follow_the_contract_schema(
     rule: dict[str, Any], found: list[tuple[str, str]]
 ) -> None:
+    """US4.3 regression (delivered by US3): a domain rule states `include_subdomains` and carries a
+    reason; malformed values are refused with the field and the issue."""
     content = valid()
     content["domains"][0].update(rule)
     assert details(content) == [
@@ -341,6 +349,8 @@ def test_the_input_is_not_modified() -> None:
 def test_blocking_an_exempted_resource_exactly_is_a_conflict(
     list_name: str, rule: dict[str, Any], field: str
 ) -> None:
+    """US4.5 regression (delivered by US3): an exact block of an exempted resource is
+    `EXEMPTION_CONFLICT`."""
     content = valid()
     content[list_name][0].update(rule)
     with pytest.raises(ExemptionConflict) as refused:
@@ -358,6 +368,8 @@ def test_allowing_an_exempted_resource_is_fine() -> None:
 
 
 def test_a_wider_rule_is_accepted_and_the_exemption_preserved() -> None:
+    """US4.5 regression (delivered by US3): a wider rule is accepted with
+    `EXEMPTION_PRESERVED`."""
     content = valid()  # domains[0] blocks videos.example, which covers nothing exempt
     content["domains"].append(
         {"action": "BLOCK", "domain": "kids.example", "include_subdomains": True, "reason": "All"}

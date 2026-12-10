@@ -27,7 +27,10 @@ def test_the_day_pattern_restricts_22_to_06() -> None:
 
 
 @pytest.mark.parametrize("age_band", ["UNDER_6", "AGE_6_11", "AGE_12_14", "AGE_15_17"])
+@pytest.mark.req("FR-036")
 def test_every_age_band_gets_the_decided_values(age_band: str) -> None:
+    """US4.4 regression (delivered by US3): every new child starts from the default profile,
+    AGE_INAPPROPRIATE blocked and SafeSearch on."""
     profile = default_profile(age_band)
     assert profile == DEFAULT_PROFILE
     assert profile.to_dict() == {

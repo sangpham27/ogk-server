@@ -39,7 +39,6 @@ pytestmark = [pytest.mark.api, pytest.mark.req("FR-013", "FR-017", "FR-022")]
 # Contract fields that no implemented story produces yet; the model adds them with the story.
 NOT_YET_PRODUCED = {
     ("Child", "device_count"): "no story assigned yet (open note under T300 in tasks.md)",
-    ("PolicyView", "exemptions"): "US4 (T138, exemption texts in the policy views)",
 }
 
 
@@ -105,6 +104,8 @@ def _compare(model: type[BaseModel], schema: dict[str, Any], where: str) -> list
                 "DisplayName",
                 "Hostname",
                 "CommandType",
+                "CategoryCode",
+                "RegistrableDomain",
             }:
                 continue
             if nested is None or nested.__name__ != ref_name:

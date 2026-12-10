@@ -57,9 +57,11 @@ def affected(response: Any) -> dict[str, int]:
 
 
 # ----------------------------------------------------------------------------- read
+@pytest.mark.req("FR-034", "FR-036")
 def test_a_new_child_has_its_default_policy_at_version_1(
     bclient: TestClient, home: Household, contract: Any
 ) -> None:
+    """US4.4 regression (delivered by US3): a new child's policy is the default profile."""
     body = contract.assert_matches(child_policy(bclient, home), "PolicyView", 200)
     assert (body["scope"], body["version"], body["content"]) == ("CHILD", 1, DEFAULT_CONTENT)
     assert (body["warning_thresholds_min"], body["grace_period_sec"]) == ([10, 5, 1], 60)
@@ -152,6 +154,7 @@ def test_invalid_content_is_422_with_field_and_issue_and_stores_nothing(
 def test_an_exact_block_of_an_exempted_resource_is_422_exemption_conflict(
     bclient: TestClient, home: Household, db: sqlite3.Connection, contract: Any
 ) -> None:
+    """US4.5 regression (delivered by US3), through the API."""
     stored = count(db, "policy_versions")
     refused = publish(bclient, home, 1, content(domains=[domain_rule("emergency.example")]))
     error = contract.assert_error(refused, 422, "EXEMPTION_CONFLICT")
@@ -164,6 +167,7 @@ def test_an_exact_block_of_an_exempted_resource_is_422_exemption_conflict(
 def test_a_wildcard_covering_an_exemption_is_kept_with_a_warning(
     bclient: TestClient, home: Household, db: sqlite3.Connection, contract: Any
 ) -> None:
+    """US4.5 regression (delivered by US3), through the API."""
     db.execute(  # a synthetic exemption below a blockable parent domain
         "INSERT INTO exempted_resources (id, kind, value, include_subdomains, purpose, label)"
         " VALUES (?, 'DOMAIN', 'portal.school.example', 1, 'EDUCATION', 'School portal (test)')",
