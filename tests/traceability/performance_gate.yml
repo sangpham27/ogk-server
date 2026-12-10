@@ -13,6 +13,12 @@ required:
   - task: T324
     story: US3
     test: tests/perf/test_ws_memory.py
+  - task: T340
+    story: US4
+    test: tests/perf/test_policy_compile_time.py
+  - task: T344
+    story: US4
+    test: tests/perf/test_restart_herd.py
   - task: T170
     story: US6
     test: tests/perf/test_command_latency.py
