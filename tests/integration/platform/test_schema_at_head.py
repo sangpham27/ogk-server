@@ -295,3 +295,20 @@ def test_a_fingerprint_is_unique_only_among_active_devices(db: sqlite3.Connectio
 
 def test_foreign_key_check_is_clean(db: sqlite3.Connection) -> None:
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+@pytest.mark.req("FR-035", "SC-020")
+def test_the_classification_dataset_v1_is_seeded_at_head(db: sqlite3.Connection) -> None:
+    """Data at head (T135, R-50): the v1 entries, migration-loaded, and the revision 1."""
+    by_category = dict(
+        db.execute(
+            "SELECT category_code, count(*) FROM domain_classifications"
+            " WHERE updated_by_user_id IS NULL GROUP BY category_code"
+        ).fetchall()
+    )
+    assert sum(by_category.values()) >= 200
+    assert min(by_category.values()) >= 20
+    assert len(by_category) == 5
+    assert db.execute(
+        "SELECT revision FROM system_revisions WHERE name = 'classification'"
+    ).fetchone() == (1,)

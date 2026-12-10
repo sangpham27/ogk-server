@@ -98,7 +98,6 @@ def upgrade_like_a_release(path: Path, tmp_path: Path) -> None:
 
 
 # ----------------------------------------------------------------------------- Q8c
-@pytest.mark.red(story="US4", task="T135")
 @pytest.mark.req("SC-022")
 def test_q8c_a_dataset_release_reaches_every_device_after_the_restart(
     business_app: Any,
