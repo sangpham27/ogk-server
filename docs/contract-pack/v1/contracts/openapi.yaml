@@ -650,12 +650,13 @@ paths:
     get:
       tags: [policies]
       summary: Look up a domain's category (for parents building rules)
+      description: Any normalised hostname. It is answered for its registrable domain (eTLD+1, offline public suffix list), as enforcement does (a dataset domain covers its subdomains, v1.3.9) — `m.youtube.com` returns `domain` `youtube.com` and its category. A host under an unknown suffix is answered as sent, `UNCLASSIFIED`. A malformed host, an IP literal or a bare public suffix is 422 with `field` `domain`, `issue` `INVALID_HOSTNAME`.
       operationId: lookupClassification
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: none, csrf: false }
       security: [ { sessionCookie: [] } ]
-      parameters: [ { name: domain, in: path, required: true, schema: { $ref: '#/components/schemas/RegistrableDomain' } } ]
+      parameters: [ { name: domain, in: path, required: true, schema: { $ref: '#/components/schemas/Hostname' } } ]
       responses:
-        '200': { description: Classification (UNCLASSIFIED if absent), content: { application/json: { schema: { $ref: '#/components/schemas/Classification' } } } }
+        '200': { description: Classification of the host's registrable domain (UNCLASSIFIED if absent), content: { application/json: { schema: { $ref: '#/components/schemas/Classification' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   # ───────────────────────────── commands ─────────────────────────────

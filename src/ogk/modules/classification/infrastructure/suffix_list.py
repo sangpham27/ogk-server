@@ -17,6 +17,10 @@ def _extractor() -> tldextract.TLDExtract:
 
 
 class BundledSuffixList:
+    def public_suffix(self, host: str) -> str:
+        suffix: str = _extractor()(host).suffix
+        return suffix
+
     def registrable_part(self, host: str) -> str:
         part: str = _extractor()(host).top_domain_under_public_suffix
         return part

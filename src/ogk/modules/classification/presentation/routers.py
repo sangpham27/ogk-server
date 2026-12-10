@@ -1,8 +1,9 @@
 """``GET /domain-categories`` and ``GET /domain-classifications/{domain}`` (tasks T134).
 
 A parent or administrator session lists the categories; only a parent looks a domain up
-(contract ``x-authorization``). The path value is checked by the use case, so a malformed or
-non-registrable domain gets ``field`` ``domain`` and its ``issue``.
+(contract ``x-authorization``). The lookup takes any hostname and answers with the registrable
+domain it is classified under; the use case checks the value, so a malformed host gets ``field``
+``domain`` and ``issue`` ``INVALID_HOSTNAME``.
 """
 
 from __future__ import annotations

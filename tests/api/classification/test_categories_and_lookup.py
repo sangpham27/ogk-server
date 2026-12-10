@@ -3,9 +3,12 @@
 - ``listCategories`` (PARENT and ADMIN): the six categories in contract order, each with its
   label and the number of classified domains in the dataset; ``UNCLASSIFIED`` counts 0 because
   absence means unclassified (FR-033, FR-035).
-- ``lookupClassification`` (PARENT): the domain's category, or ``UNCLASSIFIED`` without
-  ``updated_at`` when it has no row. A malformed or non-registrable domain is 422
-  ``VALIDATION_FAILED`` with ``field`` ``domain`` (Contract Pack v1.4.0).
+- ``lookupClassification`` (PARENT): any normalised hostname, answered for its registrable domain
+  as enforcement does (a dataset domain covers its subdomains, Contract Pack v1.3.9): the
+  ``domain`` field is that registrable domain, with its category, or ``UNCLASSIFIED`` without
+  ``updated_at`` when it has no row (an unknown suffix included). A malformed host, an IP literal
+  or a bare public suffix is 422 ``VALIDATION_FAILED``, ``domain``, ``INVALID_HOSTNAME``
+  (Contract Pack v1.4.0).
 
 The rows are inserted here on top of migration head with IANA-reserved names, so the counts do
 not depend on the shipped dataset.
@@ -37,6 +40,12 @@ AT = dt.datetime(2026, 12, 10, 8, 0, tzinfo=dt.UTC)
 @pytest.fixture
 def classified(db: sqlite3.Connection) -> dict[str, int]:
     """The counts before the test rows, then the rows themselves."""
+    # youtube.com is in the shipped dataset from migration 0006; before it, add it here.
+    db.execute(
+        "INSERT OR IGNORE INTO domain_classifications (domain, category_code, updated_at)"
+        " VALUES ('youtube.com', 'ENTERTAINMENT', ?)",
+        (AT.strftime(ISO_FORMAT),),
+    )
     before = dict(
         db.execute(
             "SELECT category_code, COUNT(*) FROM domain_classifications GROUP BY category_code"
@@ -98,22 +107,46 @@ def test_a_domain_without_a_row_is_unclassified(
     assert body == {"domain": "unlisted-example.co.uk", "category": "UNCLASSIFIED"}
 
 
+def lookup(client: TestClient, home: Household, host: str) -> Any:
+    return client.get(f"{API}/domain-classifications/{host}", headers=home.session.headers())
+
+
 @pytest.mark.parametrize(
-    ("domain", "issue"),
-    [
-        ("Example.com", "INVALID_HOSTNAME"),
-        ("1.2.3.44", "INVALID_HOSTNAME"),
-        ("example.com:443", "INVALID_HOSTNAME"),
-        ("www.example.com", "NOT_REGISTRABLE"),
-        ("co.uk", "NOT_REGISTRABLE"),
-    ],
+    ("host", "registrable"), [("m.youtube.com", "youtube.com"), ("www.example.org", "example.org")]
 )
-def test_a_malformed_or_non_registrable_domain_is_422(
-    bclient: TestClient, contract: Any, home: Household, domain: str, issue: str
+def test_a_subdomain_gets_the_category_of_its_registrable_domain(
+    *,
+    bclient: TestClient,
+    contract: Any,
+    home: Household,
+    classified: dict[str, int],
+    host: str,
+    registrable: str,
 ) -> None:
-    response = bclient.get(f"{API}/domain-classifications/{domain}", headers=home.session.headers())
-    error = contract.assert_error(response, 422, "VALIDATION_FAILED")
-    assert error["details"] == [{"field": "domain", "issue": issue}]
+    """Enforcement lets a dataset domain cover its subdomains, so the lookup does too."""
+    del classified
+    direct = contract.assert_matches(lookup(bclient, home, registrable), "Classification", 200)
+    via_subdomain = contract.assert_matches(lookup(bclient, home, host), "Classification", 200)
+    assert via_subdomain == direct
+    assert via_subdomain["domain"] == registrable
+    assert via_subdomain["category"] != "UNCLASSIFIED"
+
+
+def test_a_host_under_an_unknown_suffix_is_unclassified_not_an_error(
+    bclient: TestClient, contract: Any, home: Household
+) -> None:
+    body = contract.assert_matches(
+        lookup(bclient, home, "www.example.notatld"), "Classification", 200
+    )
+    assert body == {"domain": "www.example.notatld", "category": "UNCLASSIFIED"}
+
+
+@pytest.mark.parametrize("host", ["Example.com", "1.2.3.44", "example.com:443", "co.uk", "com.vn"])
+def test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_422(
+    bclient: TestClient, contract: Any, home: Household, host: str
+) -> None:
+    error = contract.assert_error(lookup(bclient, home, host), 422, "VALIDATION_FAILED")
+    assert error["details"] == [{"field": "domain", "issue": "INVALID_HOSTNAME"}]
 
 
 def test_the_lookup_is_for_parents_only(bclient: TestClient, contract: Any, admin: Session) -> None:

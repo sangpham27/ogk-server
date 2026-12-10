@@ -1,0 +1,101 @@
+# User Story 4, group (d) revision: RED for the lookup reduced to the registrable domain (owner decision 2026-12-10)
+# Command: pytest -q -p no:randomly tests/unit/classification/test_registrable_domain.py tests/api/classification --tb=line,
+# run against the group (d) implementation (d80e360) before the change. Unit tests fail on the missing
+# RegistrableDomain.of_host; API tests on 422 NOT_REGISTRABLE for subdomains and bare suffixes.
+
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+tests/unit/classification/test_registrable_domain.py:25: AttributeError: type object 'RegistrableDomain' has no attribute 'of_host'
+E   AssertionError: {"error":{"code":"VALIDATION_FAILED","message":"One or more values are invalid.","request_id":"35f82e9b-5a4d-4465-8918-a22ec7ed392c","details":[{"field":"domain","issue":"NOT_REGISTRABLE"}]}}
+tests/api/conftest.py:52: AssertionError: {"error":{"code":"VALIDATION_FAILED","message":"One or more values are invalid.","request_id":"35f82e9b-5a4d-4465-8918-a22ec7ed392c","details":[{"field":"domain","issue":"NOT_REGISTRABLE"}]}}
+E   AssertionError: {"error":{"code":"VALIDATION_FAILED","message":"One or more values are invalid.","request_id":"7fc9d043-e776-498c-b6ab-735fef2de08c","details":[{"field":"domain","issue":"NOT_REGISTRABLE"}]}}
+tests/api/conftest.py:52: AssertionError: {"error":{"code":"VALIDATION_FAILED","message":"One or more values are invalid.","request_id":"7fc9d043-e776-498c-b6ab-735fef2de08c","details":[{"field":"domain","issue":"NOT_REGISTRABLE"}]}}
+E   AssertionError: {"error":{"code":"VALIDATION_FAILED","message":"One or more values are invalid.","request_id":"2bcd1651-db11-4fb9-a622-40af97e7ac47","details":[{"field":"domain","issue":"NOT_REGISTRABLE"}]}}
+tests/api/conftest.py:52: AssertionError: {"error":{"code":"VALIDATION_FAILED","message":"One or more values are invalid.","request_id":"2bcd1651-db11-4fb9-a622-40af97e7ac47","details":[{"field":"domain","issue":"NOT_REGISTRABLE"}]}}
+E   AssertionError: assert [{'field': 'd...REGISTRABLE'}] == [{'field': 'd...ID_HOSTNAME'}]
+tests/api/classification/test_categories_and_lookup.py:148: AssertionError: assert [{'field': 'd...REGISTRABLE'}] == [{'field': 'd...ID_HOSTNAME'}]
+E   AssertionError: assert [{'field': 'd...REGISTRABLE'}] == [{'field': 'd...ID_HOSTNAME'}]
+tests/api/classification/test_categories_and_lookup.py:148: AssertionError: assert [{'field': 'd...REGISTRABLE'}] == [{'field': 'd...ID_HOSTNAME'}]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_its_own_lookup_key[example.com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_its_own_lookup_key[example.co.uk]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_its_own_lookup_key[example.com.vn]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_its_own_lookup_key[xn--bcher-kva.com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_registrable_domain_is_its_own_lookup_key[1example.org]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_subdomain_is_reduced_to_its_registrable_domain[m.youtube.com-youtube.com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_subdomain_is_reduced_to_its_registrable_domain[www.example.com-example.com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_subdomain_is_reduced_to_its_registrable_domain[a.b.example.co.uk-example.co.uk]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_subdomain_is_reduced_to_its_registrable_domain[hoc.example.com.vn-example.com.vn]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_host_under_an_unknown_suffix_is_kept_as_sent[example.notatld]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_host_under_an_unknown_suffix_is_kept_as_sent[a.b.example.notatld]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[Example.com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[M.youtube.com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[example.com.]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[b\xfccher.com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[example.com/x]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[example.com:443]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[1.2.3.44]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[10.0.0.1]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[co.uk]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[com.vn]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com]
+FAILED tests/unit/classification/test_registrable_domain.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_invalid_hostname[host14]
+FAILED tests/unit/classification/test_registrable_domain.py::test_the_suffix_list_never_opens_a_network_connection
+FAILED tests/api/classification/test_categories_and_lookup.py::test_a_subdomain_gets_the_category_of_its_registrable_domain[m.youtube.com-youtube.com]
+FAILED tests/api/classification/test_categories_and_lookup.py::test_a_subdomain_gets_the_category_of_its_registrable_domain[www.example.org-example.org]
+FAILED tests/api/classification/test_categories_and_lookup.py::test_a_host_under_an_unknown_suffix_is_unclassified_not_an_error
+FAILED tests/api/classification/test_categories_and_lookup.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_422[co.uk]
+FAILED tests/api/classification/test_categories_and_lookup.py::test_a_malformed_host_an_ip_literal_or_a_bare_suffix_is_422[com.vn]
+32 failed, 8 passed in 2.33s

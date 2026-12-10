@@ -55,11 +55,14 @@ this.
     or reconnection the agent MUST reset its heartbeat and reconnect backoff and send a heartbeat
     at once. After a dataset release a device then holds the new revision within one heartbeat
     interval (60 s ± 5 s) of its first successful contact, plus the fetch.
-  - `openapi.yaml`, `lookupClassification`: **Dashboard**: a malformed or non-registrable domain
-    is refused with 422 `VALIDATION_FAILED` (newly declared), one detail with `field` `domain`
-    and `issue` `INVALID_HOSTNAME` (not a lowercase A-label hostname, or an IP literal) or
-    `NOT_REGISTRABLE` (a subdomain, a bare or unknown public suffix). A domain without a row is
-    `UNCLASSIFIED` with no `updated_at`.
+  - `openapi.yaml`, `lookupClassification`: **Dashboard**: the path takes any normalised
+    hostname (parameter schema `Hostname`, was `RegistrableDomain`) and is answered for its
+    registrable domain, as enforcement does (a dataset domain covers its subdomains, v1.3.9):
+    `m.youtube.com` returns `domain` `youtube.com` and its category. A host under an unknown
+    suffix, or a domain without a row, is `UNCLASSIFIED` with no `updated_at` (not an error). A
+    malformed host, an IP literal or a bare public suffix (`co.uk`) is refused with 422
+    `VALIDATION_FAILED` (newly declared), one detail with `field` `domain` and `issue`
+    `INVALID_HOSTNAME`; no new issue code.
 - **v1.3.11 (2026-12-10)**: **Dashboard**: documentation only; no route, field or schema removed.
   User Story 12 (System administration) is deferred (out of v1 scope). These `openapi.yaml`
   operations stay in the contract but are **not implemented in v1** (marked in their summary):

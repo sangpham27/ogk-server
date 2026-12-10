@@ -1,8 +1,11 @@
 """Category list and domain lookup (tasks T134; FR-033, FR-035; ``listCategories``,
 ``lookupClassification``).
 
-Read-only units of work. The lookup checks the domain first (422 ``VALIDATION_FAILED``, field
-``domain``) and answers ``UNCLASSIFIED`` without ``updated_at`` when the dataset has no row.
+Read-only units of work. The lookup accepts any normalised hostname and answers for its
+registrable domain, as enforcement does (a dataset domain covers its subdomains, Contract Pack
+v1.3.9): ``m.youtube.com`` gets ``youtube.com`` and its category. A malformed host, an IP literal
+or a bare public suffix is 422 ``VALIDATION_FAILED`` (``domain``, ``INVALID_HOSTNAME``); a domain
+without a row, an unknown suffix included, is ``UNCLASSIFIED`` without ``updated_at``.
 """
 
 from __future__ import annotations
@@ -54,7 +57,7 @@ class LookupClassification:
         self._ctx = ctx
 
     def execute(self, domain: str) -> Classification:
-        checked = RegistrableDomain.parse(domain, self._ctx.suffixes).value
+        checked = RegistrableDomain.of_host(domain, self._ctx.suffixes).value
         found = self._ctx.uow.run(lambda u: self._ctx.reader(u).lookup(checked), write=False)
         if found is None:
             return Classification(checked, UNCLASSIFIED, None)
