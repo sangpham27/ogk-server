@@ -1,0 +1,25 @@
+# User Story 4, group (c): RED dataset-file gate (T133)
+# 2026-12-10, branch feat/us4-filtering, Python 3.12, from the repository root.
+# Command: pytest -q -p no:randomly tests/unit/classification -rxX
+# Every function was red(story="US4", task="T334") until the dataset existed; why (--runxfail --tb=line):
+# the file and PROVENANCE.md did not exist. The first draft also failed the gate twice (two subdomains
+# that are not registrable domains; 170 < 200 entries) before the curated v1 passed.
+
+XFAIL tests/unit/classification/test_dataset_file.py::test_the_file_has_the_r49_shape_and_its_version_matches_the_directory - RED test for US4 until T334
+XFAIL tests/unit/classification/test_dataset_file.py::test_entries_are_sorted_by_domain_with_no_duplicate - RED test for US4 until T334
+XFAIL tests/unit/classification/test_dataset_file.py::test_every_domain_passes_the_policy_hostname_check_unchanged - RED test for US4 until T334
+XFAIL tests/unit/classification/test_dataset_file.py::test_every_domain_is_a_registrable_domain - RED test for US4 until T334
+XFAIL tests/unit/classification/test_dataset_file.py::test_categories_are_the_five_classified_codes_and_never_unclassified - RED test for US4 until T334
+XFAIL tests/unit/classification/test_dataset_file.py::test_at_least_200_domains_and_20_in_each_classified_category - RED test for US4 until T334
+XFAIL tests/unit/classification/test_dataset_file.py::test_no_entry_is_an_exempted_resource_or_a_parent_domain_of_one - RED test for US4 until T334
+XFAIL tests/unit/classification/test_dataset_file.py::test_provenance_names_its_sources_curator_date_and_licence - RED test for US4 until T334
+8 xfailed in 0.38s
+E   FileNotFoundError: [Errno 2] No such file or directory: 'domains.json'
+E   FileNotFoundError: [Errno 2] No such file or directory: 'domains.json'
+E   FileNotFoundError: [Errno 2] No such file or directory: 'domains.json'
+E   FileNotFoundError: [Errno 2] No such file or directory: 'domains.json'
+E   FileNotFoundError: [Errno 2] No such file or directory: 'domains.json'
+E   FileNotFoundError: [Errno 2] No such file or directory: 'domains.json'
+E   FileNotFoundError: [Errno 2] No such file or directory: 'domains.json'
+E   FileNotFoundError: [Errno 2] No such file or directory: 'PROVENANCE.md'
+8 failed in 0.22s

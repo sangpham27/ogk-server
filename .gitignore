@@ -21,7 +21,9 @@ htmlcov/
 !.env.example
 !.env.production.example
 !.env.staging.example
-data/
+# Local data directory; the shipped classification dataset (R-49) is tracked.
+data/*
+!data/classification/
 certs/
 *.sqlite3
 *.sqlite3-wal

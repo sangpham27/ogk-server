@@ -1,0 +1,845 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "domain": "12bet.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "188bet.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "1xbet.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "2sao.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "888casino.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "9gag.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "abcya.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "adultfriendfinder.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "ashleymadison.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "ask.fm",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "babbel.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "badoo.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "battle.net",
+      "category": "GAMING"
+    },
+    {
+      "domain": "bet365.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "betway.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "bilibili.tv",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "blizzard.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "bongacams.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "brazzers.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "brilliant.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "britannica.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "bsky.app",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "busuu.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "cambridge.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "chatroulette.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "chaturbate.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "chess.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "ck12.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "clashofclans.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "clubhouse.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "code.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "codecademy.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "coursera.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "crazygames.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "crunchyroll.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "dafabet.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "dailymotion.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "deezer.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "desmos.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "discord.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "disneyplus.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "duolingo.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "ea.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "edx.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "elsaspeak.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "epicgames.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "eporner.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "facebook.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "fortnite.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "fptplay.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "friv.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "fun88.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "funtap.vn",
+      "category": "GAMING"
+    },
+    {
+      "domain": "galaxyplay.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "game24h.vn",
+      "category": "GAMING"
+    },
+    {
+      "domain": "gamek.vn",
+      "category": "GAMING"
+    },
+    {
+      "domain": "gamevui.vn",
+      "category": "GAMING"
+    },
+    {
+      "domain": "gapo.vn",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "garena.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "garena.vn",
+      "category": "GAMING"
+    },
+    {
+      "domain": "geogebra.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "gog.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "gosu.vn",
+      "category": "GAMING"
+    },
+    {
+      "domain": "hoc247.net",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "hoclieu.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "hocmai.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "hoyolab.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "hoyoverse.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "hulu.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "imdb.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "instagram.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "iqiyi.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "itch.io",
+      "category": "GAMING"
+    },
+    {
+      "domain": "ixl.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "kakao.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "keeng.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "kenh14.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "khanacademy.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "kik.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "kongregate.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "kplus.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "leagueoflegends.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "line.me",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "linkedin.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "livejasmin.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "loigiaihay.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "lotus.vn",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "m88.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "mangadex.org",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "mastodon.social",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "mathway.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "max.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "memrise.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "merriam-webster.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "messenger.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "mihoyo.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "minecraft.net",
+      "category": "GAMING"
+    },
+    {
+      "domain": "miniclip.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "mobilelegends.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "moet.gov.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "monkey.edu.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "myclip.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "netflix.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "nexon.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "nhaccuatui.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "nhentai.net",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "nintendo.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "olm.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "omegle.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "onluyen.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "onlyfans.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "oxfordlearnersdictionaries.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "pandora.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "paramountplus.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "pbskids.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "peacocktv.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "pinterest.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "playstation.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "playvalorant.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "pokerstars.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "poki.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "pops.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "porn.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "pornhub.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "primevideo.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "prodigygame.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "pubg.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "quizlet.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "quora.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "readtheory.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "reddit.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "redtube.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "riotgames.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "roblox.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "sex.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "signal.org",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "skype.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "snapchat.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "soundcloud.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "spankbang.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "splashlearn.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "spotify.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "stake.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "starfall.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "steamcommunity.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "steampowered.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "stripchat.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "studocu.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "supercell.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "ted.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "telegram.org",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "tellonym.me",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "threads.net",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "thuvienhoclieu.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "tidal.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "tienganh123.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "tiktok.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "tinder.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "tinhte.vn",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "tinkercad.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "tube8.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "tumblr.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "tuyensinh247.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "tv360.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "twitch.tv",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "twitter.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "typing.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "ubisoft.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "unibet.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "valvesoftware.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "viber.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "vieon.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "vietjack.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "vimeo.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "violet.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "viu.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "vk.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "vndoc.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "vnggames.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "voz.vn",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "vtcgame.vn",
+      "category": "GAMING"
+    },
+    {
+      "domain": "vtv.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "vtvgo.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "vuihoc.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "vungoi.vn",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "w88.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "wattpad.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "webtoons.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "webtretho.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "wechat.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "weibo.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "wetv.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "whatsapp.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "wikihow.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "wikipedia.org",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "williamhill.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "wolframalpha.com",
+      "category": "EDUCATION"
+    },
+    {
+      "domain": "x.com",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "xbox.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "xhamster.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "xnxx.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "xvideos.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "y8.com",
+      "category": "GAMING"
+    },
+    {
+      "domain": "yan.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "youporn.com",
+      "category": "AGE_INAPPROPRIATE"
+    },
+    {
+      "domain": "youtube.com",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "yubo.live",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "zalo.me",
+      "category": "SOCIAL_NETWORKING"
+    },
+    {
+      "domain": "zingmp3.vn",
+      "category": "ENTERTAINMENT"
+    },
+    {
+      "domain": "zingplay.com",
+      "category": "GAMING"
+    }
+  ]
+}
