@@ -1,0 +1,81 @@
+# User Story 4 on the VPS (tasks T348, T349), 2026-12-10.
+# Counts only: no addresses, no paths, no secrets; the host is shown as <host>. Every command ran
+# as ogk through systemd-run with the service's settings (vps.md "Updating to a new release").
+# Recorded from the project owner's run; the owner ran every VPS command.
+
+== Migration 0006 rehearsal (T348), on a copy of a backup, on the VPS
+Settings: /etc/ogk/ogk.env plus a second EnvironmentFile loaded after it, overriding only
+OGK_DATABASE_PATH and OGK_DATA_DIR to the copy (private temporary folder, deleted afterwards).
+  before (current release, copy at 0005):
+    household audit: households 10, records 51, breaks 0
+    policy audit:    households 9,  records 21, breaks 0
+  alembic upgrade head with the new release: 0005 -> 0006
+  after (new release, copy at 0006):
+    household audit: households 10, records 51, breaks 0   (unchanged)
+    policy audit:    households 9,  records 21, breaks 0   (unchanged: N = 0, no ACTIVE device
+                                                             with a policy-state row, so no
+                                                             DATASET_CHANGED record)
+    dataset: 210 domains
+  second alembic upgrade head: a no-op
+  real database afterwards: still 0005
+Result: as expected (vps.md, "Only for the first release that contains User Story 4").
+
+== Update to the US4 release (T349)
+  release: 75e76665bc87 (merge of PR #19); previous release: 8b5249337ff6
+  backup before the update: ogk-20261210T155835Z.sqlite3
+  alembic current: 0006 (head)
+  readiness through nginx: 200
+  audit after the migration:
+    household audit: households 10, records 51, breaks 0
+    policy audit:    households 9,  records 21, breaks 0
+  startup: clean
+
+== Smoke tests on <host> after the update (one loop)
+  us3 smoke run af435006: all checks passed (29 checks; docs/evidence/vps-us3.txt)
+  us4 smoke run deeba254: all checks passed (27 checks; below)
+  us2 smoke run d6555828: all checks passed (24 checks; docs/evidence/vps-us2.txt)
+  An earlier us2 run in the same loop (2c351aff) ended early on operator input; it is labelled
+  there as an incomplete run, not a release failure.
+
+== After the smoke tests
+  after the us3 and us4 smoke tests (before the us2 rerun):
+    household audit: households 12, records 63, breaks 0
+    policy audit:    households 11, records 27, breaks 0
+  after the us2 rerun d6555828 (measured 2026-12-11; no other activity):
+    household audit: households 13, records 75, breaks 0
+    policy audit:    households 12, records 28, breaks 0
+  MemoryCurrent ~92 MiB, MemoryPeak ~150 MiB (below MemoryHigh 450M)
+  ERROR lines in the service log: 0
+
+== US4 smoke output (scripts/vps_smoke_us4.py)
+us4 smoke  run deeba254  started 2026-12-10T16:01:55Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] /domain-categories: each classified category lists >= 20 domains  (200, {'AGE_INAPPROPRIATE': 38, 'EDUCATION': 50, 'ENTERTAINMENT': 41, 'GAMING': 44, 'SOCIAL_NETWORKING': 37, 'UNCLASSIFIED': 0})
+  [PASS] lookup m.youtube.com answers youtube.com with the category of youtube.com  (200, ENTERTAINMENT)
+  [PASS] lookup of an IP literal is 422 INVALID_HOSTNAME  (422 VALIDATION_FAILED)
+  [PASS] a pairing code (201)  (201)
+  [PASS] the agent enrolls and pins the signing key
+  [PASS] the WebSocket opens with the header token (hello)
+  [PASS] the heartbeat at once on connecting applies revision 1
+  [PASS] the document's dataset revision is >= 1  (revision 1)
+  [PASS] the parent publishes a policy blocking GAMING (201)  (201)
+  [PASS] policy.updated arrives; the signed fetch verifies with the pinned key and applies  (policy-applied)
+  [PASS] the signed document blocks GAMING and lists its domains  (44 domains)
+  [PASS] precedence is the Contract Pack v1.4.0 order
+  [PASS] the parent's policy view lists exemptions[] with label and purpose  (200, 4 exemptions)
+  [PASS] the child view lists the same exemptions  (200)
+  [PASS] an allowed host is blocked during a blocked schedule slot (simulated evaluator)  (ALLOW_RULE -> SCHEDULE_OR_QUOTA)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] the socket closes with 4403
+  [PASS] the agent wiped its state
+  [PASS] the parent removes the device (204)  (204)
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  agent state folder deleted: True
+us4 smoke: all checks passed
+
