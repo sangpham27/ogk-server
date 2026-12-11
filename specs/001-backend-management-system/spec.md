@@ -289,6 +289,41 @@ side (documentation only, no schema change).
   Story 1): a password change revokes every other session of the parent, and an administrator's
   temporary-password reset revokes all of them.
 
+### Clarifications — Session 2026-12-11 (US5)
+
+Decided by the author in place of `/speckit-clarify`, checked against Contract Pack v1.4.0
+(`openapi.yaml`, agent-sync-protocol §7 and §10). Where the contract defines a value it wins.
+
+- Q: How are duplicates detected? → A: As the contract defines: per event by `event_id`
+  (UUIDv4, generated once by the agent, unchanged when re-batched), unique per device; no
+  batch-level key (`batch_id` is echoed only), no `Idempotency-Key`, no content fingerprint. An
+  event already stored is `DUPLICATE` on every later upload, whatever its body; two genuine
+  identical events have different `event_id`s and are both stored. The author's fallback (one
+  `Idempotency-Key` per batch, 422 `IDEMPOTENCY_KEY_REUSED`) does not apply (US5.2, FR-052).
+- Q: Is `subject` encrypted at rest? → A: Yes, with the existing field-encryption key (AES-GCM,
+  the mechanism used for e-mail addresses and names); aggregation for reports decrypts in the
+  application (US5.11, FR-112).
+- Q: How long are events kept? → A: 90 days by `ts` (the contract's `RETENTION_EXPIRED`
+  boundary); the existing retention job deletes them as a `SYSTEM` change with its origin
+  (constitution 1.1.0); PRIVACY.md states it in the retention table as part of the US5 tasks
+  (US5.12, FR-078).
+- Q: Do events count toward screen time? → A: No. Heartbeat usage stays the single source for
+  screen time and quota (US3); events never change usage, remaining time or policy revisions
+  (FR-113).
+- Contract values used instead of the draft's suggestions: 512 KiB (not 256 KiB) and 500 events
+  → 413 `BATCH_TOO_LARGE`; 422 `MALFORMED_BATCH` for an unparseable batch or a missing or
+  repeated `event_id`; per-event reasons `PROHIBITED_FIELD` (not `UNKNOWN_FIELD`),
+  `MISSING_FIELD`, `INVALID_SUBJECT` (not `INVALID_EXE_NAME` / `INVALID_HOSTNAME`),
+  `INVALID_TYPE`, `DEVICE_MISMATCH`, `CHILD_MISMATCH`, `UNKNOWN_POLICY`, `INVALID_TS`,
+  `INVALID_DURATION`, `TS_IN_FUTURE`; past-retention events are `DISCARDED`
+  `RETENTION_EXPIRED`; results are keyed by `event_id` (not by index); clock skew 5 minutes.
+- Taken from research R-24 because the contract does not state them: the subject by event type
+  and `duration_sec` = 0 for every type except `app_stop` (US5.5, US5.7). The application
+  subject follows the FR-101 executable-name rules (R-24 drafted a wider pattern).
+- Open (contract gap): the per-device rate limit for event batches. The contract declares 429
+  `RATE_LIMITED` but no value; it is set during planning and added to the contract (US5.10,
+  FR-114).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Parent accounts, authentication, child profiles, and household isolation (Priority: P1)
@@ -829,37 +864,133 @@ rewrites them, and the Dashboard normalises before sending)**
 
 ### User Story 5 - Privacy-safe activity event synchronization (Priority: P2)
 
-An enrolled agent uploads batches of permitted activity events — possibly late, out of order, or
-more than once after network interruptions. The backend records each valid event exactly once and
-rejects anything outside the seven permitted fields or the permitted subject format.
+An enrolled agent uploads batches of permitted activity events, possibly late,
+out of order, or more than once after network interruptions. The backend
+records each valid event exactly once, rejects anything outside the seven
+permitted fields or the permitted subject format without storing or logging
+any of its content, and keeps events separate from screen-time accounting.
 
-**Why this priority**: Reports, child transparency, and screen-time accounting depend on accurate,
-deduplicated, privacy-safe events. The privacy guardrails are constitutionally non-negotiable.
+**Why this priority**: Reports and child transparency depend on accurate,
+deduplicated, privacy-safe events. The privacy guardrails are constitutionally
+non-negotiable.
 
-**Independent Test**: Submit valid, duplicate, delayed, out-of-order, oversized, cross-child, and
-surveillance-laden batches from a simulated agent and inspect what was stored.
+**Done vs new** (rule: never re-implement what an earlier story delivered)
 
-**Acceptance Scenarios**:
+| Already delivered | By |
+|---|---|
+| Device authentication; REVOKED -> 403 DEVICE_REVOKED, expired -> 401 | US2, US3 |
+| One device belongs to exactly one child | US2 |
+| Executable-name and hostname rules (FR-101, FR-102); offline public suffix list | US4 |
+| Field-level encryption (AES-GCM) | US1 |
+| Screen-time used/remaining from heartbeat usage (single source) | US3 |
+| Retention job, SYSTEM changes recorded with their origin (constitution 1.1.0) | US3 |
 
-1. **Given** a valid batch from an authorized device, **When** it is submitted, **Then** every valid
-   event is recorded and the result is acknowledged only after it is durably stored.
-2. **Given** a batch that was already processed, **When** it is submitted again, **Then** no
-   duplicate records are created and screen-time totals do not change.
-3. **Given** an event containing any field other than `ts`, `device_id`, `child_id`, `type`,
-   `subject`, `duration_sec`, `policy_id` (for example a URL path, window title, or text content),
-   **When** it is submitted, **Then** that event is rejected and none of its content is stored or
-   logged.
-4. **Given** an event whose `subject` is a full URL rather than an application name or permitted
-   domain representation, or whose `type` is not one of the nine supported types, **When**
-   submitted, **Then** the event is rejected.
-5. **Given** a device submitting events for a child it is not enrolled for, **When** the batch is
-   submitted, **Then** those events are rejected.
-6. **Given** events delayed by a network outage and arriving out of order, **When** they are
-   submitted, **Then** they are recorded with their original timestamps, unless they fall within a
-   deleted or expired period (see Story 8).
-7. **Given** a batch mixing valid and invalid events, **When** it is submitted, **Then** the valid
-   events are stored, each invalid event is rejected individually with a reason code that reveals
-   none of its content, and resubmitting the batch stores nothing new.
+New: the event upload route (`POST /device/event-batches`, Contract Pack
+v1.4.0, agent-sync-protocol §7), per-event validation and outcomes,
+deduplication by `event_id`, encrypted storage and retention of events, and
+the no-content guarantees for rejected events.
+
+**Independent Test**: From the agent simulator, submit valid, duplicate,
+delayed, out-of-order, oversized, cross-child and surveillance-laden batches;
+inspect what was stored, what the response said, and what the logs contain.
+
+#### Acceptance Scenarios
+
+Values are the contract's (`openapi.yaml` `EventBatch`, `EventBatchResult`,
+`ActivityEvent`; agent-sync-protocol §7 and §10) wherever it defines one. Each
+event arrives as `{event_id, event}`; the response lists, per `event_id`, an
+`outcome` (`ACCEPTED`, `DUPLICATE`, `DISCARDED`, `REJECTED`) and, for
+`DISCARDED` and `REJECTED`, a `reason`, with a `summary` of the four counts.
+
+**A. Accepting events**
+1. **Given** a valid batch from an ACTIVE device, **When** submitted, **Then**
+   every valid event is stored (`ACCEPTED`) and the response is sent only
+   after the commit (an acknowledged event survives a server restart).
+2. **Given** a batch already processed, **When** submitted again, **Then** no
+   duplicate is stored: every event stored before is reported `DUPLICATE` (the
+   contract's outcome; it is not the original `ACCEPTED` again), and
+   screen-time usage and remaining quota are unchanged. Deduplication is per
+   event by the agent's `event_id` (UUIDv4, unique per device); there is no
+   batch-level key, and `batch_id` is only echoed. A second event with an
+   `event_id` already stored for that device is `DUPLICATE` whatever its
+   content. Two genuine identical events (same second, same subject) carry
+   different `event_id`s and are both stored.
+3. **Given** events delayed by an outage and out of order, **When** submitted,
+   **Then** they are stored with their original `ts`, as long as `ts` is not
+   more than 5 minutes in the future (otherwise `REJECTED` `TS_IN_FUTURE`) and
+   not older than the 90-day retention window (otherwise `DISCARDED`
+   `RETENTION_EXPIRED`, counted in `summary.discarded`; the agent never
+   resends it).
+
+**B. Rejecting events (per event, nothing stored or logged)**
+4. **Given** an event with any field other than `ts`, `device_id`,
+   `child_id`, `type`, `subject`, `duration_sec`, `policy_id` (for example a
+   URL path, window title, text), **Then** that event is `REJECTED`
+   `PROHIBITED_FIELD` (`MISSING_FIELD` when one of the seven is absent); none
+   of its keys or values appear in storage, logs or the response.
+5. **Given** an event whose `type` is not one of the contract's nine types
+   (`INVALID_TYPE`), or whose `subject` does not fit its type (`INVALID_SUBJECT`),
+   **Then** that event is `REJECTED`; the server never rewrites a subject.
+   The subject by type: an executable name under the FR-101 rules for
+   `app_start`, `app_stop`, `blocked_app`; a registrable domain under the
+   FR-102 rules and equal to its own registrable domain (no scheme, path,
+   query, port, subdomain or IP literal) for `domain_query`,
+   `blocked_domain`; an executable name or empty for `locked`,
+   `quota_warning`; empty for `unlock_request`, `override_granted`.
+6. **Given** an event whose `device_id` is not the authenticated device
+   (`DEVICE_MISMATCH`), whose `child_id` is not that device's child
+   (`CHILD_MISMATCH`), or whose `policy_id` is neither a policy of that child
+   (any version) nor an override of that device, including a retired one
+   (`UNKNOWN_POLICY`), **Then** that event is `REJECTED`.
+7. **Given** `duration_sec` outside 0..86,400, or not 0 for any type other
+   than `app_stop` (`INVALID_DURATION`), or a `ts` that is not RFC 3339 UTC
+   (`INVALID_TS`), **Then** that event is `REJECTED`.
+8. **Given** a batch mixing valid and invalid events, **Then** valid events are
+   stored, each invalid event is reported by its `event_id` with an outcome and
+   a reason code only (the contract keys results by `event_id`, not by index),
+   and resubmitting the same batch stores nothing new.
+
+**C. Limits (the whole request; nothing stored)**
+9. **Given** a batch over the contract's limits (more than 500 events, or a
+   body over 512 KiB), **Then** the request is refused with 413
+   `BATCH_TOO_LARGE`; a body that cannot be parsed, has no events, or has a
+   missing or repeated `event_id` within the batch is refused with 422
+   `MALFORMED_BATCH`. nginx accepts bodies up to 1 MiB (the request body
+   limit), so the application answers both cases with its error body.
+10. **Given** a device sending batches faster than its per-device rate limit,
+    **Then** it gets 429 `RATE_LIMITED` with `Retry-After`. The limit's value
+    is not in the contract (open item, see Clarifications 2026-12-11).
+
+**D. Privacy of stored events**
+11. **Given** stored events, **Then** `subject` is encrypted at rest with the
+    field-encryption key (AES-GCM, as for e-mail addresses and names) and
+    decrypted only in the application; events are readable only by the
+    parents of the child's household (later also by the child, Story 11),
+    and administrators never see them (FR-085).
+12. **Given** events older than 90 days, **Then** the existing retention job
+    deletes them, recorded as a `SYSTEM` change with its origin
+    (`job:retention_activity`, constitution 1.1.0), and PRIVACY.md states the
+    period in its retention table (FR-078, delivered here for events).
+
+#### Edge Cases
+- Two genuine identical events (same second, same subject): both stored,
+  because each has its own `event_id` (scenario 2).
+- The same `event_id` sent again with a different body: `DUPLICATE`; the stored
+  event is not changed.
+- Device revoked mid-upload: a batch arriving after the revoke commits gets 403
+  `DEVICE_REVOKED` and nothing is stored.
+- Events inside a deleted range (`DISCARDED` `DELETED_RANGE`): Story 8; until
+  then no deleted range exists, so the reason never occurs.
+- Events never change usage, remaining time or policy revisions, and never
+  trigger `policy.updated`.
+
+#### Out of Scope
+- Reports, charts and aggregation views: Story 11.
+- Child viewing their own events: Story 11 (FR-072).
+- Capturing events on the PC: agent team.
+- Uploading events over WebSocket: the contract defines REST only.
+- Using events for screen-time or quota: heartbeat usage stays the single
+  source (US3).
 
 ---
 
@@ -1474,6 +1605,21 @@ each heading for traceability.
 - **FR-054**: System MUST NOT acknowledge a batch as stored until it is durably stored.
 - **FR-055**: System MUST NOT collect, store, log, or expose keystrokes, screenshots, screen
   recordings, full URLs, window titles, private messages, email contents, or document contents.
+- **FR-111**: A rejected event MUST be reported only by its `event_id`, outcome and reason code;
+  none of its keys or values (including a prohibited field's name) MUST appear in storage, in
+  logs at any level, or in the response (US5.4, US5.8).
+- **FR-112**: A stored event's `subject` MUST be encrypted at rest with the field-encryption key
+  (AES-GCM) and decrypted only in the application; events MUST be readable only by the parents
+  of the child's household (and, with Story 11, by that child) (US5.11; FR-085 for
+  administrators).
+- **FR-113**: Activity events MUST NOT change screen-time usage, remaining quota, policy versions
+  or effective revisions, and MUST NOT trigger a policy push; heartbeat usage stays the single
+  source for screen time (US5.2, FR-093).
+- **FR-114**: The event upload MUST enforce the contract's batch limits: more than 500 events or a
+  body over 512 KiB is refused whole with 413 `BATCH_TOO_LARGE`; an unparseable batch, or one with
+  a missing or repeated `event_id`, with 422 `MALFORMED_BATCH`; a device over its per-device rate
+  limit gets 429 `RATE_LIMITED` with `Retry-After`; nothing is stored in these cases (US5.9,
+  US5.10).
 
 #### Remote Commands (input FR-010)
 
@@ -1747,12 +1893,17 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-044 | US3.10, US3.12 |
 | FR-045, FR-047 | US9.1 |
 | FR-046 | US9.2 |
-| FR-048, FR-055 | US5.3 |
-| FR-049, FR-050 | US5.4 |
-| FR-051 | US5.5 |
+| FR-048, FR-055 | US5.4 |
+| FR-049, FR-050 | US5.5 |
+| FR-051 | US5.3, US5.6, US5.7 |
 | FR-052, FR-054 | US5.1, US5.2 |
-| FR-053 | US5.6 |
-| FR-053a | US5.7 |
+| FR-053 | US5.3 |
+| FR-053a | US5.8 |
+| FR-078 (events) | US5.12 |
+| FR-111 | US5.4, US5.8 |
+| FR-112 | US5.11 |
+| FR-113 | US5.2 |
+| FR-114 | US5.9, US5.10 |
 | FR-056 | US6.1, US6.2 |
 | FR-057, FR-059 | US6.1, US6.3 |
 | FR-058, FR-061, FR-062 | US6.5 |
@@ -1915,6 +2066,14 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   randomly generated ones), 0 exempted resources are blocked in the signed document's outcome,
   and 0 non-exempted resources are reachable while a LOCK command, a restricted schedule slot or
   an exhausted quota applies (time limits are absolute, 2026-12-10).
+- **SC-024**: Uploading the same batches any number of times, in any order, stores each event
+  exactly once: 0 duplicate events across every tested replay, and the per-event outcomes report
+  `DUPLICATE` for every event stored before.
+- **SC-025**: Across the tested surveillance-laden batches (prohibited fields, full URLs, window
+  titles, free text), 0 occurrences of any rejected key or value in stored data, logs or
+  responses.
+- **SC-026**: Across every tested upload, screen-time usage, remaining quota and every device's
+  effective revision are unchanged by events (100%).
 
 ## Assumptions
 
