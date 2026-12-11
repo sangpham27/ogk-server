@@ -1179,6 +1179,9 @@ the events nginx location and its 413 handler, the agent_sim event queue,
 | 11 | Simulated agent | Event queue with stable `event_id`s, thresholds, split on 413, lost-response retry, backoff on 429/503 | R-64 |
 | 12 | Deployment | 0007 rehearsal (second `EnvironmentFile`), nginx site with the events location, `vps_smoke_us5.py`, sentinel check of the service log, `MemoryCurrent` and database size | R-65 |
 | 13 | Tests | RED first, per-function red markers, no real sleeps | R-66 |
+| 14 | Retention record (approved 2026-12-11) | One structured log entry per retention or purge run (job name, run time, counts, no content); Constitution XII's `SYSTEM` record applies to audited state, which events and usage are not | R-67 |
+| 15 | Device purge (approved 2026-12-11) | A US5 task: the purge deletes a due device's daily usage, events and sync records with it, so REVOKED and REMOVED devices are purged after 90 days as PRIVACY.md promises (pre-existing gap since US3) | R-68 |
+| 16 | Disk | ≈ 1 KiB per event (≈ 50 MiB per device at the TA-01 bound); the 10 GB droplet disk is a demo limit; `df` and the database size are checked in the US5 rehearsal, update and smoke | R-58, R-65 |
 
 ### Flow: event batch upload
 
@@ -1225,8 +1228,9 @@ sequenceDiagram
 | Database growth: ≈ 1 KiB per event, ≈ 50 MiB per device at the TA-01 bound | Medium on a small VPS disk (≈ 15 GiB at 300 devices) | Retention every hour; size recorded in the rehearsal and smoke; bytes per event measured in the perf test |
 | Single SQLite writer: a 500-event batch holds the write lock | Medium: heartbeats and policy writes wait | One short transaction; p95 ≤ 0.5 s measured; busy → 503 `DATABASE_BUSY` (retryable) |
 | Blind index reveals equal subjects (frequency) to a database reader without keys; with the index key, a dictionary of domains can be tested | Low–Medium | Keys outside the database (R-12); domain-separated index; documented limitation |
-| Retention runs leave no audit record, only a structured log entry | Low: the constitution's "MUST record" for SYSTEM changes could be read as requiring a durable record | Decision R-62 (events are not audited state); project-owner confirmation requested |
-| Daily usage has no retention job until Story 8, and the device purge waits for usage rows to be gone | Low: removed devices with usage rows are not purged | Pre-existing; tracked for Story 8 (T190); not widened in US5 |
+| Retention runs leave no audit record, only a structured log entry | Low | Approved 2026-12-11: Constitution XII's rule covers audited state (R-67) |
+| REVOKED or REMOVED devices with usage rows are never purged (pre-existing since US3) | Medium: breaks the 90-day promise in PRIVACY.md | Fixed in US5: the purge deletes the device's usage, events and sync records (R-68) |
+| The 10 GB droplet disk fills (demo limit) | Medium: ≈ 0.5 GiB at 10 devices, far more at the TA-01 bound | `df` and database size in the rehearsal, update and smoke; storage estimate in vps.md |
 | 413 above 1 MiB carries `PAYLOAD_TOO_LARGE` (or the proxy's) instead of `BATCH_TOO_LARGE` | Low | Documented in v1.4.1; same agent action; nginx 413 in the contract format |
 | Agents behind one address share the nginx limit | Low | 60/min with burst 120 is far above a household's normal rate (every 5 min per device) |
 
@@ -1237,8 +1241,8 @@ sequenceDiagram
 > Contract Pack v1.4.1 is published with this plan (values and documentation only). Ready for
 > `/speckit-tasks`, which regenerates the US5 phase (migration 0007, the validator, ingestion
 > and route, no-content tests, rate limits and nginx, retention for events, perf, agent_sim
-> queue, deployment). One point for the project owner before tasks: the retention job records
-> its runs as a structured log entry, not an audit record (R-62).
+> queue, deployment) and adds the device-purge fix (R-68). Approved 2026-12-11: the retention
+> record (R-67), the purge fix (R-68) and the disk checks.
 
 > **User Story 4 (2026-12-10)**: design complete (R-49 – R-57); constitution gates pass on
 > 1.1.0; spec markers resolved by the 2026-12-10 clarifications. Ready for `/speckit-tasks`,

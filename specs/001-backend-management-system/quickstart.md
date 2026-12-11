@@ -261,11 +261,13 @@ agent-sync-protocol §7).
 1. **Rehearsal of migration 0007 on a copy** (second `EnvironmentFile`, docs/deployment/vps.md).
    **Acceptance**: both chains unchanged with 0 breaks; `alembic current` 0007;
    `activity_events` and `event_sync_records` present and empty; a second upgrade is a no-op;
-   the real database still at 0006; database size before and after recorded.
+   the real database still at 0006; database size and `df -h /var/lib/ogk` before and after
+   recorded.
 2. **Update**: as for US4 (backup, install, nginx site with the events location and
    `nginx -t`, migrate, switch, restart). `alembic downgrade` is never run.
 3. **Smoke**: `scripts/vps_smoke_us5.py --base https://<host> --admin-email <admin>`; then
-   the service log holds 0 lines with the smoke's sentinel; record `MemoryCurrent` and the
-   database size.
+   the service log holds 0 lines with the smoke's sentinel; record `MemoryCurrent`, the
+   database size and `df -h /var/lib/ogk` (the 10 GB droplet disk is a demo limit, vps.md
+   "Disk budget").
 
    Evidence: `docs/evidence/vps-us5.txt` (counts only; no host, no local paths).

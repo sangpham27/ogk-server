@@ -153,6 +153,23 @@ Limits:
 at least about 100 MiB of RAM free. If it doesn't, stop and report: resize again rather than
 lowering Argon2id.
 
+## Disk budget (10 GB droplet disk: a demo limit)
+
+From User Story 5 the database grows with activity events: about **1 KiB per event** including
+its sync record and indexes (research R-58). At the planning bound (50 000 events per device per
+90 days, about 560 a day) that is about 0.55 MiB per device per day and **about 50 MiB per
+device** at steady state, since events older than 90 days are deleted every hour. With backups
+on the same disk (step 10), 10 devices need about 0.5 GiB for the database plus its copies;
+300 devices would need about 15 GiB for the database alone. The 10 GB disk of this droplet is a
+**demo limit**: a real deployment needs a larger disk or a separate volume.
+
+Check before and after each US5 rehearsal, update and smoke (numbers only):
+
+```sh
+df -h /var/lib/ogk /var/backups/ogk
+sudo du -b /var/lib/ogk/ogk.sqlite3
+```
+
 ## Step 1 — survey (read only)
 
 ```sh

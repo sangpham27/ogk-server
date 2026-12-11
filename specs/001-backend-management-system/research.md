@@ -1927,6 +1927,7 @@ semantics, revised), R-26 (tombstones; Story 8).
   run time, deleted counts, no content). No household or policy audit record is written:
   events are not audited state (Constitution XII lists policy and household changes).
   Daily usage and tombstones join the job in Story 8 (T190). PRIVACY.md states 90 days.
+  Approved 2026-12-11; the reading of Constitution XII is recorded in R-67.
 - **Alternatives considered**: deleting at upload time (rejected: a device that stops
   uploading would keep its old events).
 
@@ -1960,9 +1961,42 @@ semantics, revised), R-26 (tombstones; Story 8).
   device's id (`DEVICE_MISMATCH`), revoke → 403 with nothing stored; the operator then checks
   the service log for the sentinel (0 lines) and records `MemoryCurrent` and the database size.
 
+### R-67 Retention runs and Constitution XII (approved 2026-12-11, project owner)
+
+- **Decision**: Constitution XII's rule for changes no request triggered (`SYSTEM` actor, no
+  source IP, origin and run time) applies to changes of **audited state**: policies, household
+  and account data, devices, and the other records the audit stores cover. Activity events,
+  their sync records and daily usage are not audited state. Deleting them on schedule fulfils
+  the retention promise of PRIVACY.md and is recorded by **one structured log entry per run**:
+  job name (the origin, `job:retention_activity` or `job:purge_removed_devices`), run time and
+  deleted counts, never content. No household, policy or security audit record is written for
+  it.
+- **Rationale**: an hourly audit record per run would grow the append-only chains with entries
+  that name no audited change; the log entry gives the operator the same evidence.
+- **Not to be re-opened** without a constitution amendment; a later story that deletes audited
+  state on schedule still writes the `SYSTEM` record with its origin.
+
+### R-68 Device purge deletes the device's usage and events (approved 2026-12-11)
+
+- **Context**: since US3 the purge (FR-021a) skips a REVOKED or REMOVED device while any
+  `device_daily_usage` row refers to it, and no job deletes usage before Story 8, so such a
+  device is never purged: this breaks the 90-day promise of PRIVACY.md. With US5, events and
+  sync records would block it the same way.
+- **Decision** (a US5 task, not deferred to Story 8): when a device is due
+  (`coalesce(removed_at, revoked_at) + 90 d < now`), the purge deletes, in the same transaction
+  and before the device row, that device's `device_daily_usage`, `activity_events` and
+  `event_sync_records` rows; the other reference checks (credentials, commands, privacy, child
+  requests) still make it wait. The run is logged per R-67. A revoked device cannot upload after
+  the revoke, so everything deleted is at least 90 days old except a usage day at most one day
+  newer, which is within the promise "deleted 90 days after the change".
+- **Tests** (RED first): a REMOVED device with usage rows, events and sync records older than 90
+  days after removal is purged with all of them; one inside the 90 days is kept with all of
+  them; an ACTIVE device's rows are never touched; another device's rows are untouched.
+
 ### R-66 Test strategy for User Story 5
 
 - RED first; each RED function carries `red(story="US5", task=…)` naming its GREEN task.
+- R-68's purge change is tested RED first like any other US5 task.
 - Unit: the per-event validator (every reason, the order, the per-type subject rule), the
   envelope checks, the blind index (domain separation, equality).
 - API against the contract: outcomes, summary, 413, 422, 429, 401/403; partial batches.
