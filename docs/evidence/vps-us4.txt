@@ -38,7 +38,12 @@ Result: as expected (vps.md, "Only for the first release that contains User Stor
   there as an incomplete run, not a release failure.
 
 == After the smoke tests
-  household audit: breaks 0; policy audit: breaks 0 (record counts not transcribed)
+  after the us3 and us4 smoke tests (before the us2 rerun):
+    household audit: households 12, records 63, breaks 0
+    policy audit:    households 11, records 27, breaks 0
+  after the us2 rerun d6555828 (measured 2026-12-11; no other activity):
+    household audit: households 13, records 75, breaks 0
+    policy audit:    households 12, records 28, breaks 0
   MemoryCurrent ~92 MiB, MemoryPeak ~150 MiB (below MemoryHigh 450M)
   ERROR lines in the service log: 0
 
