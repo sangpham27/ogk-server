@@ -19,6 +19,9 @@ required:
   - task: T344
     story: US4
     test: tests/perf/test_restart_herd.py
+  - task: T363
+    story: US5
+    test: tests/perf/test_event_batches.py
   - task: T170
     story: US6
     test: tests/perf/test_command_latency.py
