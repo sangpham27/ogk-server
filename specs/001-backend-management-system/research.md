@@ -685,6 +685,9 @@ items that need *team confirmation* (not blockers) are collected in §9.
 
   - The whole batch commits in **one short transaction** (≤ 500 inserts, < 100 ms). The response is
     sent only after commit (FR-054).
+- **Confirmed 2026-12-11 (US5)**: the dedup key is the contract's `event_id`, unique per device
+  (`event_sync_records` PK `(device_id, event_id)`); an `event_id` already recorded is
+  `DUPLICATE` whatever the body; `batch_id` is echoed only.
 - **Rationale**: Event-level idempotency is confirmed (user requirement §5). Separating the dedup
   metadata keeps the event record restricted to the seven fields (Constitution VII and X).
 - **Alternatives considered**: A content hash of the seven fields as the key (rejected: two
@@ -710,6 +713,13 @@ items that need *team confirmation* (not blockers) are collected in §9.
 
 - **Public-suffix list**: `tldextract` with its **bundled snapshot** and network fetching
   disabled (`suffix_list_urls=()`).
+- **Revised 2026-12-11 (US5, Contract Pack v1.4.1)**: an application subject follows the FR-101
+  executable-name rule (a bare file name, lower-case, ending in `.exe`, no path separator), not
+  the wider pattern above; a domain subject follows FR-102 and must equal its own registrable
+  domain; `locked` and `quota_warning` take an executable name or the empty string;
+  `unlock_request` and `override_granted` the empty string. `duration_sec` is non-zero only for
+  `app_stop`. All failures keep the contract's reasons `INVALID_SUBJECT` / `INVALID_DURATION`.
+  The check order is fixed in R-59.
 
 ### R-25 (ADR-0013) Screen-time measurement source and report semantics
 
@@ -735,6 +745,11 @@ items that need *team confirmation* (not blockers) are collected in §9.
   (see the agent protocol).
 - **Privacy**: `device_daily_usage` is listed in PRIVACY.md, follows the 90-day retention, and is
   included in parent deletion requests.
+- **Revised 2026-12-11 (US5)**: `subject` is stored encrypted (AES-GCM) with an HMAC blind index
+  (R-58). Top applications and top domains are grouped and ranked in the database by
+  `subject_index` (sum of `duration_sec` of `app_stop`, count of `domain_query`, in the child's
+  day buckets); only the shown rows (at most 10 per list) are decrypted, from any one ciphertext
+  of the group. Events never feed screen time (FR-113).
 - **Consistency rules** (accepted decision G-5):
 
   | Concern | Rule |
@@ -1790,6 +1805,172 @@ amendment is needed.
 - **Performance** (perf marker): size and compile time (SC-021), the 300-document herd RSS.
 
 ---
+
+## 6f. User Story 5 Design Decisions (2026-12-11)
+
+Input: spec.md US5 (US5.1 – US5.12, FR-048 – FR-055, FR-078 for events, FR-111 – FR-114,
+SC-024 – SC-026) and the clarifications of 2026-12-11; Contract Pack v1.4.0, with v1.4.1 adding
+values and documentation only. Reused without change: device authentication and the
+revoke-wins check (US2, US3), `FieldCipher` and `BlindIndexer` (US1, R-12), the
+`SlidingWindowRateLimiter` (R-09), the `JobRunner` with leases (R-07), `hostname_issue` and the
+executable-name check (US4, FR-101, FR-102), the bundled suffix list (R-24), the nginx shared
+header include and the 429 proxy body (US3), and the second-`EnvironmentFile` rehearsal (T330).
+Existing decisions kept: R-23 (event-level idempotency), R-24 (rules, revised), R-25 (report
+semantics, revised), R-26 (tombstones; Story 8).
+
+### R-58 Event storage and migration `0007_activity_events`
+
+- **Decision**:
+  - Migration 0007 creates `activity_events` and `event_sync_records` (data-model §3.6): DDL
+    only, no data, imports nothing from `ogk`; downgrade drops both tables (tested locally,
+    never run on the VPS).
+  - `subject` is stored as `subject_enc` (AES-GCM, field key, AAD `activity_events.subject`)
+    plus `subject_index` (HMAC-SHA256 with the index key over `activity.subject\0` + subject),
+    both NULL for an empty subject. Equal subjects share an index, so reports group and rank
+    in SQL; decryption happens only for the rows shown (R-25).
+  - Dedup is the PK `(device_id, event_id)` of `event_sync_records` (`INSERT … ON CONFLICT DO
+    NOTHING` is not used: the lookup is done first for the whole batch, R-59).
+  - Indexes: `(child_id, ts)`, `(device_id, ts)`, covering `(child_id, type, ts, subject_index,
+    duration_sec)`, `(ts)`; `event_sync_records (event_ts)`.
+  - Storage: about 1 KiB per event including the sync record and indexes; ≈ 0.55 MiB per
+    device per day at the TA-01 bound (560 events), ≈ 50 MiB per device at steady state.
+- **Rationale**: the e-mail mechanism already proves the cipher and the index; a blind index
+  keeps top-N in the database instead of decrypting 90 days of events per report.
+- **Alternatives considered**: subject in clear (rejected by the 2026-12-11 clarification);
+  encrypted without an index (every report would decrypt every row); a per-household key (no
+  key hierarchy exists; out of v1).
+- **Limitation**: the index is deterministic, so whoever holds the database without the index
+  key sees which events share a subject (frequency) but not the subject; with the index key a
+  dictionary of known domains can be tested. Both keys live outside the database (R-12).
+
+### R-59 Ingestion pipeline (`POST /device/event-batches`)
+
+- **Decision**, in this order; the first failing check decides:
+  1. **Authentication** (reused): device bearer token; REVOKED or REMOVED → 403
+     `DEVICE_REVOKED`; expired → 401.
+  2. **Rate limit**: 30 batches per device per 10 minutes (sliding window, keyed by device id)
+     → 429 `RATE_LIMITED` with `Retry-After` (R-61).
+  3. **Size**: the body is read with a cap: `Content-Length` over 512 KiB, or more bytes read,
+     → 413 `BATCH_TOO_LARGE` before parsing; more than 500 events → 413 `BATCH_TOO_LARGE`.
+     Above 1 MiB the existing body-limit middleware answers first, with 413
+     `PAYLOAD_TOO_LARGE` (R-15), and above nginx's `client_max_body_size 1m` the proxy does;
+     the agent's action is the same (split). Contract Pack v1.4.1 states this, and nginx gets
+     an `error_page 413` location that answers in the contract's error format (as for 429).
+  4. **Envelope**: not JSON, not an object, no `batch_id` UUID, no or empty `events`, an entry
+     without an `event_id` UUID or `event` object, or a repeated `event_id` → 422
+     `MALFORMED_BATCH` (no detail values echoed).
+  5. **Dedup**: one query for the batch's `event_id`s against `event_sync_records` for this
+     device; each hit is `DUPLICATE`, without validating its body.
+  6. **Per event**, first failure wins: `PROHIBITED_FIELD` (any key other than the seven),
+     `MISSING_FIELD`, `INVALID_TYPE`, `INVALID_SUBJECT` (by type, R-24 revised),
+     `INVALID_DURATION`, `INVALID_TS` (not RFC 3339 UTC), `TS_IN_FUTURE` (> now + 5 min),
+     `DISCARDED` `RETENTION_EXPIRED` (< now − 90 d), `DEVICE_MISMATCH`, `CHILD_MISMATCH`,
+     `UNKNOWN_POLICY`; `DISCARDED` `DELETED_RANGE` is added by Story 8. The per-event check
+     never uses a library error message, so no value can leak into a reason.
+  7. **One write transaction** (`BEGIN IMMEDIATE`, ≤ 500 rows each table): re-read the device
+     status inside it (revoke wins: a batch reaching this point after the revoke committed is
+     rolled back and answered 403, nothing stored); insert the accepted events and the
+     `ACCEPTED` and `DISCARDED` sync records; commit.
+  8. **Response** after the commit: `batch_id`, `summary`, `results` in request order by
+     `event_id`, `reason` only for `REJECTED` and `DISCARDED`.
+- **Rationale**: cheap refusals first; dedup before validation makes `DUPLICATE` independent of
+  the body (contract); the in-transaction status read is the US3 publish/revoke pattern.
+- **Alternatives considered**: validate with the pydantic model and map errors (rejected: error
+  messages carry input values); one transaction per event (rejected: 500 commits per batch on
+  the single writer).
+
+### R-60 No-content guarantee (FR-111, SC-025)
+
+- **Decision**:
+  - The request log writes method, route template, status, duration and request id only, never
+    bodies, query values or headers other than the request id (already true; asserted for this
+    route).
+  - Error bodies for 413 and 422 carry the code and a fixed message only; `details` is empty.
+  - Per-event results carry `event_id`, `outcome`, `reason` only.
+  - No exception message that could contain request content reaches a log: the route catches
+    parse and validation errors itself and logs the code only. The global handler for
+    unexpected errors logs `exc_info` (a traceback with the exception message); the event route
+    therefore wraps its work and re-raises an unexpected error as a content-free error that
+    keeps only the exception type, and a test forces such an error with a sentinel in the body.
+  - Tests send sentinel strings (in prohibited keys and values, in invalid subjects, in a
+    malformed body) and assert that none appears in the captured logs (every level), in any
+    table of the database file (a byte search of the file after a WAL checkpoint), or in the
+    response.
+- **Rationale**: Constitution VII; the contract says rejected events are never echoed.
+
+### R-61 Rate limits and Contract Pack v1.4.1
+
+- **Decision**:
+  - Application: 30 batches per device per 10 minutes → 429 `RATE_LIMITED`, `Retry-After` in
+    seconds. A normal agent uploads every 5 minutes or at 100 queued events, so 30 leaves room
+    for a reconnect catch-up (15 000 events).
+  - nginx flood guard: `limit_req_zone $binary_remote_addr zone=ogk_events_rate:1m
+    rate=60r/m;` and `location = /api/v1/device/event-batches { limit_req
+    zone=ogk_events_rate burst=120 nodelay; proxy_pass https://ogk_app; }`. The location sets no
+    header, so it inherits the server-level include of the shared header file (the
+    `X-Forwarded-For` overwrite); the nginx config test checks it. `client_max_body_size 1m`
+    stays: the application refuses 512 KiB – 1 MiB with its own 413 `BATCH_TOO_LARGE`; above
+    1 MiB, the proxy's 413 goes through a new `error_page 413` location that answers
+    `{"error":{"code":"PAYLOAD_TOO_LARGE",…}}` like the application's body limit.
+  - Contract Pack v1.4.1 (documentation and values only, no schema change): the rate limits,
+    the subject per event type, the `duration_sec` rule, executable names per FR-101.
+- **Alternatives considered**: per-IP limit in the app (rejected: one household's devices share
+  an address); no proxy limit (rejected: the route accepts the largest bodies).
+
+### R-62 Event retention (`retention_activity`)
+
+- **Decision**: the `retention_activity` job (R-07 table, 1 h) is built in US5 for events: it
+  deletes `activity_events` with `ts < now − 90 d` and `event_sync_records` with
+  `event_ts < now − 90 d`, in chunks of 1 000 rows per transaction, through the existing
+  `JobRunner` with its lease. Each run is a `SYSTEM` change with origin
+  `job:retention_activity` and its run time: it writes one structured log entry (origin,
+  run time, deleted counts, no content). No household or policy audit record is written:
+  events are not audited state (Constitution XII lists policy and household changes).
+  Daily usage and tombstones join the job in Story 8 (T190). PRIVACY.md states 90 days.
+- **Alternatives considered**: deleting at upload time (rejected: a device that stops
+  uploading would keep its old events).
+
+### R-63 Performance of a 500-event batch
+
+- **Decision**: a perf test (`-m perf`, R-35 harness) uploads 100 batches of 500 valid events
+  of mixed types through the app on one device each: targets p95 ≤ 0.5 s per batch (from the
+  request to the response, including validation, 500 encryptions and 500 HMACs, and the
+  commit), RSS growth ≤ 32 MiB over the run, and bytes per event (database size growth ÷
+  events) reported. The VPS smoke records one batch's time.
+- **Rationale**: AES-GCM and HMAC cost microseconds per value; the commit dominates. 0.5 s keeps
+  the single writer free for heartbeats.
+
+### R-64 Simulated agent: event queue
+
+- **Decision**: `tests/agent_sim` gains an event queue (agent-sync §7.1): events get a UUIDv4
+  `event_id` once; upload at ≥ 100 queued, every 5 minutes (virtual clock) or on reconnect; at
+  most 500 per batch, split on 413; `ACCEPTED`, `DUPLICATE`, `DISCARDED`, `REJECTED` are removed
+  from the queue; a lost response (the request committed, the reply never arrived) resends the
+  same events with the same `event_id`s and gets `DUPLICATE`; 429 and 503 back off with the REST
+  backoff.
+
+### R-65 Deployment for User Story 5
+
+- **Decision**: rehearse 0007 on a backup copy as for 0005 and 0006 (second `EnvironmentFile`):
+  both chains unchanged, `alembic current` 0007, both tables present and empty, second upgrade a
+  no-op, the real database at 0006. Install the new nginx site (the events location) with
+  `nginx -t` and the config test. `scripts/vps_smoke_us5.py` (one HTTP connection,
+  `@example.test` only, PASS/FAIL without content): a valid batch, a mixed batch with sentinel
+  values, a replay (`DUPLICATE`), 501 events (413), a repeated `event_id` (422), another
+  device's id (`DEVICE_MISMATCH`), revoke → 403 with nothing stored; the operator then checks
+  the service log for the sentinel (0 lines) and records `MemoryCurrent` and the database size.
+
+### R-66 Test strategy for User Story 5
+
+- RED first; each RED function carries `red(story="US5", task=…)` naming its GREEN task.
+- Unit: the per-event validator (every reason, the order, the per-type subject rule), the
+  envelope checks, the blind index (domain separation, equality).
+- API against the contract: outcomes, summary, 413, 422, 429, 401/403; partial batches.
+- Integration: migration 0007 (upgrade, idempotent, downgrade), dedup across batches, revoke
+  race (revoke committed before the write transaction → 403, 0 rows), retention job with the
+  virtual clock, the no-content sentinel search (logs, database file, responses).
+- Property: random batches replayed in random order store each `event_id` once (SC-024).
+- Simulated agent: queue, split, lost-response retry. Perf: R-63. No real sleeps.
 
 ## 7. Dependencies (all declared in `pyproject.toml`, locked with `uv.lock`)
 

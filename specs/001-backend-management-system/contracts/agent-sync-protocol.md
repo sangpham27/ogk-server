@@ -262,6 +262,14 @@ The response:
   registrable domain (eTLD+1), and never a URL, path, query, or window title.
 - Upload when there are ≥ 100 queued events, every 5 minutes, or on reconnect. Batches are ≤ 500
   events.
+- (v1.4.1) `subject` by type: `app_start`, `app_stop`, `blocked_app` → an executable name (a bare
+  file name, lower-case, ending in `.exe`, no path separator); `domain_query`, `blocked_domain` →
+  a registrable domain (lower-case, punycode, no trailing dot, equal to its own registrable
+  domain); `locked`, `quota_warning` → an executable name or `""`; `unlock_request`,
+  `override_granted` → `""`. `duration_sec` is non-zero only for `app_stop`. Normalise before
+  queueing: the server never rewrites a value (`INVALID_SUBJECT`, `INVALID_DURATION`).
+- (v1.4.1) Rate limits: at most 30 batches per device per 10 minutes (429 `RATE_LIMITED` with
+  `Retry-After`); the proxy also allows 60 requests per minute per client address, burst 120.
 - Events whose timestamps fall in a local tombstone range (from `deletion.instruction`) are
   deleted, never uploaded.
 
@@ -301,7 +309,7 @@ The response:
 | `DUPLICATE` | Already processed earlier | Delete locally |
 | `DISCARDED` | Past the 90-day retention or inside a deleted range | Delete locally; never resend |
 | `REJECTED` + reason | Permanent validation failure (R-24 codes) | Delete locally; increment a local diagnostic counter (no content) |
-| HTTP 413 `BATCH_TOO_LARGE` | > 500 events or > 512 KiB | Split and resend |
+| HTTP 413 `BATCH_TOO_LARGE` | > 500 events or > 512 KiB (v1.4.1: above the 1 MiB request limit the code is `PAYLOAD_TOO_LARGE`) | Split and resend |
 | HTTP 422 `MALFORMED_BATCH` | Not parseable, or a missing or duplicate `event_id` within the batch | Fix; this is an agent bug, so do not loop forever |
 | HTTP 401 / 403 | Auth | Refresh or stop |
 | HTTP 429 / 503 | Retryable | Backoff `min(10 min, 5 s × 2^n)` ± 20 %, max 6 attempts per cycle, then wait for the next cycle |

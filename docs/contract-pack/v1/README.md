@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.4.0
+# OpenGuard Kids Contract Pack v1.4.1
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -37,6 +37,22 @@ A contract change requires deliberately publishing a new pack version. The drift
 this.
 
 ## Revision notes
+
+- **v1.4.1 (2026-12-11)**: **Agent: values and documentation only** (no schema change; vectors
+  and examples unchanged; `PAYLOAD_TOO_LARGE` is the server's existing body-limit code, now
+  documented). For `POST /device/event-batches` (User Story 5):
+  - Rate limits: 30 batches per device per 10 minutes → 429 `RATE_LIMITED` with `Retry-After`;
+    the proxy also allows 60 requests per minute per client address (burst 120). Back off as for
+    any 429 (agent-sync §7.4).
+  - `ActivityEvent.subject` by type: an executable name per the rule application rules use
+    (a bare file name, lower-case, ending in `.exe`) for `app_start`, `app_stop`, `blocked_app`;
+    a registrable domain (lower-case, punycode, equal to its own registrable domain) for
+    `domain_query`, `blocked_domain`; an executable name or `""` for `locked`,
+    `quota_warning`; `""` for `unlock_request`, `override_granted`. Otherwise `REJECTED`
+    `INVALID_SUBJECT`.
+  - `duration_sec` is non-zero only for `app_stop` (otherwise `REJECTED` `INVALID_DURATION`).
+  - A body over the 1 MiB request limit is answered 413 `PAYLOAD_TOO_LARGE` (by the server or
+    the proxy) instead of `BATCH_TOO_LARGE`; the agent's action is the same: split and resend.
 
 - **v1.4.0 (2026-12-10)**: **Agent: behaviour change** (approved 2026-12-10; `schema` stays
   `ogk.policy/1` because the order was always carried in the signed array).

@@ -481,41 +481,53 @@ runs `UPDATE device_policy_state SET effective_revision = effective_revision + 1
 
 ### 3.6 Activity
 
-#### `activity_events` (the 7 permitted fields only, plus a surrogate PK)
+#### `activity_events` (the 7 permitted fields only, plus a surrogate PK; migration 0007, US5)
 
 | Column | Type | NN | Notes |
 |---|---|---|---|
 | id | INTEGER | ✔ | PK (internal, never exposed) |
-| ts | TS | ✔ | |
+| ts | TS | ✔ | the agent's original time (UTC); never rewritten |
 | device_id | UUID | ✔ | FK devices CASCADE |
 | child_id | UUID | ✔ | FK children CASCADE |
 | type | TEXT | ✔ | CK `IN ('app_start','app_stop','domain_query','blocked_app','blocked_domain','quota_warning','locked','unlock_request','override_granted')` |
-| subject | TEXT | ✔ | CK `length(subject) <= 253` (format validated in the domain, R-24) |
-| duration_sec | INT | ✔ | CK `0 <= duration_sec <= 86400` |
-| policy_id | UUID | ✔ | FK policies CASCADE |
+| subject_enc | BLOB | | AES-GCM with the field key, AAD `activity_events.subject` (the e-mail mechanism, R-12); NULL exactly when the subject is empty (`unlock_request`, `override_granted`, and `locked` / `quota_warning` without an application). Format validated in the domain before encryption (R-24, Contract Pack v1.4.1) |
+| subject_index | BLOB(32) | | HMAC-SHA256 with the index key over `activity.subject ` + subject (the `BlindIndexer` mechanism, domain-separated from e-mail indexes); NULL exactly when `subject_enc` is NULL. CK `(subject_enc IS NULL) = (subject_index IS NULL)` |
+| duration_sec | INT | ✔ | CK `0 <= duration_sec <= 86400`; CK `duration_sec = 0 OR type = 'app_stop'` (Contract Pack v1.4.1) |
+| policy_id | UUID | ✔ | FK policies CASCADE (a policy of the child, any version, or an override of the device, retired included) |
 
 Indexes:
 
-- `(child_id, ts)` for reports by child and range;
-- `(device_id, ts)` for reports by device and for deletion;
-- `(child_id, type, ts)` for top-N lists and blocked counts;
+- `(child_id, ts)` for reports by child and day range (day buckets in the child's time zone, R-25);
+- `(device_id, ts)` for reports by device and for deletion by device;
+- `(child_id, type, ts, subject_index, duration_sec)` covering: top-N applications (sum of
+  `duration_sec` of `app_stop`) and top-N domains (count of `domain_query`) are grouped and ranked
+  in the database by `subject_index`; only the shown rows (at most 10) are decrypted (R-25, R-58);
 - `(ts)` for retention.
 
-Retention: 90 days by `ts`.
+No column holds the `event_id`, the batch, the client address or any received key other than the
+seven (FR-048, FR-111). Retention: 90 days by `ts` (`retention_activity`, R-62).
 
 #### `event_sync_records` (idempotency metadata, kept separate from the event)
 
 | Column | Type | NN | Notes |
 |---|---|---|---|
 | device_id | UUID | ✔ | PK part, FK devices CASCADE |
-| event_id | UUID | ✔ | PK part (agent-generated) |
-| outcome | TEXT | ✔ | CK `IN ('ACCEPTED','DISCARDED')` (REJECTED events are not recorded) |
+| event_id | UUID | ✔ | PK part (agent-generated UUIDv4); the PK is the contract's dedup key, unique per device (2026-12-11) |
+| outcome | TEXT | ✔ | CK `IN ('ACCEPTED','DISCARDED')` (REJECTED events are not recorded, so a corrected resend is validated again) |
 | event_ts | TS | ✔ | for retention |
 | activity_event_id | INTEGER | | FK activity_events SET NULL (set to NULL on deletion, so no restoration) |
 | received_at | TS | ✔ | |
 
 IX `(event_ts)`. Retention: deleted when `event_ts < now − 90 d` (after which the timestamp rule
-rejects the event anyway).
+answers `DISCARDED` `RETENTION_EXPIRED` anyway). An `event_id` with a record is `DUPLICATE` on
+every later upload, whatever the body.
+
+**Storage estimate (R-58)**: about 1 KiB per event: the event row (≈ 230 B), its four indexes
+(≈ 280 B), its sync record with the primary key and `event_ts` index (≈ 240 B), at about 70 % page
+fill (UUIDs are stored as 36-character text, as elsewhere). At the planning bound of TA-01
+(50 k events per device per 90 days, about 560 per day) that is about 0.55 MiB per device per
+day and about 50 MiB per device at steady state; 10 devices ≈ 0.5 GiB, 300 devices ≈ 15 GiB. The
+rehearsal and the smoke record the database size; the perf test measures bytes per event.
 
 #### `deletion_tombstones`
 
