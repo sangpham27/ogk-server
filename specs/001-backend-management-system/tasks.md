@@ -896,8 +896,8 @@ spec scenarios US5.1 – US5.12 (T140).
 
 ### Group (j): property and performance (lock-in)
 
-- [ ] T362 [P] [US5] (lock-in) Write the property test: random batches of valid and invalid events, replayed in random order and re-batched, store each `event_id` once per device and report `DUPLICATE` for each stored before (SC-024). Target: tests/property/test_event_dedup.py. Deps: T151. ~2h
-- [ ] T363 [P] [US5] (lock-in, perf) Write the event-batch perf test (R-63): 100 batches of 500 valid mixed events through the app; p95 ≤ 0.5 s per batch, RSS growth ≤ 32 MiB, bytes per event from the database size growth; values in the report artifact. Target: tests/perf/test_event_batches.py. Deps: T151, T126. ~2h
+- [X] T362 [P] [US5] (lock-in) Write the property test: random batches of valid and invalid events, replayed in random order and re-batched, store each `event_id` once per device and report `DUPLICATE` for each stored before (SC-024). Target: tests/property/test_event_dedup.py. Deps: T151. ~2h
+- [X] T363 [P] [US5] (lock-in, perf) Write the event-batch perf test (R-63): 100 batches of 500 valid mixed events through the app; p95 ≤ 0.5 s per batch, RSS growth ≤ 32 MiB, bytes per event from the database size growth; values in the report artifact. Target: tests/perf/test_event_batches.py. Deps: T151, T126. ~2h
 
 **Gate (j)**: includes the performance suite once, with the report artifacts saved as evidence.
 
