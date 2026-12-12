@@ -13,8 +13,13 @@ cannot be ``done`` while a marker for it remains, and each marker names the open
 that will turn it green: ``@pytest.mark.red(story="US3", task="T326")``. tests/conftest.py runs
 red tests as strict expected failures, so an unexpected pass fails the run.
 
-The test run writes the traceability report the last gate reads. CI's migration up/down/up and
-dependency audit stay in CI. The first failing gate stops the run with its exit status.
+The test run writes the traceability report the traceability gate reads. The migrations gate
+repeats CI's migration step (added after PR #21, whose ORM models lacked indexes that only CI's
+``alembic check`` noticed): on a throwaway database in a temporary folder, ``alembic upgrade
+head``, ``downgrade base``, ``upgrade head``, then ``alembic check``, which fails on any
+difference between the models and the migrated schema. It never touches ``data/`` or any real
+database, and ``--quick`` skips it. The dependency audit stays in CI. The first failing gate
+stops the run with its exit status.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,8 +60,15 @@ GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("red markers", ()),  # checked in-process, see red_markers()
     ("tests", (PY, "-m", "pytest", "-q", "-W", "error", "-m", "not perf and not e2e_agent")),
     ("traceability", (PY, "scripts/check_traceability.py", "--mode", "milestone")),
+    ("migrations", ()),  # CI's up/down/up and drift check on a throwaway database
 )
-SLOW = {"tests", "traceability"}
+SLOW = {"tests", "traceability", "migrations"}
+MIGRATION_STEPS: tuple[tuple[str, ...], ...] = (
+    (PY, "-m", "alembic", "upgrade", "head"),
+    (PY, "-m", "alembic", "downgrade", "base"),
+    (PY, "-m", "alembic", "upgrade", "head"),
+    (PY, "-m", "alembic", "check"),
+)
 
 
 @dataclass(frozen=True)
@@ -143,13 +156,36 @@ def red_marker_problems(root: Path = ROOT) -> list[str]:
     return problems
 
 
+def migration_check(runner: Runner) -> int:
+    """CI's migration step on a database in a new temporary folder, deleted afterwards.
+
+    ``OGK_DATABASE_PATH`` and ``OGK_DATA_DIR`` are both set to the temporary folder, so a value
+    in the caller's environment (or a developer's ``data/``) is never used.
+    """
+    with tempfile.TemporaryDirectory(prefix="ogk-gate-migrations-") as folder:
+        database = Path(folder) / "ogk.sqlite3"
+        env = {
+            **os.environ,
+            "OGK_ENV": "testing",
+            "OGK_DATA_DIR": folder,
+            "OGK_DATABASE_PATH": str(database),
+        }
+        for command in MIGRATION_STEPS:
+            status = runner(command, env)
+            if status != 0:
+                return status
+    return 0
+
+
 def _run(argv: Sequence[str], env: dict[str, str] | None) -> int:
     return subprocess.run(argv, cwd=ROOT, env=env, check=False).returncode  # noqa: S603
 
 
 def main(argv: Sequence[str] | None = None, runner: Runner = _run) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--quick", action="store_true", help="skip the tests and traceability")
+    parser.add_argument(
+        "--quick", action="store_true", help="skip the tests, traceability and migrations"
+    )
     args = parser.parse_args(argv)
     for name, command in GATES:
         if args.quick and name in SLOW:
@@ -160,13 +196,16 @@ def main(argv: Sequence[str] | None = None, runner: Runner = _run) -> int:
             for problem in problems:
                 print(f"  {problem}")
             status = 1 if problems else 0
+        elif name == "migrations":
+            status = migration_check(runner)
         else:
             env = {**os.environ, "OGK_TRACEABILITY_REPORT": REPORT} if name == "tests" else None
             status = runner(command, env)
         if status != 0:
             print(f"FAILED: {name} (exit {status})", flush=True)
             return status
-    print("all gates passed" + (" (quick: tests and traceability skipped)" if args.quick else ""))
+    skipped = " (quick: tests, traceability and migrations skipped)" if args.quick else ""
+    print("all gates passed" + skipped)
     return 0
 
 

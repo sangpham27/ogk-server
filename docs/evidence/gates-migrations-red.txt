@@ -1,0 +1,18 @@
+# Gate change: scripts/check_gates.py runs CI's migration step (full mode). RED before the implementation.
+# 2026-12-13, branch feat/us5-events, Python 3.12, from the repository root. No red marker: US5 is done, so the
+# rules allow none; the run below shows the new and changed tests failing before migration_check existed.
+# Command: pytest -q -p no:randomly tests/integration/platform/test_gate_migrations.py tests/unit/test_check_gates.py --tb=line
+== import contracts
+== red markers
+== tests
+== traceability
+all gates passed
+tests\unit\test_check_gates.py:65: assert False
+=========================== short test summary info ===========================
+FAILED tests/integration/platform/test_gate_migrations.py::test_the_migration_step_passes_on_a_throwaway_database
+FAILED tests/integration/platform/test_gate_migrations.py::test_a_model_missing_an_index_fails_the_step
+FAILED tests/integration/platform/test_gate_migrations.py::test_a_failing_step_stops_the_sequence
+FAILED tests/integration/platform/test_gate_migrations.py::test_the_step_ignores_a_database_path_set_in_the_environment
+FAILED tests/unit/test_check_gates.py::test_the_gates_follow_ci_in_order - As...
+FAILED tests/unit/test_check_gates.py::test_every_gate_passing_returns_zero_and_the_tests_write_the_report
+6 failed, 5 passed in 2.32s
