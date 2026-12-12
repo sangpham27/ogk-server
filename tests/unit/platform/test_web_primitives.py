@@ -121,6 +121,7 @@ def test_unknown_route_uses_error_contract() -> None:
     assert r.json()["error"]["code"] == "NOT_FOUND"
 
 
+@pytest.mark.req("FR-114")  # reused by US5 (T351)
 def test_body_over_1_mib_is_rejected_with_413() -> None:
     r = client(make_app()).post(
         "/items", content=b"x" * (1024 * 1024 + 1), headers={"Content-Type": "application/json"}
