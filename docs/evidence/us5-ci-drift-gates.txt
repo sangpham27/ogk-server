@@ -1,0 +1,92 @@
+# User Story 5, CI fix after PR #21: the activity ORM models declare migration 0007's CHECKs, foreign keys
+# and indexes, so 'alembic check' finds no drift. 2026-12-12, branch feat/us5-events, Python 3.12, foreground.
+
+## CI's migration step on a throwaway database: alembic upgrade head; downgrade base; upgrade head; check
+No new upgrade operations detected.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+526 files already formatted
+== mypy
+Success: no issues found in 232 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 281 files, 1264 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 17%]
+........................................................................ [ 20%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 69%]
+........................................................................ [ 72%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 90%]
+........................................................................ [ 93%]
+........................................................................ [ 97%]
+............................................................             [100%]
+2076 passed, 6 deselected in 274.26s (0:04:34)
+== traceability
+  note: US6: pending (7 requirements)
+  note: US7: pending (6 requirements)
+  note: US8: pending (7 requirements)
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+all gates passed
