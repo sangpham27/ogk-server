@@ -153,16 +153,25 @@ Limits:
 at least about 100 MiB of RAM free. If it doesn't, stop and report: resize again rather than
 lowering Argon2id.
 
-## Disk budget (10 GB droplet disk: a demo limit)
+## Disk budget (24 GB droplet disk)
 
 From User Story 5 the database grows with activity events: about **1 KiB per event** including
 its sync record and indexes (research R-58; the perf test measured 1 091 bytes per event,
 `tests/perf/test_event_batches.py`). At the planning bound (50 000 events per device per
 90 days, about 560 a day) that is about 0.55 MiB per device per day and **about 50 MiB per
-device** at steady state, since events older than 90 days are deleted every hour. With backups
-on the same disk (step 10), 10 devices need about 0.5 GiB for the database plus its copies;
-300 devices would need about 15 GiB for the database alone. The 10 GB disk of this droplet is a
-**demo limit**: a real deployment needs a larger disk or a separate volume.
+device** at steady state, since events older than 90 days are deleted every hour.
+
+The droplet's disk is **24 GB**; before User Story 5, `df -h` showed 4.4G used and **19G free**.
+Step 10 keeps up to 8 daily copies on the same disk (copies older than 7 days are deleted), so
+each device costs about 8 x 50 MiB = 400 MiB with its backups. Keeping about 3 GiB free for
+releases, logs, the WAL and package updates leaves about 16 GiB:
+
+- with the backups on this disk: about **40 devices** (16 GiB / 400 MiB);
+- the database alone, with the backups on another volume: about 320 devices (16 GiB / 50 MiB).
+
+The planning bound of 300 devices (about 15 GiB of database, about 120 GiB with 8 copies) does
+not fit with the backups on this disk: a deployment of that size needs a larger disk or a
+separate volume for the backups.
 
 Check before and after each US5 rehearsal, update and smoke (numbers only):
 

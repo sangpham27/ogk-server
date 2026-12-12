@@ -267,7 +267,7 @@ agent-sync-protocol §7).
    `nginx -t`, migrate, switch, restart). `alembic downgrade` is never run.
 3. **Smoke**: `scripts/vps_smoke_us5.py --base https://<host> --admin-email <admin>`; then
    the service log holds 0 lines with the smoke's sentinel; record `MemoryCurrent`, the
-   database size and `df -h /var/lib/ogk` (the 10 GB droplet disk is a demo limit, vps.md
+   database size and `df -h /var/lib/ogk` (the 24 GB droplet disk holds about 40 devices with their backups, vps.md
    "Disk budget").
 
    Evidence: `docs/evidence/vps-us5.txt` (counts only; no host, no local paths).
