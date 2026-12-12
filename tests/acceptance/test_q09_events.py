@@ -96,7 +96,6 @@ def ready(client: TestClient, home: Household) -> tuple[Agent, dict[str, Any]]:
 
 
 # ----------------------------------------------------------------------------- A. accepting
-@pytest.mark.red(story="US5", task="T151")
 @pytest.mark.req("SC-024")
 def test_us5_1_2_a_valid_batch_is_stored_once_and_a_replay_is_duplicate(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
@@ -128,7 +127,6 @@ def test_us5_1_2_a_valid_batch_is_stored_once_and_a_replay_is_duplicate(
     assert stored(db, agent.device_id) == 5
 
 
-@pytest.mark.red(story="US5", task="T151")
 def test_us5_3_late_and_out_of_order_events_keep_their_time_within_the_bounds(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
 ) -> None:
@@ -155,7 +153,6 @@ def test_us5_3_late_and_out_of_order_events_keep_their_time_within_the_bounds(
 
 
 # ----------------------------------------------------------------------------- B. rejecting
-@pytest.mark.red(story="US5", task="T151")
 @pytest.mark.req("SC-010", "SC-025")
 def test_us5_4_5_7_8_a_mixed_batch_stores_the_valid_events_and_nothing_of_the_rest(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
@@ -207,7 +204,6 @@ def test_us5_4_5_7_8_a_mixed_batch_stores_the_valid_events_and_nothing_of_the_re
     assert stored(db, agent.device_id) == 1
 
 
-@pytest.mark.red(story="US5", task="T151")
 def test_us5_6_events_for_another_device_child_or_policy_are_rejected(
     bclient: TestClient,
     home: Household,
@@ -235,7 +231,6 @@ def test_us5_6_events_for_another_device_child_or_policy_are_rejected(
 
 
 # ----------------------------------------------------------------------------- C. limits
-@pytest.mark.red(story="US5", task="T151")
 def test_us5_9_oversized_and_malformed_batches_are_refused_whole(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
 ) -> None:
@@ -265,7 +260,6 @@ def test_us5_9_oversized_and_malformed_batches_are_refused_whole(
     assert stored(db, agent.device_id) == 500
 
 
-@pytest.mark.red(story="US5", task="T151")
 def test_us5_10_a_device_over_its_rate_limit_gets_429_with_retry_after(
     bclient: TestClient, home: Household, fake_clock: FakeClock
 ) -> None:
@@ -274,16 +268,15 @@ def test_us5_10_a_device_over_its_rate_limit_gets_429_with_retry_after(
         assert (
             upload(bclient, agent, [entry(event(agent, document, fake_clock))]).status_code == 200
         )
-        fake_clock.advance(seconds=10)
+        fake_clock.advance(seconds=5)
     limited = upload(bclient, agent, [entry(event(agent, document, fake_clock))])
     assert limited.status_code == 429
     assert error_code(limited) == "RATE_LIMITED"
     assert int(limited.headers["Retry-After"]) > 0
-    fake_clock.advance(seconds=600)
+    fake_clock.advance(seconds=int(limited.headers["Retry-After"]))  # within the token life
     assert upload(bclient, agent, [entry(event(agent, document, fake_clock))]).status_code == 200
 
 
-@pytest.mark.red(story="US5", task="T151")
 def test_a_batch_after_the_revoke_is_refused_and_nothing_is_stored(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
 ) -> None:
@@ -297,7 +290,6 @@ def test_a_batch_after_the_revoke_is_refused_and_nothing_is_stored(
 
 
 # ----------------------------------------------------------------------------- D. privacy
-@pytest.mark.red(story="US5", task="T151")
 def test_us5_11_the_subject_is_stored_encrypted(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
 ) -> None:
@@ -334,7 +326,6 @@ def test_us5_12_events_older_than_90_days_are_deleted_by_the_retention_job(
 
 
 # ----------------------------------------------------------------------------- isolation
-@pytest.mark.red(story="US5", task="T151")
 @pytest.mark.req("SC-026")
 def test_us5_2_events_never_change_usage_quota_or_revisions(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection

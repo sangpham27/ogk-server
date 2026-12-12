@@ -27,6 +27,7 @@ from ogk.modules.activity.domain.events import EventValidator
 from ogk.modules.activity.infrastructure.device_references import ActivityDeviceReferences
 from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
 from ogk.modules.activity.infrastructure.repositories import SqlEventStore
+from ogk.modules.activity.presentation.routers import build_event_router
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
 from ogk.modules.classification.application.use_cases import (
@@ -402,6 +403,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_policy_router(business.policies, business.cursors))
     api.include_router(build_child_view_policy_router(business.policies))
     api.include_router(build_device_policy_router(business.policies))
+    api.include_router(build_event_router(business.activity))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 
