@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from ogk.modules.activity.application.context import ActivityContext
 from ogk.modules.activity.application.ingest import IngestEventBatch
+from ogk.modules.activity.application.retention import RetainActivity
 from ogk.platform.ratelimit import SlidingWindowRateLimiter
 from ogk.shared.domain.errors import RateLimited
 
@@ -19,10 +20,12 @@ UPLOAD_WINDOW_SECONDS = 600
 class ActivityServices:
     ctx: ActivityContext
     ingest: IngestEventBatch = field(init=False)
+    retention: RetainActivity = field(init=False)
     uploads: SlidingWindowRateLimiter = field(init=False)
 
     def __post_init__(self) -> None:
         self.ingest = IngestEventBatch(self.ctx)
+        self.retention = RetainActivity(self.ctx)
         self.uploads = SlidingWindowRateLimiter(
             self.ctx.clock, limit=UPLOAD_LIMIT, window_seconds=UPLOAD_WINDOW_SECONDS
         )

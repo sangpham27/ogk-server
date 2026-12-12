@@ -882,8 +882,8 @@ spec scenarios US5.1 – US5.12 (T140).
 
 ### Group (h): retention of events
 
-- [ ] T358 [P] [US5] (RED, marked for T359) Write the retention job tests with the virtual clock: events and sync records with `ts` / `event_ts` older than 90 days are deleted, newer ones kept, in chunks of 1 000 per transaction; the lease prevents an overlapping run; each run writes one structured log entry with actor `SYSTEM`, no address, origin `job:retention_activity`, run time and counts and no content, and no audit record (R-62, R-67); daily usage untouched (Story 8). Target: tests/privacy/test_retention_activity.py (T180, Story 8, extends it with usage and tombstones). Deps: T050. ~2h
-- [ ] T359 [US5] (GREEN) Implement and register the `retention_activity` job (1 h) for events and sync records, to pass T358; remove its markers. Target: src/ogk/modules/activity/application/retention.py, src/ogk/bootstrap.py. Deps: T358, T146. ~2h
+- [X] T358 [P] [US5] (RED, marked for T359) Write the retention job tests with the virtual clock: events and sync records with `ts` / `event_ts` older than 90 days are deleted, newer ones kept, in chunks of 1 000 per transaction; the lease prevents an overlapping run; each run writes one structured log entry with actor `SYSTEM`, no address, origin `job:retention_activity`, run time and counts and no content, and no audit record (R-62, R-67); daily usage untouched (Story 8). Target: tests/privacy/test_retention_activity.py (T180, Story 8, extends it with usage and tombstones). Deps: T050. ~2h
+- [X] T359 [US5] (GREEN) Implement and register the `retention_activity` job (1 h) for events and sync records, to pass T358; remove its markers. Target: src/ogk/modules/activity/application/retention.py, src/ogk/bootstrap.py. Deps: T358, T146. ~2h
 
 **Gate (h)**: retention tests green.
 

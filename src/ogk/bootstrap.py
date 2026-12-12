@@ -21,6 +21,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
+from ogk.modules.activity.application import retention as activity_retention
 from ogk.modules.activity.application.context import ActivityContext
 from ogk.modules.activity.application.services import ActivityServices
 from ogk.modules.activity.domain.events import EventValidator
@@ -360,6 +361,7 @@ def register_business_jobs(container: Container) -> None:
     """Business background jobs are registered here as modules provide them (research R-07)."""
     identity = _business(container).identity
     devices = _business(container).devices
+    activity = _business(container).activity
 
     def cleanup_auth(token: CancelToken) -> None:
         identity.cleanup.run(token)
@@ -368,11 +370,17 @@ def register_business_jobs(container: Container) -> None:
     def purge_removed_devices(token: CancelToken) -> None:
         devices.purge.run(token)
 
+    def retention_activity(token: CancelToken) -> None:
+        activity.retention.run(token)
+
     container.jobs.register(
         identity_cleanup.JOB_NAME, identity_cleanup.INTERVAL_SECONDS, cleanup_auth
     )
     container.jobs.register(
         device_purge.JOB_NAME, device_purge.INTERVAL_SECONDS, purge_removed_devices
+    )
+    container.jobs.register(
+        activity_retention.JOB_NAME, activity_retention.INTERVAL_SECONDS, retention_activity
     )
 
 

@@ -27,3 +27,11 @@ class EventStore(Protocol):
         """Store the ACCEPTED events (subject encrypted and indexed) and record the ACCEPTED and
         DISCARDED ``event_id``s. Other outcomes are ignored."""
         ...
+
+    def delete_events_before(self, cutoff: dt.datetime, limit: int) -> int:
+        """Delete at most ``limit`` events with ``ts < cutoff``; the number deleted."""
+        ...
+
+    def delete_sync_records_before(self, cutoff: dt.datetime, limit: int) -> int:
+        """Delete at most ``limit`` sync records with ``event_ts < cutoff``; the number deleted."""
+        ...

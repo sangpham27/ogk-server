@@ -13,7 +13,7 @@ import datetime as dt
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import insert, select
+from sqlalchemy import delete, insert, select, tuple_
 from sqlalchemy.orm import Session
 
 from ogk.modules.activity.domain.events import Outcome, Verdict
@@ -99,6 +99,23 @@ class SqlEventStore:
         ]
         if records:
             self._session.execute(insert(EventSyncRecordRow), records)
+
+    def delete_events_before(self, cutoff: dt.datetime, limit: int) -> int:
+        oldest = select(ActivityEventRow.id).where(ActivityEventRow.ts < cutoff).limit(limit)
+        result = self._session.execute(
+            delete(ActivityEventRow).where(ActivityEventRow.id.in_(oldest.scalar_subquery()))
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+    def delete_sync_records_before(self, cutoff: dt.datetime, limit: int) -> int:
+        key = tuple_(EventSyncRecordRow.device_id, EventSyncRecordRow.event_id)
+        oldest = (
+            select(EventSyncRecordRow.device_id, EventSyncRecordRow.event_id)
+            .where(EventSyncRecordRow.event_ts < cutoff)
+            .limit(limit)
+        )
+        result = self._session.execute(delete(EventSyncRecordRow).where(key.in_(oldest)))
+        return int(result.rowcount)  # type: ignore[attr-defined]
 
     def _encrypt(self, subject: str) -> bytes | None:
         return self._cipher.encrypt(subject, aad=SUBJECT_AAD) if subject else None

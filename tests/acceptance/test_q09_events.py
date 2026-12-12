@@ -305,7 +305,6 @@ def test_us5_11_the_subject_is_stored_encrypted(
     assert len(bytes(row[1])) == 32
 
 
-@pytest.mark.red(story="US5", task="T359")
 @pytest.mark.req("FR-078")
 def test_us5_12_events_older_than_90_days_are_deleted_by_the_retention_job(
     business_app: Any,
