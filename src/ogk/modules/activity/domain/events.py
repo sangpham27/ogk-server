@@ -113,9 +113,13 @@ class ActivityEvent:
 
 @dataclass(frozen=True, slots=True)
 class Verdict:
+    """``event`` when accepted; ``ts`` when discarded (its sync record keeps the time, for
+    retention). Never a value of a rejected event."""
+
     outcome: Outcome
     reason: Reason | None = None
     event: ActivityEvent | None = None
+    ts: dt.datetime | None = None
 
 
 def _rejected(reason: Reason) -> Verdict:
@@ -209,7 +213,7 @@ class EventValidator:
         if ts > now + CLOCK_SKEW:
             return _rejected(Reason.TS_IN_FUTURE)
         if ts < now - RETENTION:
-            return Verdict(Outcome.DISCARDED, Reason.RETENTION_EXPIRED)
+            return Verdict(Outcome.DISCARDED, Reason.RETENTION_EXPIRED, ts=ts)
         return None
 
     @staticmethod

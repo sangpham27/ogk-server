@@ -21,7 +21,12 @@ from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
+from ogk.modules.activity.application.context import ActivityContext
+from ogk.modules.activity.application.services import ActivityServices
+from ogk.modules.activity.domain.events import EventValidator
 from ogk.modules.activity.infrastructure.device_references import ActivityDeviceReferences
+from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
+from ogk.modules.activity.infrastructure.repositories import SqlEventStore
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
 from ogk.modules.classification.application.use_cases import (
@@ -99,6 +104,7 @@ from ogk.modules.policies.infrastructure.device_policy_state import (
     SqlDevicePolicyStateRepository,
 )
 from ogk.modules.policies.infrastructure.exemptions import SqlExemptionRepository
+from ogk.modules.policies.infrastructure.membership import PolicyMembership
 from ogk.modules.policies.infrastructure.repositories import SqlPolicyRepository
 from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZoneListener
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
@@ -162,6 +168,7 @@ class BusinessServices:
     classification: ClassificationServices
     policy_history: ChildPolicyHistory
     gateway: GatewayServices
+    activity: ActivityServices
 
 
 @dataclass
@@ -295,6 +302,16 @@ def build_business_services(
                 authenticate=devices.authenticate.execute,
             ),
             registry,
+        ),
+        activity=ActivityServices(
+            ActivityContext(
+                uow=uow,
+                clock=clock,
+                directory=SqlDeviceDirectory(),
+                membership=PolicyMembership(),
+                validator=EventValidator(SubjectNameRules(BundledSuffixList())),
+                events=lambda u: SqlEventStore(u.session, cipher, indexer),
+            )
         ),
     )
 
