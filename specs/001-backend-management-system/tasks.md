@@ -917,7 +917,7 @@ spec scenarios US5.1 – US5.12 (T140).
 
 ### Group (m): US5 smoke script
 
-- [ ] T366 [US5] (lock-in) Write `scripts/vps_smoke_us5.py` like the US4 script (host and admin e-mail as arguments, password through `getpass`, `@example.test` only, one HTTP connection, PASS/FAIL without content): a valid batch; a mixed batch with a per-run sentinel in a prohibited field and an invalid subject (outcomes only); a replay → `DUPLICATE`; 501 events → 413; a repeated `event_id` → 422; another device's id → `DEVICE_MISMATCH`; revoke → 403 and nothing stored; one batch's time; it prints the sentinel's run id so the operator can count it in the service log, and a closing reminder to record `df -h /var/lib/ogk /var/backups/ogk` and the database size (vps.md "Disk budget"; the script itself never reads the server's disk). Offline tests against the in-process app, as for US4. Target: scripts/vps_smoke_us5.py, tests/sim_agent/test_vps_smoke_us5.py. Deps: T365. ~3h
+- [X] T366 [US5] (lock-in) Write `scripts/vps_smoke_us5.py` like the US4 script (host and admin e-mail as arguments, password through `getpass`, `@example.test` only, one HTTP connection, PASS/FAIL without content): a valid batch; a mixed batch with a per-run sentinel in a prohibited field and an invalid subject (outcomes only); a replay → `DUPLICATE`; 501 events → 413; a repeated `event_id` → 422; another device's id → `DEVICE_MISMATCH`; revoke → 403 and nothing stored; one batch's time; it prints the sentinel's run id so the operator can count it in the service log, and a closing reminder to record `df -h /var/lib/ogk /var/backups/ogk` and the database size (vps.md "Disk budget"; the script itself never reads the server's disk). Offline tests against the in-process app, as for US4. Target: scripts/vps_smoke_us5.py, tests/sim_agent/test_vps_smoke_us5.py. Deps: T365. ~3h
 
 **Gate (m)**: script and its offline tests green (full gates).
 
@@ -1568,11 +1568,11 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-047 | T199 | T198 |
 | FR-048 | T149, T150 | T142, T143; final tests: `acceptance/test_q09_events.py`, `integration/platform/test_migration_0007.py`, `unit/activity/test_event_validator.py` |
 | FR-049 | T149 | T142; final tests: `acceptance/test_q09_events.py`, `unit/activity/test_event_validator.py` |
-| FR-050 | T149 | T142, T140; final tests: `acceptance/test_q09_events.py`, `unit/activity/test_event_validator.py`, `unit/activity/test_subject_name_rules.py` |
+| FR-050 | T149 | T142, T140; final tests: `acceptance/test_q09_events.py`, `unit/activity/test_event_validator.py`, `unit/activity/test_subject_name_rules.py`, `sim_agent/test_vps_smoke_us5.py` |
 | FR-051 | T148, T149, T150 | T142, T353, T351; final tests: `acceptance/test_q09_events.py`, `integration/policies/test_policy_membership.py`, `security/test_authz_matrix.py`, `unit/activity/test_event_validator.py` |
-| FR-052 | T150 | T144, T362; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py` |
+| FR-052 | T150 | T144, T362; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py`, `sim_agent/test_vps_smoke_us5.py` |
 | FR-053 | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py` |
-| FR-053a | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/activity/test_ingestion_rules.py`, `sim_agent/test_event_sync.py` |
+| FR-053a | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/activity/test_ingestion_rules.py`, `sim_agent/test_event_sync.py`, `sim_agent/test_vps_smoke_us5.py` |
 | FR-054 | T150 | T145, T354; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_db_uow.py` |
 | FR-055 | T033, T149, T146 | T143, T352, T246; final tests: `acceptance/test_q09_events.py`, `integration/platform/test_migration_0007.py`, `privacy/test_prohibited_fields_and_schema.py`, `unit/activity/test_event_validator.py`, `unit/platform/test_log_privacy.py`, `unit/platform/test_logging_redaction.py` |
 | FR-056 | T163, T164 | T155, T154 |
@@ -1636,7 +1636,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-111 | T151, T357 | T143, T351; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `unit/activity/test_event_validator.py` |
 | FR-112 | T146, T150 | T145, T352, T351; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `unit/platform/test_security_primitives.py` |
 | FR-113 | T150 | T354, T351; final tests: `acceptance/test_q09_events.py`, `api/device/test_heartbeat.py`, `integration/activity/test_revoke_race_and_isolation.py` |
-| FR-114 | T151, T356 | T141, T355, T366; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/platform/test_nginx_config.py`, `unit/platform/test_web_primitives.py` |
+| FR-114 | T151, T356 | T141, T355, T366; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/platform/test_nginx_config.py`, `unit/platform/test_web_primitives.py`, `sim_agent/test_vps_smoke_us5.py` |
 ### Non-functional requirements
 
 | NFR | Implementation | Verification |
@@ -1687,7 +1687,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-022 | T335, T343, T344, T348; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `integration/platform/test_migration_0006.py`, `perf/test_restart_herd.py`, `sim_agent/test_dataset_update_restart.py` |
 | SC-023 | T132; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 | SC-024 | T150 | T144, T362, T153; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py` |
-| SC-025 | T357 | T143, T366; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py` |
+| SC-025 | T357 | T143, T366; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `sim_agent/test_vps_smoke_us5.py` |
 | SC-026 | T150 | T354, T140; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_revoke_race_and_isolation.py` |
 ### User stories, accepted decisions, and validation scenarios
 
