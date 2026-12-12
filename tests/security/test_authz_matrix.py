@@ -216,7 +216,7 @@ def test_the_matrix_covers_this_stories_routes(business_app: Any) -> None:
     assert expected_routes <= routes
 
 
-@pytest.mark.req("FR-085")
+@pytest.mark.req("FR-085", "FR-051")  # FR-051: deviceUploadEvents, US5 (T351)
 def test_every_cell_of_the_authorization_matrix(world: World) -> None:
     """Every principal against every implemented operation, including FR-085: the ``admin``
     principal is refused (403 ``ROLE_NOT_PERMITTED``) on every household route, so an

@@ -1,0 +1,619 @@
+{
+  "clock": "wall",
+  "created_at": "2026-12-12T16:20:52+00:00",
+  "description": "POST /device/event-batches with 500 valid mixed events (R-63)",
+  "name": "event_batch_time",
+  "platform": "Windows",
+  "python": "3.12.15",
+  "summary": {
+    "limit": 0.5,
+    "max": 0.14095800000359304,
+    "min": 0.05913309999596095,
+    "n": 100,
+    "p50": 0.06483479999587871,
+    "p95": 0.11326469999767141
+  },
+  "trials": [
+    {
+      "device": 0,
+      "round": 0,
+      "trial": 1,
+      "value": 0.061484900004870724
+    },
+    {
+      "device": 1,
+      "round": 0,
+      "trial": 2,
+      "value": 0.06037070000456879
+    },
+    {
+      "device": 2,
+      "round": 0,
+      "trial": 3,
+      "value": 0.06203850000019884
+    },
+    {
+      "device": 3,
+      "round": 0,
+      "trial": 4,
+      "value": 0.05913309999596095
+    },
+    {
+      "device": 0,
+      "round": 1,
+      "trial": 5,
+      "value": 0.0623492000013357
+    },
+    {
+      "device": 1,
+      "round": 1,
+      "trial": 6,
+      "value": 0.06903629999578698
+    },
+    {
+      "device": 2,
+      "round": 1,
+      "trial": 7,
+      "value": 0.0592772000018158
+    },
+    {
+      "device": 3,
+      "round": 1,
+      "trial": 8,
+      "value": 0.061507299993536435
+    },
+    {
+      "device": 0,
+      "round": 2,
+      "trial": 9,
+      "value": 0.06228819999523694
+    },
+    {
+      "device": 1,
+      "round": 2,
+      "trial": 10,
+      "value": 0.06589379999786615
+    },
+    {
+      "device": 2,
+      "round": 2,
+      "trial": 11,
+      "value": 0.06787440000334755
+    },
+    {
+      "device": 3,
+      "round": 2,
+      "trial": 12,
+      "value": 0.06235339999693679
+    },
+    {
+      "device": 0,
+      "round": 3,
+      "trial": 13,
+      "value": 0.060243000007176306
+    },
+    {
+      "device": 1,
+      "round": 3,
+      "trial": 14,
+      "value": 0.059229900005448144
+    },
+    {
+      "device": 2,
+      "round": 3,
+      "trial": 15,
+      "value": 0.060019899996405
+    },
+    {
+      "device": 3,
+      "round": 3,
+      "trial": 16,
+      "value": 0.07344849999935832
+    },
+    {
+      "device": 0,
+      "round": 4,
+      "trial": 17,
+      "value": 0.11326469999767141
+    },
+    {
+      "device": 1,
+      "round": 4,
+      "trial": 18,
+      "value": 0.06196099999942817
+    },
+    {
+      "device": 2,
+      "round": 4,
+      "trial": 19,
+      "value": 0.05989379999664379
+    },
+    {
+      "device": 3,
+      "round": 4,
+      "trial": 20,
+      "value": 0.06351919999724487
+    },
+    {
+      "device": 0,
+      "round": 5,
+      "trial": 21,
+      "value": 0.07753429999866057
+    },
+    {
+      "device": 1,
+      "round": 5,
+      "trial": 22,
+      "value": 0.06268270000146003
+    },
+    {
+      "device": 2,
+      "round": 5,
+      "trial": 23,
+      "value": 0.0645172000004095
+    },
+    {
+      "device": 3,
+      "round": 5,
+      "trial": 24,
+      "value": 0.06281730000046082
+    },
+    {
+      "device": 0,
+      "round": 6,
+      "trial": 25,
+      "value": 0.08537390000128653
+    },
+    {
+      "device": 1,
+      "round": 6,
+      "trial": 26,
+      "value": 0.06243150000227615
+    },
+    {
+      "device": 2,
+      "round": 6,
+      "trial": 27,
+      "value": 0.06215330000122776
+    },
+    {
+      "device": 3,
+      "round": 6,
+      "trial": 28,
+      "value": 0.06046539999806555
+    },
+    {
+      "device": 0,
+      "round": 7,
+      "trial": 29,
+      "value": 0.07654370000091149
+    },
+    {
+      "device": 1,
+      "round": 7,
+      "trial": 30,
+      "value": 0.061129599998821504
+    },
+    {
+      "device": 2,
+      "round": 7,
+      "trial": 31,
+      "value": 0.06331030000001192
+    },
+    {
+      "device": 3,
+      "round": 7,
+      "trial": 32,
+      "value": 0.061915899997984525
+    },
+    {
+      "device": 0,
+      "round": 8,
+      "trial": 33,
+      "value": 0.1312026999949012
+    },
+    {
+      "device": 1,
+      "round": 8,
+      "trial": 34,
+      "value": 0.06508169999870006
+    },
+    {
+      "device": 2,
+      "round": 8,
+      "trial": 35,
+      "value": 0.06174800000007963
+    },
+    {
+      "device": 3,
+      "round": 8,
+      "trial": 36,
+      "value": 0.06311830000049667
+    },
+    {
+      "device": 0,
+      "round": 9,
+      "trial": 37,
+      "value": 0.07967310000094585
+    },
+    {
+      "device": 1,
+      "round": 9,
+      "trial": 38,
+      "value": 0.06329730000288691
+    },
+    {
+      "device": 2,
+      "round": 9,
+      "trial": 39,
+      "value": 0.06483479999587871
+    },
+    {
+      "device": 3,
+      "round": 9,
+      "trial": 40,
+      "value": 0.06137029999808874
+    },
+    {
+      "device": 0,
+      "round": 10,
+      "trial": 41,
+      "value": 0.08154119999380782
+    },
+    {
+      "device": 1,
+      "round": 10,
+      "trial": 42,
+      "value": 0.06430749999708496
+    },
+    {
+      "device": 2,
+      "round": 10,
+      "trial": 43,
+      "value": 0.06325569999899017
+    },
+    {
+      "device": 3,
+      "round": 10,
+      "trial": 44,
+      "value": 0.061283900002308656
+    },
+    {
+      "device": 0,
+      "round": 11,
+      "trial": 45,
+      "value": 0.07831499999883818
+    },
+    {
+      "device": 1,
+      "round": 11,
+      "trial": 46,
+      "value": 0.06325940000533592
+    },
+    {
+      "device": 2,
+      "round": 11,
+      "trial": 47,
+      "value": 0.06646940000064205
+    },
+    {
+      "device": 3,
+      "round": 11,
+      "trial": 48,
+      "value": 0.07634580000012647
+    },
+    {
+      "device": 0,
+      "round": 12,
+      "trial": 49,
+      "value": 0.06528290000278503
+    },
+    {
+      "device": 1,
+      "round": 12,
+      "trial": 50,
+      "value": 0.11726210000051651
+    },
+    {
+      "device": 2,
+      "round": 12,
+      "trial": 51,
+      "value": 0.07858919999853242
+    },
+    {
+      "device": 3,
+      "round": 12,
+      "trial": 52,
+      "value": 0.06398579999950016
+    },
+    {
+      "device": 0,
+      "round": 13,
+      "trial": 53,
+      "value": 0.08090190000075381
+    },
+    {
+      "device": 1,
+      "round": 13,
+      "trial": 54,
+      "value": 0.0821910000013304
+    },
+    {
+      "device": 2,
+      "round": 13,
+      "trial": 55,
+      "value": 0.06307949999609264
+    },
+    {
+      "device": 3,
+      "round": 13,
+      "trial": 56,
+      "value": 0.06390380000084406
+    },
+    {
+      "device": 0,
+      "round": 14,
+      "trial": 57,
+      "value": 0.07918009999411879
+    },
+    {
+      "device": 1,
+      "round": 14,
+      "trial": 58,
+      "value": 0.06306449999829056
+    },
+    {
+      "device": 2,
+      "round": 14,
+      "trial": 59,
+      "value": 0.060916000002180226
+    },
+    {
+      "device": 3,
+      "round": 14,
+      "trial": 60,
+      "value": 0.07922289999987697
+    },
+    {
+      "device": 0,
+      "round": 15,
+      "trial": 61,
+      "value": 0.06687620000593597
+    },
+    {
+      "device": 1,
+      "round": 15,
+      "trial": 62,
+      "value": 0.06355750000511762
+    },
+    {
+      "device": 2,
+      "round": 15,
+      "trial": 63,
+      "value": 0.081841400002304
+    },
+    {
+      "device": 3,
+      "round": 15,
+      "trial": 64,
+      "value": 0.06680800000322051
+    },
+    {
+      "device": 0,
+      "round": 16,
+      "trial": 65,
+      "value": 0.06396710000262829
+    },
+    {
+      "device": 1,
+      "round": 16,
+      "trial": 66,
+      "value": 0.1368822000004002
+    },
+    {
+      "device": 2,
+      "round": 16,
+      "trial": 67,
+      "value": 0.06367959999624873
+    },
+    {
+      "device": 3,
+      "round": 16,
+      "trial": 68,
+      "value": 0.0676579999999376
+    },
+    {
+      "device": 0,
+      "round": 17,
+      "trial": 69,
+      "value": 0.08071860000200104
+    },
+    {
+      "device": 1,
+      "round": 17,
+      "trial": 70,
+      "value": 0.06281940000189934
+    },
+    {
+      "device": 2,
+      "round": 17,
+      "trial": 71,
+      "value": 0.06264219999866327
+    },
+    {
+      "device": 3,
+      "round": 17,
+      "trial": 72,
+      "value": 0.08347759999742266
+    },
+    {
+      "device": 0,
+      "round": 18,
+      "trial": 73,
+      "value": 0.06455040000582812
+    },
+    {
+      "device": 1,
+      "round": 18,
+      "trial": 74,
+      "value": 0.0615200999964145
+    },
+    {
+      "device": 2,
+      "round": 18,
+      "trial": 75,
+      "value": 0.08535959999426268
+    },
+    {
+      "device": 3,
+      "round": 18,
+      "trial": 76,
+      "value": 0.0659730000043055
+    },
+    {
+      "device": 0,
+      "round": 19,
+      "trial": 77,
+      "value": 0.06413679999968736
+    },
+    {
+      "device": 1,
+      "round": 19,
+      "trial": 78,
+      "value": 0.08392509999976028
+    },
+    {
+      "device": 2,
+      "round": 19,
+      "trial": 79,
+      "value": 0.06598630000371486
+    },
+    {
+      "device": 3,
+      "round": 19,
+      "trial": 80,
+      "value": 0.06648869999480667
+    },
+    {
+      "device": 0,
+      "round": 20,
+      "trial": 81,
+      "value": 0.08407980000629323
+    },
+    {
+      "device": 1,
+      "round": 20,
+      "trial": 82,
+      "value": 0.12113099999987753
+    },
+    {
+      "device": 2,
+      "round": 20,
+      "trial": 83,
+      "value": 0.06504940000013448
+    },
+    {
+      "device": 3,
+      "round": 20,
+      "trial": 84,
+      "value": 0.08521200000541285
+    },
+    {
+      "device": 0,
+      "round": 21,
+      "trial": 85,
+      "value": 0.06502210000326158
+    },
+    {
+      "device": 1,
+      "round": 21,
+      "trial": 86,
+      "value": 0.06209790000139037
+    },
+    {
+      "device": 2,
+      "round": 21,
+      "trial": 87,
+      "value": 0.08477899999707006
+    },
+    {
+      "device": 3,
+      "round": 21,
+      "trial": 88,
+      "value": 0.0642119999974966
+    },
+    {
+      "device": 0,
+      "round": 22,
+      "trial": 89,
+      "value": 0.06556420000561047
+    },
+    {
+      "device": 1,
+      "round": 22,
+      "trial": 90,
+      "value": 0.09189889999834122
+    },
+    {
+      "device": 2,
+      "round": 22,
+      "trial": 91,
+      "value": 0.06577290000132052
+    },
+    {
+      "device": 3,
+      "round": 22,
+      "trial": 92,
+      "value": 0.06558740000036778
+    },
+    {
+      "device": 0,
+      "round": 23,
+      "trial": 93,
+      "value": 0.08888480000314303
+    },
+    {
+      "device": 1,
+      "round": 23,
+      "trial": 94,
+      "value": 0.066246799993678
+    },
+    {
+      "device": 2,
+      "round": 23,
+      "trial": 95,
+      "value": 0.06489700000383891
+    },
+    {
+      "device": 3,
+      "round": 23,
+      "trial": 96,
+      "value": 0.08458819999941625
+    },
+    {
+      "device": 0,
+      "round": 24,
+      "trial": 97,
+      "value": 0.066322400001809
+    },
+    {
+      "device": 1,
+      "round": 24,
+      "trial": 98,
+      "value": 0.063086200003454
+    },
+    {
+      "device": 2,
+      "round": 24,
+      "trial": 99,
+      "value": 0.14095800000359304
+    },
+    {
+      "device": 3,
+      "round": 24,
+      "trial": 100,
+      "value": 0.06434070000250358
+    }
+  ],
+  "unit": "s"
+}

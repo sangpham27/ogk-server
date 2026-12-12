@@ -236,3 +236,38 @@ Design: research R-56. Each step needs explicit approval, as for US3.
    Story 4 smoke test"); record `MemoryCurrent` and the database size again.
 
    Evidence: `docs/evidence/vps-us4.txt` (no host, no local paths).
+
+## 11. User Story 5: event upload (local checks, then the VPS)
+
+Design: research R-58 – R-66; contract `POST /device/event-batches` (Contract Pack v1.4.1,
+agent-sync-protocol §7).
+
+**Local validation** (offline, synthetic data only):
+
+1. `pytest -m "not perf" tests -k events` and the full gates. Expected: valid events
+   `ACCEPTED`, a replay `DUPLICATE`, mixed batches answered per `event_id`, 501 events or more
+   than 512 KiB → 413 `BATCH_TOO_LARGE`, a repeated `event_id` → 422 `MALFORMED_BATCH`, the 31st
+   batch in 10 minutes from one device → 429 with `Retry-After`, a batch after the revoke → 403
+   with nothing stored.
+2. The no-content tests: sentinel strings sent in prohibited fields, invalid subjects and a
+   malformed body appear in no log line, no response and nowhere in the database file.
+3. `pytest -m perf tests/perf` → the event-batch report (p95 ≤ 0.5 s for 500 events, RSS
+   growth ≤ 32 MiB, bytes per event).
+4. The simulated agent: a lost response, then the same events resent → `DUPLICATE`, the queue
+   empty.
+
+**On the VPS** (each step needs explicit approval; the project owner runs every command):
+
+1. **Rehearsal of migration 0007 on a copy** (second `EnvironmentFile`, docs/deployment/vps.md).
+   **Acceptance**: both chains unchanged with 0 breaks; `alembic current` 0007;
+   `activity_events` and `event_sync_records` present and empty; a second upgrade is a no-op;
+   the real database still at 0006; database size and `df -h /var/lib/ogk` before and after
+   recorded.
+2. **Update**: as for US4 (backup, install, nginx site with the events location and
+   `nginx -t`, migrate, switch, restart). `alembic downgrade` is never run.
+3. **Smoke**: `scripts/vps_smoke_us5.py --base https://<host> --admin-email <admin>`; then
+   the service log holds 0 lines with the smoke's sentinel; record `MemoryCurrent`, the
+   database size and `df -h /var/lib/ogk` (the 10 GB droplet disk is a demo limit, vps.md
+   "Disk budget").
+
+   Evidence: `docs/evidence/vps-us5.txt` (counts only; no host, no local paths).

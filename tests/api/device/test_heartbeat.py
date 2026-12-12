@@ -144,6 +144,7 @@ def test_a_key_rotation_makes_a_heartbeat_only_agent_fetch_a_new_revision(
 
 
 # ----------------------------------------------------------------------------- usage
+@pytest.mark.req("FR-113")  # reused by US5 (T351)
 def test_usage_and_backfill_are_stored_per_device_and_day(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
 ) -> None:

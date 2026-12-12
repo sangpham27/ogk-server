@@ -35,6 +35,7 @@ def test_the_gates_follow_ci_in_order() -> None:
         "red markers",
         "tests",
         "traceability",
+        "migrations",
     ]
     assert commands()["tests"][-2:] == ["-m", "not perf and not e2e_agent"]
 
@@ -61,6 +62,7 @@ def test_every_gate_passing_returns_zero_and_the_tests_write_the_report() -> Non
         return 0
 
     assert check_gates.main([], runner=runner) == 0
+    assert any(cmd.endswith("alembic check") for cmd in seen)
     tests_env = next(env for cmd, env in seen.items() if "pytest" in cmd)
     assert tests_env is not None
     assert tests_env["OGK_TRACEABILITY_REPORT"] == ".traceability.json"
@@ -75,6 +77,7 @@ def test_quick_mode_skips_the_test_suite_and_traceability() -> None:
 
     assert check_gates.main(["--quick"], runner=runner) == 0
     assert not any("pytest" in cmd or "check_traceability" in cmd for cmd in ran)
+    assert not any("alembic" in cmd for cmd in ran)  # the migration step is a full-mode gate
     assert any("--no-cache" in cmd for cmd in ran)
 
 

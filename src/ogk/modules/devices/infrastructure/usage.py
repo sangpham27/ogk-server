@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
@@ -67,6 +67,12 @@ class SqlDeviceUsageRepository:
                     },
                 )
             )
+
+    def delete_usage(self, device_id: uuid.UUID) -> int:
+        result = self._session.execute(
+            delete(DeviceDailyUsageRow).where(DeviceDailyUsageRow.device_id == device_id)
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
 
     def used_on(self, device_id: uuid.UUID, local_date: dt.date) -> int | None:
         value = self._session.scalar(

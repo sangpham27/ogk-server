@@ -1120,7 +1120,129 @@ sequenceDiagram
 | Frozen copies drift from the file or the audit formula | Medium | Pin tests (dataset file, hash formula), as for 0005 |
 | A later dataset version reclassifies a domain a parent allowed | Low | Allow rules beat category blocks by precedence while use is permitted (FR-108); tested |
 
+## User Story 5 Design Update (2026-12-11)
+
+**Input**:
+- spec.md US5 as rewritten and clarified on 2026-12-11 (US5.1 – US5.12, FR-048 – FR-055,
+  FR-078 for events, FR-111 – FR-114, SC-024 – SC-026);
+- Contract Pack v1.4.0, plus v1.4.1 (values and documentation only, published with this plan).
+
+US1 – US4 decisions are kept; constitution 1.1.0 applies unchanged (no amendment). Details and
+alternatives are in research §6f (R-58 – R-66, with R-23, R-24 and R-25 revised); tables in
+data-model §3.6.
+
+**Done vs new**
+
+| Reused (no re-implementation) | From |
+|---|---|
+| Device bearer authentication, 401/403 `DEVICE_REVOKED`, revoke wins inside the write transaction | US2, US3 (publish/revoke race) |
+| `FieldCipher` (AES-GCM, AAD per column) and `BlindIndexer` (HMAC-SHA256) | US1 (R-12) |
+| `SlidingWindowRateLimiter` keyed by device (as token refresh) | US2 (R-09) |
+| `JobRunner` with leases; `SYSTEM` origin rule | US1 (R-07), constitution 1.1.0 |
+| Executable-name and hostname checks, bundled suffix list | US4 (FR-101, FR-102, R-55) |
+| Body-limit middleware (1 MiB, 413 `PAYLOAD_TOO_LARGE`), request log without bodies | US1 (R-15) |
+| nginx shared header include, proxy 429 in the contract format, `limit_req` zones | US3 |
+| Second-`EnvironmentFile` rehearsal, smoke-script pattern, perf harness | US3, US4 (T330, R-35) |
+
+New: migration 0007 (`activity_events`, `event_sync_records`), the `activity` module's
+ingestion use case and route, the per-event validator, the `retention_activity` job for events,
+the events nginx location and its 413 handler, the agent_sim event queue,
+`scripts/vps_smoke_us5.py`, Contract Pack v1.4.1.
+
+### Constitution Check (US5)
+
+| # | Principle | US5 gate | Status |
+|---|---|---|---|
+| I, II | Clean architecture, modular monolith | Ingestion in `activity` (domain validator, application use case, infrastructure repositories, presentation route); `activity` reads device and policy ownership through `devices.public` and `policies.public` only; migration imports no application code | **PASS** |
+| IV | API-first | No new route or field: the route and schemas exist in the contract; v1.4.1 adds values and documentation only (rate limits, subject per type, duration rule, the existing `PAYLOAD_TOO_LARGE`) | **PASS** |
+| V | Database integrity | CHECKs for type, duration, subject pair; PK dedup; FKs with CASCADE; tested upgrade, idempotence and downgrade | **PASS** |
+| VII | Privacy | Seven fields only; subject encrypted with a blind index; no content in logs, errors or responses (sentinel tests); 90-day retention; admins never read events | **PASS** |
+| X | Data minimisation | No `event_id`, batch, address or extra key stored with the event; sync metadata separate | **PASS** |
+| XII | Audit | Retention runs are `SYSTEM` with origin `job:retention_activity` (a structured log entry per run, counts only); events are not audited state, so no audit record (R-62) | **PASS** (to confirm, see risks) |
+| XIII | Test-first | RED first, per-function red markers, no real sleeps (R-66) | **PASS** |
+| XIV | Performance | 500-event batch p95 ≤ 0.5 s including encryption and HMAC; one write transaction per batch | **PASS** (to be measured) |
+
+### Decisions
+
+| # | Area | Decision | Research |
+|---|---|---|---|
+| 1 | Dedup | The contract's `event_id`, unique per device: `event_sync_records` PK `(device_id, event_id)`; looked up for the whole batch before validation, so a known `event_id` is `DUPLICATE` whatever its body; REJECTED events are not recorded | R-23, R-59 |
+| 2 | Storage | Migration 0007, DDL only: `activity_events` (seven fields; `subject_enc` AES-GCM + `subject_index` HMAC, both NULL for an empty subject) and `event_sync_records`; indexes `(child_id, ts)`, `(device_id, ts)`, covering `(child_id, type, ts, subject_index, duration_sec)`, `(ts)` | R-58 |
+| 3 | Reports (Story 11) | Group and rank by `subject_index` in the database; decrypt only the shown rows | R-25 |
+| 4 | Pipeline | auth → rate limit → size (413) → envelope (422) → dedup → per-event checks in a fixed order → one `BEGIN IMMEDIATE` transaction with an in-transaction device status read → response after commit, by `event_id` | R-59 |
+| 5 | Subject and duration | Subject by type (executable name per FR-101, registrable domain per FR-102, or empty); `duration_sec` non-zero only for `app_stop` | R-24 (revised) |
+| 6 | No content | Request log without bodies; fixed error messages; content-free per-event results; the event route re-raises unexpected errors without their message; sentinel searches of logs, database file and responses | R-60 |
+| 7 | Rate limits | App: 30 batches per device per 10 min → 429 with `Retry-After`. nginx: `ogk_events_rate` 60 r/min per address, burst 120, on `= /api/v1/device/event-batches`, inheriting the shared header include; an `error_page 413` location answers in the contract format | R-61 |
+| 8 | Size above 1 MiB | The body-limit middleware (or the proxy) answers 413 `PAYLOAD_TOO_LARGE`; documented in v1.4.1; agent action unchanged | R-59, R-61 |
+| 9 | Retention | `retention_activity` built now for events and sync records (1 h, chunks of 1 000, lease); daily usage and tombstones join in Story 8 | R-62 |
+| 10 | Performance | Perf test: 100 batches of 500 events, p95 ≤ 0.5 s, RSS ≤ +32 MiB, bytes per event reported | R-63 |
+| 11 | Simulated agent | Event queue with stable `event_id`s, thresholds, split on 413, lost-response retry, backoff on 429/503 | R-64 |
+| 12 | Deployment | 0007 rehearsal (second `EnvironmentFile`), nginx site with the events location, `vps_smoke_us5.py`, sentinel check of the service log, `MemoryCurrent` and database size | R-65 |
+| 13 | Tests | RED first, per-function red markers, no real sleeps | R-66 |
+| 14 | Retention record (approved 2026-12-11) | One structured log entry per retention or purge run (job name, run time, counts, no content); Constitution XII's `SYSTEM` record applies to audited state, which events and usage are not | R-67 |
+| 15 | Device purge (approved 2026-12-11) | A US5 task: the purge deletes a due device's daily usage, events and sync records with it, so REVOKED and REMOVED devices are purged after 90 days as PRIVACY.md promises (pre-existing gap since US3) | R-68 |
+| 16 | Disk | ≈ 1 KiB per event (≈ 50 MiB per device at the TA-01 bound); the 10 GB droplet disk is a demo limit; `df` and the database size are checked in the US5 rehearsal, update and smoke | R-58, R-65 |
+
+### Flow: event batch upload
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Agent
+    participant N as nginx
+    participant R as Route (activity)
+    participant U as IngestEventBatch
+    participant DB as SQLite
+    A->>N: POST /device/event-batches (≤ 1 MiB)
+    N->>R: limit_req 60/min burst 120; X-Forwarded-For overwritten
+    R->>R: device token; 30 per 10 min per device (429)
+    R->>R: ≤ 512 KiB, ≤ 500 events (413); envelope, unique event_ids (422)
+    R->>U: batch (no content in logs)
+    U->>DB: SELECT event_sync_records WHERE device_id AND event_id IN (…)
+    U->>U: DUPLICATE for hits; per-event checks for the rest
+    U->>DB: BEGIN IMMEDIATE; device still ACTIVE? (else rollback, 403)
+    U->>DB: INSERT events (subject_enc, subject_index) + sync records; COMMIT
+    U-->>R: outcomes by event_id
+    R-->>A: 200 {batch_id, summary, results}
+```
+
+### Module impact
+
+- **activity** (new content in an existing empty module): domain (`EventEnvelope`, per-event
+  validator, reasons), application (`IngestEventBatch`, `RetainActivity`), infrastructure
+  (`activity_events` and `event_sync_records` models and repositories using `FieldCipher` and
+  `BlindIndexer`), presentation (the route with its own body reading and error bodies).
+- **devices**, **policies**: a read-only query in `public.py` each (device owner and status;
+  "is this policy the child's or the device's"), if not already exposed.
+- **platform**: none expected (cipher, indexer, rate limiter, job runner, middleware reused).
+- **migrations**: `0007_activity_events`.
+- **deploy/vps**: the events `limit_req_zone` and location, the 413 `error_page` location.
+- **tests/agent_sim**: event queue; **scripts**: `vps_smoke_us5.py`.
+- **PRIVACY.md**: `activity_events` and `event_sync_records` rows, 90 days in the retention table.
+
+### US5 risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Content leaks through an exception message, a library error or a debug log | High (Constitution VII) | No pydantic messages on this route; unexpected errors re-raised without their message; sentinel searches of logs at every level, the database file and responses (R-60) |
+| Database growth: ≈ 1 KiB per event, ≈ 50 MiB per device at the TA-01 bound | Medium on a small VPS disk (≈ 15 GiB at 300 devices) | Retention every hour; size recorded in the rehearsal and smoke; bytes per event measured in the perf test |
+| Single SQLite writer: a 500-event batch holds the write lock | Medium: heartbeats and policy writes wait | One short transaction; p95 ≤ 0.5 s measured; busy → 503 `DATABASE_BUSY` (retryable) |
+| Blind index reveals equal subjects (frequency) to a database reader without keys; with the index key, a dictionary of domains can be tested | Low–Medium | Keys outside the database (R-12); domain-separated index; documented limitation |
+| Retention runs leave no audit record, only a structured log entry | Low | Approved 2026-12-11: Constitution XII's rule covers audited state (R-67) |
+| REVOKED or REMOVED devices with usage rows are never purged (pre-existing since US3) | Medium: breaks the 90-day promise in PRIVACY.md | Fixed in US5: the purge deletes the device's usage, events and sync records (R-68) |
+| The 10 GB droplet disk fills (demo limit) | Medium: ≈ 0.5 GiB at 10 devices, far more at the TA-01 bound | `df` and database size in the rehearsal, update and smoke; storage estimate in vps.md |
+| 413 above 1 MiB carries `PAYLOAD_TOO_LARGE` (or the proxy's) instead of `BATCH_TOO_LARGE` | Low | Documented in v1.4.1; same agent action; nginx 413 in the contract format |
+| Agents behind one address share the nginx limit | Low | 60/min with burst 120 is far above a household's normal rate (every 5 min per device) |
+
 ## Readiness for `/speckit-tasks`
+
+> **User Story 5 (2026-12-11)**: design complete (R-58 – R-66; R-23, R-24, R-25 revised);
+> constitution gates pass on 1.1.0; spec markers resolved by the 2026-12-11 clarifications.
+> Contract Pack v1.4.1 is published with this plan (values and documentation only). Ready for
+> `/speckit-tasks`, which regenerates the US5 phase (migration 0007, the validator, ingestion
+> and route, no-content tests, rate limits and nginx, retention for events, perf, agent_sim
+> queue, deployment) and adds the device-purge fix (R-68). Approved 2026-12-11: the retention
+> record (R-67), the purge fix (R-68) and the disk checks.
 
 > **User Story 4 (2026-12-10)**: design complete (R-49 – R-57); constitution gates pass on
 > 1.1.0; spec markers resolved by the 2026-12-10 clarifications. Ready for `/speckit-tasks`,

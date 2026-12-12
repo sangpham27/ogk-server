@@ -21,6 +21,14 @@ from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
+from ogk.modules.activity.application import retention as activity_retention
+from ogk.modules.activity.application.context import ActivityContext
+from ogk.modules.activity.application.services import ActivityServices
+from ogk.modules.activity.domain.events import EventValidator
+from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
+from ogk.modules.activity.infrastructure.repositories import SqlEventStore
+from ogk.modules.activity.presentation.routers import build_event_router
+from ogk.modules.activity.public import ActivityDeviceEraser
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
 from ogk.modules.classification.application.use_cases import (
@@ -45,6 +53,7 @@ from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
+    DeviceDataEraser,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
     NoLifecycleListener,
@@ -98,6 +107,7 @@ from ogk.modules.policies.infrastructure.device_policy_state import (
     SqlDevicePolicyStateRepository,
 )
 from ogk.modules.policies.infrastructure.exemptions import SqlExemptionRepository
+from ogk.modules.policies.infrastructure.membership import PolicyMembership
 from ogk.modules.policies.infrastructure.repositories import SqlPolicyRepository
 from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZoneListener
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
@@ -126,8 +136,10 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceConnectionTerminator: SocketTerminator,
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
-    # None until activity, commands, privacy and child requests bind theirs (T236).
+    # Commands, privacy and child requests bind theirs (T236); the purge waits for them.
     DeviceReferenceChecker: (),
+    # activity deletes a due device's events and sync records with it (T361, research R-68).
+    DeviceDataEraser: (ActivityDeviceEraser(),),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -161,6 +173,7 @@ class BusinessServices:
     classification: ClassificationServices
     policy_history: ChildPolicyHistory
     gateway: GatewayServices
+    activity: ActivityServices
 
 
 @dataclass
@@ -261,6 +274,7 @@ def build_business_services(
             reference_checkers=cast(
                 tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker]
             ),
+            data_erasers=cast(tuple[DeviceDataEraser, ...], PORT_BINDINGS[DeviceDataEraser]),
             policy_facts=policies.facts,
         )
     )
@@ -294,6 +308,16 @@ def build_business_services(
                 authenticate=devices.authenticate.execute,
             ),
             registry,
+        ),
+        activity=ActivityServices(
+            ActivityContext(
+                uow=uow,
+                clock=clock,
+                directory=SqlDeviceDirectory(),
+                membership=PolicyMembership(),
+                validator=EventValidator(SubjectNameRules(BundledSuffixList())),
+                events=lambda u: SqlEventStore(u.session, cipher, indexer),
+            )
         ),
     )
 
@@ -341,6 +365,7 @@ def register_business_jobs(container: Container) -> None:
     """Business background jobs are registered here as modules provide them (research R-07)."""
     identity = _business(container).identity
     devices = _business(container).devices
+    activity = _business(container).activity
 
     def cleanup_auth(token: CancelToken) -> None:
         identity.cleanup.run(token)
@@ -349,11 +374,17 @@ def register_business_jobs(container: Container) -> None:
     def purge_removed_devices(token: CancelToken) -> None:
         devices.purge.run(token)
 
+    def retention_activity(token: CancelToken) -> None:
+        activity.retention.run(token)
+
     container.jobs.register(
         identity_cleanup.JOB_NAME, identity_cleanup.INTERVAL_SECONDS, cleanup_auth
     )
     container.jobs.register(
         device_purge.JOB_NAME, device_purge.INTERVAL_SECONDS, purge_removed_devices
+    )
+    container.jobs.register(
+        activity_retention.JOB_NAME, activity_retention.INTERVAL_SECONDS, retention_activity
     )
 
 
@@ -384,6 +415,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_policy_router(business.policies, business.cursors))
     api.include_router(build_child_view_policy_router(business.policies))
     api.include_router(build_device_policy_router(business.policies))
+    api.include_router(build_event_router(business.activity))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 

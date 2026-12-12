@@ -103,6 +103,13 @@ secrets, deployment, verification, rollback, and the approved staging-only excep
   `AGE_INAPPROPRIATE` and the other categories before release, and a gate test checks the
   format, the counts and the provenance. Devices receive it at their next heartbeat after the
   restart (`sync_required`).
+- **Activity events arrive in batches.** Agents upload to `POST /api/v1/device/event-batches`:
+  at most 500 events and 512 KiB per batch, 30 batches per device per 10 minutes (nginx adds 60
+  requests per minute per address, burst 120). Each event is checked on its own and answered
+  `ACCEPTED`, `DUPLICATE`, `DISCARDED` or `REJECTED` with a reason; only the seven permitted
+  fields are stored, the subject encrypted. `retention_activity` deletes events older than 90
+  days every hour, and the purge of a revoked or removed device deletes its usage and events
+  with it ([PRIVACY.md](PRIVACY.md)).
 - **Backups are point-in-time.** Restore with `ogk backup restore`, which replays the deletion
   journal before the server starts serving again. Deleted data is never served again.
 

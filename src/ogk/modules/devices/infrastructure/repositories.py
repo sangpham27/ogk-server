@@ -17,7 +17,6 @@ from ogk.modules.devices.domain.pairing import EnrollmentCode
 from ogk.modules.devices.domain.repositories import CredentialHolder, DeviceView
 from ogk.modules.devices.infrastructure.models import (
     DeviceCredentialRow,
-    DeviceDailyUsageRow,
     DeviceRow,
     DeviceStatusRow,
     EnrollmentCodeRow,
@@ -191,7 +190,6 @@ class SqlDeviceRepository:
             DeviceRow.status.in_((DeviceStatus.REVOKED.value, DeviceStatus.REMOVED.value)),
             changed_at < changed_before,
             ~exists().where(DeviceCredentialRow.device_id == DeviceRow.id),
-            ~exists().where(DeviceDailyUsageRow.device_id == DeviceRow.id),
         )
 
     def delete(self, device_id: uuid.UUID) -> None:

@@ -163,3 +163,47 @@ def test_the_websocket_location(site: Block, https: Block) -> None:
     assert len(upgrade_maps) == 1
     assert upgrade_maps[0].values("default") == [["upgrade"]]
     assert upgrade_maps[0].values("") == [["close"]]
+
+
+# ----------------------------------------------------------------------------- User Story 5
+EVENTS = "/api/v1/device/event-batches"
+
+
+def _location(https: Block, args: list[str]) -> Block:
+    matches = [b for b in https.children if b.name == "location" and b.args == args]
+    assert len(matches) == 1, args
+    return matches[0]
+
+
+@pytest.mark.req("FR-114")
+def test_the_event_upload_location_has_its_flood_guard(site: Block, https: Block) -> None:
+    """60 requests per minute per address, burst 120 (Contract Pack v1.4.1, R-61); the location
+    sets no header, so it inherits the server's shared include and its X-Forwarded-For
+    overwrite."""
+    events = _location(https, ["=", EVENTS])
+    assert events.values("limit_req") == [["zone=ogk_events_rate", "burst=120", "nodelay"]]
+    assert events.values("proxy_pass") == [["https://ogk_app"]]
+    assert events.values("proxy_set_header") == []
+    assert events.values("include") == []
+    assert includes_shared(https)
+    assert ["$binary_remote_addr", "zone=ogk_events_rate:1m", "rate=60r/m"] in site.values(
+        "limit_req_zone"
+    )
+    assert https.values("client_max_body_size") == [["1m"]]
+
+
+@pytest.mark.req("FR-114")
+def test_a_body_over_the_proxy_limit_is_answered_in_the_contract_format(https: Block) -> None:
+    """Above ``client_max_body_size`` the proxy answers 413 PAYLOAD_TOO_LARGE in the
+    ErrorResponse format, like the app's own body limit, never nginx's HTML page."""
+    assert ["413", "@ogk_proxy_too_large"] in https.values("error_page")
+    handler = _location(https, ["@ogk_proxy_too_large"])
+    assert handler.values("default_type") == [["application/json"]]
+    added = {args[0]: args[1:] for args in handler.values("add_header")}
+    assert added["Strict-Transport-Security"] == ["max-age=86400", "always"]
+    assert added["Cache-Control"] == ["no-store", "always"]
+    assert added["X-Request-ID"] == ["$request_id", "always"]
+    ((status, body),) = handler.values("return")
+    assert status == "413"
+    assert '"code":"PAYLOAD_TOO_LARGE"' in body
+    assert '"request_id":"$request_id"' in body

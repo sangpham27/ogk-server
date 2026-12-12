@@ -800,52 +800,132 @@ every ACTIVE device after a restart.
 
 ## Phase 7: User Story 5: Privacy-safe activity event synchronization (Priority: P2)
 
-**Goal**: batched events containing exactly the seven fields, deduplicated per event, partially
-accepted, committed before acknowledgement, tolerant of late or out-of-order delivery, and checked
-against tombstones and retention. This phase introduces the *minimal* tombstone foundation.
+**Regenerated 2026-12-11** by `/speckit-tasks` from the rewritten and clarified US5 (spec
+US5.1 – US5.12, FR-048 – FR-055, FR-078 for events, FR-111 – FR-114, SC-024 – SC-026), plan.md
+"User Story 5 Design Update", research R-58 – R-68 (R-23, R-24, R-25 revised), data-model.md
+§3.6 and Contract Pack v1.4.1. IDs T140 – T153 are kept with updated content, except T147 (the
+tombstone foundation), which moves to User Story 8 with the privacy tables: deleted ranges
+(`DISCARDED` `DELETED_RANGE`) belong to Story 8 (R-59). New tasks are T351 – T368.
 
-**Independent test**: quickstart Q9; spec scenarios US5.1 – US5.7.
+Reused without re-implementation (regression or re-tag only, T351): device authentication and
+revocation (US2, US3), `FieldCipher` and `BlindIndexer` (US1), the per-device rate limiter
+(US2), the `JobRunner` (US1), the FR-101 and FR-102 checks and the bundled suffix list (US4),
+the body-limit middleware and the request log (US1), the nginx shared header include and proxy
+429 (US3), heartbeat usage as the only screen-time source (US3).
 
-### Tests (RED)
+**Rules for every group**: RED before GREEN; each RED test function carries
+`@pytest.mark.red(story="US5", task="Tnnn")` naming its GREEN task, and the marker is removed
+when that task is green; no real sleeps (virtual clock); synthetic data only. Every group ends
+with the **full** `scripts/check_gates.py` and one commit; seeds 1 – 3 run once at the end of
+the story (T365) and before the VPS update.
 
-- [ ] T140 [P] [US5] Write journey-level acceptance tests for Q9, covering US5.1 – US5.7. Target: tests/acceptance/test_q09_events.py. Deps: T050. ~2h
-- [ ] T141 [P] [US5] Write event-batch contract tests:
-  - per-event `results` and `summary`;
-  - 413 for more than 500 events or more than 512 KiB;
-  - 422 `MALFORMED_BATCH`, including a duplicate `event_id` within the batch;
-  - **no** batch-level `Idempotency-Key`;
-  - 503 is retryable.
+**Goal**: an enrolled agent's batches are stored exactly once per `event_id`, partially
+accepted with content-free per-event outcomes, committed before the answer, refused whole only
+for batch-level problems, with the subject encrypted and indexed, nothing of a rejected event in
+logs, storage or responses, events kept 90 days, and no effect on screen time or policy.
 
-  Target: tests/api/device/test_event_batches.py. Deps: T051. ~2h
-- [ ] T142 [P] [US5] Write event validator tests covering every R-24 rule and reason code. Use hypothesis so that any extra key produces `PROHIBITED_FIELD`, and check that URL, path, and window-title shaped subjects are rejected (FR-048 – FR-051). Target: tests/unit/activity/test_event_validator.py. Deps: T002. ~3h
-- [ ] T143 [P] [US5] Write privacy tests: rejected content is absent from the DB and the logs, and schema introspection shows `activity_events` has exactly 7 fields plus `id` (FR-055, SC-010). Target: tests/privacy/test_prohibited_fields_and_schema.py. Deps: T050. ~2h
-- [ ] T144 [P] [US5] Write event idempotency tests (SC-005): the same batch three times, re-batched events, across app re-creation, and concurrent duplicate uploads. Target: tests/integration/activity/test_idempotency.py. Deps: T050. ~2h
-- [ ] T145 [P] [US5] Write ingestion rule tests:
-  - partial batches (FR-053a);
-  - commit before acknowledgement, using failure injection (FR-054);
-  - late and out-of-order events;
-  - the retention floor produces `DISCARDED`;
-  - a tombstoned range (from a fixture) produces `DISCARDED`.
+**Independent test**: quickstart Q9 and section 11, with the API and the simulated agent only;
+spec scenarios US5.1 – US5.12 (T140).
 
-  Target: tests/integration/activity/test_ingestion_rules.py. Deps: T050. ~3h
+### Group (a): acceptance journey and regression of reused parts
 
-### Implementation (GREEN)
+- [X] T140 [P] [US5] (RED) Write the journey-level acceptance tests for Q9 covering US5.1 – US5.12, each function marked `red(story="US5", task=…)` with the GREEN task that makes it pass (T150, T151, T356, T357, T359): a valid batch, a replay (`DUPLICATE`), delayed and out-of-order events, a mixed batch with a `window_title` field and a full-URL subject, a cross-child event, 501 events, the 31st batch in 10 minutes, revoke then upload, events past 90 days removed by the job, usage and revisions unchanged. Target: tests/acceptance/test_q09_events.py. Deps: T050. ~3h
+- [X] T351 [P] [US5] (regression, no new code) Re-tag the reused tests with the US5 requirements they now also prove and confirm they pass unchanged: the authorization matrix includes `deviceUploadEvents` (device principal, `self_device`) once the route exists (FR-051); the body-limit middleware's 1 MiB `PAYLOAD_TOO_LARGE` (FR-114); the request log carries no body (FR-111); the cipher and blind-index unit tests (FR-112); heartbeat usage as the screen-time source (FR-113). Record the mapping in the matrix. The authorization matrix covers every registered route, so the `deviceUploadEvents` cells are checked when T151 registers the route (group (e)); in this group only the `req` markers change. Target: tests/security/test_authz_matrix.py, tests/unit/platform/test_web_primitives.py (body limit), tests/unit/platform/test_log_privacy.py (request log), tests/unit/platform/test_security_primitives.py (cipher, index), tests/api/device/test_heartbeat.py and tests/integration/devices/test_daily_usage.py (usage source) (markers only). Deps: —. ~1h
 
-- [ ] T146 [US5] Write migration `0007_activity_privacy` (numbered 0006 until T296 added 0004). The chain is linear, so it follows 0006 (M1). Target: migrations/versions/0007_activity_privacy.py. Deps: T107, T135. ~4h
-  - **Fields** (data-model.md):
-    - `activity_events.ts`, `activity_events.device_id`, `activity_events.child_id`, `activity_events.type`, `activity_events.subject`, `activity_events.duration_sec`, `activity_events.policy_id`;
-    - `event_sync_records.device_id`, `event_sync_records.event_id`, `event_sync_records.outcome`, `event_sync_records.event_ts`, `event_sync_records.activity_event_id`, `event_sync_records.received_at`;
-    - `data_deletion_requests.parent_id`, `data_deletion_requests.child_id`, `data_deletion_requests.range_start`, `data_deletion_requests.range_end`, `data_deletion_requests.requested_by_user_id`, `data_deletion_requests.idempotency_key`, `data_deletion_requests.request_hash`, `data_deletion_requests.server_status`, `data_deletion_requests.server_completed_at`, `data_deletion_requests.journal_seq`;
-    - `deletion_tombstones.deletion_request_id`, `deletion_tombstones.child_id`, `deletion_tombstones.range_start`, `deletion_tombstones.range_end`, with `deletion_request_id` using `ON DELETE SET NULL`;
-    - `device_deletion_instructions.deletion_request_id`, `device_deletion_instructions.device_id`, `device_deletion_instructions.status`, `device_deletion_instructions.delivered_at`, `device_deletion_instructions.confirmed_at`.
-  - Extend T052.
-- [ ] T147 [P] [US5] Implement the tombstone foundation: a Tombstone entity and a read-only `TombstoneReader` (event `ts`, and child-local usage dates) exposed through `privacy/public.py`. Target: src/ogk/modules/privacy/infrastructure/tombstones.py and src/ogk/modules/privacy/public.py. Deps: T146. ~2h
-- [ ] T148 [P] [US5] Implement `PolicyMembership`: does a `policy_id` belong to this child or device, including retired overrides (FR-051). Target: src/ogk/modules/policies/public.py. Deps: T110. ~1h
-- [ ] T149 [US5] Implement the activity domain to pass T142: `ActivityEvent` (strict 7 fields), `EventEnvelope`, `EventValidator` (with an injected `SuffixList` port), and the subject, type, and duration value objects. Target: src/ogk/modules/activity/domain/. Deps: T142, T134. ~4h
-- [ ] T150 [US5] Implement `IngestEventBatch` and its repositories to pass T144 and T145 (ADR-0012): per-event validation, `ON CONFLICT DO NOTHING` deduplication on `event_sync_records`, tombstone and retention checks, one short transaction, and results built after commit. Target: src/ogk/modules/activity/application/ and src/ogk/modules/activity/infrastructure/. Deps: T149, T147, T148, T146. ~5h
-- [ ] T151 [US5] Implement the `/device/event-batches` router with batch-size limits and per-event envelope parsing, to pass T141 and T143. Target: src/ogk/modules/activity/presentation/. Deps: T150, T094. ~2h
-- [ ] T152 [US5] Extend the simulated agent's upload logic: drop events by outcome, split on 413, and back off with a bound on 429 or 503. Target: tests/agent_sim/client.py. Deps: T151, T117. ~3h
-- [ ] T153 [US5] Write and pass a simulated event-sync test with duplicates, disconnects, and re-batching, then confirm US5 gates are green. Target: tests/sim_agent/test_event_sync.py. Deps: T152. ~1h
+**Gate (a)**: the acceptance tests are collected and strict-xfail; nothing else changes.
+
+### Group (b): migration 0007
+
+- [X] T352 [P] [US5] (RED, marked for T146) Write the migration tests: from 0006 an upgrade creates `activity_events` and `event_sync_records` with every column, CHECK, FK, PK and index of data-model.md §3.6 (`activity_events.ts`, `activity_events.device_id`, `activity_events.child_id`, `activity_events.type`, `activity_events.subject_enc`, `activity_events.subject_index`, `activity_events.duration_sec`, `activity_events.policy_id`; `event_sync_records.device_id`, `event_sync_records.event_id`, `event_sync_records.outcome`, `event_sync_records.event_ts`, `event_sync_records.activity_event_id`, `event_sync_records.received_at`), no other column (no `event_id`, address or subject in clear on the event); the CHECKs refuse a non-zero duration for a type other than `app_stop` and a subject pair with one NULL; a second upgrade is a no-op; downgrade to 0006 drops both and upgrade works again; the migration imports nothing from `ogk`. Extend the schema-at-head test (T052). Target: tests/integration/platform/test_migration_0007.py, tests/integration/platform/test_schema_at_head.py. Deps: T135. ~2h
+- [X] T146 [US5] (GREEN) Write migration `0007_activity_events` (DDL only; R-58): the two tables of data-model.md §3.6 with the fields cited in T352, their CHECKs, FKs (CASCADE; `event_sync_records.activity_event_id` SET NULL) and indexes `(child_id, ts)`, `(device_id, ts)`, covering `(child_id, type, ts, subject_index, duration_sec)`, `(ts)`, `event_sync_records (event_ts)`; down revision 0006. The privacy tables formerly listed here move to Story 8 (T147). Remove T352's markers. Target: migrations/versions/0007_activity_events.py. Deps: T352. ~2h
+
+**Gate (b)**: migration tests green; head is 0007.
+
+### Group (c): per-event validator
+
+- [X] T142 [P] [US5] (RED, marked for T149) Write the validator unit tests for every reason and the fixed order of R-59 step 6 (first failure wins): `PROHIBITED_FIELD` for any extra key (hypothesis), `MISSING_FIELD`, `INVALID_TYPE`, `INVALID_SUBJECT` by type (R-24 revised, Contract Pack v1.4.1: executable names per FR-101 for `app_start`, `app_stop`, `blocked_app`; registrable domains per FR-102 equal to their own registrable domain for `domain_query`, `blocked_domain`; executable name or empty for `locked`, `quota_warning`; empty for `unlock_request`, `override_granted`; URLs, paths, ports, subdomains, IP literals, window titles refused), `INVALID_DURATION` (outside 0 – 86 400, or non-zero except `app_stop`), `INVALID_TS`, `TS_IN_FUTURE` (> now + 5 min), `DISCARDED` `RETENTION_EXPIRED` (< now − 90 d), `DEVICE_MISMATCH`, `CHILD_MISMATCH`, `UNKNOWN_POLICY`; the server never rewrites a value; no reason or result carries a value of the event. Target: tests/unit/activity/test_event_validator.py. Deps: T002. ~3h
+- [X] T353 [P] [US5] (RED, marked for T148) Write the policy-membership tests: a policy of the child (any version) and an override of the device (retired included) belong; another child's policy, another device's override and an unknown id do not. Target: tests/integration/policies/test_policy_membership.py. Deps: T110. ~1h
+- [X] T148 [P] [US5] (GREEN) Implement `PolicyMembership` in `policies/public.py` (read-only query) to pass T353; remove its markers. Target: src/ogk/modules/policies/public.py, src/ogk/modules/policies/infrastructure/. Deps: T353. ~1h
+- [X] T149 [US5] (GREEN) Implement the activity domain to pass T142: `EventEnvelope`, the per-event `EventValidator` (pure, with injected `SuffixList`, clock and ownership facts; reuses the FR-101 and FR-102 checks, no pydantic messages), the reasons and outcomes as enums. Remove T142's markers. Target: src/ogk/modules/activity/domain/. Deps: T142, T134. ~4h
+
+**Gate (c)**: validator and membership tests green; import contracts kept (`activity` reads `policies` and `devices` through `public.py` only).
+
+### Group (d): ingestion transaction
+
+- [X] T144 [P] [US5] (RED, marked for T150) Write the idempotency tests (SC-005, SC-024): the same batch three times, events re-batched in other batches, across app re-creation, two concurrent uploads of the same `event_id`s (one stores, the other answers `DUPLICATE`), a known `event_id` with a different body is `DUPLICATE` and the stored event is unchanged, two identical events with different `event_id`s both stored, uniqueness per device (the same `event_id` from two devices stores twice). Target: tests/integration/activity/test_idempotency.py. Deps: T050. ~2h
+- [X] T145 [P] [US5] (RED, marked for T150) Write the ingestion rule tests: partial batches (FR-053a); commit before the answer with failure injection after the inserts (FR-054: nothing stored, no 200); late and out-of-order events keep their `ts`; retention floor → `DISCARDED`; results in request order by `event_id` with the summary counts; the subject stored as `subject_enc` + `subject_index` (decrypts to the sent value, equal subjects share an index, the index differs from the e-mail index of the same string) and both NULL for an empty subject (data-model.md §3.6 `activity_events.subject_enc`, `activity_events.subject_index`). Target: tests/integration/activity/test_ingestion_rules.py. Deps: T050. ~3h
+- [X] T354 [P] [US5] (RED, marked for T150) Write the revoke-race and no-side-effect tests: a revoke committed after the request passed authentication but before the write transaction → 403 `DEVICE_REVOKED`, 0 rows in both tables; events never change `device_daily_usage`, remaining quota, policy versions or effective revisions and push nothing (FR-113, SC-026). Target: tests/integration/activity/test_revoke_race_and_isolation.py. Deps: T050. ~2h
+- [X] T150 [US5] (GREEN) Implement `IngestEventBatch` and its repositories (R-59 steps 5 – 8): one dedup lookup for the batch, the validator, one `BEGIN IMMEDIATE` transaction that re-reads the device status (revoke wins), inserts events with `FieldCipher` (AAD `activity_events.subject`) and `BlindIndexer` (`activity.subject\0` prefix) and the `ACCEPTED` / `DISCARDED` sync records, then builds the results after commit. Remove the markers of T144, T145, T354. Target: src/ogk/modules/activity/application/, src/ogk/modules/activity/infrastructure/. Deps: T149, T148, T146, T144, T145, T354. ~5h
+
+**Gate (d)**: ingestion, idempotency and race tests green.
+
+### Group (e): the route
+
+- [X] T141 [P] [US5] (RED, marked for T151) Write the contract tests for `POST /device/event-batches` (Contract Pack v1.4.1): 200 bodies valid against `EventBatchResult`; more than 500 events or a body over 512 KiB → 413 `BATCH_TOO_LARGE` (by `Content-Length` and by bytes read); over 1 MiB → 413 `PAYLOAD_TOO_LARGE` (existing middleware); not JSON, no `batch_id`, empty `events`, a missing or repeated `event_id` → 422 `MALFORMED_BATCH` with no detail values; the 31st batch from one device within 10 minutes → 429 `RATE_LIMITED` with `Retry-After`, another device unaffected; 401 expired token; 403 revoked; no batch-level `Idempotency-Key`; 503 `DATABASE_BUSY` retryable. Target: tests/api/device/test_event_batches.py. Deps: T051. ~2h
+- [X] T151 [US5] (GREEN) Implement the route (R-59 steps 1 – 4 and 8): device authentication, the per-device `SlidingWindowRateLimiter` (30 per 600 s), its own capped body reading (512 KiB), envelope checks, fixed error messages, the `IngestEventBatch` call, the response model; register it in `bootstrap.py`. Remove T141's markers. Target: src/ogk/modules/activity/presentation/, src/ogk/bootstrap.py. Deps: T150, T141. ~3h
+
+**Gate (e)**: contract and acceptance parts for the route green; the authorization matrix lists the operation.
+
+### Group (f): nginx location and 413 handler
+
+- [X] T355 [P] [US5] (RED, marked for T356) Extend the nginx config test: a `limit_req_zone` `ogk_events_rate` at 60 r/min keyed by `$binary_remote_addr`; `location = /api/v1/device/event-batches` with `limit_req zone=ogk_events_rate burst=120 nodelay`, no `proxy_set_header` of its own (so it inherits the shared include and its `X-Forwarded-For` overwrite); an `error_page 413` named location answering `{"error":{"code":"PAYLOAD_TOO_LARGE",…}}` with HSTS, `Cache-Control: no-store` and the request id, like the 429 one; `client_max_body_size 1m` unchanged. Target: tests/integration/platform/test_nginx_config.py. Deps: —. ~1h
+- [X] T356 [US5] (GREEN) Add the zone, the location and the 413 handler to the site; run `nginx -t` of the installed form in a throwaway container (as for T328). Remove T355's markers. Target: deploy/vps/nginx-ogk.conf. Deps: T355. ~1h
+
+**Gate (f)**: nginx config test green.
+
+### Group (g): no-content guarantee
+
+- [X] T143 [P] [US5] (RED only for the crash-path functions, marked for T357; the other functions are lock-in tests without a marker, because T151 is already green when this group runs) Write the no-content tests (FR-055, FR-111, SC-010, SC-025; R-60): sentinel strings in prohibited keys and values, invalid subjects, a malformed body and an oversized body; capture logs at every level (DEBUG included) and assert no sentinel in any log record, in any response, or in the database file (byte search of the file after a WAL checkpoint); schema introspection shows `activity_events` holds only `id` and the seven fields (subject as `subject_enc` + `subject_index`); the crash path: an unexpected error forced inside validation with a sentinel in the body leaves no sentinel in the logs (the traceback included) and answers 500 `INTERNAL`. Target: tests/privacy/test_prohibited_fields_and_schema.py. Deps: T050. ~3h
+- [X] T357 [US5] (GREEN) Make the event route re-raise an unexpected error as a content-free error that keeps only the exception type, so the global handler's traceback carries no request content (R-60). Remove the remaining T143 markers. Target: src/ogk/modules/activity/presentation/. Deps: T143, T151. ~1h
+
+**Gate (g)**: no-content tests green.
+
+### Group (h): retention of events
+
+- [X] T358 [P] [US5] (RED, marked for T359) Write the retention job tests with the virtual clock: events and sync records with `ts` / `event_ts` older than 90 days are deleted, newer ones kept, in chunks of 1 000 per transaction; the lease prevents an overlapping run; each run writes one structured log entry with actor `SYSTEM`, no address, origin `job:retention_activity`, run time and counts and no content, and no audit record (R-62, R-67); daily usage untouched (Story 8). Target: tests/privacy/test_retention_activity.py (T180, Story 8, extends it with usage and tombstones). Deps: T050. ~2h
+- [X] T359 [US5] (GREEN) Implement and register the `retention_activity` job (1 h) for events and sync records, to pass T358; remove its markers. Target: src/ogk/modules/activity/application/retention.py, src/ogk/bootstrap.py. Deps: T358, T146. ~2h
+
+**Gate (h)**: retention tests green.
+
+### Group (i): device purge deletes usage and events
+
+- [X] T360 [P] [US5] (RED, marked for T361) Write the purge tests (R-68): a REVOKED or REMOVED device past 90 days with daily usage rows, events and sync records is purged with all of them in one transaction; one inside the 90 days keeps everything; an ACTIVE device's rows are never touched; another device's rows are untouched; credentials, commands, privacy and child-request references still make it wait; the run writes one structured log entry with actor `SYSTEM`, no address, origin `job:purge_removed_devices`, run time and counts (R-67). Target: tests/integration/devices/test_purge_usage_and_events.py. Deps: T288, T146. ~2h
+- [X] T361 [US5] (GREEN) Extend `purge_removed_devices`: before the device row, delete its `device_daily_usage`, `activity_events` and `event_sync_records` rows (the activity rows through an `activity.public` deleter, not the foreign-key cascade); keep the other reference checks. Remove T360's markers. Target: src/ogk/modules/devices/application/purge.py, src/ogk/modules/devices/infrastructure/, src/ogk/modules/activity/public.py. Deps: T360, T150. ~2h
+
+**Gate (i)**: purge tests green; PRIVACY.md's 90-day promise for removed devices holds.
+
+### Group (j): property and performance (lock-in)
+
+- [X] T362 [P] [US5] (lock-in) Write the property test: random batches of valid and invalid events, replayed in random order and re-batched, store each `event_id` once per device and report `DUPLICATE` for each stored before (SC-024). Target: tests/property/test_event_dedup.py. Deps: T151. ~2h
+- [X] T363 [P] [US5] (lock-in, perf) Write the event-batch perf test (R-63): 100 batches of 500 valid mixed events through the app; p95 ≤ 0.5 s per batch, RSS growth ≤ 32 MiB, bytes per event from the database size growth; values in the report artifact. Target: tests/perf/test_event_batches.py. Deps: T151, T126. ~2h
+
+**Gate (j)**: includes the performance suite once, with the report artifacts saved as evidence.
+
+### Group (k): simulated agent event queue
+
+- [X] T153 [P] [US5] (RED, marked for T152) Write the simulated event-sync tests: events get a stable `event_id`; upload at ≥ 100 queued, every 5 minutes (virtual clock) or on reconnect; at most 500 per batch, split on 413; outcomes remove events from the queue; a lost response (committed, reply dropped) resends the same `event_id`s and gets `DUPLICATE`; 429 and 503 back off with the REST backoff. Target: tests/sim_agent/test_event_sync.py. Deps: T151. ~2h
+- [X] T152 [US5] (GREEN) Implement the event queue in the simulated agent to pass T153; remove its markers. Target: tests/agent_sim/client.py, tests/agent_sim/events.py. Deps: T153. ~3h
+
+**Gate (k)**: simulated-agent tests green.
+
+### Group (l): documentation, traceability and story done
+
+- [X] T364 [P] [US5] Update PRIVACY.md (rows for `activity_events` with the encrypted subject and its blind index, and `event_sync_records`; 90 days in the retention table; removed devices purged with their usage and events; rejected events never stored or logged), README.md (event upload and its limits), docs/deployment/vps.md (0007 rehearsal with the second `EnvironmentFile`, the events location and `nginx -t`, the US5 smoke, the sentinel check of the service log, `df` and database size, pointing to the "Disk budget" section and its 10 GB demo limit). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T359, T361, T356. ~1.5h
+- [X] T365 [US5] Turn T140 green (no US5 red marker left), refresh the matrix rows FR-048 – FR-055, FR-111 – FR-114, SC-024 – SC-026 (and FR-078's event part) with the final test files, mark US5 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q09_events.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us5-l-gates.txt. Deps: T140 – T153 (without T147), T351 – T364. ~1.5h
+
+**Gate (l)**: US5 `done`; zero red markers for US5.
+
+### Group (m): US5 smoke script
+
+- [X] T366 [US5] (lock-in) Write `scripts/vps_smoke_us5.py` like the US4 script (host and admin e-mail as arguments, password through `getpass`, `@example.test` only, one HTTP connection, PASS/FAIL without content): a valid batch; a mixed batch with a per-run sentinel in a prohibited field and an invalid subject (outcomes only); a replay → `DUPLICATE`; 501 events → 413; a repeated `event_id` → 422; another device's id → `DEVICE_MISMATCH`; revoke → 403 and nothing stored; one batch's time; it prints the sentinel's run id so the operator can count it in the service log, and a closing reminder to record `df -h /var/lib/ogk /var/backups/ogk` and the database size (vps.md "Disk budget"; the script itself never reads the server's disk). Offline tests against the in-process app, as for US4. Target: scripts/vps_smoke_us5.py, tests/sim_agent/test_vps_smoke_us5.py. Deps: T365. ~3h
+
+**Gate (m)**: script and its offline tests green (full gates).
+
+### Group (n): deployment of the US5 release (the project owner runs every VPS command)
+- [ ] T367 [US5] Migration 0007 rehearsal **on the VPS** on a copy of the latest backup, as T348 (second `EnvironmentFile`, private folder, the data key never leaves the VPS). Acceptance: both chains unchanged with 0 breaks; `alembic current` 0007; both tables present and empty; second upgrade a no-op; the real database still at 0006; database size, `df -h /var/lib/ogk /var/backups/ogk` and duration before and after. Evidence: section "Migration 0007 rehearsal" in docs/evidence/vps-us5.txt (counts only). Target: docs/evidence/vps-us5.txt. Deps: T146, T364. ~1h
+- [ ] T368 [US5] Update the VPS to the US5 release per docs/deployment/vps.md (backup, install, new nginx site with `nginx -t`, migrate, switch, restart; rollback = restore the pre-update backup, never `alembic downgrade`): readiness, `ogk audit verify`, `vps_smoke_us5.py`, `vps_smoke_us4.py`, the service log holds 0 lines with the smoke's sentinel, `MemoryCurrent` / `MemoryPeak` below `MemoryHigh`, database size and `df -h /var/lib/ogk /var/backups/ogk` before the update and after the smoke, compared with vps.md "Disk budget" (the 10 GB droplet disk is a demo limit), the perf test's batch time once on the VPS. Evidence: docs/evidence/vps-us5.txt (no host, no local paths). Deps: T366, T367. ~2h
+
+**Gate (n)**: smoke passed on the VPS; evidence recorded.
 
 ---
 
@@ -987,6 +1067,7 @@ backup restore that replays deletions.
 
 ### Implementation (GREEN)
 
+- [ ] T147 [US8] (moved from User Story 5, 2026-12-11) Write migration `0009_privacy` with the privacy tables formerly planned in 0007. **Fields** (data-model.md §3.10 for `data_deletion_requests` and `device_deletion_instructions`, §3.6 for `deletion_tombstones`): `data_deletion_requests.parent_id`, `data_deletion_requests.child_id`, `data_deletion_requests.range_start`, `data_deletion_requests.range_end`, `data_deletion_requests.requested_by_user_id`, `data_deletion_requests.idempotency_key`, `data_deletion_requests.request_hash`, `data_deletion_requests.server_status`, `data_deletion_requests.server_completed_at`, `data_deletion_requests.journal_seq`; `deletion_tombstones.deletion_request_id` (`ON DELETE SET NULL`), `deletion_tombstones.child_id`, `deletion_tombstones.range_start`, `deletion_tombstones.range_end`; `device_deletion_instructions.deletion_request_id`, `device_deletion_instructions.device_id`, `device_deletion_instructions.status`, `device_deletion_instructions.delivered_at`, `device_deletion_instructions.confirmed_at`. Then extend the schema-at-head test (T052), and implement the tombstone foundation: a Tombstone entity and a read-only `TombstoneReader` (event `ts`, child-local usage dates) exposed through `privacy/public.py`; event ingestion then answers `DISCARDED` `DELETED_RANGE` (R-59). Target: migrations/versions/0009_privacy.py, src/ogk/modules/privacy/infrastructure/tombstones.py, src/ogk/modules/privacy/public.py, src/ogk/modules/activity/application/. Deps: T161, T150. ~4h
 - [ ] T186 [US8] Implement the privacy domain to pass T179: `DataDeletionRequest`, the `DeviceDeletionInstruction` state machine, `RetentionPolicy`, and the usage-date rule. Target: src/ogk/modules/privacy/domain/. Deps: T179, T147. ~3h
 - [ ] T187 [US8] Implement the deletion journal writer (append and fsync, 30-day pruning; ADR-0016) to pass T182. Target: src/ogk/platform/journal.py. Deps: T182, T030. ~2h
 - [ ] T188 [US8] Implement privacy use cases to pass T178 and T181 (ADR-0014):
@@ -1247,8 +1328,10 @@ tests do not depend on T257.
 | Contract Pack v1 (examples, vectors, pins, baseline) | T013 – T017 (Setup, week 1) | Agent, Dashboard, and Tray teams | T103 reproduces the vectors |
 | Consumer-owned ports (R-33) | T093 (devices ports) | US2 revocation | Bound by T122, T166, T192, T111, T191, T200, T228 |
 | Credential revocation | T093 (US2, ports + fake) | US2 | Socket close T122; listeners T166 (commands), T192 (instructions) |
-| Deletion tombstone validation | T146, T147 (US5) | US5 ingestion | US8 (creation, usage rule), US11 (exclusion) |
+| Deletion tombstone validation | T147 (US8; moved from US5 2026-12-11) | US8 ingestion (`DELETED_RANGE`) | US8 (creation, usage rule), US11 (exclusion) |
 | Event idempotency | T150 (US5) | US5 | — |
+| Event retention job | T359 (US5, events) | US5 | T190 (US8: usage, tombstones) |
+| Privacy tables (migration 0009) | T147 (US8) | US8 | Needs T161 (US6, migration 0008) first: US8 starts after US6's migration (2026-12-11) |
 | Heartbeat usage persistence | T115 (US3) | US3 / FR-028 | T191 tombstone discard (US8) |
 | Idempotency keys | T038 (Foundational) | US1 `CreateChild` | US6, US8, US10 |
 | Single-instance guard and lock | T042 | App boot | — |
@@ -1259,7 +1342,7 @@ tests do not depend on T257.
 - **For one developer, elapsed time is bound by total effort (668 h), not by this chain.** The
   chain matters only for ordering and for the external hand-offs.
 - **The migration chain is linear**: T044 (0001) → T066 (0002) → T088 (0003) → T296 (0004) →
-  T107 (0005) → T135 (0006) → T146 (0007) → T161 (0008). There are no later revisions: the P-1 and P-2 values are in 0001 and 0008, so no table rebuild is needed (M1, M2). T296's 0004 (2026-12-05) moved the later revisions up by one. Cloud health-only staging stays at the approved revision, initially 0001 (T257).
+  T107 (0005) → T135 (0006) → T146 (0007, activity only since 2026-12-11) → T161 (0008) → T147 (0009, privacy tables, US8). There are no other revisions: the P-1 and P-2 values are in 0001 and 0008, so no table rebuild is needed (M1, M2). T296's 0004 (2026-12-05) moved the later revisions up by one. Cloud health-only staging stays at the approved revision, initially 0001 (T257).
 - **Integration-critical hand-offs**: T017 (Contract Pack, week 1) → T117 (M-S) → T127 (WebSocket
   and push measured) → T170 (commands measured) → T255 (real agent, PENDING).
 
@@ -1345,7 +1428,7 @@ developer's effort.
 | US2 | T078–T097 | 57 | 270 | 7.7 | **M1** |
 | US3 | T098–T127 | 85 | 355 | 10.1 | **M-S** at T117, **M2 (MVP)** at end (regenerated 2026-12-07: T098–T127 and T303–T333, about 152 h; see the note below) |
 | US4 | T128–T139 | 29 | 384 | 11.0 | — (regenerated 2026-12-10: T128–T139 and T334–T350 without T337 and T338, 27 tasks, about 76 h; see the note below) |
-| US5 | T140–T153 | 36 | 420 | 12.0 | — |
+| US5 | T140–T153 | 36 | 420 | 12.0 | — (regenerated 2026-12-11: T140–T153 without T147 and T351–T368, 31 tasks, about 66 h; see the note below) |
 | US6 | T154–T170 | 41 | 461 | 13.2 | **M3** |
 | US7 | T171–T176 | 12 | 473 | 13.5 | — |
 | US8 | T177–T196 | 48 | 521 | 14.9 | **M4** |
@@ -1358,6 +1441,12 @@ developer's effort.
 **Note (2026-12-07)**: the US3 regeneration (61 tasks, about 152 h instead of 85 h) adds the
 constitution 1.1.0 audit follow-ups, the backfill, the usage read model, two-path propagation
 timing and the VPS deployment group; the cumulative columns above are the original baseline.
+
+**Note (2026-12-11)**: the US5 regeneration (31 tasks, about 66 h instead of 36 h) adds the
+encrypted subject with its blind index, the no-content tests including the crash path, the rate
+limits and nginx location, the retention job for events, the device-purge fix (R-68), the perf
+test, the smoke script and the VPS deployment groups; T147 (tombstones, 2 h) moves to US8 as
+migration 0009 (4 h).
 
 **Note (2026-12-10)**: the US4 regeneration (26 tasks, about 75 h instead of 29 h) adds input
 validation for IP literals, the curated dataset with its gate test and owner review, migration
@@ -1477,15 +1566,15 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-045 | T115, T199 | T198 |
 | FR-046 | T199 | T198, T197 |
 | FR-047 | T199 | T198 |
-| FR-048 | T149 | T142, T143 |
-| FR-049 | T149 | T142 |
-| FR-050 | T149 | T142, T140 |
-| FR-051 | T148, T149 | T142 |
-| FR-052 | T150 | T144 |
-| FR-053 | T150 | T145 |
-| FR-053a | T150, T151 | T145, T141 |
-| FR-054 | T150 | T145 |
-| FR-055 | T033, T149 | T143, T246 |
+| FR-048 | T149, T150 | T142, T143; final tests: `acceptance/test_q09_events.py`, `integration/platform/test_migration_0007.py`, `unit/activity/test_event_validator.py` |
+| FR-049 | T149 | T142; final tests: `acceptance/test_q09_events.py`, `unit/activity/test_event_validator.py` |
+| FR-050 | T149 | T142, T140; final tests: `acceptance/test_q09_events.py`, `unit/activity/test_event_validator.py`, `unit/activity/test_subject_name_rules.py`, `sim_agent/test_vps_smoke_us5.py` |
+| FR-051 | T148, T149, T150 | T142, T353, T351; final tests: `acceptance/test_q09_events.py`, `integration/policies/test_policy_membership.py`, `security/test_authz_matrix.py`, `unit/activity/test_event_validator.py` |
+| FR-052 | T150 | T144, T362; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py`, `sim_agent/test_vps_smoke_us5.py` |
+| FR-053 | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py` |
+| FR-053a | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/activity/test_ingestion_rules.py`, `sim_agent/test_event_sync.py`, `sim_agent/test_vps_smoke_us5.py` |
+| FR-054 | T150 | T145, T354; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_db_uow.py` |
+| FR-055 | T033, T149, T146 | T143, T352, T246; final tests: `acceptance/test_q09_events.py`, `integration/platform/test_migration_0007.py`, `privacy/test_prohibited_fields_and_schema.py`, `unit/activity/test_event_validator.py`, `unit/platform/test_log_privacy.py`, `unit/platform/test_logging_redaction.py` |
 | FR-056 | T163, T164 | T155, T154 |
 | FR-057 | T162, T163 | T157 |
 | FR-058 | T165 | T158 |
@@ -1511,11 +1600,11 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-076 | T045, T069 | T062, T171 |
 | FR-076a | T175 | T173 |
 | FR-077 | T033, T045 | T062, T246 |
-| FR-078 | T167, T190, T209, T232, T236 | T180, T160, T225, T235 |
+| FR-078 | T167, T190, T209, T232, T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py` |
 | FR-079 | T188, T189 | T178 |
 | FR-080 | T188, T193 | T178, T184 |
 | FR-081 | T188, T192, T193 | T184, T195 |
-| FR-082 | T147, T150, T191, T194 | T181, T183 |
+| FR-082 | T147 (US8), T150, T191, T194 | T181, T183 |
 | FR-083 | T196 | T185 |
 | FR-084 (deferred with US12, out of v1; provisioning delivered by T069) | T069, T229, T230 | T058, T221 |
 | FR-085 | T039 (T231 deferred) | T055 (T224 deferred) |
@@ -1544,6 +1633,10 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-108 | T341 | T132, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 | FR-109 | T341 | T131, T132; final tests: `acceptance/test_q08_rules_exemptions.py`, `sim_agent/test_precedence.py`, `unit/policies/test_app_rules.py` |
 | FR-110 | T138 | T342, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `api/policies/test_policy_view_exemptions.py` |
+| FR-111 | T151, T357 | T143, T351; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `unit/activity/test_event_validator.py` |
+| FR-112 | T146, T150 | T145, T352, T351; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `unit/platform/test_security_primitives.py` |
+| FR-113 | T150 | T354, T351; final tests: `acceptance/test_q09_events.py`, `api/device/test_heartbeat.py`, `integration/activity/test_revoke_race_and_isolation.py` |
+| FR-114 | T151, T356 | T141, T355, T366; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/platform/test_nginx_config.py`, `unit/platform/test_web_primitives.py`, `sim_agent/test_vps_smoke_us5.py` |
 ### Non-functional requirements
 
 | NFR | Implementation | Verification |
@@ -1573,13 +1666,13 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-002 | (a) T078, T082; (b) external, PENDING with the client applications |
 | SC-003 | T127 (simulated), T255 (**PENDING**) |
 | SC-004 | T170 (simulated), T255 (**PENDING**) |
-| SC-005 | T144 |
+| SC-005 | T144, T362 (superseded for events by SC-024); final tests: `integration/activity/test_idempotency.py`, `sim_agent/test_event_sync.py` |
 | SC-006 | T215 |
 | SC-007 | T104, T312, T171 |
 | SC-008 | T180 |
 | SC-008a | T173 |
 | SC-009 | T181, T183 |
-| SC-010 | T143 |
+| SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
 | SC-011 | T201, T204 |
 | SC-012 | T132, T139, T241; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 | SC-013 | T054, T248 |
@@ -1593,6 +1686,9 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-021 | T340, T339; final tests: `acceptance/test_q08_rules_exemptions.py`, `perf/test_policy_compile_time.py`, `unit/policies/test_document_size.py` |
 | SC-022 | T335, T343, T344, T348; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `integration/platform/test_migration_0006.py`, `perf/test_restart_herd.py`, `sim_agent/test_dataset_update_restart.py` |
 | SC-023 | T132; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
+| SC-024 | T150 | T144, T362, T153; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py` |
+| SC-025 | T357 | T143, T366; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `sim_agent/test_vps_smoke_us5.py` |
+| SC-026 | T150 | T354, T140; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_revoke_race_and_isolation.py` |
 ### User stories, accepted decisions, and validation scenarios
 
 | Item | Tasks |
@@ -1600,7 +1696,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | US1 – US12 | Phases 3 – 14 (acceptance tasks T056, T078, T098, T128, T140, T154, T171, T177, T197, T201, T212, T219) |
 | G-1 (disable, enable, purge) | T226 – T228 / T219, T220, T222, T223 |
 | G-2 (admin audit 365 d) | T232 / T225 |
-| G-3 (90 d operational retention; independent tombstones) | T167, T190, T209, T146 / T160, T180 |
+| G-3 (90 d operational retention; independent tombstones) | T167, T190, T209, T359, T361, T147 / T160, T180, T358, T360 |
 | G-4 (child-view IP redaction) | T333, T174 / T332, T172 |
 | G-5 (heartbeat usage as screen-time source) | T115, T191, T216 / T105, T181, T214 |
 | G-6 (409 for an inactive device; request stays pending) | T207 / T203 |

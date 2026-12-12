@@ -1,0 +1,112 @@
+# User Story 5, group (l): T364 (PRIVACY.md, README.md, vps.md) and T365; US5 marked done. 2026-12-12.
+# Branch feat/us5-events, Python 3.12, from the repository root. Every run in the foreground.
+# Not here: group (m) T366 (vps_smoke_us5.py) and group (n) T367 / T368, run on the VPS by the project owner.
+# Groups (a) - (k) ran the full gates after each group (one commit per group); their logs were not kept as files.
+
+## scripts/check_gates.py (full), with tests/traceability/manifest.yml US5: done
+== ruff check
+All checks passed!
+== ruff format
+524 files already formatted
+== mypy
+Success: no issues found in 232 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 281 files, 1263 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 17%]
+........................................................................ [ 20%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 73%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 90%]
+........................................................................ [ 93%]
+........................................................................ [ 97%]
+.......................................................                  [100%]
+2071 passed, 6 deselected in 268.99s (0:04:28)
+== traceability
+  note: US6: pending (7 requirements)
+  note: US7: pending (6 requirements)
+  note: US8: pending (7 requirements)
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+all gates passed
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3
+== seed 1
+2071 passed, 6 deselected in 269.02s (0:04:29)
+== seed 2
+2071 passed, 6 deselected in 269.06s (0:04:29)
+== seed 3
+2071 passed, 6 deselected in 268.31s (0:04:28)
+
+## Performance (T363, R-63), once: pytest -q -p no:randomly -m perf tests/perf/test_event_batches.py
+1 passed in 9.30s
+# event_batch_time: p50 0.065 s, p95 0.113 s, max 0.141 s over 100 batches of 500 valid mixed events (limit p95 0.5 s).
+# event_batch_footprint: RSS growth 2.12 MiB over the run (limit 32 MiB); 1 090 database bytes per stored event.
+# Reports: docs/evidence/perf/event_batch_time.json, docs/evidence/perf/event_batch_footprint.json
+
+## US5 done (T365)
+- Red markers: none for US5 (the red-marker gate passes); T140's journeys in tests/acceptance/test_q09_events.py all pass.
+- Milestone traceability with US5 done: OK. Every US5 requirement (FR-048 - FR-055 with FR-053a, FR-111 - FR-114,
+  SC-024 - SC-026; 16 in all) has at least one passing, non-red tagged test; the files per requirement are in the
+  tasks.md matrix ("final tests"), also for FR-078 (events and purge), SC-005 and SC-010.
+- T147 (privacy tables, migration 0009) belongs to User Story 8 and is not part of this milestone.

@@ -22,6 +22,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.req("NFR-003")]
 VECTORS = Path(__file__).resolve().parents[3] / "docs/contract-pack/v1/vectors/policy-vectors.json"
 
 
+@pytest.mark.req("FR-112")  # reused by US5 (T351)
 def test_aes_gcm_roundtrip_and_aad_binding() -> None:
     cipher = FieldCipher({"k1": b"a" * 32}, active_key_id="k1")
     blob = cipher.encrypt("parent@example.test", aad="users.email_enc")
@@ -62,6 +63,7 @@ def test_cipher_rejects_invalid_keys() -> None:
         FieldCipher({"k1": b"a" * 32}, active_key_id="nope")
 
 
+@pytest.mark.req("FR-112")  # reused by US5 (T351)
 def test_blind_index_is_deterministic_and_normalizes_email() -> None:
     indexer = BlindIndexer(b"i" * 32)
     assert indexer.email_index(" Parent@Example.TEST ") == indexer.email_index(

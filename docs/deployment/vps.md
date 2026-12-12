@@ -1,4 +1,4 @@
-# Single-VPS deployment (production-like, US1 – US4)
+# Single-VPS deployment (production-like, US1 – US5)
 
 How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
 **production-like test deployment with synthetic data only**. It is not a statement of production
@@ -152,6 +152,24 @@ Limits:
 **Decision rule after step 4:** the measured peak (OS + nginx + app at rest + 3 hashes) must leave
 at least about 100 MiB of RAM free. If it doesn't, stop and report: resize again rather than
 lowering Argon2id.
+
+## Disk budget (10 GB droplet disk: a demo limit)
+
+From User Story 5 the database grows with activity events: about **1 KiB per event** including
+its sync record and indexes (research R-58; the perf test measured 1 091 bytes per event,
+`tests/perf/test_event_batches.py`). At the planning bound (50 000 events per device per
+90 days, about 560 a day) that is about 0.55 MiB per device per day and **about 50 MiB per
+device** at steady state, since events older than 90 days are deleted every hour. With backups
+on the same disk (step 10), 10 devices need about 0.5 GiB for the database plus its copies;
+300 devices would need about 15 GiB for the database alone. The 10 GB disk of this droplet is a
+**demo limit**: a real deployment needs a larger disk or a separate volume.
+
+Check before and after each US5 rehearsal, update and smoke (numbers only):
+
+```sh
+df -h /var/lib/ogk /var/backups/ogk
+sudo du -b /var/lib/ogk/ogk.sqlite3
+```
 
 ## Step 1 — survey (read only)
 
@@ -626,6 +644,33 @@ before logging out.
 Keep the SSH session open until a fresh login confirms that `sudo` asks for the password and
 accepts it. That way a mistake can't lock the operator out.
 
+### User Story 5 smoke test
+
+`scripts/vps_smoke_us5.py` runs after the update to the release with User Story 5 (item 6), with
+the same arguments and rules as the US4 script: host and admin e-mail as arguments, the admin
+password at its prompt, `@example.test` data only, PASS/FAIL lines without tokens, passwords,
+codes, ids, e-mail addresses, event content or the host, **exactly one HTTP connection**. Note
+the time before starting it, record the disk and the memory before the update and after the
+smoke (numbers only), and count the smoke's sentinel in the service log, which must be **0**:
+
+```sh
+systemctl show ogk -p MemoryCurrent -p MemoryPeak
+df -h /var/lib/ogk /var/backups/ogk
+sudo du -b /var/lib/ogk/ogk.sqlite3
+date -u +%Y-%m-%dT%H:%M:%SZ                     # the smoke's start
+PYTHONPATH=. python scripts/vps_smoke_us5.py --base https://<host>   --admin-email <admin-email> --evidence docs/evidence/vps-us5.txt
+# the script prints "sentinel run id: <run id>"; count it in the service log since the start
+sudo journalctl -u ogk --since '<smoke start>' --no-pager | grep -c '<run id>'   # expect 0
+```
+
+It checks: a valid batch is `ACCEPTED`, and its replay `DUPLICATE`; a mixed batch with a
+per-run sentinel in a prohibited field and an invalid subject is answered per event (outcomes
+only; the sentinel never appears in a response); 501 events are 413 `BATCH_TOO_LARGE`; a
+repeated `event_id` is 422 `MALFORMED_BATCH`; another device's id is `DEVICE_MISMATCH`; the time
+of one 500-event batch; after the parent revokes the device an upload is 403 `DEVICE_REVOKED` and
+stores nothing; the device is removed. The script never reads the server's disk: compare the
+`df` and `du` numbers with "Disk budget" above.
+
 ## Updating to a new release
 
 1. Repeat step 4 into a new `/opt/ogk/releases/<rev>`, but leave out its `ln -sfn` line, so
@@ -713,6 +758,25 @@ accepts it. That way a mistake can't lock the operator out.
    Record the counts, sizes and duration (no host, no paths) in section "Migration 0006
    rehearsal" of `docs/evidence/vps-us4.txt`. Any other result: stop, keep the old release.
 
+   **Only for the first release that contains User Story 5** (migration 0007, the activity
+   tables; task T367): rehearse the same way, steps a) to g) above, with these additions. Before
+   d) and after the first upgrade in d), record the disk, the database size and the two tables
+   of the copy, and time the first upgrade (read-only; no write to the copy):
+
+   ```sh
+   df -h /var/lib/ogk /var/backups/ogk
+   $RUN /usr/bin/du -b "$REH/ogk.sqlite3"
+   $RUN /opt/ogk/releases/$REV/venv/bin/python -c "import os, sqlite3; c = sqlite3.connect('file:' + os.environ['OGK_DATABASE_PATH'] + '?mode=ro', uri=True); print([(t, c.execute('SELECT count(*) FROM ' + t).fetchone()[0]) for (t,) in c.execute(\"SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('activity_events', 'event_sync_records') ORDER BY name\")])"
+   time $RUN -p WorkingDirectory=/opt/ogk/releases/$REV /opt/ogk/releases/$REV/venv/bin/alembic upgrade head
+   ```
+
+   Expected, exactly: both chains of `ogk audit verify` unchanged, with `breaks: 0` (migration
+   0007 writes no audit record); the table line `[]` before and
+   `[('activity_events', 0), ('event_sync_records', 0)]` after; `alembic current` shows
+   `0007 (head)` and the second upgrade is a no-op; step f) still shows `0006`. Record the
+   counts, sizes, `df` lines and duration (no host, no paths) in section "Migration 0007
+   rehearsal" of `docs/evidence/vps-us5.txt`. Any other result: stop, keep the old release.
+
    Continue only if the household chain's counts are unchanged, the policy chain holds exactly
    one backfill record per live child, both show 0 breaks, the second upgrade is a no-op and the
    real database is still at the previous head. Record the counts (no host, no paths). Also
@@ -728,6 +792,15 @@ accepts it. That way a mistake can't lock the operator out.
    sudo nginx -t        # on failure: restore /etc/nginx/ogk.bak-$STAMP and stop
    sudo nginx -T 2>/dev/null | grep -c 'include /etc/nginx/ogk-proxy-headers.conf'   # 2: server and WebSocket
    sudo systemctl reload nginx
+   ```
+
+   For the User Story 5 release, install the site the same way (it adds the event-upload
+   location with its own flood guard, and a 413 handler that answers `PAYLOAD_TOO_LARGE` in the
+   API's error format), and check both after `nginx -t`:
+
+   ```sh
+   sudo nginx -T 2>/dev/null | grep -c 'location = /api/v1/device/event-batches'   # 1
+   sudo nginx -T 2>/dev/null | grep -c 'ogk_proxy_too_large'                        # 2
    ```
 
 4. Stop the app (`sudo systemctl stop ogk`), switch the link
@@ -750,7 +823,11 @@ accepts it. That way a mistake can't lock the operator out.
    if the update caused it, roll back as below. Then run the User Story 2 smoke test
    (step 11, `scripts/vps_smoke_us2.py`), from User Story 3 also `scripts/vps_smoke_us3.py`, and
    `ogk audit verify` once more. For the User Story 4 release, also run
-   `scripts/vps_smoke_us4.py`, then record `MemoryCurrent` and the database size again.
+   `scripts/vps_smoke_us4.py`, then record `MemoryCurrent` and the database size again. For the
+   User Story 5 release, run `scripts/vps_smoke_us5.py` (step 11, "User Story 5 smoke test")
+   and `scripts/vps_smoke_us4.py`, count the smoke's sentinel in the service log (0), and record
+   `MemoryCurrent`, `MemoryPeak`, the database size and `df -h /var/lib/ogk /var/backups/ogk`
+   again, compared with "Disk budget".
 
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.

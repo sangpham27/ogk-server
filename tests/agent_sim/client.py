@@ -45,6 +45,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from tests.agent_sim.enforcement import Decision, LockState, decide_application, decide_host
+from tests.agent_sim.events import MAX_BATCH, EventSchedule
 from tests.agent_sim.state import AgentState, StateStore
 from tests.agent_sim.usage import UsageReporter
 
@@ -100,6 +101,13 @@ class AgentError(Exception):
         self.status_code = response.status_code
         self.code = _error_code(response)
         super().__init__(f"{self.status_code} {self.code}")
+
+
+def _retry_after(response: httpx.Response) -> float:
+    try:
+        return max(0.0, float(response.headers.get("Retry-After", "0")))
+    except ValueError:
+        return 0.0
 
 
 def _error_code(response: httpx.Response) -> str | None:
@@ -254,6 +262,7 @@ class SimulatedAgent:
         usage: UsageReporter | None = None,
         ws: WsTransport | None = None,
         rng: random.Random | None = None,
+        events: EventSchedule | None = None,
     ) -> None:
         self.http = http
         self.store = store
@@ -267,6 +276,9 @@ class SimulatedAgent:
         self.backoff = Backoff(self._rng)
         self.rest_backoff = RestBackoff(self._rng)
         self._retry_in: float | None = None  # set while REST heartbeats fail
+        self.events = events or EventSchedule(lambda: dt.datetime.now(dt.UTC))
+        self.events_backoff = RestBackoff(self._rng)  # 429 / 503 on event uploads
+        self.last_outcomes: list[str] = []  # of the last upload, in queue order
 
     def _save(self) -> None:
         self.store.save(self.state)
@@ -420,6 +432,79 @@ class SimulatedAgent:
         if not response.json().get("sync_required"):
             return "in-sync"
         return self.sync_policy()
+
+    # --------------------------------------------------------------- events (§7)
+    def record_event(
+        self, kind: str, subject: str = "", *, duration_sec: int = 0, ts: str | None = None
+    ) -> str:
+        """Queue one event; its ``event_id`` is fixed now and kept through every retry."""
+        cache = self.state.policy_cache or {}
+        event = {
+            "ts": ts or self.events.now().astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "device_id": self.state.device_id,
+            "child_id": self.state.child_id,
+            "type": kind,
+            "subject": subject,
+            "duration_sec": duration_sec,
+            "policy_id": cache.get("source", {}).get("policy_id"),
+        }
+        event_id = self.state.queue_event(event)
+        self._save()
+        self.events.queued()
+        return event_id
+
+    def upload_events(self, *, reconnected: bool = False) -> str:
+        """Upload the queue when due: ``idle``, ``uploaded`` or ``backoff``.
+
+        At most 500 events per batch; 413 ``BATCH_TOO_LARGE`` halves the batch. Every outcome is
+        final, so each answered event leaves the queue. A lost reply resends the same batch (the
+        same ``event_id``s: DUPLICATE if the server had committed). 429 and 503 keep the queue
+        and wait ``max(Retry-After, REST backoff)``."""
+        if not self.events.due(len(self.state.event_queue), reconnected=reconnected):
+            return "idle"
+        self.last_outcomes = []
+        size = MAX_BATCH
+        while self.state.event_queue:
+            entries = [
+                {
+                    "event_id": e["event_id"],
+                    "event": {k: v for k, v in e.items() if k != "event_id"},
+                }
+                for e in self.state.event_queue[:size]
+            ]
+            response = self._post_batch({"batch_id": str(uuid.uuid4()), "events": entries})
+            if response is None or response.status_code in {429, 503}:
+                retry_after = 0.0 if response is None else _retry_after(response)
+                self.events.back_off(max(retry_after, self.events_backoff.next()))
+                return "backoff"
+            if response.status_code == 413 and _error_code(response) == "BATCH_TOO_LARGE":
+                if len(entries) == 1:
+                    raise AgentError(response)
+                size = len(entries) // 2  # half of what was refused
+                continue
+            if response.status_code != 200:
+                raise AgentError(response)
+            results = response.json()["results"]
+            self.last_outcomes += [str(r["outcome"]) for r in results]
+            self.state.acknowledge_events({str(r["event_id"]) for r in results})
+            self._save()
+        self.events_backoff.reset()
+        self.events.uploaded(remaining=0)
+        return "uploaded"
+
+    def events_retry_in(self) -> float | None:
+        """Seconds until a refused upload may be retried; None when no backoff is running."""
+        return self.events.retry_in()
+
+    def _post_batch(self, body: dict[str, Any]) -> httpx.Response | None:
+        try:
+            return self.device_request("POST", "/device/event-batches", json_body=body)
+        except httpx.TransportError:
+            pass  # the server may have committed: resend the same batch at once
+        try:
+            return self.device_request("POST", "/device/event-batches", json_body=body)
+        except httpx.TransportError:
+            return None
 
     def connected(self) -> None:
         """v1.4.0 (agent-sync §9, websocket-protocol §8): on every successful (re)connection,

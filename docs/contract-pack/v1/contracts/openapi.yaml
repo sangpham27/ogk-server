@@ -932,6 +932,7 @@ paths:
     post:
       tags: [device]
       summary: Upload activity events (partial acceptance, event-level idempotency, commit-before-ack)
+      description: 'Contract Pack v1.4.1. Rate limits: 30 batches per device per 10 minutes (429 RATE_LIMITED with Retry-After); the proxy also allows 60 requests per minute per client address (burst 120). Size: more than 500 events or a body over 512 KiB is 413 BATCH_TOO_LARGE; a body over the 1 MiB request limit is 413 PAYLOAD_TOO_LARGE. Either 413 means split and resend. Per-event rules: see ActivityEvent and agent-sync-protocol.md section 7.'
       operationId: deviceUploadEvents
       x-authorization: { access: authenticated, principals: [device], roles: [], ownership: self_device, csrf: false }
       security: [ { deviceBearer: [] } ]
@@ -942,7 +943,7 @@ paths:
         '200': { description: Per-event results (after commit), content: { application/json: { schema: { $ref: '#/components/schemas/EventBatchResult' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/DeviceRevoked' }
-        '413': { description: BATCH_TOO_LARGE, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '413': { description: 'BATCH_TOO_LARGE (more than 500 events or over 512 KiB); PAYLOAD_TOO_LARGE above the 1 MiB request limit', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '422': { description: MALFORMED_BATCH, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/DatabaseBusy' }
@@ -1735,8 +1736,8 @@ components:
         device_id: { $ref: '#/components/schemas/Uuid' }
         child_id: { $ref: '#/components/schemas/Uuid' }
         type: { type: string, enum: [app_start, app_stop, domain_query, blocked_app, blocked_domain, quota_warning, locked, unlock_request, override_granted] }
-        subject: { type: string, maxLength: 253, description: Application name or registrable domain only }
-        duration_sec: { type: integer, minimum: 0, maximum: 86400 }
+        subject: { type: string, maxLength: 253, description: 'Application name or registrable domain only. By type (v1.4.1): app_start, app_stop, blocked_app take an executable name (a bare file name, lower-case, ending in .exe, no path separator); domain_query, blocked_domain take a registrable domain (lower-case, punycode, no trailing dot, equal to its own registrable domain: no scheme, path, query, port, subdomain or IP literal); locked, quota_warning take an executable name or the empty string; unlock_request, override_granted take the empty string. Anything else is REJECTED INVALID_SUBJECT; the server never rewrites a subject.' }
+        duration_sec: { type: integer, minimum: 0, maximum: 86400, description: 'Non-zero only for app_stop (v1.4.1); any other type with a non-zero value is REJECTED INVALID_DURATION.' }
         policy_id: { $ref: '#/components/schemas/Uuid' }
     EventEnvelope:
       type: object

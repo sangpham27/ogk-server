@@ -61,7 +61,7 @@ class DeviceRepository(Protocol):
         self, changed_before: dt.datetime, after: uuid.UUID | None, limit: int
     ) -> list[uuid.UUID]:
         """REVOKED or REMOVED devices last changed before ``changed_before`` that hold no
-        credential and no daily usage, by id after ``after``."""
+        credential, by id after ``after``. Their daily usage is deleted with them (R-68)."""
         ...
 
     def is_purge_candidate(self, device_id: uuid.UUID, changed_before: dt.datetime) -> bool:
@@ -89,6 +89,10 @@ class DeviceUsageRepository(Protocol):
         at: dt.datetime,
     ) -> None:
         """Overwrite the device's last reported status."""
+        ...
+
+    def delete_usage(self, device_id: uuid.UUID) -> int:
+        """Delete every daily usage row of the device (the purge, R-68); the number deleted."""
         ...
 
     def merge_usage(

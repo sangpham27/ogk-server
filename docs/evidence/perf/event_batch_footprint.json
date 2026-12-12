@@ -1,0 +1,25 @@
+{
+  "clock": "wall",
+  "created_at": "2026-12-12T16:20:52+00:00",
+  "description": "RSS growth over 100 batches; database bytes per stored event (R-63)",
+  "name": "event_batch_footprint",
+  "platform": "Windows",
+  "python": "3.12.15",
+  "summary": {
+    "limit": 32,
+    "max": 2.12,
+    "min": 2.12,
+    "n": 1,
+    "p50": 2.12,
+    "p95": 2.12
+  },
+  "trials": [
+    {
+      "bytes_per_event": 1090.0,
+      "events": 50000,
+      "trial": 1,
+      "value": 2.12
+    }
+  ],
+  "unit": "MiB"
+}
