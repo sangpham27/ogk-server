@@ -903,8 +903,8 @@ spec scenarios US5.1 – US5.12 (T140).
 
 ### Group (k): simulated agent event queue
 
-- [ ] T153 [P] [US5] (RED, marked for T152) Write the simulated event-sync tests: events get a stable `event_id`; upload at ≥ 100 queued, every 5 minutes (virtual clock) or on reconnect; at most 500 per batch, split on 413; outcomes remove events from the queue; a lost response (committed, reply dropped) resends the same `event_id`s and gets `DUPLICATE`; 429 and 503 back off with the REST backoff. Target: tests/sim_agent/test_event_sync.py. Deps: T151. ~2h
-- [ ] T152 [US5] (GREEN) Implement the event queue in the simulated agent to pass T153; remove its markers. Target: tests/agent_sim/client.py, tests/agent_sim/events.py. Deps: T153. ~3h
+- [X] T153 [P] [US5] (RED, marked for T152) Write the simulated event-sync tests: events get a stable `event_id`; upload at ≥ 100 queued, every 5 minutes (virtual clock) or on reconnect; at most 500 per batch, split on 413; outcomes remove events from the queue; a lost response (committed, reply dropped) resends the same `event_id`s and gets `DUPLICATE`; 429 and 503 back off with the REST backoff. Target: tests/sim_agent/test_event_sync.py. Deps: T151. ~2h
+- [X] T152 [US5] (GREEN) Implement the event queue in the simulated agent to pass T153; remove its markers. Target: tests/agent_sim/client.py, tests/agent_sim/events.py. Deps: T153. ~3h
 
 **Gate (k)**: simulated-agent tests green.
 
