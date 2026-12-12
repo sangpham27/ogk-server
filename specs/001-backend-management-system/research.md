@@ -1968,8 +1968,9 @@ semantics, revised), R-26 (tombstones; Story 8).
   and account data, devices, and the other records the audit stores cover. Activity events,
   their sync records and daily usage are not audited state. Deleting them on schedule fulfils
   the retention promise of PRIVACY.md and is recorded by **one structured log entry per run**:
-  job name (the origin, `job:retention_activity` or `job:purge_removed_devices`), run time and
-  deleted counts, never content. No household, policy or security audit record is written for
+  actor `SYSTEM`, no source address, job name (the origin, `job:retention_activity` or
+  `job:purge_removed_devices`), run time and deleted counts, never content. These are exactly the
+  elements XII requires for a scheduled retention or purge job. No household, policy or security audit record is written for
   it.
 - **Rationale**: an hourly audit record per run would grow the append-only chains with entries
   that name no audited change; the log entry gives the operator the same evidence.

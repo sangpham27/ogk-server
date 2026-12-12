@@ -302,10 +302,13 @@ Decided by the author in place of `/speckit-clarify`, checked against Contract P
   `Idempotency-Key` per batch, 422 `IDEMPOTENCY_KEY_REUSED`) does not apply (US5.2, FR-052).
 - Q: Is `subject` encrypted at rest? → A: Yes, with the existing field-encryption key (AES-GCM,
   the mechanism used for e-mail addresses and names); aggregation for reports decrypts in the
-  application (US5.11, FR-112).
+  application (US5.11, FR-112). Revised during planning (2026-12-11): a keyed index (HMAC, as
+  for e-mail addresses) lets reports group and rank in the database; only the rows shown are
+  decrypted.
 - Q: How long are events kept? → A: 90 days by `ts` (the contract's `RETENTION_EXPIRED`
-  boundary); the existing retention job deletes them as a `SYSTEM` change with its origin
-  (constitution 1.1.0); PRIVACY.md states it in the retention table as part of the US5 tasks
+  boundary); the retention job, built in this story for events (it did not exist before),
+  deletes them as a `SYSTEM` change with its origin, recorded in a structured log entry
+  (constitution 1.1.0, research R-67); PRIVACY.md states it in the retention table as part of the US5 tasks
   (US5.12, FR-078).
 - Q: Do events count toward screen time? → A: No. Heartbeat usage stays the single source for
   screen time and quota (US3); events never change usage, remaining time or policy revisions
@@ -320,9 +323,9 @@ Decided by the author in place of `/speckit-clarify`, checked against Contract P
 - Taken from research R-24 because the contract does not state them: the subject by event type
   and `duration_sec` = 0 for every type except `app_stop` (US5.5, US5.7). The application
   subject follows the FR-101 executable-name rules (R-24 drafted a wider pattern).
-- Open (contract gap): the per-device rate limit for event batches. The contract declares 429
-  `RATE_LIMITED` but no value; it is set during planning and added to the contract (US5.10,
-  FR-114).
+- Resolved during planning (2026-12-11; was a contract gap): the per-device rate limit is 30
+  batches per 10 minutes, with a proxy limit of 60 requests per minute per address, burst 120;
+  added to Contract Pack v1.4.1 (US5.10, FR-114).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -883,11 +886,13 @@ non-negotiable.
 | Executable-name and hostname rules (FR-101, FR-102); offline public suffix list | US4 |
 | Field-level encryption (AES-GCM) | US1 |
 | Screen-time used/remaining from heartbeat usage (single source) | US3 |
-| Retention job, SYSTEM changes recorded with their origin (constitution 1.1.0) | US3 |
+| `JobRunner` with leases; the rule that SYSTEM changes record their origin (constitution 1.1.0) | US1, US3 |
 
 New: the event upload route (`POST /device/event-batches`, Contract Pack
-v1.4.0, agent-sync-protocol §7), per-event validation and outcomes,
-deduplication by `event_id`, encrypted storage and retention of events, and
+v1.4.1, agent-sync-protocol §7), per-event validation and outcomes,
+deduplication by `event_id`, encrypted storage and retention of events (the
+`retention_activity` job is built here for events; Story 8 adds usage and
+tombstones), and
 the no-content guarantees for rejected events.
 
 **Independent Test**: From the agent simulator, submit valid, duplicate,
@@ -955,21 +960,25 @@ event arrives as `{event_id, event}`; the response lists, per `event_id`, an
    body over 512 KiB), **Then** the request is refused with 413
    `BATCH_TOO_LARGE`; a body that cannot be parsed, has no events, or has a
    missing or repeated `event_id` within the batch is refused with 422
-   `MALFORMED_BATCH`. nginx accepts bodies up to 1 MiB (the request body
-   limit), so the application answers both cases with its error body.
+   `MALFORMED_BATCH`. A body over the 1 MiB request limit is refused with 413
+   `PAYLOAD_TOO_LARGE` by the server or the proxy (Contract Pack v1.4.1); the
+   agent's action is the same: split and resend.
 10. **Given** a device sending batches faster than its per-device rate limit,
-    **Then** it gets 429 `RATE_LIMITED` with `Retry-After`. The limit's value
-    is not in the contract (open item, see Clarifications 2026-12-11).
+    **Then** it gets 429 `RATE_LIMITED` with `Retry-After`: at most 30 batches
+    per device per 10 minutes; the proxy also allows 60 requests per minute per
+    client address, burst 120 (Contract Pack v1.4.1).
 
 **D. Privacy of stored events**
 11. **Given** stored events, **Then** `subject` is encrypted at rest with the
-    field-encryption key (AES-GCM, as for e-mail addresses and names) and
-    decrypted only in the application; events are readable only by the
+    field-encryption key (AES-GCM, as for e-mail addresses and names) with a
+    keyed index (HMAC, as for e-mail addresses) so reports group and rank in
+    the database; only the rows shown are decrypted, in the application; events are readable only by the
     parents of the child's household (later also by the child, Story 11),
     and administrators never see them (FR-085).
-12. **Given** events older than 90 days, **Then** the existing retention job
-    deletes them, recorded as a `SYSTEM` change with its origin
-    (`job:retention_activity`, constitution 1.1.0), and PRIVACY.md states the
+12. **Given** events older than 90 days, **Then** the retention job (built in
+    this story for events) deletes them, each run recorded with actor `SYSTEM`,
+    no address, and its origin (`job:retention_activity`, run time, counts) in a
+    structured log entry (constitution 1.1.0, research R-67), and PRIVACY.md states the
     period in its retention table (FR-078, delivered here for events).
 
 #### Edge Cases
@@ -1609,16 +1618,18 @@ each heading for traceability.
   none of its keys or values (including a prohibited field's name) MUST appear in storage, in
   logs at any level, or in the response (US5.4, US5.8).
 - **FR-112**: A stored event's `subject` MUST be encrypted at rest with the field-encryption key
-  (AES-GCM) and decrypted only in the application; events MUST be readable only by the parents
+  (AES-GCM), with a keyed index (HMAC) so reports group and rank in the database, and decrypted
+  only in the application and only for the rows shown; events MUST be readable only by the parents
   of the child's household (and, with Story 11, by that child) (US5.11; FR-085 for
   administrators).
 - **FR-113**: Activity events MUST NOT change screen-time usage, remaining quota, policy versions
   or effective revisions, and MUST NOT trigger a policy push; heartbeat usage stays the single
   source for screen time (US5.2, FR-093).
 - **FR-114**: The event upload MUST enforce the contract's batch limits: more than 500 events or a
-  body over 512 KiB is refused whole with 413 `BATCH_TOO_LARGE`; an unparseable batch, or one with
-  a missing or repeated `event_id`, with 422 `MALFORMED_BATCH`; a device over its per-device rate
-  limit gets 429 `RATE_LIMITED` with `Retry-After`; nothing is stored in these cases (US5.9,
+  body over 512 KiB is refused whole with 413 `BATCH_TOO_LARGE` (a body over the 1 MiB request
+  limit with 413 `PAYLOAD_TOO_LARGE`, by the server or the proxy); an unparseable batch, or one
+  with a missing or repeated `event_id`, with 422 `MALFORMED_BATCH`; a device over 30 batches per
+  10 minutes gets 429 `RATE_LIMITED` with `Retry-After`; nothing is stored in these cases (US5.9,
   US5.10).
 
 #### Remote Commands (input FR-010)
@@ -2015,7 +2026,8 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **SC-004**: In 20 consecutive trials with a connected agent under normal conditions, every lock,
   unlock, and grant-time command is executed within 5 seconds of being issued.
 - **SC-005**: Re-submitting any previously accepted event batch up to 10 times produces zero
-  additional activity records and zero change in reported usage.
+  additional activity records and zero change in reported usage. (For events, SC-024 supersedes
+  it: any number of replays, in any order.)
 - **SC-006**: For any child and period, the parent's and the child's reports show identical figures.
 - **SC-007**: 100% of policy changes made during acceptance testing have an audit record containing
   all five required fields.
