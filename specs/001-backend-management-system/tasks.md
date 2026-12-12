@@ -910,8 +910,8 @@ spec scenarios US5.1 – US5.12 (T140).
 
 ### Group (l): documentation, traceability and story done
 
-- [ ] T364 [P] [US5] Update PRIVACY.md (rows for `activity_events` with the encrypted subject and its blind index, and `event_sync_records`; 90 days in the retention table; removed devices purged with their usage and events; rejected events never stored or logged), README.md (event upload and its limits), docs/deployment/vps.md (0007 rehearsal with the second `EnvironmentFile`, the events location and `nginx -t`, the US5 smoke, the sentinel check of the service log, `df` and database size, pointing to the "Disk budget" section and its 10 GB demo limit). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T359, T361, T356. ~1.5h
-- [ ] T365 [US5] Turn T140 green (no US5 red marker left), refresh the matrix rows FR-048 – FR-055, FR-111 – FR-114, SC-024 – SC-026 (and FR-078's event part) with the final test files, mark US5 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q09_events.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us5-l-gates.txt. Deps: T140 – T153 (without T147), T351 – T364. ~1.5h
+- [X] T364 [P] [US5] Update PRIVACY.md (rows for `activity_events` with the encrypted subject and its blind index, and `event_sync_records`; 90 days in the retention table; removed devices purged with their usage and events; rejected events never stored or logged), README.md (event upload and its limits), docs/deployment/vps.md (0007 rehearsal with the second `EnvironmentFile`, the events location and `nginx -t`, the US5 smoke, the sentinel check of the service log, `df` and database size, pointing to the "Disk budget" section and its 10 GB demo limit). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T359, T361, T356. ~1.5h
+- [X] T365 [US5] Turn T140 green (no US5 red marker left), refresh the matrix rows FR-048 – FR-055, FR-111 – FR-114, SC-024 – SC-026 (and FR-078's event part) with the final test files, mark US5 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3, and save the evidence. Target: tests/acceptance/test_q09_events.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us5-l-gates.txt. Deps: T140 – T153 (without T147), T351 – T364. ~1.5h
 
 **Gate (l)**: US5 `done`; zero red markers for US5.
 
@@ -1566,15 +1566,15 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-045 | T115, T199 | T198 |
 | FR-046 | T199 | T198, T197 |
 | FR-047 | T199 | T198 |
-| FR-048 | T149, T150 | T142, T143 |
-| FR-049 | T149 | T142 |
-| FR-050 | T149 | T142, T140 |
-| FR-051 | T148, T149, T150 | T142, T353, T351 |
-| FR-052 | T150 | T144, T362 |
-| FR-053 | T150, T151 | T145, T141 |
-| FR-053a | T150, T151 | T145, T141 |
-| FR-054 | T150 | T145, T354 |
-| FR-055 | T033, T149, T146 | T143, T352, T246 |
+| FR-048 | T149, T150 | T142, T143; final tests: `acceptance/test_q09_events.py`, `integration/platform/test_migration_0007.py`, `unit/activity/test_event_validator.py` |
+| FR-049 | T149 | T142; final tests: `acceptance/test_q09_events.py`, `unit/activity/test_event_validator.py` |
+| FR-050 | T149 | T142, T140; final tests: `acceptance/test_q09_events.py`, `unit/activity/test_event_validator.py`, `unit/activity/test_subject_name_rules.py` |
+| FR-051 | T148, T149, T150 | T142, T353, T351; final tests: `acceptance/test_q09_events.py`, `integration/policies/test_policy_membership.py`, `security/test_authz_matrix.py`, `unit/activity/test_event_validator.py` |
+| FR-052 | T150 | T144, T362; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py` |
+| FR-053 | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py` |
+| FR-053a | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/activity/test_ingestion_rules.py`, `sim_agent/test_event_sync.py` |
+| FR-054 | T150 | T145, T354; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_db_uow.py` |
+| FR-055 | T033, T149, T146 | T143, T352, T246; final tests: `acceptance/test_q09_events.py`, `integration/platform/test_migration_0007.py`, `privacy/test_prohibited_fields_and_schema.py`, `unit/activity/test_event_validator.py`, `unit/platform/test_log_privacy.py`, `unit/platform/test_logging_redaction.py` |
 | FR-056 | T163, T164 | T155, T154 |
 | FR-057 | T162, T163 | T157 |
 | FR-058 | T165 | T158 |
@@ -1600,7 +1600,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-076 | T045, T069 | T062, T171 |
 | FR-076a | T175 | T173 |
 | FR-077 | T033, T045 | T062, T246 |
-| FR-078 | T167, T190, T209, T232, T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360 |
+| FR-078 | T167, T190, T209, T232, T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py` |
 | FR-079 | T188, T189 | T178 |
 | FR-080 | T188, T193 | T178, T184 |
 | FR-081 | T188, T192, T193 | T184, T195 |
@@ -1633,10 +1633,10 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-108 | T341 | T132, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 | FR-109 | T341 | T131, T132; final tests: `acceptance/test_q08_rules_exemptions.py`, `sim_agent/test_precedence.py`, `unit/policies/test_app_rules.py` |
 | FR-110 | T138 | T342, T128; final tests: `acceptance/test_q08_rules_exemptions.py`, `api/policies/test_policy_view_exemptions.py` |
-| FR-111 | T151, T357 | T143, T351 |
-| FR-112 | T146, T150 | T145, T352, T351 |
-| FR-113 | T150 | T354, T351 |
-| FR-114 | T151, T356 | T141, T355, T366 |
+| FR-111 | T151, T357 | T143, T351; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `unit/activity/test_event_validator.py` |
+| FR-112 | T146, T150 | T145, T352, T351; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `unit/platform/test_security_primitives.py` |
+| FR-113 | T150 | T354, T351; final tests: `acceptance/test_q09_events.py`, `api/device/test_heartbeat.py`, `integration/activity/test_revoke_race_and_isolation.py` |
+| FR-114 | T151, T356 | T141, T355, T366; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/platform/test_nginx_config.py`, `unit/platform/test_web_primitives.py` |
 ### Non-functional requirements
 
 | NFR | Implementation | Verification |
@@ -1666,13 +1666,13 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-002 | (a) T078, T082; (b) external, PENDING with the client applications |
 | SC-003 | T127 (simulated), T255 (**PENDING**) |
 | SC-004 | T170 (simulated), T255 (**PENDING**) |
-| SC-005 | T144, T362 (superseded for events by SC-024) |
+| SC-005 | T144, T362 (superseded for events by SC-024); final tests: `integration/activity/test_idempotency.py`, `sim_agent/test_event_sync.py` |
 | SC-006 | T215 |
 | SC-007 | T104, T312, T171 |
 | SC-008 | T180 |
 | SC-008a | T173 |
 | SC-009 | T181, T183 |
-| SC-010 | T143 |
+| SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
 | SC-011 | T201, T204 |
 | SC-012 | T132, T139, T241; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 | SC-013 | T054, T248 |
@@ -1686,9 +1686,9 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-021 | T340, T339; final tests: `acceptance/test_q08_rules_exemptions.py`, `perf/test_policy_compile_time.py`, `unit/policies/test_document_size.py` |
 | SC-022 | T335, T343, T344, T348; final tests: `acceptance/test_q08b_q08c_dataset_release.py`, `integration/platform/test_migration_0006.py`, `perf/test_restart_herd.py`, `sim_agent/test_dataset_update_restart.py` |
 | SC-023 | T132; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
-| SC-024 | T150 | T144, T362, T153 |
-| SC-025 | T357 | T143, T366 |
-| SC-026 | T150 | T354, T140 |
+| SC-024 | T150 | T144, T362, T153; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py` |
+| SC-025 | T357 | T143, T366; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py` |
+| SC-026 | T150 | T354, T140; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_revoke_race_and_isolation.py` |
 ### User stories, accepted decisions, and validation scenarios
 
 | Item | Tasks |
