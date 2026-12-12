@@ -868,8 +868,8 @@ spec scenarios US5.1 – US5.12 (T140).
 
 ### Group (f): nginx location and 413 handler
 
-- [ ] T355 [P] [US5] (RED, marked for T356) Extend the nginx config test: a `limit_req_zone` `ogk_events_rate` at 60 r/min keyed by `$binary_remote_addr`; `location = /api/v1/device/event-batches` with `limit_req zone=ogk_events_rate burst=120 nodelay`, no `proxy_set_header` of its own (so it inherits the shared include and its `X-Forwarded-For` overwrite); an `error_page 413` named location answering `{"error":{"code":"PAYLOAD_TOO_LARGE",…}}` with HSTS, `Cache-Control: no-store` and the request id, like the 429 one; `client_max_body_size 1m` unchanged. Target: tests/integration/platform/test_nginx_config.py. Deps: —. ~1h
-- [ ] T356 [US5] (GREEN) Add the zone, the location and the 413 handler to the site; run `nginx -t` of the installed form in a throwaway container (as for T328). Remove T355's markers. Target: deploy/vps/nginx-ogk.conf. Deps: T355. ~1h
+- [X] T355 [P] [US5] (RED, marked for T356) Extend the nginx config test: a `limit_req_zone` `ogk_events_rate` at 60 r/min keyed by `$binary_remote_addr`; `location = /api/v1/device/event-batches` with `limit_req zone=ogk_events_rate burst=120 nodelay`, no `proxy_set_header` of its own (so it inherits the shared include and its `X-Forwarded-For` overwrite); an `error_page 413` named location answering `{"error":{"code":"PAYLOAD_TOO_LARGE",…}}` with HSTS, `Cache-Control: no-store` and the request id, like the 429 one; `client_max_body_size 1m` unchanged. Target: tests/integration/platform/test_nginx_config.py. Deps: —. ~1h
+- [X] T356 [US5] (GREEN) Add the zone, the location and the 413 handler to the site; run `nginx -t` of the installed form in a throwaway container (as for T328). Remove T355's markers. Target: deploy/vps/nginx-ogk.conf. Deps: T355. ~1h
 
 **Gate (f)**: nginx config test green.
 
