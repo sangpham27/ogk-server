@@ -15,6 +15,10 @@ The body is parsed here rather than by a request model, so no library message th
 the input reaches a response or a log; errors carry a code and a fixed message only. The events
 themselves are validated one by one by ``IngestEventBatch``; the response lists every
 ``event_id`` in request order with its outcome, and a reason only for DISCARDED and REJECTED.
+
+An unexpected error while handling a batch is re-raised as ``UnexpectedIngestFailure``, which
+keeps only the original exception's type and drops its message and chain (``from None``), so
+the global handler's log line and traceback carry no event content (R-60, FR-111).
 """
 
 from __future__ import annotations
@@ -29,9 +33,11 @@ from starlette.concurrency import run_in_threadpool
 
 from ogk.modules.activity.application.ingest import BatchResult, Uploader
 from ogk.modules.activity.application.services import ActivityServices
+from ogk.platform.db.uow import DatabaseBusy
 from ogk.platform.web.auth_guards import DevicePrincipal, require_device
 from ogk.platform.web.errors import ApiError
 from ogk.platform.web.responses import ResponseBody
+from ogk.shared.domain.errors import DomainError
 
 DeviceBearer = Annotated[DevicePrincipal, Depends(require_device)]
 
@@ -61,6 +67,10 @@ class EventBatchResult(ResponseBody):
     batch_id: uuid.UUID
     summary: BatchSummary
     results: list[EventOutcome]
+
+
+class UnexpectedIngestFailure(Exception):
+    """An unexpected error during ingestion, reduced to the original exception's type."""
 
 
 def too_large() -> ApiError:
@@ -146,7 +156,12 @@ def build_event_router(services: ActivityServices) -> APIRouter:
             child_id=principal.child_id,
             parent_id=principal.parent_id,
         )
-        result = await run_in_threadpool(services.ingest.execute, uploader, batch_id, entries)
+        try:
+            result = await run_in_threadpool(services.ingest.execute, uploader, batch_id, entries)
+        except (DomainError, DatabaseBusy):
+            raise
+        except Exception as exc:  # noqa: BLE001 - re-raised without content, never swallowed
+            raise UnexpectedIngestFailure(type(exc).__name__) from None
         return to_response(result)
 
     return router
