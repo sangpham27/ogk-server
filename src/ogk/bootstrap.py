@@ -21,6 +21,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.routing import iter_route_contexts
 from sqlalchemy import Engine
 
+from ogk.modules.activity.infrastructure.device_references import ActivityDeviceReferences
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
 from ogk.modules.classification.application.use_cases import (
@@ -126,8 +127,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceConnectionTerminator: SocketTerminator,
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
-    # None until activity, commands, privacy and child requests bind theirs (T236).
-    DeviceReferenceChecker: (),
+    # activity binds its tables (T146); commands, privacy and child requests follow (T236).
+    DeviceReferenceChecker: (ActivityDeviceReferences(),),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.

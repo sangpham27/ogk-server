@@ -1,6 +1,7 @@
 """Schema at migration head (tasks T052; data-model.md §4, §6; findings M2).
 
-Extend ``EXPECTED`` whenever a migration task lands (T066, T088, T107, T135, T146, T161). A table
+Extend ``EXPECTED`` whenever a migration task lands (T066, T088, T107, T135, T146, T161,
+T147). A table
 rebuild that silently drops a trigger or constraint fails here.
 """
 
@@ -229,6 +230,34 @@ EXPECTED: dict[str, dict[str, Any]] = {
         "unique": [],
         "fks": {("device_id", "devices", "CASCADE"), ("policy_id", "policies", "NO ACTION")},
         "triggers": set(),
+    },
+    # 0007 (T146; data-model.md §3.6)
+    "activity_events": {
+        "checks": {
+            "ck_activity_events_type",
+            "ck_activity_events_duration_sec",
+            "ck_activity_events_duration_only_app_stop",
+            "ck_activity_events_subject_pair",
+            "ck_activity_events_subject_index_length",
+        },
+        "unique": [],
+        "fks": {
+            ("device_id", "devices", "CASCADE"),
+            ("child_id", "children", "CASCADE"),
+            ("policy_id", "policies", "CASCADE"),
+        },
+        "triggers": set(),
+        "columns": {"subject_enc", "subject_index"},
+    },
+    "event_sync_records": {
+        "checks": {"ck_event_sync_records_outcome"},
+        "unique": [],
+        "fks": {
+            ("device_id", "devices", "CASCADE"),
+            ("activity_event_id", "activity_events", "SET NULL"),
+        },
+        "triggers": set(),
+        "not_null": {"event_ts", "received_at"},
     },
 }
 

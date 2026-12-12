@@ -278,7 +278,7 @@ def test_each_child_history_shows_only_its_own_record(
 
 # ----------------------------------------------------------------------------- idempotence
 def test_running_it_again_adds_nothing(world: World) -> None:
-    migrate(world.path)
+    migrate(world.path, "0006")  # this revision only; later ones are not re-run
     rows, revision, devices, audit = (
         dataset_rows(world.path),
         classification_revision(world.path),
@@ -289,7 +289,7 @@ def test_running_it_again_adds_nothing(world: World) -> None:
     assert len(records(world.path, "DATASET_CHANGED")) == len(world.raised)
     # Re-run the revision itself (as a restored database stamped at 0005 would): the guard holds.
     command.stamp(alembic_config(world.path), "0005")
-    migrate(world.path)
+    migrate(world.path, "0006")
     assert dataset_rows(world.path) == rows
     assert classification_revision(world.path) == revision
     assert states(world.path) == devices

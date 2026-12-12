@@ -63,16 +63,16 @@ def test_a_new_referencing_table_without_a_checker_fails(migrated_db: Path, tmp_
     shutil.copyfile(migrated_db, copy)
     with contextlib.closing(sqlite3.connect(copy)) as db:
         db.execute(
-            "CREATE TABLE activity_events (id TEXT PRIMARY KEY,"
+            "CREATE TABLE future_device_records (id TEXT PRIMARY KEY,"
             " device_id TEXT REFERENCES devices (id) ON DELETE CASCADE)"
         )
-        assert unguarded(db, bound_checkers()) == ["activity_events"]
+        assert unguarded(db, bound_checkers()) == ["future_device_records"]
 
-        class ActivityChecker:
-            tables = ("activity_events",)
+        class FutureChecker:
+            tables = ("future_device_records",)
 
             def has_references(self, uow: object, device_id: object) -> bool:
                 return False
 
-        checker = cast(DeviceReferenceChecker, ActivityChecker())
+        checker = cast(DeviceReferenceChecker, FutureChecker())
         assert unguarded(db, (*bound_checkers(), checker)) == []
