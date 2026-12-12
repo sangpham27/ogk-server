@@ -8,8 +8,10 @@ Without a filter the list shows ACTIVE and REVOKED devices; REMOVED devices appe
 §3.3). It never relies on the foreign-key cascade to delete referencing data early, so it waits:
 
 - for the device's credentials, kept on the revocation list until ``expires_at + 24 h``;
-- for its daily usage rows (90-day retention);
-- for every ``DeviceReferenceChecker`` (activity, commands, privacy, child requests: T236).
+- for every ``DeviceReferenceChecker`` (commands, privacy, child requests: T236).
+
+Its daily usage rows, events and sync records are deleted explicitly with it (US5, T361,
+research R-68; tests/integration/devices/test_purge_usage_and_events.py).
 
 Household audit entries and security events about the device survive it.
 """
@@ -196,7 +198,7 @@ def test_an_active_device_is_never_purged(
     assert ids(db) == [device]
 
 
-def test_daily_usage_rows_hold_the_purge_back(
+def test_daily_usage_rows_are_deleted_with_the_device(
     bclient: TestClient,
     home: Household,
     *,
@@ -213,11 +215,9 @@ def test_daily_usage_rows_hold_the_purge_back(
     assert remove(bclient, home, device).status_code == 204
     fake_clock.advance(days=95)
     run_jobs(services)
-    assert ids(db) == [device]  # the cascade would have deleted the usage early
-
-    db.execute("DELETE FROM device_daily_usage WHERE device_id = ?", (device,))
-    run_jobs(services)
-    assert ids(db) == []
+    assert ids(db) == []  # since US5 (R-68): usage no longer holds the purge back forever
+    usage = "SELECT count(*) FROM device_daily_usage WHERE device_id = ?"
+    assert db.execute(usage, (device,)).fetchone()[0] == 0
 
 
 class Referencing:

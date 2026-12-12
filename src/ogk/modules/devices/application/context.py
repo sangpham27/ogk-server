@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from ogk.modules.audit.public import AuditRecorder
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
+    DeviceDataEraser,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
 )
@@ -51,5 +52,7 @@ class DevicesContext:
     """Lets commands and privacy end a deactivated device's open work (T166, T192)."""
     reference_checkers: tuple[DeviceReferenceChecker, ...]
     """Other modules' rows about a device; the purge waits until none remain (T236)."""
+    data_erasers: tuple[DeviceDataEraser, ...]
+    """Other modules' rows the purge deletes with a due device (activity, T361, R-68)."""
     policy_facts: DevicePolicyFacts
     """A device's effective revision and governing quotas, for the read model (T318)."""

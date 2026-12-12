@@ -12,13 +12,18 @@ never after a rollback. Their adapters belong to the consuming modules:
 Implementations must not block and must not raise; a failure is logged by the dispatcher.
 
 ``DeviceReferenceChecker`` is asked by the purge instead (``purge_removed_devices``, FR-021a):
-inside the purge's transaction, whether the module still holds rows about the device. Activity,
-commands, privacy and child requests bind theirs with T236; until then none is bound.
+inside the purge's transaction, whether the module still holds rows about the device; the purge
+waits while any does. Commands, privacy and child requests bind theirs with T236.
+
+``DeviceDataEraser`` is called by the purge once a due device passed every check, in the same
+transaction and before the device row: the module deletes its rows about the device. Activity
+binds one for events and sync records (T361, research R-68), so they never hold a purge back.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from typing import Protocol
 
 from ogk.platform.db.uow import UnitOfWork
@@ -40,6 +45,17 @@ class DeviceReferenceChecker(Protocol):
         ...
 
     def has_references(self, uow: UnitOfWork, device_id: uuid.UUID) -> bool: ...
+
+
+class DeviceDataEraser(Protocol):
+    @property
+    def tables(self) -> tuple[str, ...]:
+        """The tables with a foreign key to ``devices`` whose rows this eraser deletes."""
+        ...
+
+    def erase(self, uow: UnitOfWork, device_id: uuid.UUID) -> Mapping[str, int]:
+        """Delete the device's rows inside the purge's transaction; deleted rows per table."""
+        ...
 
 
 class NoConnectionTerminator:

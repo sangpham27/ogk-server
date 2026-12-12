@@ -2,3 +2,7 @@
 
 Other modules may import only this module (research R-05, R-33).
 """
+
+from ogk.modules.activity.infrastructure.device_references import ActivityDeviceEraser
+
+__all__ = ["ActivityDeviceEraser"]

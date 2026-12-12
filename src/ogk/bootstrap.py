@@ -25,10 +25,10 @@ from ogk.modules.activity.application import retention as activity_retention
 from ogk.modules.activity.application.context import ActivityContext
 from ogk.modules.activity.application.services import ActivityServices
 from ogk.modules.activity.domain.events import EventValidator
-from ogk.modules.activity.infrastructure.device_references import ActivityDeviceReferences
 from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
 from ogk.modules.activity.infrastructure.repositories import SqlEventStore
 from ogk.modules.activity.presentation.routers import build_event_router
+from ogk.modules.activity.public import ActivityDeviceEraser
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
 from ogk.modules.classification.application.use_cases import (
@@ -53,6 +53,7 @@ from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
+    DeviceDataEraser,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
     NoLifecycleListener,
@@ -135,8 +136,10 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceConnectionTerminator: SocketTerminator,
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
-    # activity binds its tables (T146); commands, privacy and child requests follow (T236).
-    DeviceReferenceChecker: (ActivityDeviceReferences(),),
+    # Commands, privacy and child requests bind theirs (T236); the purge waits for them.
+    DeviceReferenceChecker: (),
+    # activity deletes a due device's events and sync records with it (T361, research R-68).
+    DeviceDataEraser: (ActivityDeviceEraser(),),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -271,6 +274,7 @@ def build_business_services(
             reference_checkers=cast(
                 tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker]
             ),
+            data_erasers=cast(tuple[DeviceDataEraser, ...], PORT_BINDINGS[DeviceDataEraser]),
             policy_facts=policies.facts,
         )
     )

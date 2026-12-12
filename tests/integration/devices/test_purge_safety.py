@@ -4,9 +4,12 @@
 table with a foreign key to ``devices`` must be either:
 
 - handled by the purge itself (``purge.HANDLED_BY_PURGE``, each with the reason), or
-- declared in ``tables`` by a ``DeviceReferenceChecker`` bound in ``bootstrap.PORT_BINDINGS``.
+- declared in ``tables`` by a ``DeviceReferenceChecker`` (the purge waits for its rows) or a
+  ``DeviceDataEraser`` (the purge deletes its rows explicitly, R-68) bound in
+  ``bootstrap.PORT_BINDINGS``.
 
-A story that adds such a table must bind its checker in the same change, or this test fails.
+A story that adds such a table must bind its checker or eraser in the same change, or this test
+fails.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from typing import cast
 import pytest
 
 from ogk.bootstrap import PORT_BINDINGS
-from ogk.modules.devices.application.ports import DeviceReferenceChecker
+from ogk.modules.devices.application.ports import DeviceDataEraser, DeviceReferenceChecker
 from ogk.modules.devices.application.purge import HANDLED_BY_PURGE
 
 pytestmark = [pytest.mark.integration, pytest.mark.req("FR-021a")]
@@ -43,7 +46,10 @@ def unguarded(db: sqlite3.Connection, checkers: Iterable[DeviceReferenceChecker]
 
 
 def bound_checkers() -> tuple[DeviceReferenceChecker, ...]:
-    return cast(tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker])
+    """The bound checkers and erasers: both declare the tables they answer for."""
+    checkers = cast(tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceReferenceChecker])
+    erasers = cast(tuple[DeviceReferenceChecker, ...], PORT_BINDINGS[DeviceDataEraser])
+    return (*checkers, *erasers)
 
 
 def test_every_table_referencing_devices_is_guarded(migrated_db: Path) -> None:
