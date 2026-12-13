@@ -67,13 +67,17 @@ class PurgeRemovedDevices:
         before = run_at - RETENTION
         deleted: Counter[str] = Counter()
         after: uuid.UUID | None = None
-        while not token.cancelled:  # checked between chunks of CHUNK devices
+        while True:
             chunk = ctx.uow.run(partial(self._candidates, before=before, after=after), write=False)
             for device_id in chunk:
+                # Checked before each device (each is one transaction), so a stop waits for one
+                # device's purge at most; the devices left wait for the next run.
+                if token.cancelled:
+                    break
                 deleted.update(
                     ctx.uow.run(partial(self._purge, before=before, device_id=device_id))
                 )
-            if len(chunk) < CHUNK:
+            if token.cancelled or len(chunk) < CHUNK:
                 break
             after = chunk[-1]
         self._log(run_at, deleted)
