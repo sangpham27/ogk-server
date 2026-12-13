@@ -1,0 +1,94 @@
+# User Story 5 on the VPS (tasks T367, T368), 2026-12-12.
+# Counts only: no addresses, no paths, no secrets; the host is shown as <host>. Every command ran
+# as ogk through systemd-run with the service's settings (vps.md "Updating to a new release").
+# Recorded from the project owner's run; the owner ran every VPS command.
+
+== Migration 0007 rehearsal (T367), on a copy of a backup, on the VPS
+Settings: /etc/ogk/ogk.env plus a second EnvironmentFile loaded after it, overriding only
+OGK_DATABASE_PATH and OGK_DATA_DIR to the copy (private temporary folder, deleted afterwards).
+  disk before: df -h 24G total, 4.4G used, 19G free (19 %)
+  before (current release, copy at 0006):
+    household audit: households 13, records 87, breaks 0
+    policy audit:    households 12, records 38, breaks 0
+    activity tables: absent
+    copy size: 704,512 bytes
+  alembic upgrade head with the new release: 0006 -> 0007 (1.5 s)
+  after (new release, copy at 0007):
+    household audit: households 13, records 87, breaks 0   (unchanged)
+    policy audit:    households 12, records 38, breaks 0   (unchanged)
+    activity tables: activity_events 0 rows, event_sync_records 0 rows
+    copy size: 733,184 bytes
+  second alembic upgrade head: a no-op
+  real database afterwards: still 0006
+Result: as expected (vps.md, "Only for the first release that contains User Story 5").
+
+== nginx site for the US5 release
+  nginx -t: ok
+  include /etc/nginx/ogk-proxy-headers.conf: 2 (server and WebSocket)
+  location = /api/v1/device/event-batches: 1
+  ogk_proxy_too_large: 2 (error_page and the handler)
+  reloaded
+
+== Update to the US5 release (T368)
+  release: d1544d485566 (merge of PR #21); previous release: 75e76665bc87
+  backup before the update: ogk-20261212T171541Z.sqlite3
+  alembic current: 0007 (head)
+  readiness through nginx: 200
+  audit after the migration:
+    household audit: households 13, records 87, breaks 0
+    policy audit:    households 12, records 38, breaks 0
+  startup: retention_activity and purge_removed_devices each logged one run with actor SYSTEM
+  and their origin (job:retention_activity, job:purge_removed_devices), 0 rows deleted
+
+== Smoke tests on <host> after the update
+  us2 smoke run 8277fc70: all checks passed (24 checks; docs/evidence/vps-us2.txt)
+  us3 smoke run 0106dcda: all checks passed (29 checks; docs/evidence/vps-us3.txt)
+  us4 smoke run f58c222b: all checks passed (27 checks; docs/evidence/vps-us4.txt)
+  us5 smoke run e10ad3a2: all checks passed (23 checks; below)
+  one 500-event batch on the VPS: 0.358 s for the request (R-63 target: p95 <= 0.5 s)
+
+== After the smoke tests
+  sentinel run id 614cd723cdc6 in the service log since the smoke's start: 0 lines
+  household audit: households 17, records 111, breaks 0
+  policy audit:    households 16, records 46, breaks 0   (+8: us2 1, us3 4, us4 2, us5 1)
+  MemoryCurrent ~98 MiB, MemoryPeak ~158 MiB (below MemoryHigh 450M)
+  database: 733,184 bytes (WAL not yet checkpointed)
+  disk: df -h 24G total, 4.4G used
+  ERROR lines in the service log: 0
+
+== Disk (correction, 2026-12-13)
+  The droplet disk is 24 GB, not 10 GB as vps.md said before. vps.md "Disk budget" now
+  estimates about 40 devices with the daily backups on this disk (19 GB free, about 3 GiB kept
+  free, about 400 MiB per device with 8 copies). The smoke output below was printed by the
+  previous script, whose closing reminder still said "10 GB"; the script now says 24 GB.
+
+== US5 smoke output (scripts/vps_smoke_us5.py)
+us5 smoke  run e10ad3a2  started 2026-12-12T17:19:24Z  base https://<host>
+  sentinel run id: 614cd723cdc6  (count it in the service log: expect 0)
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a pairing code (201)  (201)
+  [PASS] the agent enrolls
+  [PASS] the agent fetches and verifies its policy
+  [PASS] a batch with one valid event of each of the 9 types is ACCEPTED  (200)
+  [PASS] the same batch again is DUPLICATE for every event  (200)
+  [PASS] a mixed batch is answered per event: ACCEPTED, PROHIBITED_FIELD, INVALID_SUBJECT  (200)
+  [PASS] the sentinel appears in no response
+  [PASS] 501 events are 413 BATCH_TOO_LARGE  (413 BATCH_TOO_LARGE)
+  [PASS] a repeated event_id is 422 MALFORMED_BATCH  (422 MALFORMED_BATCH)
+  [PASS] an event naming another device is REJECTED DEVICE_MISMATCH  (200)
+  [PASS] a batch of 500 valid events is ACCEPTED  (200, 0.358 s for the request)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] an upload after the revoke is 403 DEVICE_REVOKED
+  [PASS] the agent wiped its state
+  [PASS] the parent removes the device (204)  (204)
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  agent state folder deleted: True
+  now record on the VPS (numbers only; vps.md 'Disk budget', the 10 GB disk is a demo limit): df -h /var/lib/ogk /var/backups/ogk ; sudo du -b /var/lib/ogk/ogk.sqlite3 ; and count the sentinel run id in journalctl -u ogk since the start (expect 0)
+us5 smoke: all checks passed
+

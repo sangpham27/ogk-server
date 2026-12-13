@@ -300,8 +300,9 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
 
 
 REMINDER = (
-    "  now record on the VPS (numbers only; vps.md 'Disk budget', the 10 GB disk is a demo"
-    " limit): df -h /var/lib/ogk /var/backups/ogk ; sudo du -b /var/lib/ogk/ogk.sqlite3 ;"
+    "  now record on the VPS (numbers only; compare with vps.md 'Disk budget', 24 GB disk,"
+    " about 40 devices with the backups on it): df -h /var/lib/ogk /var/backups/ogk ;"
+    " sudo du -b /var/lib/ogk/ogk.sqlite3 ;"
     " and count the sentinel run id in journalctl -u ogk since the start (expect 0)"
 )
 

@@ -1181,7 +1181,7 @@ the events nginx location and its 413 handler, the agent_sim event queue,
 | 13 | Tests | RED first, per-function red markers, no real sleeps | R-66 |
 | 14 | Retention record (approved 2026-12-11) | One structured log entry per retention or purge run (job name, run time, counts, no content); Constitution XII's `SYSTEM` record applies to audited state, which events and usage are not | R-67 |
 | 15 | Device purge (approved 2026-12-11) | A US5 task: the purge deletes a due device's daily usage, events and sync records with it, so REVOKED and REMOVED devices are purged after 90 days as PRIVACY.md promises (pre-existing gap since US3) | R-68 |
-| 16 | Disk | ≈ 1 KiB per event (≈ 50 MiB per device at the TA-01 bound); the 10 GB droplet disk is a demo limit; `df` and the database size are checked in the US5 rehearsal, update and smoke | R-58, R-65 |
+| 16 | Disk | ≈ 1 KiB per event (≈ 50 MiB per device at the TA-01 bound); the 24 GB droplet disk (19 GB free) holds about 40 devices with the backups on it (vps.md "Disk budget", corrected 2026-12-13); `df` and the database size are checked in the US5 rehearsal, update and smoke | R-58, R-65 |
 
 ### Flow: event batch upload
 
@@ -1230,7 +1230,7 @@ sequenceDiagram
 | Blind index reveals equal subjects (frequency) to a database reader without keys; with the index key, a dictionary of domains can be tested | Low–Medium | Keys outside the database (R-12); domain-separated index; documented limitation |
 | Retention runs leave no audit record, only a structured log entry | Low | Approved 2026-12-11: Constitution XII's rule covers audited state (R-67) |
 | REVOKED or REMOVED devices with usage rows are never purged (pre-existing since US3) | Medium: breaks the 90-day promise in PRIVACY.md | Fixed in US5: the purge deletes the device's usage, events and sync records (R-68) |
-| The 10 GB droplet disk fills (demo limit) | Medium: ≈ 0.5 GiB at 10 devices, far more at the TA-01 bound | `df` and database size in the rehearsal, update and smoke; storage estimate in vps.md |
+| The 24 GB droplet disk fills | Medium: ≈ 400 MiB per device with 8 daily backups on the same disk, so about 40 devices fit in the 19 GB free; the TA-01 bound needs a larger disk or a backup volume | `df` and database size in the rehearsal, update and smoke; storage estimate in vps.md |
 | 413 above 1 MiB carries `PAYLOAD_TOO_LARGE` (or the proxy's) instead of `BATCH_TOO_LARGE` | Low | Documented in v1.4.1; same agent action; nginx 413 in the contract format |
 | Agents behind one address share the nginx limit | Low | 60/min with burst 120 is far above a household's normal rate (every 5 min per device) |
 
