@@ -1,0 +1,19 @@
+# User Story 7, group (c): RED run of T394. 2026-12-13.
+# Branch feat/us7-audit, Python 3.12, from the repository root, in the foreground.
+# The two marked functions wait for T395 (DEVICE_REVOKED / DEVICE_REMOVED security events); three
+# unmarked regressions pass already. Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/integration/devices/test_revoke_security_events.py
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: D:\openGuardKids\ogk-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 5 items
+
+tests\integration\devices\test_revoke_security_events.py xx...           [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/integration/devices/test_revoke_security_events.py::test_a_revoke_writes_one_device_revoked_event - RED test for US7 until T395
+XFAIL tests/integration/devices/test_revoke_security_events.py::test_a_removal_writes_one_device_removed_event - RED test for US7 until T395
+======================== 3 passed, 2 xfailed in 2.50s =========================

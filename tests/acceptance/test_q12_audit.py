@@ -293,7 +293,6 @@ def test_us7_6_records_cannot_be_changed_and_the_chain_verifies(
 
 
 # ----------------------------------------------------------------------------- D. security
-@pytest.mark.red(story="US7", task="T395")
 def test_us7_7_a_revoke_and_a_removal_are_security_events(
     bclient: TestClient, home: Household, db: sqlite3.Connection
 ) -> None:
