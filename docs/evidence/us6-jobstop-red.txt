@@ -1,0 +1,56 @@
+# User Story 6, group (jobstop): RED run. 2026-12-13. Branch docs/vps-us6-evidence, Python 3.12, foreground.
+# JobRunner.stop waits for runs in progress (CI seed 2787303959: job logs leaked into a later test).
+# Local paths removed.
+
+## python -m pytest -p no:randomly tests/integration/platform/test_job_runner_shutdown.py (before the fix)
+F.F                                                                      [100%]
+================================== FAILURES ===================================
+______________ test_stop_returns_only_after_the_run_in_progress _______________
+
+tmp_path = WindowsPath('<local>')
+
+    def test_stop_returns_only_after_the_run_in_progress(tmp_path: Path) -> None:
+        job = SlowJob()
+        runner = JobRunner(_factory(tmp_path), FakeClock(START), owner="a")
+        runner.register("slow", 60, job)
+    
+        async def scenario() -> None:
+            runner.start()
+            while not job.started.is_set():
+                await asyncio.sleep(0.01)
+            await runner.stop()
+    
+        asyncio.run(scenario())
+>       assert job.finished.is_set()
+E       assert False
+E        +  where False = is_set()
+E        +    where is_set = <threading.Event at 0x2000a84a420: unset>.is_set
+E        +      where <threading.Event at 0x2000a84a420: unset> = <tests.integration.platform.test_job_runner_shutdown.SlowJob object at 0x000002000A84A450>.finished
+
+tests\integration\platform\test_job_runner_shutdown.py:58: AssertionError
+_____________ test_an_application_shutdown_leaves_no_job_running ______________
+
+settings = _ExplicitSettings(env='testing', deployment_mode=None, tls_mode=None, data_dir=WindowsPath('<local>'**********'), policy_signing_key=SecretStr('**********'), policy_signing_key_id='k1', consent_text_version='v1')
+migrated_db = WindowsPath('<local>')
+
+    def test_an_application_shutdown_leaves_no_job_running(
+        settings: Settings, migrated_db: Path
+    ) -> None:
+        """The lifespan's shutdown (start_jobs=True, as in production) waits for the jobs' runs."""
+        container = build_container(settings)
+        job = SlowJob()
+        container.jobs.register("slow_probe", 60, job)
+        with TestClient(create_app(settings, container), base_url="https://testserver") as c:
+            assert c.get("/api/v1/health/live").status_code == 200
+            assert job.started.wait(5)
+>       assert job.finished.is_set()
+E       assert False
+E        +  where False = is_set()
+E        +    where is_set = <threading.Event at 0x2000ae27a70: unset>.is_set
+E        +      where <threading.Event at 0x2000ae27a70: unset> = <tests.integration.platform.test_job_runner_shutdown.SlowJob object at 0x000002000AE26DB0>.finished
+
+tests\integration\platform\test_job_runner_shutdown.py:97: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/integration/platform/test_job_runner_shutdown.py::test_stop_returns_only_after_the_run_in_progress
+FAILED tests/integration/platform/test_job_runner_shutdown.py::test_an_application_shutdown_leaves_no_job_running
+2 failed, 1 passed in 1.00s

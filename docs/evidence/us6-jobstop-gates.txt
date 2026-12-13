@@ -1,0 +1,106 @@
+# User Story 6, group (jobstop): JobRunner.stop waits for runs in progress (CI seed 2787303959: job logs leaked into a later test).
+# 2026-12-13. Branch docs/vps-us6-evidence, Python 3.12, from the repository root, in the foreground.
+# Seeds not run (scripts, tests and docs only after the VPS deploy). Local paths removed.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+575 files already formatted
+== mypy
+Success: no issues found in 252 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 301 files, 1437 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+........................................................................ [ 30%]
+........................................................................ [ 33%]
+........................................................................ [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 61%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 89%]
+........................................................................ [ 92%]
+........................................................................ [ 95%]
+........................................................................ [ 98%]
+..........................                                               [100%]
+2330 passed, 7 deselected in 466.41s (0:07:46)
+== traceability
+  note: US7: pending (6 requirements)
+  note: US8: pending (7 requirements)
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (has backend-side evidence)
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed
+
+## Before the fix: CI seed reproduced locally
+python -m pytest -p randomly --randomly-seed=2787303959 -m "not perf and not e2e_agent"
+FAILED tests/integration/audit/test_audit_verify_cli.py::test_an_empty_database_verifies
+1 failed, 2326 passed, 7 deselected in 462.78s (0:07:42)
+
+## After the fix: random-order runs (-m "not perf and not e2e_agent")
+seed 2787303959: 2330 passed, 7 deselected in 445.70s (0:07:25)
+seed 1: 2330 passed, 7 deselected in 449.37s (0:07:29)
+seed 2: 2330 passed, 7 deselected in 449.67s (0:07:29)
+seed 3: 2330 passed, 7 deselected in 444.07s (0:07:24)
