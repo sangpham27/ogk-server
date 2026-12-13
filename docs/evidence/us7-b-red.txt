@@ -1,0 +1,34 @@
+# User Story 7, group (b): RED run of T172, T391, T392 and T400. 2026-12-13.
+# Branch feat/us7-audit, Python 3.12, from the repository root, in the foreground.
+# Marked for T174 (parent route, IP for both readers; T391 = the approved US3 child-view test changes),
+# T393 (devices.public.child_has_device) and T401 (the approved US3 smoke test change). Local paths removed.
+
+## python -m pytest -p no:randomly -rx <the five files>
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: D:\openGuardKids\ogk-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 34 items
+
+tests\api\audit\test_history_visibility.py xxxxxxxx                      [ 23%]
+tests\integration\devices\test_child_has_device.py xx                    [ 29%]
+tests\sim_agent\test_vps_smoke_us3.py x.......                           [ 52%]
+tests\api\policies\test_child_view_policy_minimal.py .x.....             [ 73%]
+tests\acceptance\test_q05_q07_policies.py ........x                      [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/api/audit/test_history_visibility.py::test_the_parent_reads_every_record_newest_first_in_valid_pages - RED test for US7 until T174
+XFAIL tests/api/audit/test_history_visibility.py::test_the_device_filter_accepts_the_childs_devices_in_every_status - RED test for US7 until T174
+XFAIL tests/api/audit/test_history_visibility.py::test_the_device_filter_accepts_a_purged_device_its_records_name - RED test for US7 until T174
+XFAIL tests/api/audit/test_history_visibility.py::test_a_system_record_has_no_actor_id_and_no_address - RED test for US7 until T174
+XFAIL tests/api/audit/test_history_visibility.py::test_another_households_child_or_device_is_404 - RED test for US7 until T174
+XFAIL tests/api/audit/test_history_visibility.py::test_an_admin_is_403_and_a_child_view_token_401 - RED test for US7 until T174
+XFAIL tests/api/audit/test_history_visibility.py::test_a_bad_cursor_is_refused - RED test for US7 until T174
+XFAIL tests/api/audit/test_history_visibility.py::test_the_child_view_returns_exactly_the_parents_pages - RED test for US7 until T174
+XFAIL tests/integration/devices/test_child_has_device.py::test_a_device_of_the_child_in_every_status - RED test for US7 until T393
+XFAIL tests/integration/devices/test_child_has_device.py::test_not_another_childs_or_households_device_nor_an_unknown_id - RED test for US7 until T393
+XFAIL tests/sim_agent/test_vps_smoke_us3.py::test_the_smoke_flow_passes_against_the_app - RED test for US7 until T401
+XFAIL tests/api/policies/test_child_view_policy_minimal.py::test_the_history_is_the_own_childs_records_only_with_their_addresses - RED test for US7 until T174
+XFAIL tests/acceptance/test_q05_q07_policies.py::test_child_view_reads_its_own_policy_and_history - RED test for US7 until T174
+======================= 21 passed, 13 xfailed in 9.05s ========================

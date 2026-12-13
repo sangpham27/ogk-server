@@ -143,7 +143,6 @@ def a_history(bclient: TestClient, home: Household) -> tuple[str, str]:
 
 
 # ----------------------------------------------------------------------------- A. parent
-@pytest.mark.red(story="US7", task="T174")
 def test_us7_1_the_parent_reads_every_change_of_the_child_newest_first(
     bclient: TestClient, home: Household, db: sqlite3.Connection
 ) -> None:
@@ -161,7 +160,6 @@ def test_us7_1_the_parent_reads_every_change_of_the_child_newest_first(
     assert only_b[0]["new_value"] is None  # back to the child policy (contract)
 
 
-@pytest.mark.red(story="US7", task="T174")
 def test_us7_2_a_system_record_has_no_actor_id_and_no_address(
     business_app: Any, bclient: TestClient, home: Household
 ) -> None:
@@ -180,7 +178,6 @@ def test_us7_2_a_system_record_has_no_actor_id_and_no_address(
     assert "origin" not in system  # stored, not returned (decided 2026-12-13)
 
 
-@pytest.mark.red(story="US7", task="T174")
 def test_us7_3_other_households_admins_and_the_child_view_are_refused(
     bclient: TestClient, home: Household, neighbour: Household, admin: Any
 ) -> None:
@@ -206,7 +203,6 @@ def test_us7_3_other_households_admins_and_the_child_view_are_refused(
 
 
 # ----------------------------------------------------------------------------- B. child
-@pytest.mark.red(story="US7", task="T174")
 def test_us7_4_the_child_sees_exactly_what_the_parent_sees(
     bclient: TestClient, home: Household
 ) -> None:
@@ -221,7 +217,6 @@ def test_us7_4_the_child_sees_exactly_what_the_parent_sees(
 
 
 # ----------------------------------------------------------------------------- owed by T098
-@pytest.mark.red(story="US7", task="T174")
 def test_ms_the_only_entry_is_the_parents_creation_with_its_address(
     bclient: TestClient, home: Household
 ) -> None:
@@ -233,7 +228,6 @@ def test_ms_the_only_entry_is_the_parents_creation_with_its_address(
     assert created["source_ip"] == ADDRESS
 
 
-@pytest.mark.red(story="US7", task="T174")
 def test_q6_a_foreign_publish_leaves_exactly_the_owners_three_records(
     bclient: TestClient, home: Household, neighbour: Household
 ) -> None:
@@ -257,7 +251,6 @@ def test_q6_a_foreign_publish_leaves_exactly_the_owners_three_records(
     assert all(e["source_ip"] == ADDRESS for e in items)
 
 
-@pytest.mark.red(story="US7", task="T174")
 def test_q7_the_override_history_shows_actor_address_and_values(
     bclient: TestClient, home: Household
 ) -> None:

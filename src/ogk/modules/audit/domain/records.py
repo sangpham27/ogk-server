@@ -249,7 +249,8 @@ def verify_chain(
 
 @dataclass(frozen=True, slots=True)
 class PolicyHistoryEntry:
-    """A policy-audit record as the child may see it: never the source address (G-4)."""
+    """A policy-audit record as the parent and the child read it (FR-122, FR-123; Contract Pack
+    v1.6.0): the decrypted source address of a parent's change, None for a ``SYSTEM`` record."""
 
     id: uuid.UUID
     seq: int
@@ -260,6 +261,7 @@ class PolicyHistoryEntry:
     actor_user_id: uuid.UUID | None
     actor_role: str
     occurred_at: UtcInstant
+    source_ip: str | None
     previous_value: str | None
     new_value: str | None
 
@@ -271,10 +273,23 @@ class AuditStore(Protocol):
     def add_policy_record(self, record: PolicyAuditRecord) -> None: ...
     def policy_records(self, parent_id: uuid.UUID) -> list[PolicyAuditRecord]: ...
 
-    def child_policy_history(
-        self, parent_id: uuid.UUID, child_id: uuid.UUID, *, before_seq: int | None, limit: int
+    def policy_history(
+        self,
+        parent_id: uuid.UUID,
+        child_id: uuid.UUID,
+        *,
+        device_id: uuid.UUID | None,
+        before_seq: int | None,
+        limit: int,
     ) -> list[PolicyHistoryEntry]:
-        """The child's policy records, newest first, below ``before_seq`` when given."""
+        """The child's policy records (of one device when given), newest first, below
+        ``before_seq`` when given."""
+        ...
+
+    def child_records_name_device(
+        self, parent_id: uuid.UUID, child_id: uuid.UUID, device_id: uuid.UUID
+    ) -> bool:
+        """True if one of the child's policy records names the device (a purged device too)."""
         ...
 
     def last_household_record(self, parent_id: uuid.UUID) -> tuple[int, bytes] | None: ...

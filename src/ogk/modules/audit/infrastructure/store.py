@@ -109,13 +109,22 @@ class SqlAuditStore:
             for r in rows
         ]
 
-    def child_policy_history(
-        self, parent_id: uuid.UUID, child_id: uuid.UUID, *, before_seq: int | None, limit: int
+    def policy_history(
+        self,
+        parent_id: uuid.UUID,
+        child_id: uuid.UUID,
+        *,
+        device_id: uuid.UUID | None,
+        before_seq: int | None,
+        limit: int,
     ) -> list[PolicyHistoryEntry]:
-        """Newest first. The encrypted address is never read here (child view, G-4)."""
+        """Newest first. One query for the parent and the child view (research R-81); the source
+        address is decrypted for both (R-82, Contract Pack v1.6.0), None for ``SYSTEM``."""
         query = select(PolicyAuditRow).where(
             PolicyAuditRow.parent_id == parent_id, PolicyAuditRow.child_id == child_id
         )
+        if device_id is not None:
+            query = query.where(PolicyAuditRow.device_id == device_id)
         if before_seq is not None:
             query = query.where(PolicyAuditRow.seq < before_seq)
         rows = self._s.scalars(query.order_by(PolicyAuditRow.seq.desc()).limit(limit))
@@ -130,11 +139,26 @@ class SqlAuditStore:
                 actor_user_id=r.actor_user_id,
                 actor_role=r.actor_role,
                 occurred_at=UtcInstant(r.occurred_at),
+                source_ip=self._dec(r.source_ip_enc, POLICY_IP_AAD),
                 previous_value=r.previous_value,
                 new_value=r.new_value,
             )
             for r in rows
         ]
+
+    def child_records_name_device(
+        self, parent_id: uuid.UUID, child_id: uuid.UUID, device_id: uuid.UUID
+    ) -> bool:
+        found = self._s.scalar(
+            select(PolicyAuditRow.id)
+            .where(
+                PolicyAuditRow.parent_id == parent_id,
+                PolicyAuditRow.child_id == child_id,
+                PolicyAuditRow.device_id == device_id,
+            )
+            .limit(1)
+        )
+        return found is not None
 
     def last_admin_hash(self) -> bytes | None:
         # rowid preserves insertion order for this append-only table (ids are random UUIDs).

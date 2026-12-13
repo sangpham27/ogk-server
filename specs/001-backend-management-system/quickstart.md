@@ -209,7 +209,8 @@ Design: research R-47. Run these before and after the US3 release update (`docs/
    - `304` on `If-None-Match`;
    - heartbeat usage shows up in the device view;
    - override set and removed, with the revision rising;
-   - the child view shows the policy and its history, every source address empty;
+   - the child view shows the policy and its history, every parent change with its source
+     address and every `SYSTEM` record without one (Contract Pack v1.6.0, User Story 7);
    - revoke, then close `4403` and `403`;
    - wipe.
 

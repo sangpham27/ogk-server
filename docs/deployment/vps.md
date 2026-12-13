@@ -606,7 +606,8 @@ and opens the WebSocket with the header token (`hello`); the parent publishes ve
 socket receives `policy.updated`; the signed fetch verifies with the key pinned at enrollment
 and is applied; the same fetch with `If-None-Match` is 304; a heartbeat with usage shows in the
 device view; an override set and removed raises the revision each time; the child view shows the
-policy and its history with every source address empty; the parent revokes the device, the
+policy and its history, every parent change with its source address (as the parent sees it,
+Contract Pack v1.6.0) and every `SYSTEM` record without one; the parent revokes the device, the
 socket closes with `4403` and a REST call is 403 `DEVICE_REVOKED`; the agent wipes its state.
 
 ### User Story 4 smoke test

@@ -4,8 +4,9 @@
   override, otherwise its child's policy.
 - ``GET /child-view/policy-history``: a ``PolicyAuditPage`` of that child's
   ``policy_audit_records`` only (no sibling's, no other household's), paginated with ``limit``
-  and ``cursor``; ``source_ip`` is ``null`` on every entry, including the 0005 backfill's
-  ``SYSTEM`` entry.
+  and ``cursor``; ``source_ip`` is the request's address on every parent entry, as the parent
+  sees it, and ``null`` only on the 0005 backfill's ``SYSTEM`` entry (Contract Pack v1.6.0,
+  changed by User Story 7, T391).
 - Only a child-view token is accepted: a parent session or a device token is 401 on both. No
   route parameter can reach another child, and reading writes no audit record.
 """
@@ -112,7 +113,7 @@ def test_the_child_reads_the_policy_governing_its_device(
 
 
 # ----------------------------------------------------------------------------- history
-def test_the_history_is_the_own_childs_records_only_with_no_address(
+def test_the_history_is_the_own_childs_records_only_with_their_addresses(
     business_app: Any,
     bclient: TestClient,
     home: Household,
@@ -137,7 +138,7 @@ def test_the_history_is_the_own_childs_records_only_with_no_address(
         ("POLICY_PUBLISHED", "PARENT", 2),
         ("POLICY_CREATED", "SYSTEM", 1),
     ]  # newest first
-    assert [e["source_ip"] for e in items] == [None, None, None]
+    assert [e["source_ip"] for e in items] == ["testclient", "testclient", None]  # SYSTEM: none
     assert len({e["policy_id"] for e in items}) == 1
     system = items[-1]
     assert (system["actor_user_id"], system["previous_value"]) == (None, None)

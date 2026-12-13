@@ -17,7 +17,8 @@ The operator types the admin password at its prompt; the password is never echoe
 4. The same fetch with ``If-None-Match`` is 304.
 5. A heartbeat with today's usage shows in the parent's device view.
 6. An override is set and then removed; each raises the revision by one and is pushed.
-7. The child view shows the governing policy and its history, every source address empty.
+7. The child view shows the governing policy and its history: every parent change with a source
+   address, as the parent sees it, and every SYSTEM record without one (Contract Pack v1.6.0).
 8. The parent revokes the device: the socket closes with ``4403``, the agent wipes its state,
    and the old access token is 403 DEVICE_REVOKED on REST. The parent removes the device.
 
@@ -241,8 +242,13 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         r = client.get(f"{API}/child-view/policy-history", headers=tray)
         items = r.json().get("items", []) if r.status_code == OK else []
         report.check(
-            "the child's policy history lists the changes, every source address empty",
-            len(items) >= 4 and all(item.get("source_ip") is None for item in items),  # noqa: PLR2004
+            "the child's policy history lists the changes, every parent change with a source"
+            " address and every SYSTEM record without one",
+            len(items) >= 4  # noqa: PLR2004
+            and all(
+                (item.get("source_ip") is None) == (item.get("actor_role") == "SYSTEM")
+                for item in items
+            ),
             f"{got(r)}, {len(items)} records",
         )
 
