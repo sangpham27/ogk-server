@@ -10,6 +10,7 @@ from ogk.modules.commands.application.device_events import AcknowledgeCommand, R
 from ogk.modules.commands.application.expiry import ExpireCommands
 from ogk.modules.commands.application.issue import IssueCommand
 from ogk.modules.commands.application.read import GetCommand, ListCommands
+from ogk.modules.commands.application.retention import RetainCommands
 from ogk.platform.ratelimit import SlidingWindowRateLimiter
 
 # Contract Pack v1.5.0: 10 commands per device per minute (research R-77). Memory only: one
@@ -29,6 +30,7 @@ class CommandsServices:
     mark_delivered: MarkDelivered = field(init=False)
     queue: DeviceCommandQueue = field(init=False)
     expiry: ExpireCommands = field(init=False)
+    retention: RetainCommands = field(init=False)
     issues: SlidingWindowRateLimiter = field(init=False)
 
     def __post_init__(self) -> None:
@@ -43,3 +45,4 @@ class CommandsServices:
         self.mark_delivered = MarkDelivered(self.ctx)
         self.queue = DeviceCommandQueue(self.ctx.clock, self.ctx.commands)
         self.expiry = ExpireCommands(self.ctx)
+        self.retention = RetainCommands(self.ctx)

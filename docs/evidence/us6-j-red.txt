@@ -1,0 +1,21 @@
+# User Story 6, group (j): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T160 (retention tests; the purge part was done in group (b)) and T167 (retention_operational for commands: 24 h, lease, chunks of 1 000, one SYSTEM log entry per run); T154's us6_20 green.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/privacy/test_retention_operational.py (before T167)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 6 items
+
+tests\privacy\test_retention_operational.py xxxxxx                       [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/privacy/test_retention_operational.py::test_the_job_runs_every_24_hours - RED test for US6 until T167
+XFAIL tests/privacy/test_retention_operational.py::test_terminal_commands_older_than_90_days_are_deleted_and_the_rest_kept - RED test for US6 until T167
+XFAIL tests/privacy/test_retention_operational.py::test_rows_are_deleted_in_chunks_of_1000_per_transaction - RED test for US6 until T167
+XFAIL tests/privacy/test_retention_operational.py::test_the_lease_prevents_an_overlapping_run - RED test for US6 until T167
+XFAIL tests/privacy/test_retention_operational.py::test_each_run_writes_one_log_entry_without_device_or_command - RED test for US6 until T167
+XFAIL tests/privacy/test_retention_operational.py::test_no_audit_record_is_written - RED test for US6 until T167
+============================= 6 xfailed in 2.12s ==============================

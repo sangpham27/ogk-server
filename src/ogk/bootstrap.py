@@ -40,6 +40,7 @@ from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixL
 from ogk.modules.classification.presentation.routers import build_classification_router
 from ogk.modules.classification.public import read_classification, read_system_revisions
 from ogk.modules.commands.application import expiry as command_expiry
+from ogk.modules.commands.application import retention as command_retention
 from ogk.modules.commands.application.context import CommandsContext
 from ogk.modules.commands.application.services import CommandsServices
 from ogk.modules.commands.infrastructure.repositories import SqlCommandRepository
@@ -444,6 +445,13 @@ def register_business_jobs(container: Container) -> None:
 
     container.jobs.register(
         command_expiry.JOB_NAME, command_expiry.INTERVAL_SECONDS, expire_commands
+    )
+
+    def retention_operational(token: CancelToken) -> None:
+        commands.retention.run(token)  # US8 and US10 add their rows to this job
+
+    container.jobs.register(
+        command_retention.JOB_NAME, command_retention.INTERVAL_SECONDS, retention_operational
     )
 
 

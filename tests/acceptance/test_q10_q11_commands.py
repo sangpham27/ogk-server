@@ -555,7 +555,6 @@ def test_us6_18_each_executed_grant_adds_15_minutes_for_the_day(
 
 
 # ----------------------------------------------------------------------------- F. retention
-@pytest.mark.red(story="US6", task="T167")
 def test_us6_20_terminal_commands_are_deleted_after_90_days(  # noqa: PLR0917 - fixtures
     business_app: Any,
     bclient: TestClient,
@@ -571,9 +570,11 @@ def test_us6_20_terminal_commands_are_deleted_after_90_days(  # noqa: PLR0917 - 
     assert business_app.state.container.jobs.run_once("expire_commands")
     assert status_of(bclient, home, old["id"]) == "EXPIRED"
     fake_clock.advance(days=80)
+    home = Household(sign_in(business_app, "parent@example.test", PASSWORD), home.child_id)
     recent = issued(bclient, home, device_id, "GRANT_EXTRA_TIME")  # ends 80 days later
     fake_clock.advance(days=11)  # the old command ended 91 days ago
     assert business_app.state.container.jobs.run_once("retention_operational")
+    home = Household(sign_in(business_app, "parent@example.test", PASSWORD), home.child_id)
     gone = bclient.get(f"{API}/commands/{old['id']}", headers=home.session.headers())
     assert gone.status_code == 404
     assert command(bclient, home, recent["id"])["id"] == recent["id"]

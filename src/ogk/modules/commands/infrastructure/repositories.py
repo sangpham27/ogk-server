@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -112,6 +112,18 @@ class SqlCommandRepository:
             .limit(limit)
         ).all()
         return [to_command(r) for r in rows]
+
+    def delete_completed_before(self, cutoff: dt.datetime, limit: int) -> int:
+        chunk = (
+            select(RemoteCommandRow.id)
+            .where(RemoteCommandRow.completed_at < cutoff)
+            .order_by(RemoteCommandRow.completed_at)
+            .limit(limit)
+        )
+        result = self._session.execute(
+            delete(RemoteCommandRow).where(RemoteCommandRow.id.in_(chunk.scalar_subquery()))
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
 
     def expire_due(self, now: dt.datetime, device_id: uuid.UUID | None = None) -> int:
         query = update(RemoteCommandRow).where(

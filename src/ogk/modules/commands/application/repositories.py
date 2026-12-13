@@ -30,6 +30,10 @@ class CommandRepository(Protocol):
         """``PENDING`` and ``DELIVERED`` commands not yet due, in ``seq`` order."""
         ...
 
+    def delete_completed_before(self, cutoff: dt.datetime, limit: int) -> int:
+        """Delete at most ``limit`` terminal commands with ``completed_at < cutoff``."""
+        ...
+
     def expire_due(self, now: dt.datetime, device_id: uuid.UUID | None = None) -> int:
         """Store every open command due at ``now`` (of one device, or all) as ``EXPIRED`` by
         ``EXPIRY``, completed at its ``expires_at``. Returns the number of commands."""
