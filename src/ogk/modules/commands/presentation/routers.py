@@ -13,12 +13,17 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from ogk.modules.commands.application.services import CommandsServices
 from ogk.modules.commands.domain.command import Command as DomainCommand
-from ogk.modules.commands.presentation.responses import Command, CommandPage
-from ogk.platform.web.auth_guards import SessionPrincipal, require_session
+from ogk.modules.commands.presentation.responses import Command, CommandPage, CommandStatusResponse
+from ogk.platform.web.auth_guards import (
+    DevicePrincipal,
+    SessionPrincipal,
+    require_device,
+    require_session,
+)
 from ogk.platform.web.idempotency import (
     HEADER,
     REPLAY_HEADER,
@@ -33,11 +38,51 @@ from ogk.shared.domain.value_objects import ParentScope
 
 ParentSession = Annotated[SessionPrincipal, Depends(require_session("PARENT"))]
 Context = Annotated[RequestContext, Depends(get_request_context)]
+DeviceBearer = Annotated[DevicePrincipal, Depends(require_device)]
 
 
 class CommandCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["LOCK", "UNLOCK", "GRANT_EXTRA_TIME"]
+
+
+class CommandResult(BaseModel):
+    """The contract's ``CommandResult``; no other field. Errors name fields, never values."""
+
+    model_config = ConfigDict(extra="forbid")
+    outcome: Literal["EXECUTED", "FAILED"]
+    executed_at: AwareDatetime
+    failure_code: (
+        Literal["EXPIRED_ON_DEVICE", "SUPERSEDED_ON_DEVICE", "ENFORCEMENT_ERROR", "NOT_APPLICABLE"]
+        | None
+    ) = None
+
+
+def status_view(command: DomainCommand) -> CommandStatusResponse:
+    return CommandStatusResponse.model_validate(
+        {"command_id": command.id, "status": command.status}
+    )
+
+
+def build_device_command_router(services: CommandsServices) -> APIRouter:
+    """The agent's acknowledgements and results (T374; Contract Pack v1.5.0)."""
+    router = APIRouter(tags=["device"])
+
+    @router.post("/device/commands/{command_id}/acknowledgements")
+    def device_ack_command(command_id: uuid.UUID, device: DeviceBearer) -> CommandStatusResponse:
+        return status_view(services.acknowledge.execute(device.device_id, command_id))
+
+    @router.post("/device/commands/{command_id}/results")
+    def device_command_result(
+        command_id: uuid.UUID, body: CommandResult, device: DeviceBearer
+    ) -> CommandStatusResponse:
+        return status_view(
+            services.report_result.execute(
+                device.device_id, command_id, body.outcome, body.failure_code
+            )
+        )
+
+    return router
 
 
 def command_view(command: DomainCommand) -> Command:

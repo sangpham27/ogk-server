@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ogk.modules.commands.application.context import CommandsContext
+from ogk.modules.commands.application.device_events import AcknowledgeCommand, ReportCommandResult
 from ogk.modules.commands.application.issue import IssueCommand
 from ogk.modules.commands.application.read import GetCommand, ListCommands
 from ogk.platform.ratelimit import SlidingWindowRateLimiter
@@ -21,6 +22,8 @@ class CommandsServices:
     issue: IssueCommand = field(init=False)
     list_commands: ListCommands = field(init=False)
     get_command: GetCommand = field(init=False)
+    acknowledge: AcknowledgeCommand = field(init=False)
+    report_result: ReportCommandResult = field(init=False)
     issues: SlidingWindowRateLimiter = field(init=False)
 
     def __post_init__(self) -> None:
@@ -30,3 +33,5 @@ class CommandsServices:
         self.issue = IssueCommand(self.ctx, self.issues)
         self.list_commands = ListCommands(self.ctx)
         self.get_command = GetCommand(self.ctx)
+        self.acknowledge = AcknowledgeCommand(self.ctx)
+        self.report_result = ReportCommandResult(self.ctx)

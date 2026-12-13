@@ -1,0 +1,36 @@
+# User Story 6, group (e): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T156 (device ack and result tests) and T374 (AcknowledgeCommand, ReportCommandResult, the two device routes, LATE_COMMAND_RESULT).
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/api/device/test_command_ack_result.py (before T374)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 21 items
+
+tests\api\device\test_command_ack_result.py xxxxxxxxxxxxxxxxxxxxx        [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/api/device/test_command_ack_result.py::test_an_ack_moves_an_open_command_to_acknowledged_once[PENDING] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_ack_moves_an_open_command_to_acknowledged_once[DELIVERED] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_ack_for_a_terminal_command_answers_its_status - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_executed_result_completes_the_command - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_failed_result_keeps_its_code[EXPIRED_ON_DEVICE] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_failed_result_keeps_its_code[SUPERSEDED_ON_DEVICE] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_failed_result_keeps_its_code[ENFORCEMENT_ERROR] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_failed_result_keeps_its_code[NOT_APPLICABLE] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_result_before_the_ack_is_applied - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_result_for_a_superseded_command_is_a_no_op - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_result_for_a_due_command_answers_expired_and_is_a_security_event - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_result_for_a_stored_expired_command_changes_nothing - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_invalid_result_is_refused_without_echo_or_log[body0] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_invalid_result_is_refused_without_echo_or_log[body1] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_invalid_result_is_refused_without_echo_or_log[body2] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_invalid_result_is_refused_without_echo_or_log[body3] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_invalid_result_is_refused_without_echo_or_log[body4] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_invalid_result_is_refused_without_echo_or_log[body5] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_an_invalid_result_is_refused_without_echo_or_log[body6] - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_another_devices_or_an_unknown_command_is_not_found - RED test for US6 until T374
+XFAIL tests/api/device/test_command_ack_result.py::test_a_missing_or_revoked_credential_is_refused - RED test for US6 until T374
+============================= 21 xfailed in 5.22s =============================

@@ -88,6 +88,30 @@ class SqlCommandRepository:
         ).first()
         return None if row is None else to_command(row)
 
+    def for_device(self, device_id: uuid.UUID, command_id: uuid.UUID) -> Command | None:
+        row = self._session.scalars(
+            select(RemoteCommandRow).where(
+                RemoteCommandRow.id == command_id, RemoteCommandRow.device_id == device_id
+            )
+        ).first()
+        return None if row is None else to_command(row)
+
+    def save_transition(self, seen_status: str, command: Command) -> bool:
+        result = self._session.execute(
+            update(RemoteCommandRow)
+            .where(RemoteCommandRow.id == command.id, RemoteCommandRow.status == seen_status)
+            .values(
+                status=command.status,
+                delivered_at=command.delivered_at,
+                acknowledged_at=command.acknowledged_at,
+                completed_at=command.completed_at,
+                failure_code=command.failure_code,
+                closed_origin=command.closed_origin,
+                superseded_by_id=command.superseded_by_id,
+            )
+        )
+        return int(result.rowcount) == 1  # type: ignore[attr-defined]
+
     def page(
         self,
         parent_id: uuid.UUID,

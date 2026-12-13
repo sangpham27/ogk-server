@@ -42,7 +42,10 @@ from ogk.modules.classification.public import read_classification, read_system_r
 from ogk.modules.commands.application.context import CommandsContext
 from ogk.modules.commands.application.services import CommandsServices
 from ogk.modules.commands.infrastructure.repositories import SqlCommandRepository
-from ogk.modules.commands.presentation.routers import build_command_router
+from ogk.modules.commands.presentation.routers import (
+    build_command_router,
+    build_device_command_router,
+)
 from ogk.modules.commands.public import CommandNotifier, CommandsDeviceEraser, NoCommandNotifier
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
@@ -439,6 +442,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_device_policy_router(business.policies))
     api.include_router(build_event_router(business.activity))
     api.include_router(build_command_router(business.commands, business.cursors))
+    api.include_router(build_device_command_router(business.commands))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 

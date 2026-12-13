@@ -24,6 +24,12 @@ class CommandRepository(Protocol):
 
     def get(self, parent_id: uuid.UUID, command_id: uuid.UUID) -> Command | None: ...
 
+    def for_device(self, device_id: uuid.UUID, command_id: uuid.UUID) -> Command | None: ...
+
+    def save_transition(self, seen_status: str, command: Command) -> bool:
+        """Write the command's new state if its stored status is still ``seen_status``."""
+        ...
+
     def page(
         self,
         parent_id: uuid.UUID,

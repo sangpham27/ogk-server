@@ -28,6 +28,13 @@ class Command(ResponseBody):
     failure_code: str | None
 
 
+class CommandStatusResponse(ResponseBody):
+    command_id: uuid.UUID
+    status: Literal[
+        "PENDING", "DELIVERED", "ACKNOWLEDGED", "EXECUTED", "FAILED", "EXPIRED", "SUPERSEDED"
+    ]
+
+
 class CommandPage(ResponseBody):
     items: list[Command]
     next_cursor: str | None
