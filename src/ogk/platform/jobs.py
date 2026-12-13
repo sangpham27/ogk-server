@@ -4,6 +4,11 @@ Each run first takes the job's lease row with a conditional UPDATE. A second pro
 overlapping run, finds the lease held and does nothing. Jobs run in the thread pool, so they never
 block the event loop, and they check a ``CancelToken`` between chunks so shutdown stops them at a
 safe point.
+
+``stop`` cancels the waits between runs but never a run itself: a run in progress is shielded
+from the task's cancellation and awaited, so ``stop`` returns only when no run is left in a
+thread. (Cancelling the task used to abandon the thread, and the run went on after shutdown and
+after the engine was disposed.)
 """
 
 from __future__ import annotations
@@ -57,6 +62,7 @@ class JobRunner:
         self._owner = owner
         self._jobs: dict[str, _Job] = {}
         self._tasks: list[asyncio.Task[None]] = []
+        self._runs: set[asyncio.Future[bool]] = set()
         self._stopping = False
 
     @property
@@ -125,8 +131,14 @@ class JobRunner:
 
     async def _loop(self, job: _Job) -> None:
         while not self._stopping:
+            run = asyncio.ensure_future(anyio.to_thread.run_sync(self.run_once, job.name))
+            self._runs.add(run)
+            run.add_done_callback(self._runs.discard)
             try:
-                await anyio.to_thread.run_sync(self.run_once, job.name)
+                # Shielded: cancelling this loop must not abandon the run in its thread.
+                await asyncio.shield(run)
+            except asyncio.CancelledError:
+                raise
             except Exception:  # a failing job must not stop the scheduler
                 log.exception("job failed", extra={"job": job.name})
             await asyncio.sleep(job.interval_seconds)
@@ -146,3 +158,10 @@ class JobRunner:
         # (job failures are logged where they happen).
         await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks = []
+        # Runs in progress were shielded from that cancellation: wait for them (their tokens are
+        # cancelled, so they stop at their next safe point).
+        for run in list(self._runs):
+            try:
+                await run
+            except Exception:  # logged like a failure during normal running
+                log.exception("job failed", extra={"job": "shutdown"})
