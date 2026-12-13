@@ -2072,7 +2072,11 @@ each heading for traceability.
 
 - **FR-078**: System MUST automatically delete activity events and per-device daily usage older than
   90 days; terminal remote commands, resolved or expired child requests, and deletion-request metadata MUST be
-  deleted 90 days after reaching a terminal state, and administrative audit records after 365 days.
+  deleted 90 days after reaching a terminal state, and administrative audit records after 365 days
+  *(the administrative part is deferred with User Story 12, together with the administrator
+  audit-chain verifier, which must define how a chain whose oldest records were deleted by
+  retention is verified; decided 2026-12-13. No administrative record reaches 365 days before
+  December 2027.)*
 - **FR-079**: Parents MUST be able to request deletion of a child's activity data (all, or a date
   range); only the owning parent may do so.
 - **FR-079a**: Parents MUST be able to delete a child profile they own. Deletion MUST delete the
@@ -2292,7 +2296,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-123 | US7.4, US3.23 |
 | FR-124 | US7.7, US7.8 |
 | FR-125 | US7.9, US7.10 |
-| FR-078 | US8.1 |
+| FR-078 | US8.1 (administrative audit part deferred with User Story 12) |
 | FR-079 | US8.2, US8.5 |
 | FR-079a | US8.9 |
 | FR-080, FR-081 | US8.2, US8.3 |

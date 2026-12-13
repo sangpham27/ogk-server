@@ -2401,7 +2401,12 @@ owner; external teams are told after deploy.
 - **Rejected**: folding it into `retention_operational` (different store and window); dropping
   the trigger window (weakens append-only); a 1-hour interval (no requirement for it).
 - **Scope**: security events only. Deleting administrator audit records after 365 days
-  (FR-078, data-model §5 names the same job) is not part of US7 and stays open.
+  (FR-078) is **deferred to User Story 12** (decided 2026-12-13): `admin_audit_records` is one
+  hash chain across all records (`prev_hash`, `record_hash`, `last_admin_hash`), so deleting its
+  oldest records cuts the chain's start. The admin chain verifier, built with US12, must define
+  how a chain whose head records were deleted by retention is verified (for example, starting
+  from the oldest remaining record's `prev_hash`). No administrative record reaches 365 days
+  before December 2027.
 
 ### R-85 No job deletes policy audit records (FR-125, SC-031)
 

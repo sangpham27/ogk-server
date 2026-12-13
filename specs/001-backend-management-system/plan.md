@@ -1497,9 +1497,11 @@ sequenceDiagram
 > field. No migration: US8 keeps `0009_privacy`. Ready for `/speckit-tasks`, which regenerates
 > the US7 phase (shared history and parent route, `source_ip` for both readers, revoke/remove
 > security events, `retention_security`, the no-deletion guard, the sentinel test, the approved
-> edits of existing artifacts and tests, the VPS doc items, the US7 smoke). Open: whether
-> `retention_security` also deletes administrator audit records older than 365 days (FR-078,
-> data-model §5); not planned in US7.
+> edits of existing artifacts and tests, the VPS doc items, the US7 smoke). Decided
+> 2026-12-13: `retention_security` deletes security events only; deleting administrator audit
+> records after 365 days (FR-078) is deferred to User Story 12 with the admin chain verifier
+> (`admin_audit_records` is one hash chain; research R-84). Tasks generated on 2026-12-13
+> (T171 – T175, T390 – T407).
 
 > **User Story 6 (2026-12-13)**: design complete (R-69 – R-80, refining R-22); constitution
 > gates pass on 1.1.0 (D-1 unchanged); spec markers resolved by the 2026-12-13 clarifications.

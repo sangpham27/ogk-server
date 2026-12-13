@@ -885,7 +885,7 @@ stateDiagram-v2
 | Deletion journal (file, outside the DB) | 30 days | `retention_operational` | Operator only (ids and ranges, no content) |
 | Policy versions and policy audit | Life of parent account | Policy versions go with a deleted child's policy (User Story 8); otherwise none in v1: account purge is deferred with User Story 12 | Parent; the child (source IP redacted, G-4) |
 | Household audit (account, child-profile, and device changes) | Life of parent account | None in v1: account purge is deferred with User Story 12 | Parent |
-| Admin audit | 365 days | `retention_security` | Admin |
+| Admin audit | 365 days (automatic deletion deferred with User Story 12 and its admin chain verifier, which must define verification after head records are deleted; no record reaches 365 days before December 2027) | — in v1 | Administrators only; no read route in v1 |
 | Security events | 365 days | `retention_security` (User Story 7, R-84) | No read route in v1 (administrator listing deferred with User Story 12); never the child |
 | Remote commands | 90 days after terminal | `retention_operational` | Parent |
 | Child requests | Pending: expire after 30 days. Resolved or expired: deleted 90 days later | `retention_operational` and the expiry job | Parent, the child |
