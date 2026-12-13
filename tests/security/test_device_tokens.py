@@ -34,7 +34,10 @@ from tests.api.devices.conftest import (
     security_events,
 )
 
-pytestmark = [pytest.mark.security, pytest.mark.req("FR-020", "FR-021", "FR-022")]
+pytestmark = [
+    pytest.mark.security,
+    pytest.mark.req("FR-020", "FR-021", "FR-022", "FR-076", "FR-124"),
+]
 ISO = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 

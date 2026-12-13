@@ -43,7 +43,7 @@ from tests.api.policies.conftest import (
     remove_override,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.req("FR-100", "SC-007")]
+pytestmark = [pytest.mark.integration, pytest.mark.req("FR-100", "SC-007", "FR-073")]
 
 
 @pytest.fixture

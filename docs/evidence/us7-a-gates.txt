@@ -1,0 +1,19 @@
+# User Story 7, group (a): T390 (US7 in_progress; reused tests re-tagged, markers only) and T171. 2026-12-13.
+# Branch feat/us7-audit, Python 3.12, from the repository root, in the foreground.
+# Seeds 1 - 3 run once at the end of the story (T403).
+
+## scripts/check_gates.py (full)
+== ruff check
+E501 Line too long (102 > 100)
+  --> tests\security\test_device_tokens.py:37:101
+   |
+35 | )
+36 |
+37 | pytestmark = [pytest.mark.security, pytest.mark.req("FR-020", "FR-021", "FR-022", "FR-076", "FR-124")]
+   |                                                                                                     ^^
+38 | ISO = "%Y-%m-%dT%H:%M:%S.%fZ"
+   |
+
+Found 1 error.
+FAILED: ruff check (exit 1)
+exit status: 1

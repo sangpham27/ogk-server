@@ -34,7 +34,7 @@ from tests.conftest import START
 
 pytestmark = [
     pytest.mark.api,
-    pytest.mark.req("FR-059", "FR-060", "FR-062", "FR-120"),
+    pytest.mark.req("FR-059", "FR-060", "FR-062", "FR-120", "FR-124"),
 ]
 
 ISO = "%Y-%m-%dT%H:%M:%S.000Z"
