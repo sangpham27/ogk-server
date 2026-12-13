@@ -1299,7 +1299,7 @@ device read model.
 | 10 | Revoke / remove | New in-transaction `DeviceDeactivationStep` port (existing after-commit ports unchanged) → open commands `EXPIRED` with `closed_origin` `DEVICE_REVOKED` / `DEVICE_REMOVED`; the `4403` close stays after commit; existing revoke/remove tests unchanged; a failed revoke leaves commands open and the socket untouched (clarified 2026-12-13) | R-76 |
 | 11 | Rate limit | In memory, 10 per device per 60 s, 429 with `Retry-After`; restart clears it | R-77 |
 | 12 | Retention and purge | `retention_operational` (24 h) with the US5 pattern deletes terminal commands after 90 days; a `DeviceDataEraser` for the purge | R-78 |
-| 13 | Latency | Acceptance test: 20 trials per type, p95 ≤ 5 s, evidence JSON; VPS smoke: three agents round-robin, 20 trials each | R-79 |
+| 13 | Latency | Perf test (`tests/perf/test_command_latency.py`, T170): 20 trials per type, p95 ≤ 5 s, evidence JSON; VPS smoke: three agents round-robin, 20 trials each | R-79 |
 | 14 | Deployment and tests | 0008 rehearsal incl. the audit-chain check; no nginx change; test strategy | R-80 |
 
 ### Flow: issue, deliver, execute
@@ -1367,7 +1367,7 @@ sequenceDiagram
 > (migration 0008 with the audit rebuild, the state machine, issue/list/read routes, delivery
 > and the written-callback, ack and result over WebSocket and REST, expiry job, grants in the
 > read model, revoke closure, rate limit, retention and purge eraser, agent_sim, latency
-> evidence, deployment) and fixes the stale "US6.1 – US6.6" references in tasks.md. To confirm
+> evidence, deployment); done on 2026-12-13 (tasks T154 – T170, T369 – T389). To confirm
 > at approval: command status changes are operational records, not audit records (R-75).
 > Approved at plan review (2026-12-13): only the issue is audited (R-75); the `DEVICE_REVOKED`
 > record format is unchanged; the separate `retention_operational` job (R-78); the column

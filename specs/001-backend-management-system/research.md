@@ -1017,7 +1017,8 @@ responses would mean storing plaintext secrets.
   | `classification.DatasetChangeListener` → `policies` | *Deferred with User Story 12 (out of v1): not built; migration 0006 raises revisions itself (R-51).* Bump revisions and write household audit records (P-1) on dataset change |
   | `devices.DeviceConnectionTerminator` → `device_gateway` | Close the socket with 4403 after commit on revoke or remove |
   | `devices.PresenceProvider` → `device_gateway` | Online status |
-  | `devices.DeviceLifecycleListener` → `commands`, `privacy` | End open commands; mark instructions `UNCONFIRMABLE` |
+  | `devices.DeviceDeactivationStep` → `commands` | In the revoke/remove transaction: close open commands (R-76; T380, T166) |
+  | `devices.DeviceLifecycleListener` → `privacy` | After commit: mark instructions `UNCONFIRMABLE` (T192) |
   | `devices.UsageTombstonePolicy` → `privacy` | Discard usage for tombstoned dates |
   | `devices.GrantedTimeReader` → `commands` | Executed grants for remaining time |
   | `devices.DeviceReferenceChecker` → `activity`, `commands`, `privacy`, `child_requests` | Removed-device purge (G2) |
@@ -2147,6 +2148,9 @@ step port, a grants port for the device read model).
     `superseded(by)`. A move the machine does not allow from the current status is a no-op
     that returns the current status; terminal statuses never change. Each write is a
     conditional `UPDATE … WHERE id = ? AND status = :seen`, so a concurrent change wins once.
+    A result may arrive while the command is still `PENDING` (the written-callback has not run
+    yet and the ack was lost): `PENDING → EXECUTED | FAILED` is allowed (the contract is silent
+    on it; added at analysis, 2026-12-13).
   - Ack and result arrive over the WebSocket (`command.ack`, `command.result`, replacing the
     US3 `NOT_FOUND` answer) or REST (`POST /device/commands/{id}/acknowledgements` and
     `/results`); both call the same use cases. A command of another device, or an unknown id,
@@ -2184,7 +2188,9 @@ step port, a grants port for the device read model).
     expires_at <= now` through the partial expiry index. It is a `SYSTEM` change with origin
     `job:expire_commands`; it writes one structured log entry only when it changed rows
     (R-67's elements, counts only), not every 10 s. It pushes nothing (the agent checks
-    `expires_at` itself, websocket §6.4 rule 2).
+    `expires_at` itself, websocket §6.4 rule 2): `command.cancelled {reason: EXPIRED}` is never
+    sent, neither on expiry nor on revoke; the contract makes it best effort (§6.5) and only
+    `SUPERSEDED` cancellations are sent.
 - **Rationale**: 10 s (not R-07's 15 s) keeps stored statuses within SC-029 even without a
   read; the lazy check covers the gap between runs.
 - **Alternatives considered**: only the job (rejected: a read just after expiry could still
@@ -2202,6 +2208,8 @@ step port, a grants port for the device read model).
   stays `null`. Grants add up with no cap. The schedule is never relaxed: the server reports
   quota time only, and the agent never lets granted time be used inside a restricted slot (the
   agent's rule; US6.18). The agent applies the grant to its own counter when it executes it.
+  FR-117's "local day on which it executed" and the creation date are the same day: a grant
+  expires at the next local midnight, so it can only execute on the day it was created.
 - **Rationale**: the `devices` → `commands` direction would be a cycle in the module graph
   (R-33; `commands` already uses `devices.public`), so a port keeps `devices` independent, as
   `DeviceDataEraser` did in US5.

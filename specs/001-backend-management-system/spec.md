@@ -1128,8 +1128,9 @@ v1.4.1): `LOCK`, `UNLOCK`, `GRANT_EXTRA_TIME` (15 minutes); `PENDING`,
 8. **Given** a command delivered but not acknowledged, **When** the parent reads
    its status, **Then** it is `DELIVERED`, never `EXECUTED`.
 9. **Given** any command, **Then** its status only moves forward:
-   `PENDING` -> `DELIVERED` -> `ACKNOWLEDGED` -> `EXECUTED` or `FAILED`, and any
-   non-terminal status -> `EXPIRED` or `SUPERSEDED`; a terminal status never
+   `PENDING` -> `DELIVERED` -> `ACKNOWLEDGED` -> `EXECUTED` or `FAILED` (steps may
+   be skipped when the agent reports first), and any non-terminal status ->
+   `EXPIRED` or `SUPERSEDED`; a terminal status never
    changes, and the time of each step is recorded.
 10. **Given** an agent reporting `FAILED`, **Then** the command keeps only one
     of the contract's failure codes (`EXPIRED_ON_DEVICE`,
@@ -1837,7 +1838,9 @@ each heading for traceability.
 - **FR-118**: Issuing MUST be limited to 10 commands per device per minute (429 `RATE_LIMITED`
   with `Retry-After`; Contract Pack v1.5.0); there is no daily cap on `GRANT_EXTRA_TIME`. A
   REVOKED or REMOVED device MUST be refused with 409 `CONFLICT`; another household's device, or
-  one of a deleted child, with 404. A refused request MUST create nothing.
+  one of a deleted child, with 404. Ownership is checked before the rate limit, so another
+  household's device is always 404, never 429. A refused request (404, 409, 422, 503) MUST create
+  nothing and, like an idempotent replay, MUST NOT count toward the 10 per minute.
 - **FR-119**: When a device is revoked or removed, its non-terminal commands MUST end `EXPIRED`
   in the same transaction and MUST never be delivered; the record MUST state that origin (device
   revoke or removal) so it is distinguishable from a natural expiry.

@@ -593,7 +593,8 @@ stateDiagram-v2
     ACKNOWLEDGED --> FAILED : agent command.result FAILED
     DELIVERED --> EXECUTED : result without separate ack
     DELIVERED --> FAILED : result without separate ack
-    PENDING --> FAILED : result without delivery mark (EXPIRED_ON_DEVICE, SUPERSEDED_ON_DEVICE)
+    PENDING --> EXECUTED : result before the delivery mark (written-callback lag, ack lost)
+    PENDING --> FAILED : result before the delivery mark
     PENDING --> EXPIRED : expiry (EXPIRY) or device revoked / removed
     DELIVERED --> EXPIRED : expiry or device revoked / removed
     ACKNOWLEDGED --> EXPIRED : expiry (no result) or device revoked / removed
@@ -895,8 +896,9 @@ are unchanged.
 | `0004_audit_actor_required` | drops the `actor_type` DEFAULT `'PARENT'` and the `hash_version` DEFAULT 1 on `household_audit_records` (rebuild keeping rows, order, the hash chain, constraints and both triggers): every writer states its actor and hash version (T296) | US2 |
 | `0005_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed from the Contract Pack baseline), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers. Audit (R-39, R-40): rebuilds `policy_audit_records` (aborts unless empty; adds `origin`, `origin_run_at`, `hash_version` and the actor and address CHECKs) and `household_audit_records` (adds `origin`, `origin_run_at`, `hash_version` 3 and the version-3 CHECKs), re-creating every trigger on both. Last step: the idempotent **default-policy backfill** for every live child without a child policy, with one `SYSTEM` `POLICY_CREATED` record per child (origin `migration:0005_policies`), chained per household with a frozen copy of the default profile and the hash formula (R-41). Rehearsed on a copy of the VPS backup before deployment (R-47) | US3 |
 | `0006_seed_classification` | Data migration, no schema change (R-50): dataset v1 from a frozen copy of `data/classification/v1/domains.json` (≥ 200 rows, ≥ 20 per classified category), `system_revisions.classification` 0 → 1, and in the same transaction the propagation of R-51: every ACTIVE device with a state row raised by one, one `SYSTEM` `DATASET_CHANGED` record per affected child policy (origin `migration:0006_seed_classification`), chained with the frozen R-40 hash formula. Idempotent (guarded by the revision). Rehearsed on a copy of the VPS backup (R-56) | US4 |
-| `0007_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
+| `0007_activity_events` | activity_events, event_sync_records (activity only since 2026-12-11; the privacy tables moved to `0009_privacy`) | US5 |
 | `0008_commands` | remote_commands; rebuilds `household_audit_records` to add the action `COMMAND_ISSUED` (rows, order and hash chain kept; both triggers re-created). `child_requests` and `remote_commands.child_request_id` move to User Story 10's migration (R-69) | US6 |
+| `0009_privacy` | data_deletion_requests, deletion_tombstones (`child_id` without FK), device_deletion_instructions (planned, T147; moved from 0007 on 2026-12-11) | US8 |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.
 
