@@ -2028,13 +2028,13 @@ Reused without change (no re-implementation):
 | `JobRunner` with leases; `SYSTEM` origin; one log entry per retention run | `src/ogk/platform/jobs.py`, `src/ogk/modules/activity/application/retention.py` | US1 (R-07), US5 (R-62, R-67) |
 | `devices.command_seq` (last used sequence per device), read by `DeviceDirectory` | `migrations/versions/0003_devices.py`, `src/ogk/modules/devices/infrastructure/directory.py` | US2 |
 | Device read model with `remaining_today_sec`; the child's time zone | `src/ogk/modules/devices/application/manage_devices.py` (T318), `src/ogk/modules/households/public.py` (`time_zone_of`) | US3 |
-| `DeviceLifecycleListener`, `DeviceDataEraser` ports | `src/ogk/modules/devices/application/ports.py` | US2, US5 (R-68) |
+| Port pattern (`DeviceLifecycleListener`, `DeviceDataEraser`); a new in-transaction `DeviceDeactivationStep` follows it (R-76) | `src/ogk/modules/devices/application/ports.py` | US2, US5 (R-68) |
 | Simulated agent: WebSocket transport, executed-command ids, precedence evaluator (`LockState.lock_command`) | `tests/agent_sim/client.py`, `tests/agent_sim/state.py`, `tests/agent_sim/enforcement.py` | US3, US4 |
 | Smoke-script pattern with a WebSocket (`websockets.sync.client`, already a dependency through `uvicorn[standard]`) | `scripts/vps_smoke_us3.py` | US3 |
 
 New: the content of `src/ogk/modules/commands/` (empty until now), migration 0008, and small
-extensions named in each decision (a write callback in the registry, an in-transaction lifecycle
-call, a grants port for the device read model).
+extensions named in each decision (a write callback in the registry, a new in-transaction deactivation
+step port, a grants port for the device read model).
 
 ### R-69 Storage: `remote_commands` and migration `0008_commands`
 
@@ -2110,15 +2110,26 @@ call, a grants port for the device read model).
     WHERE id = ? AND status = 'PENDING'`. A frame that is discarded (socket closed, outbox
     cleared, revocation) is never marked. If the ack arrives first, the conditional update
     changes nothing.
-  - **On every (re)connection**, right after `hello`: all open (`PENDING`, `DELIVERED`,
-    `ACKNOWLEDGED`), not yet expired commands of the device, in `seq` order (websocket §8).
-    The outbox holds 8 frames; the gateway posts at most 6 at a time (2 stay free for replies)
+  - **Redelivery rule (clarified 2026-12-13)**: every open command **not yet acknowledged**
+    (`PENDING` and `DELIVERED`, not expired) is re-sent on each WebSocket `hello` and listed in
+    every REST heartbeat response until it is acknowledged or closed. `DELIVERED` is therefore
+    never a reason to stop sending: a lost heartbeat response, or a frame written to a socket
+    that died before the agent read it, can never lose a command; the agent's `command_id`
+    dedup (websocket §6.4 rule 1) keeps execution at most once. `ACKNOWLEDGED` commands are not
+    re-sent: the agent acknowledged them only after queuing them durably (§5.3, §6.4 "re-sends
+    un-acked commands").
+  - **On every (re)connection**, right after `hello`: those unacknowledged commands of the
+    device, in `seq` order. The outbox holds 8 frames; the gateway posts at most 6 at a time (2 stay free for replies)
     and posts the next ones after each `command.ack` / `command.result` and on each WebSocket
     `heartbeat`. The connection remembers which command ids it already posted, so a command is
     posted once per connection (and again on the next connection).
-  - **REST heartbeat**: inside the heartbeat's transaction, the same open list (seq order, at
-    most 50) is returned in `commands`, and the `PENDING` ones become `DELIVERED` before the
-    response (agent-sync §6).
+  - **REST heartbeat**: inside the heartbeat's transaction, the same unacknowledged list (seq
+    order, at most 50) is returned in `commands` of **every** response, and the `PENDING` ones
+    become `DELIVERED` before the response (agent-sync §6). A `DELIVERED` command stays in the
+    list of the next heartbeat until its ack arrives.
+  - **Test** (RED first): a command marked `DELIVERED` through a REST heartbeat whose response
+    is dropped is listed again in the next heartbeat; the simulated agent then executes it once
+    and its status ends `EXECUTED` with one result applied.
   - Nothing in a delivered command names the parent, the origin, the issuer or the source
     address (FR-121).
 - **Rationale**: "written to the socket" is the last point the server can observe; marking
@@ -2185,7 +2196,7 @@ call, a grants port for the device read model).
 - **Decision**: an executed `GRANT_EXTRA_TIME` always belongs to the child's local date on
   which it was **created**, since it expires at the next local midnight. The device read model
   (`manage_devices.py`, T318) adds, through a new consumer-owned port in `devices`
-  (`GrantedExtraTime`, adapter in `commands`, bound in `ogk.bootstrap`), the sum of
+  (`GrantedTimeReader`, adapter in `commands`, bound in `ogk.bootstrap`), the sum of
   `grant_minutes × 60` over that device's `EXECUTED` grants created on the child's current local
   date: `remaining_today_sec = max(0, quota_sec + granted_sec − used_sec)`; with no quota it
   stays `null`. Grants add up with no cap. The schedule is never relaxed: the server reports
@@ -2216,17 +2227,27 @@ call, a grants port for the device read model).
 
 ### R-76 Revoke and removal close open commands
 
-- **Decision**: `DeviceLifecycleListener` becomes an **in-transaction** port: `device_deactivated(
-  uow, device_id, origin)` with origin `DEVICE_REVOKED` or `DEVICE_REMOVED`, called by every use
-  case that moves a device out of `ACTIVE` (parent revoke, parent remove, the refresh-reuse
-  revocation) inside its transaction, before commit. The commands adapter runs `UPDATE … SET
+- **Decision**: a **new in-transaction port** in `devices`, `DeviceDeactivationStep`:
+  `on_deactivation(uow, device_id, origin)` with origin `DEVICE_REVOKED` or `DEVICE_REMOVED`,
+  called by every use case that moves a device out of `ACTIVE` (parent revoke, parent remove,
+  the refresh-reuse revocation) inside its transaction, before commit. The existing
+  `DeviceLifecycleListener` is **not changed**: it stays an after-commit call, exactly as T086's
+  tests assert (`tests/integration/devices/test_revocation_ports.py`), and remains free for
+  privacy (T192). (Corrected 2026-12-13 at task generation: changing that port's timing would
+  have changed T086's tests, which must stay unchanged.) The commands adapter runs `UPDATE … SET
   status = 'EXPIRED', closed_origin = :origin, completed_at = :now WHERE device_id = ? AND
-  status IN (open)`. Nothing is pushed: the socket closes with `4403` after commit (US3).
+  status IN (open)`. Nothing is pushed. **Order (clarified 2026-12-13)**: the command closure
+  is part of the revoke's transaction; the WebSocket close `4403` (`DeviceConnectionTerminator`)
+  and the `DeviceLifecycleListener` stay **after-commit** hooks as today, so a revoke that rolls back closes nothing and leaves
+  the commands open. All existing US2/US3 revoke and remove tests stay green **unchanged**; a
+  new test forces the revoke transaction to fail after the hook ran and asserts the device stays
+  `ACTIVE`, its commands stay open (status and `closed_origin` unchanged) and its socket stays
+  open and served.
   The revoke's own `DEVICE_REVOKED` / `DEVICE_REMOVED` household record is unchanged; the
   commands' `closed_origin` distinguishes them from a natural expiry (`EXPIRY`). Privacy's
   planned consumer (T192) uses the same in-transaction call.
-- **Rationale**: the spec requires the same transaction (US6.3, FR-119); the port had no
-  consumer yet (`NoLifecycleListener`), so changing its signature touches no behaviour.
+- **Rationale**: the spec requires the same transaction (US6.3, FR-119); a separate port leaves
+  the after-commit contract of the existing ports, and their tests, untouched.
 - **Alternatives considered**: the existing after-commit call (rejected: a crash between commit
   and the call would leave open commands of a revoked device); a new `CANCELLED` status
   (rejected: not in the contract).
@@ -2263,7 +2284,8 @@ call, a grants port for the device read model).
 ### R-79 Latency: SC-004 (p95 ≤ 5 s over 20 trials per type)
 
 - **Decision**:
-  - **Local acceptance test** (`tests/acceptance`, the Q10 journey): one simulated agent
+  - **Local latency test** (`tests/perf/test_command_latency.py`, required for T170 by
+    tests/traceability/performance_gate.yml; run with `-m perf` at its group and before release): one simulated agent
     connected by WebSocket to the app; for each type, 20 trials: issue → `command.deliver` →
     `command.ack` → execute (instant in the simulator) → `command.result` → the parent's
     `GET /commands/{id}` shows `EXECUTED`. Each trial's wall time (monotonic clock, no sleeps)
@@ -2273,8 +2295,9 @@ call, a grants port for the device read model).
     three synthetic agents, one per type, round-robin, 20 trials each over the real network
     and nginx; at most 10 per device per minute, so about 2 minutes; prints the p95 per type
     and PASS/FAIL, no content. The real-agent run stays the external validation of SC-004.
-- **Alternatives considered**: a perf-marked test only (rejected: SC-004 is an acceptance
-  criterion, kept in the normal suite because it is fast with the simulator).
+- **Alternatives considered**: a test in the normal suite (rejected: the performance gate
+  already lists T170's file under `tests/perf`; the Q10 acceptance journey (T154) still checks
+  the functional path in every run).
 
 ### R-80 Deployment, memory and tests for User Story 6
 

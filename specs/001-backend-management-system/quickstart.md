@@ -296,7 +296,11 @@ websocket-protocol §5.3, §5.4, §6.4, §6.5 (Contract Pack v1.5.0).
 4. Effect: under an executed LOCK the evaluator allows the exempted resources and blocks the
    rest; an UNLOCK during a restricted schedule slot leaves the device restricted; an executed
    GRANT raises `remaining_today_sec` by 900 for that local day only.
-5. Q10 latency (20 trials per type) → `docs/evidence/perf/command_latency.json`.
+5. Q10 latency (20 trials per type) → `docs/evidence/perf/command_latency.json`. SC-004 is
+   measured here (and in the VPS smoke) as **server plus network time with a simulated agent
+   that executes instantly**; the real agent's execution time is validated externally.
+6. Redelivery: a command marked `DELIVERED` through a heartbeat whose response is lost is
+   listed again in the next heartbeat and executed once.
 
 **On the VPS** (each step needs explicit approval; the project owner runs every command):
 

@@ -1266,7 +1266,7 @@ New: `src/ogk/modules/commands/` (domain state machine, use cases, repository, r
 adapters), migration `0008_commands` (with the household-audit rebuild for `COMMAND_ISSUED`), the
 jobs `expire_commands` and `retention_operational`, `scripts/vps_smoke_us6.py`, and three small
 extensions of existing code: a "written" callback on registry outbox entries, the
-`DeviceLifecycleListener` called inside the transaction, and a `GrantedExtraTime` port for the
+new in-transaction `DeviceDeactivationStep` port (the existing after-commit ports unchanged), and a `GrantedTimeReader` port for the
 device read model.
 
 ### Constitution Check (US6)
@@ -1290,13 +1290,13 @@ device read model.
 | 1 | Storage | `remote_commands` with `closed_origin` (`SUPERSEDED`, `EXPIRY`, `DEVICE_REVOKED`, `DEVICE_REMOVED`) and `completed_at` for every terminal status; partial indexes for open commands by `(device_id, seq)` and by `expires_at`; `(completed_at)` for retention | R-69 |
 | 2 | Sequence | `devices.command_seq + 1 … WHERE status = 'ACTIVE' RETURNING` inside the issuing `BEGIN IMMEDIATE`; never reused after retention | R-69 |
 | 3 | Supersession | Same transaction; every open `LOCK`/`UNLOCK` of the device; `command.cancelled SUPERSEDED` after commit (best effort); grants untouched | R-70 |
-| 4 | Delivery | Push after commit; all open commands in `seq` order after `hello` (6 at a time, more after ack/result/heartbeat); the same list in the REST heartbeat | R-71 |
+| 4 | Delivery | Push after commit; every open command not yet acknowledged (`PENDING`, `DELIVERED`) re-sent in `seq` order after each `hello` (6 at a time, more after ack/result/heartbeat) and listed in every REST heartbeat until acknowledged or closed, so a lost response never loses a command (clarified 2026-12-13) | R-71 |
 | 5 | `DELIVERED` | WebSocket: when the frame was written to the socket (writer callback, conditional update); REST: in the heartbeat transaction before the response | R-71 |
 | 6 | Transitions | One domain function; conditional updates; repeats no-ops; result for `EXPIRED` → `LATE_COMMAND_RESULT`; failure codes only | R-72 |
 | 7 | Expiry | Fixed at issue (10 min; next local midnight in the child's time zone); lazy check on every read and use; job `expire_commands` every 10 s, log entry only when rows changed | R-73 |
 | 8 | Grants | Executed grants of the child's current local date (by creation) added to `remaining_today_sec` through a `devices` port; no cap; schedule never relaxed | R-74 |
 | 9 | Audit | `COMMAND_ISSUED` household record (parent, IP, `{command_id, type}`); 0008 rebuilds `household_audit_records` for the new action | R-75 |
-| 10 | Revoke / remove | In-transaction lifecycle port → open commands `EXPIRED` with `closed_origin` `DEVICE_REVOKED` / `DEVICE_REMOVED` | R-76 |
+| 10 | Revoke / remove | New in-transaction `DeviceDeactivationStep` port (existing after-commit ports unchanged) → open commands `EXPIRED` with `closed_origin` `DEVICE_REVOKED` / `DEVICE_REMOVED`; the `4403` close stays after commit; existing revoke/remove tests unchanged; a failed revoke leaves commands open and the socket untouched (clarified 2026-12-13) | R-76 |
 | 11 | Rate limit | In memory, 10 per device per 60 s, 429 with `Retry-After`; restart clears it | R-77 |
 | 12 | Retention and purge | `retention_operational` (24 h) with the US5 pattern deletes terminal commands after 90 days; a `DeviceDataEraser` for the purge | R-78 |
 | 13 | Latency | Acceptance test: 20 trials per type, p95 ≤ 5 s, evidence JSON; VPS smoke: three agents round-robin, 20 trials each | R-79 |
@@ -1333,11 +1333,12 @@ sequenceDiagram
   expiry instants), application (`IssueCommand`, `ListCommands`, `GetCommand`,
   `AcknowledgeCommand`, `ReportResult`, `OpenCommandsFor`, `MarkDelivered`, `ExpireCommands`,
   `RetainCommands`), infrastructure (`remote_commands` model and repository; adapters for the
-  lifecycle port, the purge eraser and the grants port), presentation (the three parent routes
+  `DeviceDeactivationStep` port, the purge eraser and the grants port), presentation (the three parent routes
   and the two device routes).
-- **devices**: `allocate_command_seq` in `public.py`; `DeviceLifecycleListener` called inside
-  the revoke, remove and refresh-reuse transactions (signature with `uow` and origin);
-  `GrantedExtraTime` port used by the read model.
+- **devices**: `allocate_command_seq` in `public.py`; a new `DeviceDeactivationStep` port
+  called inside the revoke, remove and refresh-reuse transactions (with `uow` and origin);
+  `DeviceLifecycleListener` and `DeviceConnectionTerminator` unchanged (after commit);
+  `GrantedTimeReader` port used by the read model.
 - **device_gateway**: `command.ack` / `command.result` handled; deliveries after `hello`, after
   issue and on heartbeat; the registry's written-callback; the REST heartbeat fills `commands`.
 - **audit**: `COMMAND_ISSUED` action; `LATE_COMMAND_RESULT` security event.
@@ -1368,6 +1369,10 @@ sequenceDiagram
 > read model, revoke closure, rate limit, retention and purge eraser, agent_sim, latency
 > evidence, deployment) and fixes the stale "US6.1 – US6.6" references in tasks.md. To confirm
 > at approval: command status changes are operational records, not audit records (R-75).
+> Approved at plan review (2026-12-13): only the issue is audited (R-75); the `DEVICE_REVOKED`
+> record format is unchanged; the separate `retention_operational` job (R-78); the column
+> names `completed_at` and `parent_id`; SC-004 measured with an instantly executing simulated
+> agent. Clarified: redelivery until acknowledged (R-71) and the revoke hook order (R-76).
 
 > **User Story 5 (2026-12-11)**: design complete (R-58 – R-66; R-23, R-24, R-25 revised);
 > constitution gates pass on 1.1.0; spec markers resolved by the 2026-12-11 clarifications.
