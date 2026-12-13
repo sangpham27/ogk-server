@@ -115,3 +115,17 @@
   affected child policy (not per household). Contract Pack v1.3.10: `UNCLASSIFIED` meaning and
   Dashboard warning, IP-literal rule, `hello` SHOULD-fetch, populated-categories vector. 16/16
   items pass.
+- Iteration 11 (2026-12-13, US6 rewrite):
+  - The 3 [NEEDS CLARIFICATION] markers of the author's US6 draft were resolved in
+    "Clarifications — Session 2026-12-13 (US6)": UNLOCK lifts only the command lock;
+    `GRANT_EXTRA_TIME` extends the daily quota only; a newer LOCK or UNLOCK supersedes older
+    open ones (the contract's wider rule).
+  - The contract's names and values replace the draft's fallbacks (`GRANT_EXTRA_TIME`,
+    `SUPERSEDED`, failure codes, delivery over WebSocket and heartbeat). Contract Pack v1.5.0
+    (additive, parent routes only) adds 429 (10 commands per device per minute) and 503 to
+    `issueCommand`; the draft's daily grant cap was dropped.
+  - Added FR-115 to FR-121 and SC-027 to SC-029; US6 has 20 scenarios. The traceability rows and
+    the manifest (US6 stays pending) were updated.
+  - SC-004 was deliberately relaxed from "every command within 5 s" to "p95 ≤ 5 s over 20 trials
+    per type" (author's decision, 2026-12-13).
+  - 16/16 items pass; no [NEEDS CLARIFICATION] markers remain.

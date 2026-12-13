@@ -327,6 +327,54 @@ Decided by the author in place of `/speckit-clarify`, checked against Contract P
   batches per 10 minutes, with a proxy limit of 60 requests per minute per address, burst 120;
   added to Contract Pack v1.4.1 (US5.10, FR-114).
 
+### Clarifications — Session 2026-12-13 (US6)
+
+Decided by the author in place of `/speckit-clarify`, checked against Contract Pack v1.4.1
+(`openapi.yaml` commands and device routes, websocket-protocol §5.3, §5.4, §6.4, §6.5, §8, §11,
+agent-sync-protocol §5, §6) and research R-22. Where the contract defines a value it wins.
+
+- Q: Does UNLOCK lift a schedule or quota lock? → A: No. `UNLOCK` only removes the command lock
+  (`LOCK_COMMAND`); a restricted schedule slot and an exhausted quota keep applying (time limits
+  are absolute, decided 2026-12-10 for US4). The Dashboard shows that the device is still
+  restricted through the agent's reported state on the device read (`SCHEDULE_LOCKED`,
+  `QUOTA_LOCKED`) (US6.17, FR-116).
+- Q: Is `GRANT_EXTRA_TIME` time usable inside a restricted schedule slot? → A: No. It only
+  extends that device's daily quota for the child's current local day (US6.18, FR-117).
+- Q: What happens to opposite commands issued while the device is offline? → A: The newer
+  command supersedes the older one; the older one ends `SUPERSEDED` (the contract's status) and
+  is never delivered. The contract's rule is wider than the author's draft and wins: a new
+  `LOCK` or `UNLOCK` supersedes **every** earlier non-terminal `LOCK` or `UNLOCK` of the device
+  (same or opposite kind; `PENDING`, `DELIVERED` or `ACKNOWLEDGED`). `GRANT_EXTRA_TIME` is never
+  superseded and never supersedes (US6.15, FR-115).
+- Contract names and values used instead of the draft's: `GRANT_EXTRA_TIME` with
+  `grant_minutes` 15 (not `GRANT_15_MIN`); statuses `PENDING`, `DELIVERED`, `ACKNOWLEDGED`,
+  `EXECUTED`, `FAILED`, `EXPIRED`, `SUPERSEDED`; failure codes `EXPIRED_ON_DEVICE`,
+  `SUPERSEDED_ON_DEVICE`, `ENFORCEMENT_ERROR`, `NOT_APPLICABLE` (the result body allows no other
+  field, so no free text); delivery over both paths: `command.deliver` on the WebSocket (at once
+  after commit and again on every connection, in `seq` order) and the `commands` list of the REST
+  heartbeat answer; acknowledgements and results over the WebSocket or the two REST routes;
+  expiry `LOCK`/`UNLOCK` 10 minutes after creation, `GRANT_EXTRA_TIME` the next local midnight
+  in the child's time zone; commands are not signed: each carries `command_id`, a per-device
+  `seq`, `created_at` and `expires_at`, and the agent dedupes by `command_id`; the parent's
+  `POST` takes an `Idempotency-Key`.
+- Q: What does issuing to a REVOKED or REMOVED device return? → A: 409 `CONFLICT` (the route
+  requires an ACTIVE device; FR-066 refuses an approval for an inactive device the same way);
+  another household's device, or one of a deleted child, is 404 `NOT_FOUND`. `DEVICE_REVOKED`
+  is the agent's error and is not used for parents (US6.2).
+- Q: What happens to open commands when a device is revoked or removed? → A: They end `EXPIRED`
+  in the same transaction as the revoke or removal and are never delivered: the contract has no
+  `CANCELLED` status, and its terminal statuses for a command that will never run are `EXPIRED`
+  and `SUPERSEDED`. The record states that origin (device revoke or removal), so it is
+  distinguishable from a natural expiry (US6.3, FR-119).
+- Q: Are commands limited? → A: Resolved by Contract Pack v1.5.0 (2026-12-13, additive, parent
+  routes only; was a contract gap): `issueCommand` allows 10 commands per device per minute
+  (429 `RATE_LIMITED` with `Retry-After`, nothing created) and now declares 503
+  `CLIENT_ADDRESS_UNAVAILABLE` like the other audited parent routes. There is **no** daily cap on
+  `GRANT_EXTRA_TIME`: the parent decides; the author's draft cap of 4 per day was dropped, and
+  the "no daily cap" assumption stays (US6.5, US6.18, FR-118).
+- Terminal commands are deleted 90 days after reaching a terminal state (FR-078), by a retention
+  job built in this story for commands, as US5 did for events (US6.20).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Parent accounts, authentication, child profiles, and household isolation (Priority: P1)
@@ -1005,33 +1053,158 @@ event arrives as `{event_id, event}`; the response lists, per `event_id`, an
 
 ### User Story 6 - Remote emergency commands (Priority: P2)
 
-A parent locks a child's device immediately, unlocks it, or grants an extra 15 minutes of screen
-time. Connected devices execute the command within five seconds; the parent sees whether it was
-delivered, acknowledged, and actually executed — or failed or expired.
+A parent locks a child's device immediately, unlocks it, or grants an extra
+15 minutes of screen time. Connected devices execute the command within five
+seconds; the parent sees whether it was delivered, acknowledged, executed,
+failed, expired or superseded. Commands never weaken the policy: exemptions
+stay reachable during a lock, and time limits keep their meaning.
 
-**Why this priority**: Real-time intervention is a key parental need, but it builds on enrollment and
-device authentication.
+**Why this priority**: Real-time intervention is a key parental need; it
+builds on enrollment, device authentication and the WebSocket channel.
 
-**Independent Test**: Issue each command type to a connected simulated agent and to a disconnected
-one; verify latency, status transitions, deduplication, expiry, and authorization.
+**Done vs new** (rule: never re-implement what an earlier story delivered;
+checked against the code on 2026-12-13)
 
-**Acceptance Scenarios**:
+| Already delivered | By | Where |
+|---|---|---|
+| WebSocket channel: header-only auth, one socket per device (an older one closes `4409`), per-connection outbox, `4403` on revoke or remove after commit | US3 (T122, T123) | `src/ogk/modules/device_gateway/presentation/ws.py`, `src/ogk/modules/device_gateway/registry.py`, `src/ogk/modules/device_gateway/adapters.py` |
+| `command.ack` / `command.result` accepted as message types, answered `error NOT_FOUND` until commands exist | US3 | `ws.py` (`NOT_YET`, the `NOT_FOUND` reply) |
+| REST heartbeat answer carries a `commands` list, always empty until now | US3 (T116) | `src/ogk/modules/device_gateway/presentation/rest_fallback.py` |
+| `LOCK_COMMAND` in the signed precedence array, right after `EXEMPTION` (reserved until now) | US4 (Contract Pack v1.4.0) | `src/ogk/modules/policies/domain/effective.py` (`PRECEDENCE`) |
+| Another household's device, or one of a deleted child -> 404 | US1 isolation, US2 device management (US2.15 - US2.19) | `src/ogk/modules/devices/application/manage_devices.py` |
+| Per-device quota, usage and `remaining_today_sec`; granted extra time explicitly left for this story | US3 (T318) | `manage_devices.py` (read model) |
+| Agent-reported state (`LOCKED`, `QUOTA_LOCKED`, `SCHEDULE_LOCKED`) shown on the device read | US3 | `src/ogk/modules/devices/application/record_heartbeat.py` |
+| Audit with the client IP; 503 `CLIENT_ADDRESS_UNAVAILABLE` and nothing written without it | US1 | `src/ogk/platform/web/request_context.py`, `src/ogk/modules/audit/application/recorder.py` |
+| `Idempotency-Key` handling for parent POSTs | US1 - US3 | `src/ogk/platform/web/idempotency.py` |
+| SYSTEM jobs with a lease, logging actor `SYSTEM` and their origin | constitution 1.1.0, US5 | `src/ogk/platform/jobs.py` |
+| Simulated agent with WebSocket and the precedence evaluator (`LockState.lock_command`) | US3, US4 | `tests/agent_sim/client.py`, `tests/agent_sim/enforcement.py` |
 
-1. **Given** an online, authorized device, **When** the parent issues a lock command, **Then** the
-   device reports execution within five seconds under normal connected conditions and the command
-   status becomes executed.
-2. **Given** a device belonging to another household, **When** a parent issues a command to it,
-   **Then** the request is rejected.
-3. **Given** a command delivered but not yet confirmed by the agent, **When** the parent views its
-   status, **Then** it is not shown as executed.
-4. **Given** a command delivered more than once (e.g., after reconnection), **When** the agent
-   receives the duplicate, **Then** it is executed at most once.
-5. **Given** an offline device, **When** a command is issued, **Then** it stays pending, survives a
-   backend restart, and is delivered on reconnection — unless it has expired (Lock/Unlock after
-   10 minutes; Grant 15 additional minutes at the child's local midnight), in which case it is
-   marked expired and never executed.
-6. **Given** a lock command, **When** it is executed, **Then** access to permanently exempted
-   emergency resources is preserved.
+New: the `commands` module (empty until now: `src/ogk/modules/commands/`)
+with command creation and storage, per-device ordering, supersession, the
+status lifecycle, delivery over WebSocket and in heartbeat answers,
+acknowledgement and result handling (WebSocket and REST), expiry, the grant's
+effect on remaining time, the issue limits, the effect of revoke and remove on
+open commands, retention of terminal commands, the parent's list and status
+reads, and migration 0008.
+
+**Independent Test**: Issue each command type to a connected and to a
+disconnected simulated agent; verify latency, status transitions,
+supersession, deduplication, expiry, restart survival, authorization, the
+limits and the effect on enforcement through the simulated evaluator.
+
+#### Acceptance Scenarios
+
+Command types, statuses and failure codes are the contract's (Contract Pack
+v1.4.1): `LOCK`, `UNLOCK`, `GRANT_EXTRA_TIME` (15 minutes); `PENDING`,
+`DELIVERED`, `ACKNOWLEDGED`, `EXECUTED`, `FAILED`, `EXPIRED`, `SUPERSEDED`.
+
+**A. Issuing and authorization**
+1. **Given** an ACTIVE device connected by WebSocket, **When** the parent issues
+   `LOCK`, **Then** the agent reports execution within 5 seconds (p95 over 20
+   trials) and the command status becomes `EXECUTED`; the same holds for
+   `UNLOCK` and `GRANT_EXTRA_TIME`.
+2. **Given** a device of another household, or of a deleted child, **Then**
+   404 `NOT_FOUND`; **given** a REVOKED or REMOVED device of the parent's
+   household, **Then** 409 `CONFLICT`; nothing is created in either case.
+3. **Given** a device that is revoked or removed while it has open commands,
+   **Then** those commands are never delivered and end `EXPIRED` in the same
+   change, recorded with the device revoke or removal as their origin so they
+   are distinguishable from a natural expiry.
+4. **Given** any issued command, **Then** it is audited with actor PARENT and the
+   client IP; without a client IP the answer is 503 `CLIENT_ADDRESS_UNAVAILABLE`
+   and nothing is created. Nothing the agent receives (`command.deliver`, the
+   heartbeat answer) names the parent, their address or the audit record.
+5. **Given** a parent issuing an 11th command to one device within one minute,
+   **Then** 429 `RATE_LIMITED` with `Retry-After` and nothing is created;
+   another device of the household is not affected.
+6. **Given** a request repeated with the same `Idempotency-Key` and body,
+   **Then** the first command is returned (200, `Idempotent-Replayed: true`)
+   and no second command exists; the same key with another body is 422
+   `IDEMPOTENCY_KEY_REUSED`.
+7. **Given** an administrator session, **Then** issuing, listing and reading
+   commands are refused (admins never reach household data).
+
+**B. Status lifecycle**
+8. **Given** a command delivered but not acknowledged, **When** the parent reads
+   its status, **Then** it is `DELIVERED`, never `EXECUTED`.
+9. **Given** any command, **Then** its status only moves forward:
+   `PENDING` -> `DELIVERED` -> `ACKNOWLEDGED` -> `EXECUTED` or `FAILED`, and any
+   non-terminal status -> `EXPIRED` or `SUPERSEDED`; a terminal status never
+   changes, and the time of each step is recorded.
+10. **Given** an agent reporting `FAILED`, **Then** the command keeps only one
+    of the contract's failure codes (`EXPIRED_ON_DEVICE`,
+    `SUPERSEDED_ON_DEVICE`, `ENFORCEMENT_ERROR`, `NOT_APPLICABLE`); any other
+    field or free text from the agent is refused and never stored or logged.
+11. **Given** the parent lists a device's commands, **Then** they come newest
+    first in pages, each with its status and step times.
+
+**C. Delivery, deduplication, expiry**
+12. **Given** a command delivered more than once (after a reconnection, or over
+    both WebSocket and a heartbeat answer), **Then** the agent executes it at
+    most once (by `command_id`), and repeated ack or result messages change
+    nothing and return the current status.
+13. **Given** an offline device, **When** a command is issued, **Then** it stays
+    `PENDING`, survives a backend restart, and is delivered on the next
+    WebSocket connection (`command.deliver`, in `seq` order) or in the next
+    heartbeat answer, whichever comes first.
+14. **Given** a `LOCK` or `UNLOCK` not executed within 10 minutes of being
+    issued, or a `GRANT_EXTRA_TIME` not executed before the child's next local
+    midnight, **Then** it becomes `EXPIRED`, is never delivered afterwards, and
+    a late result for it is not applied (logged as a security event).
+15. **Given** a `LOCK` then an `UNLOCK` (or the reverse) issued while the device
+    is offline, **Then** the older one becomes `SUPERSEDED` in the same change
+    and is never delivered; only the newer one is delivered and executed.
+    `GRANT_EXTRA_TIME` is never superseded and never supersedes.
+
+**D. Command semantics**
+16. **Given** an executed `LOCK`, **Then** the whole PC is locked except
+    exempted resources until an `UNLOCK` executes; the lock survives agent
+    restarts and loss of connection (never relaxes offline).
+17. **Given** an executed `UNLOCK`, **Then** it removes only the command lock;
+    a restricted schedule slot or an exhausted quota keeps applying, and the
+    device read shows the agent's reported state (`SCHEDULE_LOCKED` or
+    `QUOTA_LOCKED`), so the Dashboard can show the device is still
+    restricted.
+18. **Given** an executed `GRANT_EXTRA_TIME`, **Then** 15 minutes are added to
+    that device's quota for the child's current local day, the device's
+    `remaining_today_sec` includes them, and they end at local midnight; the
+    time is never usable inside a restricted schedule slot. Grants add up, with
+    no daily cap (the parent decides).
+
+**E. Exemptions**
+19. **Given** an executed `LOCK`, **Then** the simulated evaluator allows
+    exempted resources and blocks everything else (`LOCK_COMMAND` precedence,
+    US4).
+
+**F. Retention**
+20. **Given** a command that reached a terminal status more than 90 days ago,
+    **Then** the retention job deletes it as a SYSTEM change with its origin,
+    in a structured log entry.
+
+#### Edge Cases
+- `LOCK` while already locked, or `UNLOCK` with no command lock: executed as a
+  no-op (`EXECUTED`).
+- `GRANT_EXTRA_TIME` while locked: the lock still wins (precedence); the grant
+  counts once executed and applies after the unlock, the same local day only.
+- A result for an `ACKNOWLEDGED` command that was superseded meanwhile: the
+  status stays `SUPERSEDED`; the agent's own `seq` rule refuses out-of-order
+  lock-family commands (`SUPERSEDED_ON_DEVICE`).
+- Device revoked or removed while a command is open: `EXPIRED` at once, never
+  delivered (US6.3).
+- The child sees a lock on the device itself (agent screen); nothing the
+  backend sends to the device or the child view names the issuing parent, the
+  source address or audit details.
+
+#### Out of Scope
+- Locking the Windows session itself and the lock screen text: agent team.
+- Child requests for more time and the grants they create: User Story 10
+  (FR-066); they use the same lifecycle.
+- One command for all devices of a child: the contract defines per-device
+  commands only.
+- Push notifications to the parent: not in v1; the Dashboard reads the status.
+- Administrator command routes: none exist in the contract; administration is
+  deferred with User Story 12.
+- A lock state in the child-view API: not in the contract (agent screen only).
 
 ---
 
@@ -1649,6 +1822,36 @@ each heading for traceability.
   15 additional minutes commands not executed by the end of the child's local day (household time
   zone), MUST expire and MUST NOT be executed afterwards.
 
+- **FR-115**: A new `LOCK` or `UNLOCK` MUST mark every earlier non-terminal `LOCK` or `UNLOCK`
+  of the same device `SUPERSEDED` in the same transaction; `GRANT_EXTRA_TIME` MUST never
+  supersede or be superseded. A `SUPERSEDED` or `EXPIRED` command MUST never be delivered again;
+  a connected agent SHOULD be told with `command.cancelled` (best effort).
+- **FR-116**: An executed `LOCK` MUST keep the whole computer locked except the exempted
+  resources until an `UNLOCK` executes (FR-038, FR-108); an executed `UNLOCK` MUST remove only
+  the command lock, never a schedule or quota restriction. The device read MUST keep showing the
+  agent's reported state so the parent sees a remaining schedule or quota restriction.
+- **FR-117**: An executed `GRANT_EXTRA_TIME` MUST add 15 minutes to that device's quota for the
+  child's local day on which it executed, MUST end at local midnight, and MUST NOT allow use
+  inside a restricted schedule slot. The device's remaining time MUST include executed grants;
+  a grant counts once, however often it is delivered or reported.
+- **FR-118**: Issuing MUST be limited to 10 commands per device per minute (429 `RATE_LIMITED`
+  with `Retry-After`; Contract Pack v1.5.0); there is no daily cap on `GRANT_EXTRA_TIME`. A
+  REVOKED or REMOVED device MUST be refused with 409 `CONFLICT`; another household's device, or
+  one of a deleted child, with 404. A refused request MUST create nothing.
+- **FR-119**: When a device is revoked or removed, its non-terminal commands MUST end `EXPIRED`
+  in the same transaction and MUST never be delivered; the record MUST state that origin (device
+  revoke or removal) so it is distinguishable from a natural expiry.
+- **FR-120**: A command's status MUST only move forward (FR-059, plus `SUPERSEDED`); a terminal
+  status MUST NOT change, and a repeated acknowledgement or result MUST return the current status
+  without changing it. A result for an `EXPIRED` command MUST NOT be applied and MUST be logged
+  as a security event. A `FAILED` result MUST carry only one of the contract's failure codes; no
+  free text from the agent is accepted, stored or logged. The time of delivery, acknowledgement
+  and completion MUST be recorded.
+- **FR-121**: Each issued command MUST be audited with actor PARENT and the client IP (FR-073a);
+  without a client IP the request MUST be refused with 503 `CLIENT_ADDRESS_UNAVAILABLE` and
+  nothing created. Nothing sent to the device or the child view MUST identify the issuing parent,
+  their address or the audit record.
+
 #### Child Requests (input FR-011)
 
 - **FR-063**: An authorized child identity or the child's enrolled device MUST be able to submit
@@ -1881,7 +2084,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-026, FR-030 | US3.4, US4.2 (regression, completed by Story 3) |
 | FR-026, FR-032, FR-037 | US3.3, US4.3 (regression, completed by Story 3) |
 | FR-034, FR-036 | US3.1, US3.2, US4.4 (regression, completed by Story 3) |
-| FR-038 | US3.7, US4.5 (regression, completed by Story 3), US6.6 |
+| FR-038 | US3.7, US4.5 (regression, completed by Story 3), US6.19 |
 | FR-033, FR-035 | US4.10 |
 | FR-101 | US4.6, US4.7 |
 | FR-102 | US4.8, US4.9 |
@@ -1915,10 +2118,19 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-112 | US5.11 |
 | FR-113 | US5.2 |
 | FR-114 | US5.9, US5.10 |
-| FR-056 | US6.1, US6.2 |
-| FR-057, FR-059 | US6.1, US6.3 |
-| FR-058, FR-061, FR-062 | US6.5 |
-| FR-060 | US6.4 |
+| FR-056 | US6.1, US6.2, US6.7 |
+| FR-057, FR-059 | US6.1, US6.8, US6.9, US6.11 |
+| FR-058, FR-061 | US6.13 |
+| FR-062 | US6.14 |
+| FR-060 | US6.6, US6.12 |
+| FR-078 (commands) | US6.20 |
+| FR-115 | US6.15 |
+| FR-116 | US6.16, US6.17, US6.19 |
+| FR-117 | US6.18 |
+| FR-118 | US6.2, US6.5 |
+| FR-119 | US6.3 |
+| FR-120 | US6.9, US6.10, US6.12, US6.14 |
+| FR-121 | US6.4 |
 | FR-063, FR-064 | US10.1 |
 | FR-064a | US10.8 |
 | FR-065 | US10.2, US10.4 |
@@ -1995,8 +2207,12 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **Activity Event**: A permitted metadata record with exactly `ts`, `device_id`, `child_id`, `type`,
   `subject`, `duration_sec`, `policy_id`; retained for at most 90 days. Deduplication metadata is
   kept separately from the event content.
-- **Remote Command**: Lock, Unlock, or Grant-15-minutes instruction from a Parent to one Device, with
-  identifier, status lifecycle, and expiry.
+- **Remote Command**: `LOCK`, `UNLOCK` or `GRANT_EXTRA_TIME` (15 minutes) from a Parent (or, in
+  User Story 10, an approved Child Request) to one Device: identifier, per-device sequence number,
+  type, origin, status (`PENDING`, `DELIVERED`, `ACKNOWLEDGED`, `EXECUTED`, `FAILED`, `EXPIRED`,
+  `SUPERSEDED`), creation and expiry times, the time of delivery, acknowledgement and completion,
+  and a failure code for `FAILED`. There is no separate status history: the step times are the
+  history, and the issue is a household audit record. Deleted 90 days after a terminal status.
 - **Child Request**: Additional-time or blocked-website request from a Child to their Parent, with
   status and decision.
 - **Audit Record**: Immutable record of a policy (or administrative) change: actor, time, source
@@ -2023,8 +2239,9 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   acceptance item.
 - **SC-003**: In 20 consecutive trials with a connected agent, every published policy is in effect on
   the device within 60 seconds of publication.
-- **SC-004**: In 20 consecutive trials with a connected agent under normal conditions, every lock,
-  unlock, and grant-time command is executed within 5 seconds of being issued.
+- **SC-004**: In 20 consecutive trials per command type (`LOCK`, `UNLOCK`, `GRANT_EXTRA_TIME`)
+  with a connected agent under normal conditions, the time from issuing to `EXECUTED` has a p95
+  of at most 5 seconds (revised 2026-12-13, US6).
 - **SC-005**: Re-submitting any previously accepted event batch up to 10 times produces zero
   additional activity records and zero change in reported usage. (For events, SC-024 supersedes
   it: any number of replays, in any order.)
@@ -2086,6 +2303,13 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   responses.
 - **SC-026**: Across every tested upload, screen-time usage, remaining quota and every device's
   effective revision are unchanged by events (100%).
+- **SC-027**: Across every tested redelivery (reconnections, repeated frames, the same command
+  over WebSocket and in a heartbeat answer, repeated acknowledgements and results), each command
+  is executed at most once and each grant counts once: 0 double executions.
+- **SC-028**: 100% of the `PENDING` commands present before a backend restart are delivered on
+  the device's next connection or heartbeat, unless they expired or were superseded meanwhile.
+- **SC-029**: 0 commands are delivered or executed after their expiry or after being superseded,
+  and every command not executed by its expiry shows `EXPIRED` within 15 seconds of it.
 
 ## Assumptions
 
@@ -2104,6 +2328,14 @@ planning.
 - **Offline status timeout**: A device is shown offline after 180 seconds (3 missed heartbeats).
 - **Command retry**: Pending commands (expiry per FR-062) are re-offered on each connection/heartbeat until acknowledged or expired; expired
   commands are never re-issued automatically.
+- **Command limits (US6)**: 10 commands per device per minute (Contract Pack v1.5.0); no daily
+  cap on grants, whether the parent issues them or approves a child's request (see "Additional
+  screen-time approval").
+- **Lock state shown to the child (US6)**: the agent shows the lock on the device; the
+  child-view API has no lock field in the contract and is not extended in this story.
+- **Remaining time with grants (US6)**: the server adds executed grants of the child's local day
+  to the device's remaining time; the agent applies the grant to its own quota counter when it
+  executes it.
 - **Additional screen-time approval**: There is no automatic approval and no daily cap on approved
   requests in this version (amount fixed per FR-066).
 - **Domain query reporting**: Top domains are ranked by query count; no time-on-site figures are

@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.4.1
+# OpenGuard Kids Contract Pack v1.5.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -37,6 +37,15 @@ A contract change requires deliberately publishing a new pack version. The drift
 this.
 
 ## Revision notes
+
+- **v1.5.0 (2026-12-13)**: **Dashboard: additive, parent routes only** (agent protocol, vectors,
+  examples and the signed policy document unchanged; `schema` stays `ogk.policy/1`, deviation
+  D-1 of the constitution stays). For `POST /devices/{device_id}/commands` (`issueCommand`, User Story 6):
+  - Rate limit: 10 commands per device per minute → 429 `RATE_LIMITED` with `Retry-After`;
+    nothing is created.
+  - 503 `CLIENT_ADDRESS_UNAVAILABLE` is now declared, as on the other household-audited parent
+    routes: a command is audited with the client IP and refused without one.
+  - No daily cap on `GRANT_EXTRA_TIME`: the parent decides.
 
 - **v1.4.1 (2026-12-11)**: **Agent: values and documentation only** (no schema change; vectors
   and examples unchanged; `PAYLOAD_TOO_LARGE` is the server's existing body-limit code, now

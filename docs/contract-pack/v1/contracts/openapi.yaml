@@ -669,6 +669,9 @@ paths:
       description: |
         Persisted as PENDING then pushed over WS after commit. LOCK/UNLOCK supersede older non-terminal
         LOCK/UNLOCK. Expiry: LOCK/UNLOCK +10 min; GRANT_EXTRA_TIME next local midnight (child time zone).
+        Contract Pack v1.5.0: rate limit 10 commands per device per minute (429 RATE_LIMITED with
+        Retry-After; nothing is created). No daily cap on GRANT_EXTRA_TIME. Audited with the client IP;
+        without one, 503 CLIENT_ADDRESS_UNAVAILABLE and nothing is created.
       x-idempotent: key
       security: [ { sessionCookie: [], csrfToken: [] } ]
       parameters: [ { $ref: '#/components/parameters/DeviceId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
@@ -680,6 +683,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }  # parents only: their change is household-audited
     get:
       tags: [commands]
       summary: List commands for a device
