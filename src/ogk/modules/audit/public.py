@@ -17,6 +17,7 @@ from ogk.modules.audit.application.policy_history import (
 )
 from ogk.modules.audit.application.policy_history import PolicyHistory as _PolicyHistory
 from ogk.modules.audit.application.recorder import AuditRecorderService
+from ogk.modules.audit.application.security_retention import RetainSecurityEvents
 from ogk.modules.audit.domain.records import CHANGED
 from ogk.modules.audit.infrastructure.store import SqlAuditStore
 from ogk.platform.clock import Clock
@@ -28,6 +29,7 @@ __all__ = [
     "CHANGED",
     "AuditRecorder",
     "PolicyHistory",
+    "SecurityRetention",
     "verify_household_audit_chain",
     "verify_policy_audit_chain",
 ]
@@ -63,6 +65,13 @@ class PolicyHistory(_PolicyHistory):
             child_belongs=child_belongs,
             device_belongs=device_belongs,
         )
+
+
+class SecurityRetention(RetainSecurityEvents):
+    """``retention_security`` bound to the SQL store (T175; research R-84)."""
+
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, cipher: FieldCipher) -> None:
+        super().__init__(uow, clock, cipher, _sql_store)
 
 
 def verify_policy_audit_chain(

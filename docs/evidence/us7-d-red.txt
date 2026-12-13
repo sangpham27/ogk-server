@@ -1,0 +1,25 @@
+# User Story 7, group (d): RED run of T173 and T396. 2026-12-13.
+# Branch feat/us7-audit, Python 3.12, from the repository root, in the foreground.
+# Marked for T175 (retention_security). Unmarked regressions pass already: admin audit records
+# untouched by every job (H3), the job sweep keeps every policy audit record, the static check.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx <the two files>
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: D:\openGuardKids\ogk-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 9 items
+
+tests\integration\audit\test_security_retention.py xxxxx.                [ 66%]
+tests\integration\audit\test_no_job_deletes_policy_audit.py .x.          [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/integration/audit/test_security_retention.py::test_the_job_runs_every_24_hours_in_chunks_of_1000 - RED test for US7 until T175
+XFAIL tests/integration/audit/test_security_retention.py::test_events_older_than_a_year_are_deleted_and_younger_ones_kept - RED test for US7 until T175
+XFAIL tests/integration/audit/test_security_retention.py::test_an_app_clock_ahead_of_sqlite_never_trips_the_trigger - RED test for US7 until T175
+XFAIL tests/integration/audit/test_security_retention.py::test_rows_are_deleted_in_chunks_and_a_cancelled_token_stops_between_them - RED test for US7 until T175
+XFAIL tests/integration/audit/test_security_retention.py::test_one_log_entry_per_run_with_counts_only - RED test for US7 until T175
+XFAIL tests/integration/audit/test_no_job_deletes_policy_audit.py::test_the_registered_jobs_are_pinned - RED test for US7 until T175
+======================== 3 passed, 6 xfailed in 2.26s =========================

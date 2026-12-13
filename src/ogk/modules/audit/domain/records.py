@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import uuid
 from collections.abc import Mapping
@@ -284,6 +285,11 @@ class AuditStore(Protocol):
     ) -> list[PolicyHistoryEntry]:
         """The child's policy records (of one device when given), newest first, below
         ``before_seq`` when given."""
+        ...
+
+    def delete_security_events_before(self, cutoff: dt.datetime, limit: int) -> int:
+        """Delete at most ``limit`` security events older than ``cutoff`` and older than the
+        append-only trigger's window; the number deleted (``retention_security``, R-84)."""
         ...
 
     def child_records_name_device(

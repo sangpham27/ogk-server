@@ -29,9 +29,10 @@ from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
 from ogk.modules.activity.infrastructure.repositories import SqlEventStore
 from ogk.modules.activity.presentation.routers import build_event_router
 from ogk.modules.activity.public import ActivityDeviceEraser
+from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.presentation.policy_history import build_policy_history_router
-from ogk.modules.audit.public import AuditRecorder, PolicyHistory
+from ogk.modules.audit.public import AuditRecorder, PolicyHistory, SecurityRetention
 from ogk.modules.classification.application.use_cases import (
     ClassificationContext,
     ClassificationServices,
@@ -201,6 +202,7 @@ class BusinessServices:
     policies: PoliciesServices
     classification: ClassificationServices
     policy_history: PolicyHistory
+    security_retention: SecurityRetention
     gateway: GatewayServices
     activity: ActivityServices
     commands: CommandsServices
@@ -354,6 +356,7 @@ def build_business_services(
             ),
             device_belongs=child_has_device,
         ),
+        security_retention=SecurityRetention(uow, clock, cipher),
         gateway=GatewayServices(
             GatewayContext(
                 uow=uow,
@@ -461,6 +464,13 @@ def register_business_jobs(container: Container) -> None:
 
     container.jobs.register(
         command_retention.JOB_NAME, command_retention.INTERVAL_SECONDS, retention_operational
+    )
+
+    def retention_security(token: CancelToken) -> None:
+        _business(container).security_retention.run(token)  # security events only (R-84)
+
+    container.jobs.register(
+        security_retention.JOB_NAME, security_retention.INTERVAL_SECONDS, retention_security
     )
 
 

@@ -329,7 +329,6 @@ def test_us7_8_security_events_never_reach_the_child_view(
 
 
 # ----------------------------------------------------------------------------- retention
-@pytest.mark.red(story="US7", task="T175")
 def test_us7_9_security_events_older_than_a_year_are_deleted(
     business_app: Any, db: sqlite3.Connection, fake_clock: FakeClock
 ) -> None:
@@ -346,7 +345,6 @@ def test_us7_9_security_events_older_than_a_year_are_deleted(
     assert recent in remaining
 
 
-@pytest.mark.red(story="US7", task="T175")
 def test_us7_10_no_job_deletes_a_policy_audit_record(
     business_app: Any, bclient: TestClient, home: Household, db: sqlite3.Connection
 ) -> None:

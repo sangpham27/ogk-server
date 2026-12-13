@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ogk.modules.audit.domain.records import (
@@ -28,6 +28,9 @@ POLICY_IP_AAD = "policy_audit_records.source_ip_enc"
 ADMIN_IP_AAD = "admin_audit_records.source_ip_enc"
 SECURITY_IP_AAD = "security_events.source_ip_enc"
 HOUSEHOLD_IP_AAD = "household_audit_records.source_ip_enc"
+# The window of the security_events_retention_only trigger (migration 0001, RETENTION_WINDOW):
+# a row inside it cannot be deleted, so the retention job never asks for one (research R-84).
+TRIGGER_FORMAT, TRIGGER_WINDOW = "%Y-%m-%dT%H:%M:%fZ", "-365 days"
 
 
 class SqlAuditStore:
@@ -269,6 +272,23 @@ class SqlAuditStore:
             )
         )
         self._s.flush()
+
+    def delete_security_events_before(self, cutoff: dt.datetime, limit: int) -> int:
+        """At most ``limit`` events older than ``cutoff`` (the app clock's) and older than a year
+        by SQLite's own clock, oldest first (T175; ``ix_security_events_occurred_at``)."""
+        chunk = (
+            select(SecurityEventRow.id)
+            .where(
+                SecurityEventRow.occurred_at < cutoff,
+                SecurityEventRow.occurred_at < func.strftime(TRIGGER_FORMAT, "now", TRIGGER_WINDOW),
+            )
+            .order_by(SecurityEventRow.occurred_at)
+            .limit(limit)
+        )
+        result = self._s.execute(
+            delete(SecurityEventRow).where(SecurityEventRow.id.in_(chunk.scalar_subquery()))
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
 
     def add_security_event(self, event: SecurityEvent) -> None:
         self._s.add(
