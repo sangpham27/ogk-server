@@ -172,7 +172,6 @@ def command_rows(db: sqlite3.Connection, device_id: str) -> int:
 
 
 # ----------------------------------------------------------------------------- A. issuing
-@pytest.mark.red(story="US6", task="T168")
 @pytest.mark.req("SC-004")
 def test_us6_1_9_each_type_is_executed_on_a_connected_agent(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
@@ -345,7 +344,6 @@ def test_us6_8_a_delivered_command_is_never_shown_executed(
         assert status_of(bclient, home, created["id"]) == "DELIVERED"
 
 
-@pytest.mark.red(story="US6", task="T168")
 def test_us6_10_a_failure_keeps_only_its_code(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:
@@ -381,7 +379,6 @@ def test_us6_11_the_list_is_newest_first_in_pages(
 
 
 # ----------------------------------------------------------------------------- C. delivery
-@pytest.mark.red(story="US6", task="T168")
 @pytest.mark.req("SC-027")
 def test_us6_12_a_command_delivered_twice_is_executed_once(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
@@ -399,7 +396,6 @@ def test_us6_12_a_command_delivered_twice_is_executed_once(
     assert status_of(bclient, home, created["id"]) == "EXECUTED"
 
 
-@pytest.mark.red(story="US6", task="T168")
 @pytest.mark.req("SC-028")
 def test_us6_13_a_pending_command_survives_a_restart_and_is_delivered_on_reconnect(  # noqa: PLR0917 - fixtures
     settings: Any,
@@ -470,7 +466,6 @@ def test_us6_14_unexecuted_commands_expire_and_a_late_result_is_not_applied(  # 
     assert beat.json()["commands"] == []  # never delivered afterwards
 
 
-@pytest.mark.red(story="US6", task="T168")
 def test_us6_15_an_offline_lock_then_unlock_delivers_only_the_newer(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:
@@ -488,7 +483,6 @@ def test_us6_15_an_offline_lock_then_unlock_delivers_only_the_newer(
 
 
 # ----------------------------------------------------------------------------- D, E. semantics
-@pytest.mark.red(story="US6", task="T168")
 def test_us6_16_19_a_lock_keeps_exemptions_and_survives_an_agent_restart(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:
@@ -509,7 +503,6 @@ def test_us6_16_19_a_lock_keeps_exemptions_and_survives_an_agent_restart(
     assert restarted.state.lock_command is True
 
 
-@pytest.mark.red(story="US6", task="T168")
 def test_us6_17_unlock_keeps_a_schedule_restriction(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:
@@ -530,7 +523,6 @@ def test_us6_17_unlock_keeps_a_schedule_restriction(
     )
 
 
-@pytest.mark.red(story="US6", task="T168")
 def test_us6_18_each_executed_grant_adds_15_minutes_for_the_day(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:

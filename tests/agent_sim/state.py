@@ -8,7 +8,10 @@ a state behind. It holds what the real agent keeps on the computer:
 - the applied policy revision (anti-rollback), the policy cache and its ETag (``If-None-Match``);
 - the event queue: every event gets its ``event_id`` once, when queued, and keeps it across
   restarts and retries, so the server can deduplicate (§7);
-- the ids of executed commands (a re-delivered command is not executed twice);
+- the ids of executed commands (a re-delivered command is not executed twice), the stored
+  result of every completed command (re-sent on a re-delivery), the queued commands, the
+  ``LOCK`` command in force, the highest lock-family ``seq`` executed, the seconds granted per
+  local date, and the offset to the server's clock (US6, T168);
 - local tombstones: time ranges of deleted activity that must never be uploaded again (§8);
 - usage history and request drafts.
 
@@ -46,6 +49,12 @@ class AgentState:
     usage_history: list[dict[str, Any]] = field(default_factory=list)
     request_drafts: list[dict[str, Any]] = field(default_factory=list)
     removed_by_parent: bool = False
+    command_results: dict[str, dict[str, Any]] = field(default_factory=dict)
+    command_queue: list[dict[str, Any]] = field(default_factory=list)
+    lock_command: bool = False
+    highest_lock_seq: int = 0
+    granted_sec: dict[str, int] = field(default_factory=dict)  # local date -> seconds
+    clock_offset_sec: float = 0.0  # server_time - local time (agent-sync §10)
 
     @property
     def enrolled(self) -> bool:
