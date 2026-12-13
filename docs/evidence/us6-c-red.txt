@@ -1,0 +1,24 @@
+# User Story 6, group (c): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T157 (domain unit tests) and T162 (commands domain: state machine, expiry instants, supersession).
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/unit/commands/test_command_domain.py (before T162: the module does not exist)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 0 items / 1 error
+
+=================================== ERRORS ====================================
+_________ ERROR collecting tests/unit/commands/test_command_domain.py _________
+ImportError while importing test module 'tests\unit\commands\test_command_domain.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+<local> in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\unit\commands\test_command_domain.py:27: in <module>
+    from ogk.modules.commands.domain.command import (
+E   ModuleNotFoundError: No module named 'ogk.modules.commands.domain.command'
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+============================== 1 error in 0.23s ===============================
