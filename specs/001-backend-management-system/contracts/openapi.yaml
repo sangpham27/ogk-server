@@ -1035,7 +1035,7 @@ paths:
   /child-view/policy-history:
     get:
       tags: [child-view, audit]
-      summary: History of own applicable policies (source IP redacted — G-4)
+      summary: History of own applicable policies — the same records, order and content as the parent's listPolicyHistory for this child, source_ip included (Contract Pack v1.6.0)
       operationId: childViewPolicyHistory
       x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
       security: [ { childViewBearer: [] } ]
@@ -1607,7 +1607,7 @@ components:
         actor_user_id: { type: [string, 'null'], format: uuid, description: 'Null in child-view responses for ADMIN actors (anonymized)' }
         actor_role: { type: string, enum: [PARENT, ADMIN, SYSTEM] }
         occurred_at: { $ref: '#/components/schemas/Timestamp' }
-        source_ip: { type: [string, 'null'], description: Omitted (null) in child-view responses }
+        source_ip: { type: [string, 'null'], description: 'The source address of the request that made the change; null for SYSTEM records. Child-view responses show it as the parent sees it (Contract Pack v1.6.0; before v1.6.0 it was always null there).' }
         previous_value: { oneOf: [ { $ref: '#/components/schemas/PolicyContent' }, { type: 'null' } ] }
         new_value: { oneOf: [ { $ref: '#/components/schemas/PolicyContent' }, { type: 'null' } ] }
     PolicyAuditPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/PolicyAuditRecord' } }, next_cursor: { type: [string, 'null'] } } }
