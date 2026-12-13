@@ -1,0 +1,38 @@
+"""Repository of the ``commands`` module, implemented by its infrastructure."""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+from typing import Protocol
+
+from ogk.modules.commands.domain.command import Command
+
+
+class IdempotencyKeyTaken(Exception):
+    """Another request committed a command with the same key first (the unique key)."""
+
+
+class CommandRepository(Protocol):
+    def add(
+        self, command: Command, *, idempotency_key: str | None, request_hash: bytes | None
+    ) -> None: ...
+
+    def by_idempotency_key(
+        self, user_id: uuid.UUID, key: str
+    ) -> tuple[Command, bytes | None] | None: ...
+
+    def get(self, parent_id: uuid.UUID, command_id: uuid.UUID) -> Command | None: ...
+
+    def page(
+        self,
+        parent_id: uuid.UUID,
+        device_id: uuid.UUID,
+        *,
+        after: tuple[dt.datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> tuple[list[Command], bool]: ...
+
+    def supersede_open_lock_family(
+        self, device_id: uuid.UUID, by: uuid.UUID, now: dt.datetime
+    ) -> list[uuid.UUID]: ...

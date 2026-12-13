@@ -1,8 +1,34 @@
 """Public interface of the ``commands`` module.
 
-Other modules may import only this module (research R-05, R-33).
+Other modules may import only this module (research R-05, R-33). ``delivery_payload`` is what an
+agent receives for a command (``command.deliver`` and the REST heartbeat's ``commands`` list,
+without ``server_time``, which the gateway adds): no parent, user or household field (FR-121).
 """
 
-from ogk.modules.commands.infrastructure.device_eraser import CommandsDeviceEraser
+from __future__ import annotations
 
-__all__ = ["CommandsDeviceEraser"]
+from typing import Any
+
+from ogk.modules.commands.application.ports import CommandNotifier, NoCommandNotifier
+from ogk.modules.commands.domain.command import Command
+from ogk.modules.commands.infrastructure.device_eraser import CommandsDeviceEraser
+from ogk.platform.web.timestamps import api_timestamp
+
+__all__ = [
+    "Command",
+    "CommandNotifier",
+    "CommandsDeviceEraser",
+    "NoCommandNotifier",
+    "delivery_payload",
+]
+
+
+def delivery_payload(command: Command) -> dict[str, Any]:
+    return {
+        "command_id": str(command.id),
+        "seq": command.seq,
+        "type": command.type,
+        "grant_minutes": command.grant_minutes,
+        "created_at": api_timestamp(command.created_at),
+        "expires_at": api_timestamp(command.expires_at),
+    }

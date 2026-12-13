@@ -1,0 +1,90 @@
+# User Story 6, group (d): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T155, T371, T372 (devices.public.allocate_command_seq), T163 (commands repository and use cases), T164 (the three parent routes). First full run failed 2 tests (CommandRepository taken for an unbound port: moved to application/repositories.py; CommandStatus enum ref: one line in tests/api/test_response_models.py, approved); this is the second run. us6_8 bounded by a heartbeat reply so it fails, never hangs, while red.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/api/commands tests/integration/commands (before T372, T163, T164)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 32 items
+
+tests\api\commands\test_issue_and_status.py xxxxxxxxxxxxxxxxxxxxxx       [ 68%]
+tests\integration\commands\test_issue_command.py xxxxxxxxxx              [100%]
+
+============================== warnings summary ===============================
+tests/integration/commands/test_issue_command.py::test_two_concurrent_issues_get_two_numbers
+  .venv312\Lib\site-packages\_pytest\threadexception.py:54: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-27 (issue)
+  
+  Traceback (most recent call last):
+    File "<local>", line 1075, in _bootstrap_inner
+      self.run()
+    File "<local>", line 1012, in run
+      self._target(*self._args, **self._kwargs)
+    File "tests\integration\commands\test_issue_command.py", line 84, in issue
+      issue_direct(business_app, home, device.device_id, "GRANT_EXTRA_TIME").command.seq
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "tests\integration\commands\conftest.py", line 32, in issue_direct
+      services = app.state.container.business.commands
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  AttributeError: 'BusinessServices' object has no attribute 'commands'
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+tests/integration/commands/test_issue_command.py::test_two_concurrent_issues_get_two_numbers
+  .venv312\Lib\site-packages\_pytest\threadexception.py:54: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-28 (issue)
+  
+  Traceback (most recent call last):
+    File "<local>", line 1075, in _bootstrap_inner
+      self.run()
+    File "<local>", line 1012, in run
+      self._target(*self._args, **self._kwargs)
+    File "tests\integration\commands\test_issue_command.py", line 84, in issue
+      issue_direct(business_app, home, device.device_id, "GRANT_EXTRA_TIME").command.seq
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "tests\integration\commands\conftest.py", line 32, in issue_direct
+      services = app.state.container.business.commands
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  AttributeError: 'BusinessServices' object has no attribute 'commands'
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+XFAIL tests/api/commands/test_issue_and_status.py::test_a_lock_or_unlock_is_created_pending_for_10_minutes[LOCK] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_a_lock_or_unlock_is_created_pending_for_10_minutes[UNLOCK] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_a_grant_is_15_minutes_until_the_childs_next_local_midnight - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_the_sequence_grows_per_device - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_another_households_device_is_not_found_even_after_ten_requests - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_a_device_whose_child_is_being_deleted_is_not_found - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_a_revoked_or_removed_device_is_a_conflict[revoke] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_a_revoked_or_removed_device_is_a_conflict[remove] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_an_unknown_type_or_an_extra_field_is_refused[body0] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_an_unknown_type_or_an_extra_field_is_refused[body1] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_an_unknown_type_or_an_extra_field_is_refused[body2] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_an_unknown_type_or_an_extra_field_is_refused[body3] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_an_unknown_type_or_an_extra_field_is_refused[body4] - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_the_csrf_token_is_required - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_an_administrator_is_refused_on_all_three_routes - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_without_a_client_address_nothing_is_created - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_the_11th_command_within_60_seconds_is_rate_limited - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_refused_requests_and_replays_do_not_count - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_an_idempotent_replay_returns_the_same_command - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_the_list_is_newest_first_with_a_cursor - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_a_read_shows_the_command_and_its_supersession - RED test for US6 until T164
+XFAIL tests/api/commands/test_issue_and_status.py::test_reads_show_an_overdue_command_as_expired - RED test for US6 until T164
+XFAIL tests/integration/commands/test_issue_command.py::test_allocate_command_seq_increments_and_refuses_an_inactive_device - RED test for US6 until T372
+XFAIL tests/integration/commands/test_issue_command.py::test_the_seq_is_the_devices_counter_and_is_never_reused - RED test for US6 until T163
+XFAIL tests/integration/commands/test_issue_command.py::test_two_concurrent_issues_get_two_numbers - RED test for US6 until T163
+XFAIL tests/integration/commands/test_issue_command.py::test_a_lock_supersedes_every_open_lock_and_unlock_but_no_grant - RED test for US6 until T163
+XFAIL tests/integration/commands/test_issue_command.py::test_a_grant_supersedes_nothing - RED test for US6 until T163
+XFAIL tests/integration/commands/test_issue_command.py::test_one_command_issued_record_with_the_command_and_its_type_only - RED test for US6 until T163
+XFAIL tests/integration/commands/test_issue_command.py::test_a_revoke_committed_before_the_write_wins - RED test for US6 until T163
+XFAIL tests/integration/commands/test_issue_command.py::test_a_failure_after_the_insert_rolls_everything_back - RED test for US6 until T163
+XFAIL tests/integration/commands/test_issue_command.py::test_the_idempotency_key_survives_an_app_restart - RED test for US6 until T163
+XFAIL tests/integration/commands/test_issue_command.py::test_nothing_the_device_receives_names_the_parent - RED test for US6 until T163
+======================= 32 xfailed, 2 warnings in 7.45s =======================

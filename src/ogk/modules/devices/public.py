@@ -4,7 +4,8 @@ Other modules may import only this module (research R-05, R-33). ``DeviceDirecto
 answers, inside the caller's unit of work and scoped to a household: a device's child, status,
 command sequence and last applied revision, and a child's ACTIVE devices.
 ``RecordHeartbeatState`` (T115) validates a heartbeat and records its status and usage inside the
-device gateway's unit of work (T116).
+device gateway's unit of work (T116). ``allocate_command_seq`` (T372) gives commands the device's
+next sequence number inside the issuing transaction.
 """
 
 from __future__ import annotations
@@ -18,7 +19,11 @@ from ogk.modules.devices.application.record_heartbeat import (
     RecordHeartbeatState,
     UsageReport,
 )
-from ogk.modules.devices.infrastructure.directory import DeviceEntry, SqlDeviceDirectory
+from ogk.modules.devices.infrastructure.directory import (
+    DeviceEntry,
+    SqlDeviceDirectory,
+    allocate_command_seq,
+)
 from ogk.platform.db.uow import UnitOfWork
 
 __all__ = [
@@ -29,6 +34,7 @@ __all__ = [
     "RecordedHeartbeat",
     "SqlDeviceDirectory",
     "UsageReport",
+    "allocate_command_seq",
 ]
 
 

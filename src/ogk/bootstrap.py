@@ -39,7 +39,11 @@ from ogk.modules.classification.infrastructure.reader import SqlClassificationRe
 from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
 from ogk.modules.classification.presentation.routers import build_classification_router
 from ogk.modules.classification.public import read_classification, read_system_revisions
-from ogk.modules.commands.public import CommandsDeviceEraser
+from ogk.modules.commands.application.context import CommandsContext
+from ogk.modules.commands.application.services import CommandsServices
+from ogk.modules.commands.infrastructure.repositories import SqlCommandRepository
+from ogk.modules.commands.presentation.routers import build_command_router
+from ogk.modules.commands.public import CommandNotifier, CommandsDeviceEraser, NoCommandNotifier
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
@@ -76,7 +80,7 @@ from ogk.modules.devices.presentation.routers import (
     build_device_router,
     build_enrollment_router,
 )
-from ogk.modules.devices.public import SqlDeviceDirectory
+from ogk.modules.devices.public import SqlDeviceDirectory, allocate_command_seq
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.ports import (
     ChildPolicyInitializer,
@@ -142,6 +146,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     # activity deletes a due device's events and sync records with it (T361, research R-68);
     # commands deletes its commands (T167, research R-78).
     DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
+    # The device gateway pushes command.deliver and command.cancelled (T165); nothing until then.
+    CommandNotifier: NoCommandNotifier(),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -176,6 +182,7 @@ class BusinessServices:
     policy_history: ChildPolicyHistory
     gateway: GatewayServices
     activity: ActivityServices
+    commands: CommandsServices
 
 
 @dataclass
@@ -321,6 +328,19 @@ def build_business_services(
                 events=lambda u: SqlEventStore(u.session, cipher, indexer),
             )
         ),
+        commands=CommandsServices(
+            CommandsContext(
+                uow=uow,
+                clock=clock,
+                ids=ids,
+                audit=audit,
+                devices=SqlDeviceDirectory(),
+                children=SqlChildDirectory(cipher),
+                allocate_seq=allocate_command_seq,
+                commands=lambda u: SqlCommandRepository(u.session),
+                notifier=cast(CommandNotifier, PORT_BINDINGS[CommandNotifier]),
+            )
+        ),
     )
 
 
@@ -418,6 +438,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_child_view_policy_router(business.policies))
     api.include_router(build_device_policy_router(business.policies))
     api.include_router(build_event_router(business.activity))
+    api.include_router(build_command_router(business.commands, business.cursors))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 

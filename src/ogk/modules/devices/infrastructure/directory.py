@@ -3,7 +3,7 @@
 Read inside the caller's unit of work and always scoped to a household: another household's
 device is reported missing. A device being deleted (``DELETION_PENDING``) is missing too.
 ``command_seq`` is the last command sequence number used for the device (the next is one more);
-its first reader is User Story 6.
+its first reader is User Story 6, through ``allocate_command_seq``.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
 from ogk.modules.devices.infrastructure.models import DeviceRow, DeviceStatusRow
@@ -67,3 +67,21 @@ class SqlDeviceDirectory:
                 .order_by(DeviceRow.id)
             )
         )
+
+
+def allocate_command_seq(uow: UnitOfWork, parent_id: uuid.UUID, device_id: uuid.UUID) -> int | None:
+    """The device's next command sequence number, taken inside the caller's write transaction
+    (research R-69). None, and nothing changed, unless the device is the household's and ACTIVE:
+    a revoke committed before this write wins (the US3 pattern)."""
+    if not uow.is_write:
+        raise RuntimeError("allocate_command_seq needs a write unit of work")
+    return uow.session.execute(
+        update(DeviceRow)
+        .where(
+            DeviceRow.id == device_id,
+            DeviceRow.parent_id == parent_id,
+            DeviceRow.status == DeviceStatus.ACTIVE.value,
+        )
+        .values(command_seq=DeviceRow.command_seq + 1)
+        .returning(DeviceRow.command_seq)
+    ).scalar_one_or_none()

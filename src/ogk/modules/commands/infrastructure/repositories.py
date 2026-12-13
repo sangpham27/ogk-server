@@ -1,0 +1,138 @@
+"""SQL repository for ``remote_commands`` (data-model.md §3.7; research R-69, R-70).
+
+Every query is scoped to the household (``parent_id``) or to one device the caller has already
+checked. The idempotency key is unique per issuing user; a concurrent duplicate is reported as
+``IdempotencyKeyTaken`` so the use case can answer with the stored command.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+
+from sqlalchemy import and_, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ogk.modules.commands.application.repositories import IdempotencyKeyTaken
+from ogk.modules.commands.domain.command import Command
+from ogk.modules.commands.domain.values import (
+    CLOSED_BY_SUPERSESSION,
+    LOCK_FAMILY,
+    OPEN_STATUSES,
+    SUPERSEDED,
+)
+from ogk.modules.commands.infrastructure.models import RemoteCommandRow
+
+_FIELDS = (
+    "id",
+    "parent_id",
+    "device_id",
+    "type",
+    "grant_minutes",
+    "seq",
+    "status",
+    "origin",
+    "created_at",
+    "expires_at",
+    "delivered_at",
+    "acknowledged_at",
+    "completed_at",
+    "failure_code",
+    "closed_origin",
+    "superseded_by_id",
+    "issued_by_user_id",
+)
+
+
+def to_command(row: RemoteCommandRow) -> Command:
+    return Command(**{name: getattr(row, name) for name in _FIELDS})
+
+
+class SqlCommandRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(
+        self, command: Command, *, idempotency_key: str | None, request_hash: bytes | None
+    ) -> None:
+        row = RemoteCommandRow(
+            **{name: getattr(command, name) for name in _FIELDS},
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+        )
+        self._session.add(row)
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            if idempotency_key is not None and "idempotency_key" in str(exc.orig):
+                raise IdempotencyKeyTaken() from None
+            raise
+
+    def by_idempotency_key(
+        self, user_id: uuid.UUID, key: str
+    ) -> tuple[Command, bytes | None] | None:
+        row = self._session.scalars(
+            select(RemoteCommandRow).where(
+                RemoteCommandRow.issued_by_user_id == user_id,
+                RemoteCommandRow.idempotency_key == key,
+            )
+        ).first()
+        return None if row is None else (to_command(row), row.request_hash)
+
+    def get(self, parent_id: uuid.UUID, command_id: uuid.UUID) -> Command | None:
+        row = self._session.scalars(
+            select(RemoteCommandRow).where(
+                RemoteCommandRow.id == command_id, RemoteCommandRow.parent_id == parent_id
+            )
+        ).first()
+        return None if row is None else to_command(row)
+
+    def page(
+        self,
+        parent_id: uuid.UUID,
+        device_id: uuid.UUID,
+        *,
+        after: tuple[dt.datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> tuple[list[Command], bool]:
+        query = select(RemoteCommandRow).where(
+            RemoteCommandRow.parent_id == parent_id, RemoteCommandRow.device_id == device_id
+        )
+        if after is not None:
+            created_at, last_id = after
+            query = query.where(
+                or_(
+                    RemoteCommandRow.created_at < created_at,
+                    and_(RemoteCommandRow.created_at == created_at, RemoteCommandRow.id < last_id),
+                )
+            )
+        rows = self._session.scalars(
+            query.order_by(RemoteCommandRow.created_at.desc(), RemoteCommandRow.id.desc()).limit(
+                limit + 1
+            )
+        ).all()
+        return [to_command(r) for r in rows[:limit]], len(rows) > limit
+
+    def supersede_open_lock_family(
+        self, device_id: uuid.UUID, by: uuid.UUID, now: dt.datetime
+    ) -> list[uuid.UUID]:
+        """Close every other open LOCK and UNLOCK of the device (research R-70)."""
+        return list(
+            self._session.scalars(
+                update(RemoteCommandRow)
+                .where(
+                    RemoteCommandRow.device_id == device_id,
+                    RemoteCommandRow.id != by,
+                    RemoteCommandRow.type.in_(sorted(LOCK_FAMILY)),
+                    RemoteCommandRow.status.in_(sorted(OPEN_STATUSES)),
+                )
+                .values(
+                    status=SUPERSEDED,
+                    closed_origin=CLOSED_BY_SUPERSESSION,
+                    superseded_by_id=by,
+                    completed_at=now,
+                )
+                .returning(RemoteCommandRow.id)
+            )
+        )

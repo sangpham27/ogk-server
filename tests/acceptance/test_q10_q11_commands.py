@@ -197,7 +197,6 @@ def test_us6_1_9_each_type_is_executed_on_a_connected_agent(
     assert len(agent.executions) == len(set(agent.executions)) == 3
 
 
-@pytest.mark.red(story="US6", task="T164")
 def test_us6_2_7_another_household_and_an_administrator_are_refused(  # noqa: PLR0917 - fixtures
     bclient: TestClient,
     home: Household,
@@ -243,7 +242,6 @@ def test_us6_3_revoke_and_removal_close_open_commands_and_refuse_new_ones(
         assert (refused.status_code, error_code(refused)) == (409, "CONFLICT")
 
 
-@pytest.mark.red(story="US6", task="T164")
 def test_us6_4_each_issue_is_audited_and_needs_the_client_address(  # noqa: PLR0917 - fixtures
     business_app: Any,
     bclient: TestClient,
@@ -273,7 +271,6 @@ def test_us6_4_each_issue_is_audited_and_needs_the_client_address(  # noqa: PLR0
     assert len(audit_entries(db, "COMMAND_ISSUED")) == 1
 
 
-@pytest.mark.red(story="US6", task="T164")
 def test_us6_5_the_eleventh_command_in_a_minute_is_rate_limited(
     bclient: TestClient,
     home: Household,
@@ -295,7 +292,6 @@ def test_us6_5_the_eleventh_command_in_a_minute_is_rate_limited(
     issued(bclient, home, device_of(agent), "GRANT_EXTRA_TIME")
 
 
-@pytest.mark.red(story="US6", task="T164")
 def test_us6_6_a_repeated_request_with_the_same_key_creates_one_command(
     bclient: TestClient,
     home: Household,
@@ -328,8 +324,15 @@ def test_us6_8_a_delivered_command_is_never_shown_executed(
     with bclient.websocket_connect(f"{API}/device/ws", headers=headers) as ws:
         assert ws.receive_json()["type"] == "hello"
         created = issued(bclient, home, device_of(agent), "LOCK")
-        frame = ws.receive_json()
-        assert frame["type"] == "command.deliver"
+        # A heartbeat right after: its reply bounds the wait, so a missing push fails, never hangs.
+        ping = str(uuid.uuid4())
+        ws.send_json({"type": "heartbeat", "id": ping, "ts": "x", "payload": {}})
+        frames = []
+        while not frames or frames[-1].get("type") == "command.deliver":
+            frames.append(ws.receive_json())
+        delivered = [f for f in frames if f["type"] == "command.deliver"]
+        assert len(delivered) == 1, [f["type"] for f in frames]
+        (frame,) = delivered
         assert frame["payload"]["command_id"] == created["id"]
         assert set(frame["payload"]) == {
             "command_id",
@@ -340,9 +343,7 @@ def test_us6_8_a_delivered_command_is_never_shown_executed(
             "expires_at",
             "server_time",
         }  # nothing names the parent (FR-121)
-        # A round trip on the same socket: the delivery mark is written by then.
-        ws.send_json({"type": "heartbeat", "id": str(uuid.uuid4()), "ts": "x", "payload": {}})
-        ws.receive_json()
+        # The heartbeat's reply came after the push: the delivery mark is written by then.
         assert status_of(bclient, home, created["id"]) == "DELIVERED"
 
 
@@ -360,7 +361,6 @@ def test_us6_10_a_failure_keeps_only_its_code(
     assert done["completed_at"] is not None
 
 
-@pytest.mark.red(story="US6", task="T164")
 def test_us6_11_the_list_is_newest_first_in_pages(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:
