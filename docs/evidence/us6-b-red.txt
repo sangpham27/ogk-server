@@ -1,0 +1,182 @@
+# User Story 6, group (b), up to STOP 1: RED run of T370 (migration 0008 tests, schema at head). 2026-12-13.
+# Branch feat/us6-commands, Python 3.12, from the repository root, in the foreground.
+# Every case fails with 'No such revision 0008' (or the missing migration file): the red run never executed 0008.
+# Checked once with --runxfail: the 0007 seeding and every before-upgrade assertion pass. Local paths removed.
+# T161 waits for the project owner's go (STOP 1); its gates go to us6-b-gates.txt.
+
+## python -m pytest -p no:randomly -rx tests/integration/platform/test_migration_0008.py tests/integration/platform/test_schema_at_head.py::test_remote_commands_constraints_exist_at_head
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 28 items
+
+tests\integration\platform\test_migration_0008.py xxxxxxxxxxxxxxxxxxxxxx [ 78%]
+xxxxx                                                                    [ 96%]
+tests\integration\platform\test_schema_at_head.py x                      [100%]
+
+=========================== short test summary info ===========================
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_upgrade_creates_remote_commands_as_documented - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_valid_rows_of_every_shape_are_accepted - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides0] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides1] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides2] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides3] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides4] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides5] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides6] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides7] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides8] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides9] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides10] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides11] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides12] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides13] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides14] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides15] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides16] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_seq_is_unique_per_device_and_a_device_delete_cascades - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_command_issued_is_accepted_only_after_the_upgrade - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_the_policy_audit_table_is_untouched - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_a_second_upgrade_is_a_no_op - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_the_downgrade_restores_0007_with_every_row_and_chain - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_downgrade_refuses_while_a_command_issued_record_exists - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_the_migration_imports_only_the_column_types_from_the_application - RED test for US6 until T161
+XFAIL tests/integration/platform/test_schema_at_head.py::test_remote_commands_constraints_exist_at_head - RED test for US6 until T161
+============================= 28 xfailed in 7.69s =============================
+
+## scripts/check_gates.py (full) at STOP 1
+== ruff check
+All checks passed!
+== ruff format
+529 files already formatted
+== mypy
+Success: no issues found in 232 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 281 files, 1264 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 27%]
+........................................................................ [ 30%]
+........................................................................ [ 33%]
+............................x........................................... [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 44%]
+....................................................................xxxx [ 47%]
+xxxxxxxxxxxxx........................................................... [ 50%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+........................................................................ [ 94%]
+.....................................................................xxx [ 98%]
+xxxxxxxxxxxxxxxxxxxxxxxx.............                                    [100%]
+=========================== short test summary info ===========================
+XFAIL tests/integration/platform/test_schema_at_head.py::test_remote_commands_constraints_exist_at_head - RED test for US6 until T161
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_10_a_failure_keeps_only_its_code - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_3_revoke_and_removal_close_open_commands_and_refuse_new_ones - RED test for US6 until T166
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_12_a_command_delivered_twice_is_executed_once - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_15_an_offline_lock_then_unlock_delivers_only_the_newer - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_11_the_list_is_newest_first_in_pages - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_5_the_eleventh_command_in_a_minute_is_rate_limited - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_1_9_each_type_is_executed_on_a_connected_agent - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_4_each_issue_is_audited_and_needs_the_client_address - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_20_terminal_commands_are_deleted_after_90_days - RED test for US6 until T167
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_18_each_executed_grant_adds_15_minutes_for_the_day - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_8_a_delivered_command_is_never_shown_executed - RED test for US6 until T165
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_17_unlock_keeps_a_schedule_restriction - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_13_a_pending_command_survives_a_restart_and_is_delivered_on_reconnect - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_6_a_repeated_request_with_the_same_key_creates_one_command - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_16_19_a_lock_keeps_exemptions_and_survives_an_agent_restart - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_14_unexecuted_commands_expire_and_a_late_result_is_not_applied - RED test for US6 until T378
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_2_7_another_household_and_an_administrator_are_refused - RED test for US6 until T164
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides3] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides10] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides11] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides2] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_seq_is_unique_per_device_and_a_device_delete_cascades - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides13] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides0] - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_the_policy_audit_table_is_untouched - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_command_issued_is_accepted_only_after_the_upgrade - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides1] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides12] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_a_second_upgrade_is_a_no_op - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_the_migration_imports_only_the_column_types_from_the_application - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides4] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides5] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides16] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides7] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_valid_rows_of_every_shape_are_accepted - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides14] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides15] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_downgrade_refuses_while_a_command_issued_record_exists - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides6] - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_upgrade_creates_remote_commands_as_documented - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides8] - RED test for US6 until T161
+XFAIL tests/integration/platform/test_migration_0008.py::test_the_downgrade_restores_0007_with_every_row_and_chain - RED test for US6 until T161
+XFAIL at setup of tests/integration/platform/test_migration_0008.py::test_the_checks_refuse_what_the_contract_forbids[overrides9] - RED test for US6 until T161
+2080 passed, 6 deselected, 45 xfailed in 367.61s (0:06:07)
+== traceability
+  note: US7: pending (6 requirements)
+  note: US8: pending (7 requirements)
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed

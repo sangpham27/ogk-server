@@ -29,6 +29,7 @@ T376) and the domain tests (T157).
 from __future__ import annotations
 
 import datetime as dt
+import json
 import random
 import sqlite3
 import uuid
@@ -259,7 +260,10 @@ def test_us6_4_each_issue_is_audited_and_needs_the_client_address(  # noqa: PLR0
     record = records[0]
     assert record["actor_type"] == "PARENT"
     assert record["source_ip_enc"] is not None
-    assert str(uuid.UUID(str(record["target_id"]))) == created["id"]
+    # R-75: the target is the device; the values name the command and its type only.
+    assert record["target_type"] == "DEVICE"
+    assert str(uuid.UUID(str(record["target_id"]))) == device_id
+    assert json.loads(record["new_value"]) == {"command_id": created["id"], "type": "LOCK"}
 
     # FR-121: without a client address nothing is created.
     with no_address_client(business_app) as blind:
