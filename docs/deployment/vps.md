@@ -713,6 +713,20 @@ close it, and one new connection each is allowed. Any other reconnect fails the 
 2026-12-13 the first run counted 21 connections: the 5 s default closed the connection between
 every round; see `docs/evidence/vps-us6.txt`.)
 
+The expiry job (`expire_commands`, every 10 s) writes a log line only when it expired something,
+so a quiet journal does not show that it runs. Its lease row does: the job writes `lease_until`
+after every run. This reads it twice, 12 s apart, read-only, and prints the number of commands
+expired by expiry; the two times must differ and the second be within about 10 s of `now`:
+
+```sh
+sudo systemd-run --quiet --wait --pipe --collect --uid=ogk --gid=ogk -p EnvironmentFile=/etc/ogk/ogk.env /opt/ogk/current/venv/bin/python -c "import os, sqlite3, time, datetime as d; p = os.environ.get('OGK_DATABASE_PATH') or os.path.join(os.environ['OGK_DATA_DIR'], 'ogk.sqlite3'); q = lambda: sqlite3.connect('file:' + p + '?mode=ro', uri=True); r = lambda: q().execute(\"SELECT lease_until FROM job_leases WHERE name = 'expire_commands'\").fetchone(); a = r(); time.sleep(12); b = r(); print('now', d.datetime.now(d.UTC).isoformat(timespec='seconds'), 'lease_until', a, '->', b, 'expired by expiry', q().execute(\"SELECT count(*) FROM remote_commands WHERE status = 'EXPIRED' AND closed_origin = 'EXPIRY'\").fetchone()[0])"
+```
+
+`/etc/ogk/ogk.env` sets `OGK_DATA_DIR` but **not** `OGK_DATABASE_PATH` (step 5). The app uses
+`OGK_DATABASE_PATH` when it is set and `OGK_DATA_DIR/ogk.sqlite3` otherwise, and so does this
+command. The rehearsal's read-only checks can use `OGK_DATABASE_PATH` directly because their
+second `EnvironmentFile` sets it.
+
 ## Updating to a new release
 
 1. Repeat step 4 into a new `/opt/ogk/releases/<rev>`, but leave out its `ln -sfn` line, so

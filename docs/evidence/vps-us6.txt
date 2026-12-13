@@ -88,6 +88,13 @@ No nginx change for this release.
   job, running every 10 s, most likely found nothing left to change: 0 lines is consistent with a
   running job but does not prove it. A read-only check of its lease row is to be run on the VPS
   and recorded here.
+  Check run on the VPS on 2026-12-13 (read-only, the job's lease row read twice, 12 s apart):
+    now 2026-12-13T11:01:40Z
+    lease_until 11:01:19.221556Z -> 11:01:39.344117Z   (moved; the newer is 0.7 s before now)
+    commands EXPIRED with closed_origin EXPIRY: 1   (the smoke's late LOCK)
+  Result: the job is running. (The first version of this command read OGK_DATABASE_PATH, which
+  /etc/ogk/ogk.env does not set; the owner ran it with the database path written out. vps.md now
+  resolves the path the way the app does: OGK_DATABASE_PATH, else OGK_DATA_DIR/ogk.sqlite3.)
 
 == US6 smoke output (scripts/vps_smoke_us6.py, before the connection-count fix)
 us6 smoke  run d148340f  started 2026-12-13T10:31:25Z  base https://<host>
@@ -123,3 +130,47 @@ us6 smoke  run d148340f  started 2026-12-13T10:31:25Z  base https://<host>
   agent state folder deleted: True
 us6 smoke: 1 FAILED
 
+us6 smoke  run 4709dc6e  started 2026-12-13T11:01:38Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a pairing code for computer 1 (201)  (201)
+  [PASS] a pairing code for computer 2 (201)  (201)
+  [PASS] a pairing code for computer 3 (201)  (201)
+  [PASS] three agents enroll, one per command type
+  [PASS] the three WebSockets open (hello)
+  [PASS] all 60 commands are EXECUTED, each executed once by its agent
+  [PASS] LOCK: p95 0.212 s over 20 trials (limit 5 s)  (max 0.220 s)
+  [PASS] UNLOCK: p95 0.225 s over 20 trials (limit 5 s)  (max 0.251 s)
+  [PASS] GRANT_EXTRA_TIME: p95 0.224 s over 20 trials (limit 5 s)  (max 0.241 s)
+  [PASS] a LOCK for the expiry check is issued (201)  (201)
+  [PASS] a repeated Idempotency-Key returns the same command (200)  (201, 200)
+  [PASS] an offline LOCK and UNLOCK are issued (201)
+  [PASS] a LOCK issued while offline is SUPERSEDED by the later UNLOCK
+  [PASS] the next heartbeat executes the UNLOCK, never the superseded LOCK
+  [PASS] 10 commands in a minute are accepted, the 11th is 429 with Retry-After  (429 RATE_LIMITED)
+  [PASS] the parent revokes the third computer (200)  (200)
+  [PASS] revoking the device closes its open commands (EXPIRED)
+  [PASS] a new command for the revoked device is 409  (409 CONFLICT)
+  waiting 603 s for the LOCK's expiry
+  [PASS] a result after the expiry is answered EXPIRED, unchanged  (200)
+  [PASS] the parent revokes and removes every smoke device
+  [PASS] every HTTP request went over one connection between idle waits  (3 connection(s), 2 idle wait(s) of 30 s or more)
+  now record: systemctl show ogk -p MemoryCurrent -p MemoryPeak; sudo du -b /var/lib/ogk/ogk.sqlite3
+  agent state folder deleted: True
+us6 smoke: all checks passed
+
+
+== US6 smoke re-run after the connection-count fix (scripts/vps_smoke_us6.py, commit 50f0029)
+  us6 smoke run 4709dc6e: all checks passed (25 of 25)
+  connection count: 3 connection(s), 2 idle wait(s) of 30 s or more -> PASS
+  SC-004 over the network (20 trials per type, limit 5 s):
+    LOCK             p95 0.212 s  (max 0.220 s)
+    UNLOCK           p95 0.225 s  (max 0.251 s)
+    GRANT_EXTRA_TIME p95 0.224 s  (max 0.241 s)
+  after the re-run: MemoryCurrent, MemoryPeak and the database size were not included in the
+  re-run report (the values sent were placeholders); the figures after the first run are above.
+Result: T388 and T389 done; every US6 smoke check passed on the VPS.
