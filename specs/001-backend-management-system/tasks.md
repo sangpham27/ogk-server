@@ -1093,8 +1093,10 @@ only; spec scenarios US6.1 – US6.20 (T154).
 
 ### Group (n): US6 smoke script
 
-- [ ] T386 [P] [US6] (RED, marked for T387) Write the offline tests of the smoke script against the in-process app (as for US5): the flow passes; a wrong outcome is a FAIL; the report has no e-mail address, shows the host as `<host>` and prints the p95 per type; host and admin e-mail are required HTTPS arguments. Target: tests/sim_agent/test_vps_smoke_us6.py. Deps: T385. ~1.5h
-- [ ] T387 [US6] (GREEN) Write `scripts/vps_smoke_us6.py` (US3 pattern with `websockets.sync.client`; password through `getpass`; `@example.test` only; PASS/FAIL without content): three synthetic agents, one per type, round-robin, 20 trials each within 10 per device per minute, p95 per type; supersession offline; revoke with an open command → `EXPIRED`; a late result → `EXPIRED` unchanged; a closing reminder to record `MemoryCurrent` / `MemoryPeak` and the database size. Remove T386's markers. Target: scripts/vps_smoke_us6.py. Deps: T386. ~3h
+- [X] T386 [P] [US6] (RED, marked for T387) Write the offline tests of the smoke script against the in-process app (as for US5): the flow passes; a wrong outcome is a FAIL; the report has no e-mail address, shows the host as `<host>` and prints the p95 per type; host and admin e-mail are required HTTPS arguments. Target: tests/sim_agent/test_vps_smoke_us6.py. Deps: T385. ~1.5h
+- [X] T387 [US6] (GREEN) Write `scripts/vps_smoke_us6.py` (US3 pattern with `websockets.sync.client`; password through `getpass`; `@example.test` only; PASS/FAIL without content): three synthetic agents, one per type, round-robin, 20 trials each within 10 per device per minute, p95 per type; supersession offline; revoke with an open command → `EXPIRED`; a late result → `EXPIRED` unchanged; a closing reminder to record `MemoryCurrent` / `MemoryPeak` and the database size. Remove T386's markers. Target: scripts/vps_smoke_us6.py. Deps: T386. ~3h
+
+**Note (2026-12-13)**: the script runs on its own clock and `wait` (real sleeps on the VPS; the offline tests move the virtual clock). The late-result check waits for a real LOCK's 10-minute expiry, so the VPS run takes about 12 minutes. It does not check another household's 404 (one parent; covered by T154's us6_2_7). vps.md's US6 smoke paragraph matches the script.
 
 **Gate (n)**: script and its offline tests green (full gates). Evidence: docs/evidence/us6-n-red.txt, docs/evidence/us6-n-gates.txt.
 

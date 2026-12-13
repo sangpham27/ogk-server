@@ -698,11 +698,13 @@ systemctl show ogk -p MemoryCurrent -p MemoryPeak
 It checks, through nginx and the real network: three synthetic agents on the WebSocket, one per
 type, 20 trials each (issue → `command.deliver` → `command.ack` → `command.result` → the parent
 reads `EXECUTED`), kept within 10 per device per minute, so about two minutes; it prints the p95
-per type against SC-004's 5 s. Then: an eleventh command within a minute is 429 with
-`Retry-After`; a repeated `Idempotency-Key` returns the same command; another household's device
-is 404; revoking a device with an open command closes it (`EXPIRED`) and a new command is 409;
-a late result is answered with the unchanged status. Every device it enrols is revoked and
-removed at the end.
+per type against SC-004's 5 s. Then, offline: a repeated `Idempotency-Key` returns the same
+command; a LOCK followed by an UNLOCK is `SUPERSEDED` and the next heartbeat executes the newer
+one, never the LOCK; an eleventh command within a minute is 429 with `Retry-After`; revoking a
+device with open commands closes them (`EXPIRED`) and a new command is 409; a result sent after
+a LOCK's 10-minute expiry is answered `EXPIRED`, unchanged. That expiry makes the whole run take
+about **12 minutes**. Every device it enrols is revoked and removed at the end. (Another
+household's device being 404 is covered by the in-process journeys; the smoke has one parent.)
 
 ## Updating to a new release
 
