@@ -1191,7 +1191,7 @@ US7.1 – US7.10 (T171).
 
 ### Group (e): no secrets in security events (SC-032, lock-in)
 
-- [ ] T397 [P] [US7] (lock-in) Write the sentinel test (R-86): drive every security-event writer with sentinel values (a wrong password, an unknown `sentinel-…@example.test` e-mail, a forged refresh token, sentinel session cookie and CSRF token, a reused refresh token, a late command result, a revoke and a removal); read every `security_events` row with `source_ip` decrypted and the captured log records; assert no sentinel appears and the unknown-e-mail failure has `user_id` null and a reason code only. Reuses the pattern of tests/unit/platform/test_log_privacy.py. Passes at once (no red evidence). Target: tests/privacy/test_security_event_sentinels.py. Deps: T395. ~2h
+- [X] T397 [P] [US7] (lock-in) Write the sentinel test (R-86): drive every security-event writer with sentinel values (a wrong password, an unknown `sentinel-…@example.test` e-mail, a forged refresh token, sentinel session cookie and CSRF token, a reused refresh token, a late command result, a revoke and a removal); read every `security_events` row with `source_ip` decrypted and the captured log records; assert no sentinel appears and the unknown-e-mail failure has `user_id` null and a reason code only. Reuses the pattern of tests/unit/platform/test_log_privacy.py. Passes at once (no red evidence). Target: tests/privacy/test_security_event_sentinels.py. Deps: T395. ~2h
 
 **Gate (e)**: lock-in test green. Evidence: docs/evidence/us7-e-gates.txt.
 
