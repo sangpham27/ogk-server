@@ -395,7 +395,7 @@ systemctl status ogk --no-pager
 sudo ss -tlnp | grep 8443                          # 127.0.0.1:8443 only
 curl -s --cacert /etc/nginx/ogk-upstream.crt --resolve ogk-upstream:8443:127.0.0.1 \
   https://ogk-upstream:8443/api/v1/health/ready    # {"status":"ok"}
-journalctl -u ogk -n 20 --no-pager
+sudo journalctl -u ogk -n 20 --no-pager
 systemctl show ogk -p MemoryCurrent -p MemoryPeak
 ```
 
@@ -491,7 +491,7 @@ sudo install -m 644 /opt/ogk/current/deploy/vps/ogk-backup.timer /etc/systemd/sy
 sudo systemctl daemon-reload
 sudo systemctl enable --now ogk-backup.timer
 sudo systemctl start ogk-backup.service            # one run now
-journalctl -u ogk-backup -n 5 --no-pager            # "ogk-backup: wrote ogk-<UTC stamp>.sqlite3"
+sudo journalctl -u ogk-backup -n 5 --no-pager       # "ogk-backup: wrote ogk-<UTC stamp>.sqlite3"
 sudo ls -l /var/backups/ogk
 systemctl list-timers ogk-backup.timer --no-pager
 ```
@@ -549,7 +549,7 @@ sudo systemd-run --quiet --wait --pipe --collect --uid=ogk --gid=ogk   -p Enviro
 Afterwards, on the server, check the journal for errors and the service's memory peak:
 
 ```sh
-journalctl -u ogk --since "1 hour ago" --no-pager | grep -c '"level": *"\(ERROR\|CRITICAL\)"'
+sudo journalctl -u ogk --since "1 hour ago" --no-pager | grep -c '"level": *"\(ERROR\|CRITICAL\)"'
 systemctl show ogk -p MemoryPeak
 ```
 
@@ -706,12 +706,25 @@ a LOCK's 10-minute expiry is answered `EXPIRED`, unchanged. That expiry makes th
 about **12 minutes**. Every device it enrols is revoked and removed at the end. (Another
 household's device being 404 is covered by the in-process journeys; the smoke has one parent.)
 
+Unlike the US2–US5 scripts it idles: 6.5 s between rounds, 61 s before the offline part and about
+10 minutes before the late result. Its client keeps an idle connection for 30 s (httpx's default
+is 5 s), so the rounds share one connection; after each of the two long waits either side may
+close it, and one new connection each is allowed. Any other reconnect fails the run. (On
+2026-12-13 the first run counted 21 connections: the 5 s default closed the connection between
+every round; see `docs/evidence/vps-us6.txt`.)
+
 ## Updating to a new release
 
 1. Repeat step 4 into a new `/opt/ogk/releases/<rev>`, but leave out its `ln -sfn` line, so
    `current` isn't switched yet. Keep the previous release folder for rollback.
 2. Run `sudo systemctl start ogk-backup.service`, and note the file name from
-   `journalctl -u ogk-backup -n 5 --no-pager`.
+   `sudo journalctl -u ogk-backup -n 5 --no-pager`. The backup folder is readable by root only, so
+   a glob after `sudo` would be expanded by your own shell and match nothing; let root expand it,
+   and keep the name for the rehearsal and a rollback:
+
+   ```sh
+   sudo sh -c 'ls -t /var/backups/ogk/ogk-*.sqlite3 | head -1' | tee ~/ogk-update-backup.txt
+   ```
 3. **Only for the first release that contains User Story 2**: make sure the settings name the
    consent text version, **before** switching `current`, or the restart is refused (exit 78). The
    check prints a count, never a value:
@@ -735,7 +748,7 @@ household's device being 404 is covered by the in-process journeys; the smoke ha
 
    ```sh
    REV=<rev>                                   # the new release folder
-   BACKUP=/var/backups/ogk/<backup from item 2>.sqlite3
+   BACKUP=$(cat ~/ogk-update-backup.txt)        # the backup from item 2
    # a) private folder (owner ogk, mode 700) and the copy
    REH=$(sudo -u ogk mktemp -d /var/tmp/ogk-rehearsal.XXXXXX)
    sudo -u ogk cp "$BACKUP" "$REH/ogk.sqlite3"
@@ -902,7 +915,13 @@ uses hash version 2, which revision 0002 cannot verify (research R-14), so the d
 After a US2 release has started, roll back like this, and only like this:
 
 1. Stop the app: `sudo systemctl stop ogk`.
-2. Restore the backup taken in item 2, the one made just before this update (step 10 shows how).
+2. Restore the backup taken in item 2, the one made just before this update (step 10 shows how):
+
+   ```sh
+   BACKUP=$(cat ~/ogk-update-backup.txt)
+   sudo install -o ogk -g ogk -m 600 "$BACKUP" /var/lib/ogk/ogk.sqlite3
+   sudo rm -f /var/lib/ogk/ogk.sqlite3-wal /var/lib/ogk/ogk.sqlite3-shm
+   ```
 3. Point `current` back at the previous release:
    `sudo ln -sfn /opt/ogk/releases/<previous-rev> /opt/ogk/current`.
 4. Start it again (`sudo systemctl start ogk`) and repeat the checks of item 6.

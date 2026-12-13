@@ -216,3 +216,36 @@ us3 smoke  run 0106dcda  started 2026-12-12T17:19:10Z  base https://<host>
   agent state folder deleted: True
 us3 smoke: all checks passed
 
+us3 smoke  run 93e2dd83  started 2026-12-13T10:30:02Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] the new child has the default policy, version 1  (200)
+  [PASS] a pairing code (201)  (201)
+  [PASS] the agent enrolls and pins the signing key
+  [PASS] the WebSocket opens with the header token (hello)
+  [PASS] a heartbeat over the socket applies revision 1
+  [PASS] the parent publishes version 2 (201)  (201)
+  [PASS] policy.updated arrives; the signed fetch verifies with the pinned key and applies  (policy-applied)
+  [PASS] the same fetch with If-None-Match is 304  (304)
+  [PASS] a heartbeat with today's usage is in sync
+  [PASS] the device view shows today's usage and the applied revision  (200)
+  [PASS] the parent sets an override (201)  (201)
+  [PASS] the override is pushed and applied (revision 3)
+  [PASS] the parent removes the override (204)  (204)
+  [PASS] the removal is pushed and applied (revision 4)
+  [PASS] the child view shows the child policy, version 2  (200)
+  [PASS] the child's policy history lists the changes, every source address empty  (200, 4 records)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] the socket closes with 4403
+  [PASS] the agent wiped its state
+  [PASS] the old access token is 403 DEVICE_REVOKED  (403 DEVICE_REVOKED)
+  [PASS] the parent removes the device (204)  (204)
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  agent state folder deleted: True
+us3 smoke: all checks passed
+

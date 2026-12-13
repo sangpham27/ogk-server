@@ -1,0 +1,126 @@
+# User Story 6, group (vps): RED run. 2026-12-13. Branch docs/vps-us6-evidence, Python 3.12, foreground.
+# VPS deploy evidence; smoke connection count after idle waits; vps.md backup name and journalctl with sudo.
+# Local paths removed.
+
+## python -m pytest -p no:randomly tests/sim_agent/test_vps_smoke_us6.py (before the fix)
+.....FFFF                                                                [100%]
+================================== FAILURES ===================================
+____________ test_reconnects_after_the_two_idle_waits_are_expected ____________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001A7C62E0470>
+bclient = <starlette.testclient.TestClient object at 0x000001A7C642F8F0>
+fake_clock = <ogk.platform.clock.FakeClock object at 0x000001A7C4F0D5B0>
+tmp_path = WindowsPath('<local>')
+
+    def test_reconnects_after_the_two_idle_waits_are_expected(
+        business_app: Any, bclient: TestClient, fake_clock: FakeClock, tmp_path: Path
+    ) -> None:
+        report = run_smoke(business_app, bclient, fake_clock, tmp_path, connections=lambda: 3)
+>       assert report.failures == 0, report.lines
+E       AssertionError: ['us6 smoke  run 4f69d35c  started 2026-12-13T10:48:54Z  base https://<host>', '  [PASS] the administrator signs in  (... signs in', '  [PASS] parent changes the password (204)  (204)', '  [PASS] parent signs in with the new password', ...]
+E       assert 1 == 0
+E        +  where 1 = Report6(evidence=None, lines=['us6 smoke  run 4f69d35c  started 2026-12-13T10:48:54Z  base https://<host>', '  [PASS] ...', '  now record: systemctl show ogk -p MemoryCurrent -p MemoryPeak; sudo du -b /var/lib/ogk/ogk.sqlite3'], failures=1).failures
+
+tests\sim_agent\test_vps_smoke_us6.py:127: AssertionError
+---------------------------- Captured stdout call -----------------------------
+us6 smoke  run 4f69d35c  started 2026-12-13T10:48:54Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a pairing code for computer 1 (201)  (201)
+  [PASS] a pairing code for computer 2 (201)  (201)
+  [PASS] a pairing code for computer 3 (201)  (201)
+  [PASS] three agents enroll, one per command type
+  [PASS] the three WebSockets open (hello)
+  [PASS] all 60 commands are EXECUTED, each executed once by its agent
+  [PASS] LOCK: p95 0.037 s over 20 trials (limit 5 s)  (max 0.073 s)
+  [PASS] UNLOCK: p95 0.025 s over 20 trials (limit 5 s)  (max 0.030 s)
+  [PASS] GRANT_EXTRA_TIME: p95 0.023 s over 20 trials (limit 5 s)  (max 0.023 s)
+  [PASS] a LOCK for the expiry check is issued (201)  (201)
+  [PASS] a repeated Idempotency-Key returns the same command (200)  (201, 200)
+  [PASS] an offline LOCK and UNLOCK are issued (201)
+  [PASS] a LOCK issued while offline is SUPERSEDED by the later UNLOCK
+  [PASS] the next heartbeat executes the UNLOCK, never the superseded LOCK
+  [PASS] 10 commands in a minute are accepted, the 11th is 429 with Retry-After  (429 RATE_LIMITED)
+  [PASS] the parent revokes the third computer (200)  (200)
+  [PASS] revoking the device closes its open commands (EXPIRED)
+  [PASS] a new command for the revoked device is 409  (409 CONFLICT)
+  waiting 605 s for the LOCK's expiry
+  [PASS] a result after the expiry is answered EXPIRED, unchanged  (200)
+  [PASS] the parent revokes and removes every smoke device
+  [FAIL] every HTTP request went over one connection  (3 connection(s))
+  now record: systemctl show ogk -p MemoryCurrent -p MemoryPeak; sudo du -b /var/lib/ogk/ogk.sqlite3
+_______________ test_a_reconnect_without_an_idle_wait_is_a_fail _______________
+
+business_app = <fastapi.applications.FastAPI object at 0x000001A7C6546FC0>
+bclient = <starlette.testclient.TestClient object at 0x000001A7C4E469C0>
+fake_clock = <ogk.platform.clock.FakeClock object at 0x000001A7C4EBE5A0>
+tmp_path = WindowsPath('<local>')
+
+    def test_a_reconnect_without_an_idle_wait_is_a_fail(
+        business_app: Any, bclient: TestClient, fake_clock: FakeClock, tmp_path: Path
+    ) -> None:
+        report = run_smoke(business_app, bclient, fake_clock, tmp_path, connections=lambda: 4)
+        assert report.failures == 1, report.lines
+>       assert f"[FAIL] {LABEL}  (4 connection(s), 2 idle wait(s) of 30 s or more)" in report.lines
+E       AssertionError: assert '[FAIL] every HTTP request went over one connection between idle waits  (4 connection(s), 2 idle wait(s) of 30 s or more)' in ['us6 smoke  run 68de89c8  started 2026-12-13T10:48:56Z  base https://<host>', '  [PASS] the administrator signs in  (... signs in', '  [PASS] parent changes the password (204)  (204)', '  [PASS] parent signs in with the new password', ...]
+E        +  where ['us6 smoke  run 68de89c8  started 2026-12-13T10:48:56Z  base https://<host>', '  [PASS] the administrator signs in  (... signs in', '  [PASS] parent changes the password (204)  (204)', '  [PASS] parent signs in with the new password', ...] = Report6(evidence=None, lines=['us6 smoke  run 68de89c8  started 2026-12-13T10:48:56Z  base https://<host>', '  [PASS] ...', '  now record: systemctl show ogk -p MemoryCurrent -p MemoryPeak; sudo du -b /var/lib/ogk/ogk.sqlite3'], failures=1).lines
+
+tests\sim_agent\test_vps_smoke_us6.py:136: AssertionError
+---------------------------- Captured stdout call -----------------------------
+us6 smoke  run 68de89c8  started 2026-12-13T10:48:56Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a pairing code for computer 1 (201)  (201)
+  [PASS] a pairing code for computer 2 (201)  (201)
+  [PASS] a pairing code for computer 3 (201)  (201)
+  [PASS] three agents enroll, one per command type
+  [PASS] the three WebSockets open (hello)
+  [PASS] all 60 commands are EXECUTED, each executed once by its agent
+  [PASS] LOCK: p95 0.023 s over 20 trials (limit 5 s)  (max 0.025 s)
+  [PASS] UNLOCK: p95 0.023 s over 20 trials (limit 5 s)  (max 0.030 s)
+  [PASS] GRANT_EXTRA_TIME: p95 0.021 s over 20 trials (limit 5 s)  (max 0.027 s)
+  [PASS] a LOCK for the expiry check is issued (201)  (201)
+  [PASS] a repeated Idempotency-Key returns the same command (200)  (201, 200)
+  [PASS] an offline LOCK and UNLOCK are issued (201)
+  [PASS] a LOCK issued while offline is SUPERSEDED by the later UNLOCK
+  [PASS] the next heartbeat executes the UNLOCK, never the superseded LOCK
+  [PASS] 10 commands in a minute are accepted, the 11th is 429 with Retry-After  (429 RATE_LIMITED)
+  [PASS] the parent revokes the third computer (200)  (200)
+  [PASS] revoking the device closes its open commands (EXPIRED)
+  [PASS] a new command for the revoked device is 409  (409 CONFLICT)
+  waiting 605 s for the LOCK's expiry
+  [PASS] a result after the expiry is answered EXPIRED, unchanged  (200)
+  [PASS] the parent revokes and removes every smoke device
+  [FAIL] every HTTP request went over one connection  (4 connection(s))
+  now record: systemctl show ogk -p MemoryCurrent -p MemoryPeak; sudo du -b /var/lib/ogk/ogk.sqlite3
+_____________ test_the_client_keeps_its_connection_between_rounds _____________
+
+    def test_the_client_keeps_its_connection_between_rounds() -> None:
+>       limits = smoke.client_limits()
+                 ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'scripts.vps_smoke_us6' has no attribute 'client_limits'
+
+tests\sim_agent\test_vps_smoke_us6.py:140: AttributeError
+__________ test_connections_are_counted_by_stream_not_by_a_reused_id __________
+
+    def test_connections_are_counted_by_stream_not_by_a_reused_id() -> None:
+        """Each stream is kept, so a closed stream's id can't be reused by the next one."""
+>       counter = smoke.ConnectionCounter()
+                  ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'scripts.vps_smoke_us6' has no attribute 'ConnectionCounter'
+
+tests\sim_agent\test_vps_smoke_us6.py:147: AttributeError
+=========================== short test summary info ===========================
+FAILED tests/sim_agent/test_vps_smoke_us6.py::test_reconnects_after_the_two_idle_waits_are_expected
+FAILED tests/sim_agent/test_vps_smoke_us6.py::test_a_reconnect_without_an_idle_wait_is_a_fail
+FAILED tests/sim_agent/test_vps_smoke_us6.py::test_the_client_keeps_its_connection_between_rounds
+FAILED tests/sim_agent/test_vps_smoke_us6.py::test_connections_are_counted_by_stream_not_by_a_reused_id
+4 failed, 5 passed in 7.84s

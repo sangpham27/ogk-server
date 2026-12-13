@@ -10,6 +10,7 @@ addresses or ids, shows the host only as ``<host>`` and prints the p95 per comma
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,13 @@ pytestmark = [pytest.mark.sim_agent, pytest.mark.req("SC-004", "FR-115", "FR-118
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
-def run_smoke(app: Any, client: TestClient, clock: FakeClock, tmp: Path) -> Any:
+def run_smoke(
+    app: Any,
+    client: TestClient,
+    clock: FakeClock,
+    tmp: Path,
+    connections: Callable[[], int | None] = lambda: None,
+) -> Any:
     admin = bootstrap_admin(app)
     report = smoke.Report6(None)
     smoke.run(
@@ -38,6 +45,7 @@ def run_smoke(app: Any, client: TestClient, clock: FakeClock, tmp: Path) -> Any:
         state_dir=tmp,
         clock=clock.now,
         wait=lambda seconds: clock.advance(seconds=seconds),
+        connections=connections,
     )
     return report
 
@@ -103,3 +111,48 @@ def test_host_and_email_are_required_https_arguments(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as exc:
         smoke.main(argv)
     assert exc.value.code != 0
+
+
+# A reconnect is expected after an idle wait: the VPS run on 2026-12-13 (release bbf3f375081e)
+# counted 21 connections because httpx closed the idle connection after its default 5 s, shorter
+# than the 6.5 s between rounds (docs/evidence/vps-us6.txt).
+
+LABEL = "every HTTP request went over one connection between idle waits"
+
+
+def test_reconnects_after_the_two_idle_waits_are_expected(
+    business_app: Any, bclient: TestClient, fake_clock: FakeClock, tmp_path: Path
+) -> None:
+    report = run_smoke(business_app, bclient, fake_clock, tmp_path, connections=lambda: 3)
+    assert report.failures == 0, report.lines
+    assert f"  [PASS] {LABEL}  (3 connection(s), 2 idle wait(s) of 30 s or more)" in report.lines
+
+
+def test_a_reconnect_without_an_idle_wait_is_a_fail(
+    business_app: Any, bclient: TestClient, fake_clock: FakeClock, tmp_path: Path
+) -> None:
+    report = run_smoke(business_app, bclient, fake_clock, tmp_path, connections=lambda: 4)
+    assert report.failures == 1, report.lines
+    assert f"  [FAIL] {LABEL}  (4 connection(s), 2 idle wait(s) of 30 s or more)" in report.lines
+
+
+def test_the_client_keeps_its_connection_between_rounds() -> None:
+    limits = smoke.client_limits()
+    assert limits.max_connections == limits.max_keepalive_connections == 1
+    assert limits.keepalive_expiry == smoke.KEEPALIVE_SEC > smoke.ROUND_SEC
+
+
+def test_connections_are_counted_by_stream_not_by_a_reused_id() -> None:
+    """Each stream is kept, so a closed stream's id can't be reused by the next one."""
+    counter = smoke.ConnectionCounter()
+    for _ in range(3):
+        counter.track(_Response(object()))
+    first = _Response(object())
+    counter.track(first)
+    counter.track(first)
+    assert counter.count() == 4
+
+
+class _Response:
+    def __init__(self, stream: object) -> None:
+        self.extensions = {"network_stream": stream}

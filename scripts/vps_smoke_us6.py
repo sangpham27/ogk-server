@@ -26,8 +26,10 @@ computers. The operator types the admin password at its prompt; it is never echo
 6. Every computer is revoked and removed. A closing reminder: record ``MemoryCurrent``,
    ``MemoryPeak`` and the database size now.
 
-The whole run takes about 12 minutes (step 3's expiry). Exactly one HTTP connection (kept
-alive; the run fails if it had to reconnect) plus the three WebSockets. It prints PASS/FAIL
+The whole run takes about 12 minutes (step 3's expiry). One kept-alive HTTP connection plus the
+three WebSockets: the client keeps an idle connection for 30 s, longer than a round's 6.5 s, so
+the run fails if it reconnected except right after its two long waits (61 s and the expiry),
+after which a new connection is expected and allowed. It prints PASS/FAIL
 lines without tokens, passwords, codes, ids, e-mail addresses or the host (shown as
 ``<host>``), and appends them to ``--evidence`` when given. The agents' state files are kept in
 a temporary folder that is deleted at the end.
@@ -67,10 +69,34 @@ WINDOW_SEC = 61.0  # one rate-limit window and a second
 EXPIRY = dt.timedelta(minutes=10, seconds=5)  # a LOCK's 10 minutes and a margin
 LIMIT_SEC = 5.0  # SC-004: p95 per type
 PER_MINUTE = 10
+KEEPALIVE_SEC = 30.0  # the client keeps its idle connection across a round's 6.5 s
 PUMPS = 20
 CONFLICT = 409
 TOO_MANY = 429
 OPEN = ("PENDING", "DELIVERED", "ACKNOWLEDGED")
+
+
+def client_limits() -> httpx.Limits:
+    """One connection, kept while idle for ``KEEPALIVE_SEC`` (httpx's default is 5 s)."""
+    return httpx.Limits(
+        max_connections=1, max_keepalive_connections=1, keepalive_expiry=KEEPALIVE_SEC
+    )
+
+
+class ConnectionCounter:
+    """Counts the HTTP connections used. Each stream is kept, so a closed stream's ``id``
+    can't be reused by a later one and hide a reconnect."""
+
+    def __init__(self) -> None:
+        self._streams: dict[int, object] = {}
+
+    def track(self, response: Any) -> None:
+        stream = response.extensions.get("network_stream")
+        if stream is not None:
+            self._streams[id(stream)] = stream
+
+    def count(self) -> int:
+        return len(self._streams)
 
 
 class Report6(Report):
@@ -121,6 +147,16 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     connections: Callable[[], int | None] = lambda: None,
 ) -> None:
     now = clock or (lambda: dt.datetime.now(dt.UTC))
+    idle_waits = 0
+
+    def pause(seconds: float) -> None:
+        # After a wait this long, either side may close the idle connection (the client after
+        # KEEPALIVE_SEC, nginx after its keepalive_timeout): the next request may reconnect.
+        nonlocal idle_waits
+        if seconds >= KEEPALIVE_SEC:
+            idle_waits += 1
+        wait(seconds)
+
     run_id = secrets.token_hex(4)
     started = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     report.say(f"us6 smoke  run {run_id}  started {started}  base https://<host>")
@@ -195,7 +231,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
                 times[kind].append(time.perf_counter() - start)
                 executed = executed and done and status == "EXECUTED"
             if round_number < ROUNDS - 1:
-                wait(ROUND_SEC)
+                pause(ROUND_SEC)
     once = all(agents[kind].executions == issued[kind] for kind in KINDS)  # in order, each once
     report.check(
         f"all {ROUNDS * len(KINDS)} commands are EXECUTED, each executed once by its agent",
@@ -211,7 +247,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
 
     # ------------------------------------------------------------------ 3. the late result
     late_device = devices["UNLOCK"]
-    wait(WINDOW_SEC)  # every device starts a new rate-limit window
+    pause(WINDOW_SEC)  # every device starts a new rate-limit window
     r = issue(parent, late_device, "LOCK")
     need("a LOCK for the expiry check is issued (201)", r.status_code == CREATED, got(r))
     late_id = str(r.json()["id"])
@@ -276,7 +312,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     remaining = (due - now()).total_seconds()
     if remaining > 0:
         report.say(f"  waiting {remaining:.0f} s for the LOCK's expiry")
-        wait(remaining)
+        pause(remaining)
     late = agents["UNLOCK"].device_request(
         "POST",
         f"/device/commands/{late_id}/results",
@@ -306,7 +342,9 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     count = connections()
     if count is not None:
         report.check(
-            "every HTTP request went over one connection", count == 1, f"{count} connection(s)"
+            "every HTTP request went over one connection between idle waits",
+            count <= 1 + idle_waits,
+            f"{count} connection(s), {idle_waits} idle wait(s) of {KEEPALIVE_SEC:.0f} s or more",
         )
     report.say(
         "  now record: systemctl show ogk -p MemoryCurrent -p MemoryPeak; "
@@ -326,23 +364,15 @@ def main(argv: list[str] | None = None) -> int:
 
     report = Report6(args.evidence)
     password = getpass.getpass("Admin password (not echoed, not stored): ")
-    streams: set[int] = set()
-
-    def track(response: httpx.Response) -> None:
-        stream = response.extensions.get("network_stream")
-        if stream is not None:
-            streams.add(id(stream))
-
-    transport = httpx.HTTPTransport(
-        limits=httpx.Limits(max_connections=1, max_keepalive_connections=1)
-    )
+    counter = ConnectionCounter()
+    transport = httpx.HTTPTransport(limits=client_limits())
     with (
         tempfile.TemporaryDirectory(prefix="ogk-us6-smoke-") as tmp,
         httpx.Client(
             base_url=f"https://{parts.netloc}",
             transport=transport,
             timeout=30,
-            event_hooks={"response": [track]},
+            event_hooks={"response": [counter.track]},
         ) as client,
     ):
         try:
@@ -353,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
                 password,
                 report,
                 state_dir=Path(tmp),
-                connections=lambda: len(streams),
+                connections=counter.count,
             )
         except Abort as exc:
             report.say(f"  stopped after a failed step: {exc}")

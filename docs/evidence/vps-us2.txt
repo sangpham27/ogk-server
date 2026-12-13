@@ -255,3 +255,31 @@ us2 smoke  run 8277fc70  started 2026-12-12T17:19:03Z  base https://<host>
   agent state folder deleted: True
 us2 smoke: all checks passed
 
+us2 smoke  run 28b50cb0  started 2026-12-13T10:29:18Z  base https://<host>
+  [PASS] US1: the existing administrator signs in  (200)
+  [PASS] US1: GET /auth/session with that session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in with the temporary password  (200)
+  [PASS] parent changes the password (204)  (204)
+  [PASS] US1: the parent signs in with the new password  (200)
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a code with another consent text version is 422  (422 VALIDATION_FAILED)
+  [PASS] a code with consent v1 is 201  (201)
+  [PASS] the code has 8 characters (shown as XXXX-XXXX)
+  [PASS] the agent enrolls (201) and stores its identity and pinned signing key
+  [PASS] the used code is refused with 400 PAIRING_CODE_INVALID  (400 PAIRING_CODE_INVALID)
+  [PASS] refresh rotates the refresh token
+  [PASS] a lost-response retry with the same Idempotency-Key gets a fresh pair
+  [PASS] the re-issued pair refreshes again (no lockout)
+  [PASS] child-view token works on GET /child-view/me  (200)
+  [PASS] the parent sees the device ACTIVE  (200)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] the agent's next call is 403 DEVICE_REVOKED
+  [PASS] the agent wiped its state (only 'removed by parent' kept)
+  [PASS] the old refresh token answers 403 DEVICE_REVOKED  (403 DEVICE_REVOKED)
+  [PASS] the parent sees the device REVOKED  (200)
+  [PASS] the parent removes the device (204)  (204)
+  [PASS] every request went over one connection  (1 connection(s))
+  agent state folder deleted: True
+us2 smoke: all checks passed
+
