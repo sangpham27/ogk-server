@@ -341,3 +341,53 @@ def test_the_classification_dataset_v1_is_seeded_at_head(db: sqlite3.Connection)
     assert db.execute(
         "SELECT revision FROM system_revisions WHERE name = 'classification'"
     ).fetchone() == (1,)
+
+
+# 0008 (T161; data-model.md §3.7). A function of its own, red until the migration exists, so the
+# parametrized table checks above stay green meanwhile.
+REMOTE_COMMANDS: dict[str, Any] = {
+    "checks": {
+        "ck_remote_commands_type",
+        "ck_remote_commands_grant_minutes",
+        "ck_remote_commands_status",
+        "ck_remote_commands_origin",
+        "ck_remote_commands_expires_after_created",
+        "ck_remote_commands_completed_at",
+        "ck_remote_commands_failure_code_value",
+        "ck_remote_commands_failure_code",
+        "ck_remote_commands_closed_origin_value",
+        "ck_remote_commands_closed_origin",
+        "ck_remote_commands_superseded_origin",
+    },
+    "unique": [{"device_id", "seq"}, {"issued_by_user_id", "idempotency_key"}],
+    "fks": {
+        ("device_id", "devices", "CASCADE"),
+        ("issued_by_user_id", "users", "SET NULL"),
+        ("superseded_by_id", "remote_commands", "SET NULL"),
+    },
+    "triggers": set(),
+    "not_null": {
+        "id",
+        "parent_id",
+        "device_id",
+        "type",
+        "seq",
+        "status",
+        "origin",
+        "created_at",
+        "expires_at",
+    },
+}
+
+
+@pytest.mark.req("FR-057")
+def test_remote_commands_constraints_exist_at_head(db: sqlite3.Connection) -> None:
+    EXPECTED["remote_commands"] = REMOTE_COMMANDS
+    try:
+        test_table_constraints_and_triggers_exist(db, "remote_commands")
+        checks = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='household_audit_records'"
+        ).fetchone()[0]
+        assert "'COMMAND_ISSUED'" in checks
+    finally:
+        del EXPECTED["remote_commands"]

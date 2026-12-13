@@ -71,6 +71,7 @@ def closed(ws: Any) -> int:
 
 
 # ----------------------------------------------------------------------------- handshake
+@pytest.mark.req("FR-058")  # reused by US6 (T369)
 def test_hello_follows_a_header_authenticated_upgrade(
     bclient: TestClient, home: Household, fake_clock: FakeClock
 ) -> None:
@@ -129,6 +130,7 @@ def test_the_upgrade_is_refused_without_a_valid_header_token(
     assert device.access_token not in denial.text
 
 
+@pytest.mark.req("FR-058")  # reused by US6 (T369)
 def test_a_second_connection_replaces_the_first_with_4409(
     bclient: TestClient, home: Household, fake_clock: FakeClock
 ) -> None:
@@ -337,6 +339,7 @@ def test_an_invalid_auth_refresh_closes_4401(
 
 
 # ----------------------------------------------------------------------------- outgoing queue
+@pytest.mark.req("FR-058")  # reused by US6 (T369)
 def test_eight_queued_messages_are_delivered_and_a_ninth_closes_1011(
     business_app: Any, bclient: TestClient, home: Household
 ) -> None:

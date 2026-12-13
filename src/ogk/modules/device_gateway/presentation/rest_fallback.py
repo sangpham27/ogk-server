@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
+from ogk.modules.commands.public import delivery_payload
 from ogk.modules.device_gateway.application.heartbeat import HeartbeatDevice
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.devices.public import HeartbeatState, UsageReport
@@ -95,12 +96,15 @@ def build_rest_fallback_router(services: GatewayServices) -> APIRouter:
                 parent_id=principal.parent_id,
             ),
             heartbeat_state(body),
+            deliver_commands=True,
         )
         return HeartbeatResult(
             server_time=api_timestamp(outcome.server_time),
             sync_required=outcome.sync_required,
             latest_effective_revision=outcome.latest_effective_revision,
-            commands=[],  # User Story 6
+            commands=[
+                DeliveredCommand.model_validate(delivery_payload(c)) for c in outcome.commands
+            ],
             deletion_instructions=[],  # User Story 8
             next_heartbeat_sec=outcome.next_heartbeat_sec,
         )

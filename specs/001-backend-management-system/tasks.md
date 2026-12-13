@@ -931,65 +931,181 @@ spec scenarios US5.1 – US5.12 (T140).
 
 ## Phase 8: User Story 6: Remote emergency commands (Priority: P2)
 
-**Goal**: LOCK, UNLOCK, and GRANT_EXTRA_TIME with a per-device `seq`, supersession, type-specific
-expiry, idempotent issuing, delivery over WebSocket and heartbeat, results only from the agent,
-and restart recovery.
+**Regenerated 2026-12-13** by `/speckit-tasks` from the rewritten and clarified US6 (spec
+US6.1 – US6.20, FR-056 – FR-062, FR-078 for commands, FR-115 – FR-121, SC-004 as revised,
+SC-027 – SC-029), plan.md "User Story 6 Design Update", research R-69 – R-80 (refining R-22),
+data-model.md §3.7 and Contract Pack v1.5.0. IDs T154 – T170 are kept with updated content;
+new tasks are T369 – T389. No administrator task (User Story 12 is deferred) and no child-request
+task (User Story 10): `child_requests` and `remote_commands.child_request_id` come with US10.
 
-**Independent test**: quickstart Q10 and Q11; spec scenarios US6.1 – US6.6. Latency is **measured
-and recorded** against the 5 s target.
+Reused without re-implementation (regression or re-tag only, T369): the WebSocket endpoint and
+`ConnectionRegistry` (US3), the REST heartbeat (US3), `Idempotency-Key` handling (US1), the
+per-device `SlidingWindowRateLimiter` (US2, US5), audit with the client IP and the 503 (US1),
+the `JobRunner` and the retention pattern (US1, US5), `devices.command_seq` and
+`DeviceDirectory` (US2), the device read model (US3, T318), the existing after-commit device
+ports (T086, unchanged), the simulated agent and its precedence evaluator (US3, US4).
 
-### Tests (RED)
+**Rules for every group**: RED before GREEN; every implementation task has a preceding test
+task whose functions carry `@pytest.mark.red(story="US6", task="Tnnn")` naming the GREEN task,
+and the marker is removed when that task is green. **A red marker goes only on functions that
+fail before their GREEN task**; invariants that already hold when the test is written (for
+example "nothing is listed" while delivery does not exist yet) go in **unmarked regression
+functions in the same file**, seeding `remote_commands` rows directly where the use case does
+not exist yet, because red markers are strict xfail and an unexpected pass fails the gate.
+Only US6 is `in_progress` in
+tests/traceability/manifest.yml (set in group (a)); no real sleeps (virtual clock); synthetic
+data only (`@example.test`). Every group ends with the **full** `scripts/check_gates.py`, one
+commit, and **its own evidence file** `docs/evidence/us6-<group>-gates.txt` (plus
+`us6-<group>-red.txt` for the RED run; never overwritten, no local paths). Seeds 1 – 3 run once
+at the end of the story (T385) and before the VPS update.
 
-- [ ] T154 [P] [US6] Write journey-level acceptance tests for Q10 and Q11 (offline device, restart, LOCK expiry at 10 min, GRANT expiry at local midnight), covering US6.1 – US6.6. Target: tests/acceptance/test_q10_q11_commands.py. Deps: T050. ~3h
-- [ ] T155 [P] [US6] Write command contract tests: 201; an `Idempotency-Key` replay returns 200 with the header; key reuse returns 422; another household returns 404; an admin returns 403; list and get. Target: tests/api/commands/test_issue_and_status.py. Deps: T051. ~2h
-- [ ] T156 [P] [US6] Write device ack and result contract tests: idempotent, a no-op when terminal, and a late result for an `EXPIRED` command records `LATE_COMMAND_RESULT`; revoking or removing the device ends its open commands. Target: tests/api/device/test_command_ack_result.py. Deps: T051. ~2h
-- [ ] T157 [P] [US6] Write command domain tests:
-  - every state-machine transition, and terminal states are immutable;
-  - LOCK and UNLOCK supersede only each other;
-  - GRANT is additive;
-  - expiry is 10 min, or the next local midnight across DST in two time zones.
+**Stop points** (wait for the project owner): **STOP 1** before migration 0008 is run for the
+first time anywhere: between T370 (whose red run cannot execute 0008, which does not exist yet)
+and T161; **STOP 2** before the deployment group (o).
 
-  Target: tests/unit/commands/test_command_domain.py. Deps: T002. ~3h
-- [ ] T158 [P] [US6] Write WebSocket delivery tests: `command.deliver` after commit, `DELIVERED` on a successful write, re-send on reconnect in `seq` order, `command.ack`, `command.result`, and `command.cancelled`. Target: tests/ws/test_command_delivery.py. Deps: T050. ~2h
-- [ ] T159 [P] [US6] Write restart-recovery and expiry-job tests: pending commands survive app re-creation and are redelivered, and the sweep marks them `EXPIRED` so they are never delivered afterwards (FR-061, FR-062). Target: tests/integration/commands/test_restart_and_expiry.py. Deps: T050. ~2h
-- [ ] T160 [P] [US6] Write operational retention tests for terminal commands: deleted 90 days after reaching a terminal state, non-terminal ones kept (G-3). Target: tests/privacy/test_retention_operational.py. Deps: T050. ~1h
+**Goal**: a parent locks, unlocks or grants 15 minutes to one of their ACTIVE devices; the
+command is delivered over WebSocket or heartbeat until acknowledged, executed at most once,
+reported only from the agent's result, superseded, expired or closed by a revoke as the contract
+says, audited at issue, and deleted 90 days after it ends.
 
-### Implementation (GREEN)
+**Independent test**: quickstart Q10, Q11 and section 12, with the API and the simulated agent
+only; spec scenarios US6.1 – US6.20 (T154).
 
-- [ ] T161 [US6] Write migration `0008_commands_requests` (numbered 0007 until T296 added 0004). Target: migrations/versions/0008_commands_requests.py. Deps: T146. ~3h
-  - **Fields** (data-model.md):
-    - `remote_commands.parent_id`, `remote_commands.device_id`, `remote_commands.type`, `remote_commands.grant_minutes`, `remote_commands.seq`, `remote_commands.status`, `remote_commands.origin`, `remote_commands.issued_by_user_id`, `remote_commands.child_request_id`, `remote_commands.idempotency_key`, `remote_commands.request_hash`, `remote_commands.expires_at`, `remote_commands.delivered_at`, `remote_commands.acknowledged_at`, `remote_commands.completed_at`, `remote_commands.failure_code`, `remote_commands.superseded_by_id`, `remote_commands.version`;
-    - `child_requests.parent_id`, `child_requests.child_id`, `child_requests.device_id`, `child_requests.type`, `child_requests.domain`, `child_requests.status`, `child_requests.decided_by_user_id`, `child_requests.decided_at`, `child_requests.decision_note`, `child_requests.idempotency_key`, `child_requests.request_hash`, `child_requests.version`.
-  - `child_requests.status` CHECK includes `EXPIRED` from the start (P-2), so no later rebuild is needed. A rebuild would null out `remote_commands.child_request_id` through `ON DELETE SET NULL` (M1).
-  - Extend T052.
-- [ ] T162 [P] [US6] Implement the commands domain to pass T157 (ADR-0011): the `RemoteCommand` aggregate and state machine, `CommandType`, an `ExpiryPolicy` that uses the child's time zone, and supersession rules. Target: src/ogk/modules/commands/domain/. Deps: T157. ~4h
-- [ ] T163 [US6] Implement commands infrastructure and use cases to pass T155, T156, T159:
-  - `IssueCommand`: idempotent, next `seq`, supersession, `on_commit` deliver;
-  - `issue_in(uow, …)` in `public.py`, used for grants;
-  - `AcknowledgeCommand`, `RecordCommandResult`;
-  - the `ExpireDueCommands` job;
-  - `PendingForDelivery`, list and get.
+### Group (a): acceptance journeys, regression of reused parts, story in progress
 
-  Target: src/ogk/modules/commands/application/ and src/ogk/modules/commands/infrastructure/. Deps: T162, T161, T093, T074. ~6h
-- [ ] T164 [US6] Implement the commands routers `/devices/{id}/commands` and `/commands/{id}`. Target: src/ogk/modules/commands/presentation/. Deps: T163. ~2h
-- [ ] T165 [US6] Implement gateway command delivery to pass T158:
-  - deliver through `on_commit`;
-  - redeliver on connect and include pending commands in heartbeats (marking them `DELIVERED`);
-  - handle `command.ack` and `command.result` over WebSocket, plus the REST fallbacks `/device/commands/{id}/acknowledgements` and `/device/commands/{id}/results`.
+- [X] T369 [US6] (regression, no new code; first task of the story) Set US6 `in_progress` in tests/traceability/manifest.yml (requirements unchanged: FR-056 – FR-062, FR-115 – FR-121, SC-027 – SC-029). Re-tag the reused tests with the US6 requirements they now also prove and confirm they pass unchanged: the WebSocket handshake, registry and `4403` tests (FR-058); the `Idempotency-Key` tests (FR-056); the client-address 503 tests (FR-121); the rate-limiter unit tests (FR-118); T086's after-commit port tests stay **unchanged** with their FR-022 tag only (FR-119 is proven by T379); the evaluator's `LOCK_COMMAND` cases (FR-116). Record the mapping in the matrix. Target: tests/traceability/manifest.yml, the re-tagged test files (markers only). Deps: —. ~1h
+- [X] T154 [P] [US6] (RED) Write the journey-level acceptance tests for Q10 and Q11 covering US6.1 – US6.20, each function marked `red(story="US6", task=…)` with the **last** GREEN task it needs: route-only journeys (404, 409, admin 403, 503, 429, idempotent replay, list paging) → T164; `DELIVERED` never shown as `EXECUTED` → T165; revoke closes open commands → T166; LOCK and GRANT expiry → T378; retention → T167; every journey that needs the simulated agent to reach `EXECUTED` or `FAILED` (each type executed, status order and step times, failure codes, duplicate delivery, offline and restart, supersession, LOCK with exemptions, UNLOCK in a restricted slot, the grant's 900 s, which also needs T382) → T168. Journeys: issue each type to a connected agent → `EXECUTED`; another household 404, REVOKED/REMOVED 409, admin 403; revoke closes open commands; no client IP → 503; the 11th command in a minute → 429; idempotent replay; `DELIVERED` never shown as `EXECUTED`; status order and step times; `FAILED` with a code only; list paging; duplicate delivery executes once; offline → `PENDING` survives a restart and is delivered on reconnect; LOCK expiry after 10 min and GRANT at local midnight; LOCK then UNLOCK offline → `SUPERSEDED`; LOCK effect with exemptions; UNLOCK in a restricted slot stays restricted; GRANT adds 900 s for the day; retention after 90 days. Target: tests/acceptance/test_q10_q11_commands.py. Deps: T369. ~4h
 
-  Target: src/ogk/modules/device_gateway/application/commands.py. Deps: T163, T116. ~4h
-- [ ] T166 [US6] Implement the commands adapter for `devices.DeviceLifecycleListener` that ends the open commands of a revoked or removed device, and bind it in bootstrap, to pass T156 and T086. Target: src/ogk/modules/commands/infrastructure/device_lifecycle_adapter.py. Deps: T163, T093. ~1h
-- [ ] T167 [US6] Implement the `retention_operational` job for terminal commands (90 d), to pass T160. Target: src/ogk/modules/commands/application/retention.py. Deps: T160, T163, T041. ~1h
-- [ ] T168 [US6] Extend the simulated agent:
-  - ack, execute, and report the result;
-  - keep executed ids;
-  - apply the lock-family `seq` rule;
-  - check expiry using the `server_time` offset;
-  - keep exemptions reachable during LOCK.
+**Gate (a)**: the acceptance tests are collected and strict-xfail; nothing else changes. Evidence: docs/evidence/us6-a-red.txt, docs/evidence/us6-a-gates.txt.
 
-  Target: tests/agent_sim/client.py. Deps: T165, T139. ~3h
-- [ ] T169 [US6] Write and pass the duplicate-delivery test: a command delivered several times executes once. Target: tests/sim_agent/test_duplicate_delivery.py. Deps: T168. ~1h
-- [ ] T170 [US6] Write the simulated command-latency measurement: 20 trials, values written to a report artifact, asserting the 5 s target (SC-004, simulated **only**; the real-agent validation is T255). Target: tests/perf/test_command_latency.py. Deps: T168, T126. ~1h
+### Group (b): migration 0008 — **STOP 1 before the first run of 0008**
+
+- [X] T370 [P] [US6] (RED, marked for T161) Write the migration tests: from 0007 an upgrade creates `remote_commands` with every column, CHECK, FK, UQ and index of data-model.md §3.7 (`remote_commands.id`, `remote_commands.parent_id`, `remote_commands.device_id`, `remote_commands.type`, `remote_commands.grant_minutes`, `remote_commands.seq`, `remote_commands.status`, `remote_commands.origin`, `remote_commands.issued_by_user_id`, `remote_commands.idempotency_key`, `remote_commands.request_hash`, `remote_commands.created_at`, `remote_commands.expires_at`, `remote_commands.delivered_at`, `remote_commands.acknowledged_at`, `remote_commands.completed_at`, `remote_commands.failure_code`, `remote_commands.closed_origin`, `remote_commands.superseded_by_id`) and no `child_request_id`; the CHECKs refuse a grant without 15 minutes, a failure code without `FAILED`, an `EXPIRED` row without `closed_origin`, a terminal row without `completed_at`; the partial indexes exist with their predicates; `household_audit_records` accepts `COMMAND_ISSUED`, keeps every row in order with an unbroken hash chain (`ogk audit verify` on a seeded database with records of every action), keeps all its constraints and both immutability triggers (UPDATE and DELETE still abort); `policy_audit_records` untouched; a second upgrade is a no-op; downgrade to 0007 drops the table and restores the previous action CHECK with the chain intact; upgrade works again; the migration imports nothing from `ogk`. Extend the schema-at-head test (T052). Target: tests/integration/platform/test_migration_0008.py, tests/integration/platform/test_schema_at_head.py. Deps: T146. ~3h
+- [X] T161 [US6] (GREEN) Write migration `0008_commands` (R-69, R-75): `remote_commands` per data-model.md §3.7 with `remote_commands.id`, `remote_commands.parent_id`, `remote_commands.device_id`, `remote_commands.type`, `remote_commands.grant_minutes`, `remote_commands.seq`, `remote_commands.status`, `remote_commands.origin`, `remote_commands.issued_by_user_id`, `remote_commands.idempotency_key`, `remote_commands.request_hash`, `remote_commands.created_at`, `remote_commands.expires_at`, `remote_commands.delivered_at`, `remote_commands.acknowledged_at`, `remote_commands.completed_at`, `remote_commands.failure_code`, `remote_commands.closed_origin`, `remote_commands.superseded_by_id` (no `child_request_id`), each with the CHECK, FK, UQ and index stated there; rebuild `household_audit_records` so its action CHECK (data-model.md, `household_audit_records.action`; 0005's `HOUSEHOLD_ACTIONS`) adds `COMMAND_ISSUED` (the 0005 rebuild pattern: rows, order and hash chain kept, constraints and both triggers re-created); down revision 0007. Declare the same constraints and indexes on the ORM models so `alembic check` reports no drift (the gate's migration step). Remove T370's markers. Target: migrations/versions/0008_commands.py, src/ogk/modules/commands/infrastructure/models.py, src/ogk/modules/audit/infrastructure/models.py. Deps: T370, **STOP 1**. ~4h
+
+**Moved into group (b) (approved 2026-12-13)**: the US5 purge-safety test requires a bound checker or eraser in the same change as a new table referencing `devices`. So the purge part of T160 (tests/integration/devices/test_purge_commands.py, red first) and the commands `DeviceDataEraser` of T167 (src/ogk/modules/commands/infrastructure/device_eraser.py, bound in `bootstrap.PORT_BINDINGS` through `commands.public`) are done here; group (j) keeps retention. `test_migration_0007.py` pins its two head upgrades to `"0007"` (approved). T370 also asserts that no table references `household_audit_records`, that 0008 sets no PRAGMA (as 0005), and that `foreign_key_check` and `integrity_check` are clean after the upgrade and the downgrade.
+
+**Gate (b)**: migration tests green; head is 0008; the gate's up/down/up and `alembic check` pass. Evidence: docs/evidence/us6-b-red.txt, docs/evidence/us6-b-gates.txt.
+
+### Group (c): command domain
+
+- [X] T157 [P] [US6] (RED, marked for T162) Write the domain unit tests: every allowed move of the state machine (data-model §3.7), including `PENDING → EXECUTED` and `PENDING → FAILED` when the agent's result arrives before the delivery mark, and every refused one as a no-op returning the current status; terminal statuses immutable; `closed_origin` set exactly with `EXPIRED` / `SUPERSEDED`; `completed_at` set on every terminal move; a `FAILED` result needs one of the four failure codes, `EXECUTED` refuses one; lazy expiry (a non-terminal command with `expires_at <= now` is `EXPIRED`); LOCK/UNLOCK supersede each other and themselves, GRANT never; expiry instants: +10 min, and the next local midnight in two time zones including a DST change and a zone where midnight does not exist that day (first existing instant). Target: tests/unit/commands/test_command_domain.py. Deps: T002. ~3h
+- [X] T162 [P] [US6] (GREEN) Implement the commands domain (R-72, R-73): `Command`, `CommandType`, `CommandStatus`, `ClosedOrigin`, the single `transition(command, event, now)` function, `expires_at_for(type, created_at, time_zone)`, the supersession rule. Remove T157's markers. Target: src/ogk/modules/commands/domain/. Deps: T157. ~3h
+
+**Gate (c)**: domain tests green; import contracts kept. Evidence: docs/evidence/us6-c-red.txt, docs/evidence/us6-c-gates.txt.
+
+### Group (d): issuing, listing and reading commands (parent)
+
+- [X] T155 [P] [US6] (RED, marked for T164) Write the contract tests for `POST /devices/{device_id}/commands`, `GET /devices/{device_id}/commands`, `GET /commands/{command_id}` (Contract Pack v1.5.0): 201 bodies valid against `Command` (`PENDING`, `seq`, `expires_at`, `grant_minutes` 15 only for grants); another household's device or one of a deleted child → 404; REVOKED / REMOVED → 409 `CONFLICT`; unknown `type` or extra field → 422; the 11th command to one device within 60 s → 429 `RATE_LIMITED` with `Retry-After`, another device unaffected, an idempotent replay not counted; no client IP → 503 `CLIENT_ADDRESS_UNAVAILABLE` and nothing created; `Idempotency-Key` replay → 200 with `Idempotent-Replayed: true` and one command, other body → 422 `IDEMPOTENCY_KEY_REUSED`; CSRF required; admin session → 403 on all three routes; the ownership check runs before the rate limiter (another household's device → always 404, never 429, even after 10 requests); refused requests (404, 409, 422, 503) and idempotent replays do not count toward the 10 per minute; 201 bodies carry `origin: PARENT` and `child_request_id: null`; the list newest first with `limit`/`cursor`; reads show lazy `EXPIRED`. Target: tests/api/commands/test_issue_and_status.py. Deps: T051. ~3h
+- [X] T371 [P] [US6] (RED, marked for T372 and T163) Write the issue integration tests. One function calls `devices.public.allocate_command_seq` directly (increments by one; refused for a REVOKED or REMOVED device; nothing changed then), marked T372; the others are marked T163: `seq` is `devices.command_seq + 1`, never reused after the device's commands are deleted, unique under two concurrent issues; a LOCK supersedes every open LOCK/UNLOCK (`PENDING`, `DELIVERED`, `ACKNOWLEDGED`) in the same transaction with `superseded_by_id`, grants untouched; one `COMMAND_ISSUED` household audit record (actor `PARENT`, user id, encrypted client IP, values `{command_id, type}`, nothing else); a revoke committed before the issue's write transaction → 409 and nothing written (revoke wins); a failure after the insert rolls back the sequence, the supersession, the command and the audit record together; the idempotency key survives an app re-creation; nothing the device receives names the parent (FR-121). Target: tests/integration/commands/test_issue_command.py. Deps: T050. ~3h
+- [X] T372 [US6] (GREEN) Add `allocate_command_seq(uow, parent_id, device_id)` to `devices.public` (`UPDATE … SET command_seq = command_seq + 1 WHERE … AND status = 'ACTIVE' RETURNING command_seq`); remove its T371 markers. Target: src/ogk/modules/devices/public.py, src/ogk/modules/devices/infrastructure/directory.py. Deps: T371. ~1h
+- [X] T163 [US6] (GREEN) Implement the commands repository and the use cases `IssueCommand` (owner check, `BEGIN IMMEDIATE`, sequence, supersession, insert, audit, `on_commit` delivery and `command.cancelled` hooks), `ListCommands`, `GetCommand` (lazy expiry on read); `commands.public` for the gateway. Remove the remaining T371 markers. Target: src/ogk/modules/commands/application/, src/ogk/modules/commands/infrastructure/, src/ogk/modules/commands/public.py. Deps: T162, T161, T372, T371. ~5h
+- [X] T164 [US6] (GREEN) Implement the three parent routes with the per-device `SlidingWindowRateLimiter` (10 per 60 s), `Idempotency-Key`, CSRF and the response models; register them in `bootstrap.py`. Remove T155's markers and T154's markers for the route-only journeys. Target: src/ogk/modules/commands/presentation/, src/ogk/bootstrap.py. Deps: T163, T155. ~3h
+
+**Approved 2026-12-13**: `tests/api/test_response_models.py` (US3) accepts the scalar enum `$ref` `CommandStatus` (one line); any other scalar enum `$ref` of the v1.5.0 command schemas may be added there in later US6 groups, reported at STOP 2.
+
+**Gate (d)**: contract and issue tests green; the authorization matrix lists the three operations (PARENT only). Evidence: docs/evidence/us6-d-red.txt, docs/evidence/us6-d-gates.txt.
+
+### Group (e): acknowledgements and results
+
+- [X] T156 [P] [US6] (RED, marked for T374) Write the device ack and result tests (REST `POST /device/commands/{id}/acknowledgements` and `/results`, and the same use cases as the WebSocket will call): `PENDING|DELIVERED → ACKNOWLEDGED`, results `EXECUTED` / `FAILED` with `completed_at`; repeats return the current status and change nothing; a result for a terminal command is a no-op; a result for an `EXPIRED` command (stored or due) answers `EXPIRED`, changes nothing and records one `LATE_COMMAND_RESULT` security event (device id and reason only); `FAILED` without a code, `EXECUTED` with one, an unknown code or any extra field → 422 with no value echoed and nothing logged; another device's or an unknown command → 404; 401 / 403 `DEVICE_REVOKED` as for other device routes. Target: tests/api/device/test_command_ack_result.py. Deps: T051. ~2h
+- [X] T374 [US6] (GREEN) Implement `AcknowledgeCommand` and `ReportCommandResult` (conditional updates through `transition`, the security event) and the two device routes; register them. Remove T156's markers. Target: src/ogk/modules/commands/application/, src/ogk/modules/commands/presentation/, src/ogk/bootstrap.py. Deps: T163, T156. ~3h
+
+**Gate (e)**: ack and result tests green. Evidence: docs/evidence/us6-e-red.txt, docs/evidence/us6-e-gates.txt.
+
+### Group (f): delivery over WebSocket and heartbeat
+
+- [X] T375 [P] [US6] (RED, marked for T377) Write the registry unit tests for the written-callback. Red: an outbox entry's callback runs once after its frame was written; never for a frame discarded by close, overflow or revocation. Unmarked regression: frames without a callback behave as before (the existing registry tests stay unchanged). Target: tests/unit/device_gateway/test_registry_written_callback.py. Deps: T121. ~1h
+- [X] T158 [P] [US6] (RED, marked for T165) Write the WebSocket delivery tests. Unmarked regression (already true): nothing is sent after an issue that rolled back; an unknown command id in `command.ack` → `error NOT_FOUND`. Red: `command.deliver` (contract fields, `server_time`, no parent data) right after the issue commits, nothing after a rollback; `DELIVERED` only once the frame was written; on every `hello` all unacknowledged open commands (`PENDING`, `DELIVERED`) in `seq` order, at most 6 posted at a time and the next after each ack, result or heartbeat, `ACKNOWLEDGED` ones not re-sent; `command.ack` / `command.result` over the socket answered `command.ack.ok` / `command.result.ok` (no longer `NOT_FOUND`); a superseded command → `command.cancelled {reason: SUPERSEDED}` to a connected agent. Target: tests/ws/test_command_delivery.py. Deps: T050. ~3h
+- [X] T376 [P] [US6] (RED, marked for T165) Write the REST redelivery tests (research R-71, clarified 2026-12-13). Unmarked regression (rows seeded directly; already true while the list is empty): `EXPIRED` and `SUPERSEDED` commands are never listed. Red: every heartbeat response lists the unacknowledged open commands (seq order, at most 50) and marks `PENDING` ones `DELIVERED`; a command marked `DELIVERED` through a heartbeat whose response is dropped is listed again in the next heartbeat, then the simulated agent executes it **once** and one result is applied; an acknowledged command is no longer listed; with 51 open commands the 51st is listed once earlier ones are acknowledged. Target: tests/integration/device_gateway/test_heartbeat_redelivery.py. Deps: T050. ~2h
+- [X] T377 [US6] (GREEN) Add the optional written-callback to registry outbox entries and call it from the connection's writer after `send_text` returns. Remove T375's markers. Target: src/ogk/modules/device_gateway/registry.py, src/ogk/modules/device_gateway/presentation/ws.py. Deps: T375. ~1h
+- [X] T165 [US6] (GREEN) Implement gateway delivery (R-71): post after commit, `MarkDelivered` from the written-callback, the unacknowledged list after `hello` with the 6-frame window and its continuation, `command.ack` / `command.result` handling through T374's use cases, `command.cancelled`, and the REST heartbeat's `commands` list with the `DELIVERED` marking. Remove the red markers of T158 and T376, and T154's marker for "`DELIVERED` never shown as `EXECUTED`". Target: src/ogk/modules/device_gateway/application/, src/ogk/modules/device_gateway/presentation/. Deps: T377, T374, T158, T376. ~4h
+
+**Note (2026-12-13)**: to keep red journeys from blocking, the WebSocket tests bound every wait with a heartbeat whose ack ends the read; the gateway tops up the in-flight commands before it answers a heartbeat, so those deliveries come before the ack.
+
+**Approved 2026-12-13**: `tests/sim_agent/test_dataset_update_restart.py` (US4, T343) runs today's application on a 0005 database before its update; its pre-update app now gets an empty command queue (`NoCommandsYet`), since the heartbeat lists commands from 0008's table. The scenario and its assertions are unchanged.
+
+**Gate (f)**: delivery tests green; the US3 WebSocket and heartbeat tests pass unchanged. Evidence: docs/evidence/us6-f-red.txt, docs/evidence/us6-f-gates.txt.
+
+### Group (g): expiry and restart
+
+- [X] T159 [P] [US6] (RED, marked for T378) Write the restart and expiry tests with the virtual clock. Unmarked regression (already true after T165): `PENDING` commands survive an app re-creation and are delivered on the next connection or heartbeat (SC-028); a command stored `EXPIRED` is never delivered. Red: the `expire_commands` job (10 s, lease) moves overdue open commands to `EXPIRED` with `closed_origin = 'EXPIRY'` and `completed_at = expires_at` (SC-029: within 15 s), writes one structured log entry (actor `SYSTEM`, origin `job:expire_commands`, run time, counts, no content) only when rows changed, pushes nothing; an overdue command still stored open is not delivered; a lazy check on ack, result and delivery persists `EXPIRED` the same way. Target: tests/integration/commands/test_restart_and_expiry.py. Deps: T050. ~2h
+- [X] T378 [US6] (GREEN) Implement and register the `expire_commands` job and the persisted lazy expiry on the write paths. Remove T159's markers and T154's markers for the expiry journeys. Target: src/ogk/modules/commands/application/expiry.py, src/ogk/bootstrap.py. Deps: T163, T165, T159. ~2h
+
+**Note (2026-12-13)**: restart survival, "never delivered when overdue" and the stored lazy expiry on ack and result already held after groups (e) and (f), so T159 has them as unmarked regression functions (C1 rule); the job and the stored lazy expiry on the heartbeat delivery are its red functions. The us6_14 journey (T154) signs the parent in again after its jump to local midnight (the earlier session times out) and passes `json_body` to the simulated agent.
+
+**Gate (g)**: expiry and restart tests green. Evidence: docs/evidence/us6-g-red.txt, docs/evidence/us6-g-gates.txt.
+
+### Group (h): revoke and removal close open commands
+
+- [X] T379 [P] [US6] (RED, marked for T380 and T166) Write the revoke-hook tests (research R-76, clarified 2026-12-13). Red: a parent revoke, a parent removal and a refresh-reuse revocation move the device's open commands to `EXPIRED` with `closed_origin` `DEVICE_REVOKED` / `DEVICE_REMOVED` in the same transaction and they are never delivered; a revoke transaction forced to fail after the step ran (needs the new port) leaves the device `ACTIVE`, its commands open (status and `closed_origin` unchanged) and its socket open and served. Unmarked regression: the `DEVICE_REVOKED` / `DEVICE_REMOVED` audit record format is unchanged; the `4403` close happens only after commit; T086's port tests and every existing US2/US3 revoke and remove test pass **unchanged**. Target: tests/integration/commands/test_revoke_closes_commands.py. Deps: T050. ~2h
+- [X] T380 [US6] (GREEN) Add the in-transaction port `DeviceDeactivationStep` (`on_deactivation(uow, device_id, origin)`) to `devices` (a no-op default), call it inside the revoke, remove and refresh-reuse transactions before commit; `DeviceLifecycleListener` and `DeviceConnectionTerminator` unchanged. Remove its T379 markers. Target: src/ogk/modules/devices/application/ports.py, src/ogk/modules/devices/application/manage_devices.py, src/ogk/modules/devices/application/tokens.py, src/ogk/modules/devices/application/context.py. Deps: T379. ~2h
+- [X] T166 [US6] (GREEN) Implement the commands adapter for `DeviceDeactivationStep` (the conditional update with `closed_origin`) and bind it in `bootstrap.PORT_BINDINGS`. Remove the remaining T379 markers and T154's marker for the revoke journey. Target: src/ogk/modules/commands/infrastructure/device_deactivation.py, src/ogk/bootstrap.py. Deps: T380, T163. ~1h
+
+**Approved 2026-12-13**: `tests/integration/platform/test_migration_0006.py` (its `world` fixture) and `tests/acceptance/test_q08b_q08c_dataset_release.py` (Q8c) (US4) run today's application on a 0005 database and revoke devices there; their pre-update app now gets a no-op `NoDeactivationStep`, since the step closes commands in 0008's table. The scenarios and assertions are unchanged.
+
+**Gate (h)**: revoke-hook tests green and the existing revoke/remove tests unchanged and green. Evidence: docs/evidence/us6-h-red.txt, docs/evidence/us6-h-gates.txt.
+
+### Group (i): grants in the remaining time
+
+- [X] T381 [P] [US6] (RED, marked for T382) Write the read-model tests (R-74): an `EXECUTED` grant created on the child's current local date adds 900 s to `remaining_today_sec` of that device only; two grants add 1 800 s (no cap); a grant created the previous local day, a `PENDING`, `FAILED`, `EXPIRED` or `SUPERSEDED` grant adds nothing; `null` stays `null` without a quota; the local date follows the child's time zone across midnight and a DST change. Target: tests/integration/devices/test_remaining_with_grants.py. Deps: T050. ~2h
+- [X] T382 [US6] (GREEN) Add the `GrantedTimeReader` port to `devices` (used by the read model of `manage_devices.py`), implement its adapter in `commands`, bind it. Remove T381's markers. Target: src/ogk/modules/devices/application/, src/ogk/modules/commands/infrastructure/granted_time_adapter.py, src/ogk/bootstrap.py. Deps: T381, T163. ~2h
+
+**Note (2026-12-13)**: the contract requires both quotas (`PolicyContent`, integers 0 - 1440), so "`null` stays `null` without a quota" cannot be reached through the API; the read model's `quota is None` branch is unchanged (granted time is only added inside the quota branch) and no test function covers it. "Issued, failed or closed grants add nothing" already held before T382 (nothing was added), so it is an unmarked regression function (C1 rule). The local day's bounds come from `manage_devices.local_day` (DST-safe through `zoneinfo`).
+
+**Approved 2026-12-13**: the same two US4 places as in group (h) (`test_migration_0006.py`'s `world` fixture, Q8c) also give the pre-update app a `NoGrantedTime` reader, since the read model sums grants from 0008's table on a 0005 database; approved for any later US6 `devices` port with the same cause. The scenarios and assertions are unchanged.
+
+**Gate (i)**: read-model tests green; the US3 read-model tests pass unchanged. Evidence: docs/evidence/us6-i-red.txt, docs/evidence/us6-i-gates.txt.
+
+### Group (j): retention and purge
+
+- [X] T160 [P] [US6] (RED, marked for T167) Write the retention tests (R-78; the purge test was done in group (b)): `retention_operational` deletes commands whose `completed_at` is older than 90 days in chunks of 1 000, keeps newer ones and every open one, holds a lease, writes one structured log entry (actor `SYSTEM`, origin `job:retention_operational`, run time, counts) and no audit record; a due REVOKED or REMOVED device is purged with its commands through the `DeviceDataEraser`, another device's commands untouched. Target: tests/privacy/test_retention_operational.py, tests/integration/devices/test_purge_commands.py. Deps: T050. ~2h
+- [X] T167 [US6] (GREEN) Implement and register `retention_operational` for commands (the US5 `RetainActivity` pattern; the commands `DeviceDataEraser` was done in group (b)). Remove T160's markers and T154's marker for the retention journey. Target: src/ogk/modules/commands/application/retention.py, src/ogk/modules/commands/infrastructure/device_eraser.py, src/ogk/bootstrap.py. Deps: T160, T163. ~2h
+
+**Note (2026-12-13)**: the purge part of T160 was done in group (b) (tests/integration/devices/test_purge_commands.py, `CommandsDeviceEraser`), so group (j) adds tests/privacy/test_retention_operational.py only. The us6_20 journey (T154) signs the parent in again after its 80-day and 11-day jumps (the earlier session times out).
+
+**Gate (j)**: retention and purge tests green. Evidence: docs/evidence/us6-j-red.txt, docs/evidence/us6-j-gates.txt.
+
+### Group (k): simulated agent
+
+- [X] T169 [P] [US6] (RED, marked for T168) Write the simulated-agent command tests: on `command.deliver` it acks, executes and reports; a re-delivered command (WebSocket and heartbeat) re-sends the stored result and is not executed twice; the lock-family `seq` rule (`FAILED SUPERSEDED_ON_DEVICE`); expiry checked with the `server_time` offset (`FAILED EXPIRED_ON_DEVICE`); `command.cancelled` drops a queued command; under an executed LOCK the evaluator allows exempted resources and blocks the rest; after UNLOCK inside a restricted schedule slot it stays restricted; an executed grant extends its quota for the day only; an executed LOCK survives a restart of the simulated agent and loss of connection. Target: tests/sim_agent/test_commands.py. Deps: T165. ~2h
+- [X] T168 [US6] (GREEN) Extend the simulated agent with command handling to pass T169 (executed ids and stored results, the `seq` rule, the offset, `lock_command` in its `LockState`, the grant counter). Remove T169's markers and T154's remaining markers (every journey that needs the simulated agent). Target: tests/agent_sim/client.py, tests/agent_sim/state.py. Deps: T169. ~3h
+
+**Note (2026-12-13)**: test code only. The seq rule and the overdue rule are reached with `command.deliver` frames for commands the server does not hold (the server never reorders a device's lock family nor delivers an overdue command); the agent's result for them gets `error NOT_FOUND`, which it accepts. The offset is checked both ways (a slow clock must not run an overdue queued command, a fast one must not expire a fresh command). `AgentSocket` keeps replies that arrive while it waits for another (a nested `command.ack.ok` wait no longer drops the outer `heartbeat.ack`). `command.ack.ok` and `command.result.ok` carry no `in_reply_to` (websocket-protocol §5.3, §5.4), so the agent matches them by type and `command_id`. No US6 red markers remain.
+
+**Gate (k)**: simulated-agent tests green. Evidence: docs/evidence/us6-k-red.txt, docs/evidence/us6-k-gates.txt.
+
+### Group (l): property and latency (lock-in)
+
+- [X] T383 [P] [US6] (lock-in) Write the property test: random interleavings of issue, deliver, ack, result, expiry, supersession and revoke never produce two terminal moves, never `EXECUTED` without a result, never a delivery after a terminal status, and each command executes at most once on the simulated agent (SC-027). Target: tests/property/test_command_lifecycle.py. Deps: T168. ~2h
+- [X] T170 [P] [US6] (lock-in) Write the SC-004 latency test (R-79; a perf test, as tests/traceability/performance_gate.yml requires for T170): 20 trials per type with the connected simulated agent (instant execution: server plus transport time), p95 ≤ 5 s per type, values written to docs/evidence/perf/command_latency.json; the real-agent validation stays T255. Target: tests/perf/test_command_latency.py. Deps: T168, T126. ~1h
+
+**Note (2026-12-13)**: both lock-in, passed at once (no red evidence). T383: hypothesis, 40 examples of up to 12 steps on a fresh device per example (issue, the agent's REST heartbeat or a lost response, stray ack and result, the clock with `expire_commands`, revoke); each example signs the parent in again (the shared clock outlives the fixture's session). T170 (dev machine, wall clock): p95 LOCK 0.037 s, UNLOCK 0.033 s, GRANT_EXTRA_TIME 0.032 s (limit 5 s); report docs/evidence/perf/command_latency.json.
+
+**Gate (l)**: lock-in tests green; includes the performance suite once (`-m perf`), with the latency report saved as evidence. Evidence: docs/evidence/us6-l-gates.txt.
+
+### Group (m): documentation, traceability and story done
+
+- [X] T384 [P] [US6] Update PRIVACY.md (the `remote_commands` row: kept 90 days after a terminal status, deleted with a purged device; failure codes only, no agent text; nothing names the parent to the child), README.md (commands and their limits), docs/deployment/vps.md (0008 rehearsal with the second `EnvironmentFile` checking **both audit chains** and the household record count, no nginx change, the US6 smoke, `MemoryCurrent` / `MemoryPeak`). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T167, T165. ~1.5h
+- [X] T385 [US6] Check that no US6 red marker remains (T154's were removed by T164, T165, T166, T167, T168 and T378), refresh the matrix rows FR-056 – FR-062, FR-115 – FR-121, SC-004, SC-027 – SC-029, NFR-009, NFR-012 (and FR-078's command part) with the final test files, mark US6 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3. Target: tests/acceptance/test_q10_q11_commands.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us6-m-gates.txt. Deps: T154 – T170, T369 – T384. ~1.5h
+
+**Gate (m)**: US6 `done`; zero red markers for US6. Evidence: docs/evidence/us6-m-gates.txt.
+
+### Group (n): US6 smoke script
+
+- [X] T386 [P] [US6] (RED, marked for T387) Write the offline tests of the smoke script against the in-process app (as for US5): the flow passes; a wrong outcome is a FAIL; the report has no e-mail address, shows the host as `<host>` and prints the p95 per type; host and admin e-mail are required HTTPS arguments. Target: tests/sim_agent/test_vps_smoke_us6.py. Deps: T385. ~1.5h
+- [X] T387 [US6] (GREEN) Write `scripts/vps_smoke_us6.py` (US3 pattern with `websockets.sync.client`; password through `getpass`; `@example.test` only; PASS/FAIL without content): three synthetic agents, one per type, round-robin, 20 trials each within 10 per device per minute, p95 per type; supersession offline; revoke with an open command → `EXPIRED`; a late result → `EXPIRED` unchanged; a closing reminder to record `MemoryCurrent` / `MemoryPeak` and the database size. Remove T386's markers. Target: scripts/vps_smoke_us6.py. Deps: T386. ~3h
+
+**Note (2026-12-13)**: the script runs on its own clock and `wait` (real sleeps on the VPS; the offline tests move the virtual clock). The late-result check waits for a real LOCK's 10-minute expiry, so the VPS run takes about 12 minutes. It does not check another household's 404 (one parent; covered by T154's us6_2_7). vps.md's US6 smoke paragraph matches the script.
+
+**Gate (n)**: script and its offline tests green (full gates). Evidence: docs/evidence/us6-n-red.txt, docs/evidence/us6-n-gates.txt.
+
+### Group (o): deployment of the US6 release — **STOP 2 before this group** (the project owner runs every VPS command)
+
+- [ ] T388 [US6] Migration 0008 rehearsal **on the VPS** on a copy of the latest backup, as T367 (second `EnvironmentFile`, private folder, the data key never leaves the VPS). Acceptance: **both audit chains** (household and policy) verify with 0 breaks before and after, the household record count unchanged by the rebuild, `COMMAND_ISSUED` accepted; `alembic current` 0008; `remote_commands` present and empty; a second upgrade a no-op; the real database still at 0007; duration, database size and `df -h` before and after. Evidence: section "Migration 0008 rehearsal" in docs/evidence/vps-us6.txt (counts only). Target: docs/evidence/vps-us6.txt. Deps: T161, T384, **STOP 2**. ~1h
+- [ ] T389 [US6] Update the VPS to the US6 release per docs/deployment/vps.md (backup, install, migrate, switch, restart; no nginx change; rollback = restore the pre-update backup, never `alembic downgrade`): readiness, `ogk audit verify`, `vps_smoke_us6.py`, the earlier smoke scripts, `MemoryCurrent` / `MemoryPeak` below `MemoryHigh`, database size and `df -h`, 0 ERROR lines. Evidence: docs/evidence/vps-us6.txt (no host, no local paths). Deps: T387, T388. ~2h
+
+**Gate (o)**: smoke passed on the VPS; evidence recorded.
 
 ---
 
@@ -1118,7 +1234,7 @@ parent and the child.
 
   Target: tests/api/devices/test_status_and_remaining.py. Deps: T051. ~2h
 - [ ] T199 [US9] Implement a `PresenceProvider` port in devices, implemented by `device_gateway` and wired in bootstrap so the modules do not import each other in a cycle. Implement `GetDeviceStatus` with the online and stale derivation (FR-045 – FR-047). Target: src/ogk/modules/devices/application/status.py. Deps: T198, T121. ~3h
-- [ ] T200 [US9] Implement the remaining-time calculation (the effective-policy quota plus executed grants today minus usage) and `/child-view/screen-time` (FR-027, FR-028). Must pass T197 and T198. Executed grants are read through the consumer-owned `devices.GrantedTimeReader` port, implemented by commands (R-33). Target: src/ogk/modules/devices/presentation/child_view.py and src/ogk/modules/commands/infrastructure/granted_time_adapter.py. Deps: T199, T163, T110. ~4h
+- [ ] T200 [US9] Implement the remaining-time calculation (the effective-policy quota plus executed grants today minus usage) and `/child-view/screen-time` (FR-027, FR-028). Must pass T197 and T198. Executed grants are read through the consumer-owned `devices.GrantedTimeReader` port and its commands adapter, both delivered by T382 (US6, R-74); this task reuses them. Target: src/ogk/modules/devices/presentation/child_view.py. Deps: T199, T382, T110. ~4h
 
 ---
 
@@ -1245,7 +1361,7 @@ days; and no admin access to household data.
 ## Final Phase: Polish, Integration, and Release
 
 - [ ] T235 [P] Write removed-device purge tests (G2): a device is purged only after `removed_at + 90 d` **and** when every `DeviceReferenceChecker` reports no references; otherwise it is retried; referencing data is never deleted early through the cascade. Target: tests/integration/devices/test_removed_device_purge.py. Deps: T050. ~1h Status 2026-12-05: the purge rule, retries and the never-cascade rule are tested in tests/api/devices/test_device_list_and_purge.py (T288) with a fake checker; what remains is a test per real adapter.
-- [ ] T236 Implement the `purge_removed_devices` job and the `DeviceReferenceChecker` adapters in activity, commands, privacy, and child_requests, to pass T235. Target: src/ogk/modules/devices/application/purge_removed.py. Deps: T235, T207, T190, T167. ~3h Status 2026-12-05: the job and the port exist (src/ogk/modules/devices/application/purge.py, not purge_removed.py; T289); what remains is the four adapters and binding them in `bootstrap.PORT_BINDINGS`.
+- [ ] T236 Implement the `purge_removed_devices` job and the `DeviceReferenceChecker` adapters in privacy and child_requests (activity and commands delete their rows through a `DeviceDataEraser` instead: T361, T167), to pass T235. Target: src/ogk/modules/devices/application/purge_removed.py. Deps: T235, T207, T190, T167. ~3h Status 2026-12-05: the job and the port exist (src/ogk/modules/devices/application/purge.py, not purge_removed.py; T289); what remains is the four adapters and binding them in `bootstrap.PORT_BINDINGS`.
 - [ ] T237 [P] Write key rotation tests (research R-36):
   - `reencrypt` rewrites only mutable encrypted columns and handles key ids;
   - a crash mid-batch resumes cleanly, and a second run is a no-op;
@@ -1327,7 +1443,7 @@ tests do not depend on T257.
 | Device gateway (registry and WebSocket) | T121, T122 (US3, after M-S) | US3 policy push; WebSocket half of FR-022 | US6 commands, US8 deletions |
 | Contract Pack v1 (examples, vectors, pins, baseline) | T013 – T017 (Setup, week 1) | Agent, Dashboard, and Tray teams | T103 reproduces the vectors |
 | Consumer-owned ports (R-33) | T093 (devices ports) | US2 revocation | Bound by T122, T166, T192, T111, T191, T200, T228 |
-| Credential revocation | T093 (US2, ports + fake) | US2 | Socket close T122; listeners T166 (commands), T192 (instructions) |
+| Credential revocation | T093 (US2, ports + fake) | US2 | Socket close T122 (after commit); in-transaction `DeviceDeactivationStep` T380/T166 (commands); `DeviceLifecycleListener` T192 (instructions, after commit) |
 | Deletion tombstone validation | T147 (US8; moved from US5 2026-12-11) | US8 ingestion (`DELETED_RANGE`) | US8 (creation, usage rule), US11 (exclusion) |
 | Event idempotency | T150 (US5) | US5 | — |
 | Event retention job | T359 (US5, events) | US5 | T190 (US8: usage, tombstones) |
@@ -1429,7 +1545,7 @@ developer's effort.
 | US3 | T098–T127 | 85 | 355 | 10.1 | **M-S** at T117, **M2 (MVP)** at end (regenerated 2026-12-07: T098–T127 and T303–T333, about 152 h; see the note below) |
 | US4 | T128–T139 | 29 | 384 | 11.0 | — (regenerated 2026-12-10: T128–T139 and T334–T350 without T337 and T338, 27 tasks, about 76 h; see the note below) |
 | US5 | T140–T153 | 36 | 420 | 12.0 | — (regenerated 2026-12-11: T140–T153 without T147 and T351–T368, 31 tasks, about 66 h; see the note below) |
-| US6 | T154–T170 | 41 | 461 | 13.2 | **M3** |
+| US6 | T154–T170 | 41 | 461 | 13.2 | **M3** (regenerated 2026-12-13: T154–T170 and T369–T389 with T373 unused, 37 tasks, about 85 h; see the note below) |
 | US7 | T171–T176 | 12 | 473 | 13.5 | — |
 | US8 | T177–T196 | 48 | 521 | 14.9 | **M4** |
 | US9 | T197–T200 | 11 | 532 | 15.2 | — |
@@ -1441,6 +1557,12 @@ developer's effort.
 **Note (2026-12-07)**: the US3 regeneration (61 tasks, about 152 h instead of 85 h) adds the
 constitution 1.1.0 audit follow-ups, the backfill, the usage read model, two-path propagation
 timing and the VPS deployment group; the cumulative columns above are the original baseline.
+
+**Note (2026-12-13)**: the US6 regeneration (37 tasks, about 85 h instead of 41 h) adds the
+household-audit rebuild in migration 0008, the written-callback and redelivery until
+acknowledged, the in-transaction deactivation step for revoke and removal, grants in the device
+read model, the expiry job, retention and the purge eraser, the property and latency tests, the
+smoke script and the VPS deployment group; `child_requests` moves to User Story 10.
 
 **Note (2026-12-11)**: the US5 regeneration (31 tasks, about 66 h instead of 36 h) adds the
 encrypted subject with its blind index, the no-content tests including the crash path, the rate
@@ -1575,13 +1697,13 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-053a | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/activity/test_ingestion_rules.py`, `sim_agent/test_event_sync.py`, `sim_agent/test_vps_smoke_us5.py` |
 | FR-054 | T150 | T145, T354; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_db_uow.py` |
 | FR-055 | T033, T149, T146 | T143, T352, T246; final tests: `acceptance/test_q09_events.py`, `integration/platform/test_migration_0007.py`, `privacy/test_prohibited_fields_and_schema.py`, `unit/activity/test_event_validator.py`, `unit/platform/test_log_privacy.py`, `unit/platform/test_logging_redaction.py` |
-| FR-056 | T163, T164 | T155, T154 |
-| FR-057 | T162, T163 | T157 |
-| FR-058 | T165 | T158 |
-| FR-059 | T162, T163 | T157, T156 |
-| FR-060 | T163, T165 | T169, T156 |
-| FR-061 | T163 | T159, T243 |
-| FR-062 | T162, T163 | T157, T159 |
+| FR-056 | T163, T164 | T155, T154, T369; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `integration/commands/test_issue_command.py`, `unit/platform/test_web_primitives.py` |
+| FR-057 | T161, T162, T163 | T157, T370, T371; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `integration/platform/test_migration_0008.py`, `integration/platform/test_schema_at_head.py` |
+| FR-058 | T377, T165 | T158, T376, T375; US6 final tests: `acceptance/test_q10_q11_commands.py`, `ws/test_revocation_closes_socket.py`, `ws/test_ws_handshake.py` |
+| FR-059 | T162, T374 | T157, T156; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `api/device/test_command_ack_result.py`, `integration/commands/test_issue_command.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `sim_agent/test_commands.py`, `unit/commands/test_command_domain.py`, `ws/test_command_delivery.py` |
+| FR-060 | T163, T374, T165, T168 | T169, T156, T376, T383; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/device/test_command_ack_result.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `sim_agent/test_commands.py` |
+| FR-061 | T163, T165 | T159, T243; US6 final tests: `acceptance/test_q10_q11_commands.py` |
+| FR-062 | T162, T378 | T157, T159; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `api/device/test_command_ack_result.py`, `integration/commands/test_restart_and_expiry.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `unit/commands/test_command_domain.py`, `unit/device_gateway/test_registry_written_callback.py`, `ws/test_command_delivery.py` |
 | FR-063 | T207, T208 | T202 |
 | FR-064 | T207 | T206, T201 |
 | FR-064a | T211 | T210, T201 |
@@ -1600,7 +1722,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-076 | T045, T069 | T062, T171 |
 | FR-076a | T175 | T173 |
 | FR-077 | T033, T045 | T062, T246 |
-| FR-078 | T167, T190, T209, T232, T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py` |
+| FR-078 | T167, T190, T209, T232, T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py` |
 | FR-079 | T188, T189 | T178 |
 | FR-080 | T188, T193 | T178, T184 |
 | FR-081 | T188, T192, T193 | T184, T195 |
@@ -1637,6 +1759,13 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-112 | T146, T150 | T145, T352, T351; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `unit/platform/test_security_primitives.py` |
 | FR-113 | T150 | T354, T351; final tests: `acceptance/test_q09_events.py`, `api/device/test_heartbeat.py`, `integration/activity/test_revoke_race_and_isolation.py` |
 | FR-114 | T151, T356 | T141, T355, T366; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/platform/test_nginx_config.py`, `unit/platform/test_web_primitives.py`, `sim_agent/test_vps_smoke_us5.py` |
+| FR-115 | T162, T163, T165 | T157, T371, T158; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `integration/commands/test_issue_command.py`, `unit/commands/test_command_domain.py`, `ws/test_command_delivery.py` |
+| FR-116 | T168 (simulated agent; enforcement is the agent's) | T169, T154; US6 final tests: `acceptance/test_q10_q11_commands.py`, `sim_agent/test_precedence.py` |
+| FR-117 | T382, T168 | T381, T169; US6 final tests: `acceptance/test_q10_q11_commands.py`, `integration/devices/test_remaining_with_grants.py`, `sim_agent/test_commands.py`, `unit/commands/test_command_domain.py` |
+| FR-118 | T164, T372 | T155, T371; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `sim_agent/test_commands.py`, `unit/platform/test_ratelimit_jobs.py` |
+| FR-119 | T380, T166 | T379; US6 final tests: `acceptance/test_q10_q11_commands.py`, `integration/commands/test_revoke_closes_commands.py` |
+| FR-120 | T162, T374, T165 | T157, T156, T383; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/device/test_command_ack_result.py`, `integration/commands/test_restart_and_expiry.py`, `unit/commands/test_command_domain.py` |
+| FR-121 | T163, T164, T165 | T155, T371, T158; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `integration/audit/test_audit_actor_ip.py`, `integration/commands/test_issue_command.py`, `integration/platform/test_migration_0008.py`, `unit/platform/test_request_context.py`, `ws/test_command_delivery.py` |
 ### Non-functional requirements
 
 | NFR | Implementation | Verification |
@@ -1649,10 +1778,10 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | NFR-006 | (no egress code) | T245 |
 | NFR-007 | T174, T217 | T215, T055 |
 | NFR-008 | T096, T152, T168 | T244 |
-| NFR-009 | T163, T188 | T159, T243 |
+| NFR-009 | T163, T165, T188 | T159, T243 |
 | NFR-010 | T036, T045 | T021, T104, T204 |
 | NFR-011 | T116, T123 | T127, T321, T255 (**PENDING**) |
-| NFR-012 | T165 | T170, T255 (**PENDING**) |
+| NFR-012 | T165 | T170, T387, T255 (**PENDING**) |
 | NFR-013 | T038, T151 | T023, T141, T247 |
 | NFR-014 | T054 | T248, T256 |
 | NFR-015 | T012, T251, T252 | T256 |
@@ -1665,7 +1794,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-001 | T064, T055 |
 | SC-002 | (a) T078, T082; (b) external, PENDING with the client applications |
 | SC-003 | T127 (simulated), T255 (**PENDING**) |
-| SC-004 | T170 (simulated), T255 (**PENDING**) |
+| SC-004 | T170 (simulated: server plus transport, instant execution), T387 (VPS smoke), T255 (**PENDING**); US6 final tests: `acceptance/test_q10_q11_commands.py`, `perf/test_command_latency.py` |
 | SC-005 | T144, T362 (superseded for events by SC-024); final tests: `integration/activity/test_idempotency.py`, `sim_agent/test_event_sync.py` |
 | SC-006 | T215 |
 | SC-007 | T104, T312, T171 |
@@ -1689,6 +1818,9 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-024 | T150 | T144, T362, T153; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py` |
 | SC-025 | T357 | T143, T366; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `sim_agent/test_vps_smoke_us5.py` |
 | SC-026 | T150 | T354, T140; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_revoke_race_and_isolation.py` |
+| SC-027 | T383, T169, T376; US6 final tests: `acceptance/test_q10_q11_commands.py`, `property/test_command_lifecycle.py` |
+| SC-028 | T159, T154; US6 final tests: `acceptance/test_q10_q11_commands.py`, `integration/commands/test_restart_and_expiry.py` |
+| SC-029 | T159, T155; US6 final tests: `acceptance/test_q10_q11_commands.py`, `integration/commands/test_restart_and_expiry.py` |
 ### User stories, accepted decisions, and validation scenarios
 
 | Item | Tasks |

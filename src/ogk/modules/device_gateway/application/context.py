@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+from ogk.modules.commands.public import Command, DeviceCommandQueue
 from ogk.modules.devices.public import DeviceDirectory, RecordHeartbeatState
 from ogk.modules.policies.public import DevicePolicyFacts
 from ogk.platform.clock import Clock
@@ -39,3 +40,8 @@ class GatewayContext:
     policy_facts: DevicePolicyFacts
     # ``devices``' access-token check; raises 401 / 403 errors like the REST resolver (R-10).
     authenticate: Callable[[str], AuthenticatedDevice]
+    # commands (US6, T165): the unacknowledged list, and the agent's acks, results and marks.
+    commands: DeviceCommandQueue
+    acknowledge: Callable[[uuid.UUID, uuid.UUID], Command]
+    report_result: Callable[[uuid.UUID, uuid.UUID, str, str | None], Command]
+    mark_delivered: Callable[[uuid.UUID, uuid.UUID], None]

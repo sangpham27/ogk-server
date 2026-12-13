@@ -12,6 +12,17 @@ last valid policy, its revision and its ETag untouched. ``heartbeat`` posts the 
 with the applied revision and fetches when the answer says ``sync_required``. Without a network
 both answer ``"offline"`` and the agent keeps enforcing its last valid policy (FR-096).
 
+Commands (T168; websocket-protocol §5.3, §5.4, §6.4, §6.5; agent-sync §6, §10): a
+``command.deliver`` frame, or an entry of the REST heartbeat's ``commands`` list, goes through
+``process_command``: a command with a stored result gets that result re-sent and nothing else; a
+command due by the server's time (the local clock plus the offset kept from every
+``server_time``) fails ``EXPIRED_ON_DEVICE``; a ``LOCK`` / ``UNLOCK`` below the highest executed
+lock-family ``seq`` fails ``SUPERSEDED_ON_DEVICE``; otherwise it is acknowledged, executed
+(``lock_command``, the day's granted seconds) and reported, over the socket or over REST. With
+``defer_execution`` acknowledged commands wait in a persisted queue (``run_queued``), which
+``command.cancelled`` drops from. ``executions`` lists the ids executed by this instance and
+``fail_next_with`` makes the next execution fail with that code (tests only).
+
 ``WsTransport`` opens the device WebSocket with the access token (T124; websocket-protocol.md):
 ``socket()`` reads ``hello``; ``policy.updated`` and a WebSocket heartbeat answered
 ``sync_required`` make the agent fetch, verify and apply; ``auth.expiring`` makes it refresh over
@@ -263,6 +274,7 @@ class SimulatedAgent:
         ws: WsTransport | None = None,
         rng: random.Random | None = None,
         events: EventSchedule | None = None,
+        clock: Callable[[], dt.datetime] | None = None,
     ) -> None:
         self.http = http
         self.store = store
@@ -279,6 +291,10 @@ class SimulatedAgent:
         self.events = events or EventSchedule(lambda: dt.datetime.now(dt.UTC))
         self.events_backoff = RestBackoff(self._rng)  # 429 / 503 on event uploads
         self.last_outcomes: list[str] = []  # of the last upload, in queue order
+        self.clock = clock or (lambda: dt.datetime.now(dt.UTC))  # the computer's own clock
+        self.executions: list[str] = []  # command ids executed by this instance, in order
+        self.fail_next_with: str | None = None  # tests: the next execution fails with this code
+        self.defer_execution = False  # tests: acknowledged commands wait for ``run_queued``
 
     def _save(self) -> None:
         self.store.save(self.state)
@@ -408,14 +424,20 @@ class SimulatedAgent:
         self._save()
         return "applied"
 
-    def heartbeat(self, *, state: str = "ACTIVE", used_sec: int = 0) -> str:
+    def heartbeat(
+        self, *, state: str = "ACTIVE", used_sec: int = 0, lose_response: bool = False
+    ) -> str:
         """One REST heartbeat; fetches when ``sync_required``. ``in-sync`` when nothing to do.
+        Then it handles the listed commands (§6). ``lose_response``: the server answered, the
+        agent never saw it (``lost``).
 
         With a ``UsageReporter`` the usage comes from it; a 422 ``VALIDATION_FAILED`` makes the
         agent drop exactly the named entries and resend at once (§6), so a bad usage entry never
         blocks policy sync. Without one, ``used_sec`` is reported for today."""
         try:
             response = self._send_heartbeat(state, used_sec)
+            if lose_response:
+                return "lost"
             if response.status_code == 422 and _error_code(response) == "VALIDATION_FAILED":
                 if self.usage is None:
                     raise AgentError(response)
@@ -429,9 +451,100 @@ class SimulatedAgent:
         self.connected()  # a response: the first successful contact resets the backoff
         if response.status_code != 200:
             raise AgentError(response)
-        if not response.json().get("sync_required"):
-            return "in-sync"
-        return self.sync_policy()
+        body = response.json()
+        self.observe_server_time(body["server_time"])
+        outcome = self.sync_policy() if body.get("sync_required") else "in-sync"
+        rest = RestCommands(self)
+        for listed in body.get("commands", []):  # seq order
+            self.process_command(listed, rest)
+        return outcome
+
+    # --------------------------------------------------------------- commands (T168)
+    def observe_server_time(self, value: str) -> None:
+        """Keep ``offset = server_time - local time`` (agent-sync §10)."""
+        offset = _instant(value) - self.clock()
+        self.state.clock_offset_sec = offset.total_seconds()
+
+    def server_now(self) -> dt.datetime:
+        return self.clock() + dt.timedelta(seconds=self.state.clock_offset_sec)
+
+    def process_command(self, command: dict[str, Any], channel: CommandChannel) -> str:
+        """websocket-protocol §6.4 rules 1 - 4 for one delivered command."""
+        command_id = str(command["command_id"])
+        if "server_time" in command:
+            self.observe_server_time(command["server_time"])
+        stored = self.state.command_results.get(command_id)
+        if stored is not None:  # rule 1
+            channel.result(command_id, stored)
+            return "result-resent"
+        if any(q["command_id"] == command_id for q in self.state.command_queue):
+            return "queued"  # delivered again before it ran: acknowledged already
+        refused = self._refusal(command)  # rules 2 and 3
+        if refused is not None:
+            return self._finish(command_id, "FAILED", refused, channel)
+        channel.ack(command)
+        if self.defer_execution:
+            self.state.command_queue.append(dict(command))
+            self._save()
+            return "queued"
+        return self._execute(command, channel)
+
+    def drop_command(self, command_id: str) -> str:
+        """``command.cancelled`` (§6.5): drop the queued command."""
+        queue = self.state.command_queue
+        self.state.command_queue = [q for q in queue if q["command_id"] != command_id]
+        self._save()
+        return "command-dropped"
+
+    def run_queued(self, channel: CommandChannel) -> list[str]:
+        """Execute the queued commands in ``seq`` order."""
+        outcomes = []
+        while self.state.command_queue:
+            queued = min(self.state.command_queue, key=lambda q: int(q["seq"]))
+            self.state.command_queue.remove(queued)
+            self._save()
+            outcomes.append(self._execute(queued, channel))
+        return outcomes
+
+    def _refusal(self, command: dict[str, Any]) -> str | None:
+        if self.server_now() >= _instant(command["expires_at"]):
+            return "EXPIRED_ON_DEVICE"
+        if command["type"] in LOCK_FAMILY and int(command["seq"]) < self.state.highest_lock_seq:
+            return "SUPERSEDED_ON_DEVICE"
+        return None
+
+    def _execute(self, command: dict[str, Any], channel: CommandChannel) -> str:
+        command_id = str(command["command_id"])
+        refused = self._refusal(command)  # it may have waited in the queue
+        if refused is not None:
+            return self._finish(command_id, "FAILED", refused, channel)
+        if self.fail_next_with is not None:
+            code, self.fail_next_with = self.fail_next_with, None
+            return self._finish(command_id, "FAILED", code, channel)
+        kind = command["type"]
+        if kind in LOCK_FAMILY:
+            self.state.lock_command = kind == "LOCK"  # UNLOCK removes only the command lock
+            self.state.highest_lock_seq = max(self.state.highest_lock_seq, int(command["seq"]))
+        else:  # GRANT_EXTRA_TIME: the quota of this local day only, no cap
+            day = self.today().isoformat()
+            granted = int(command["grant_minutes"]) * 60
+            self.state.granted_sec[day] = self.state.granted_sec.get(day, 0) + granted
+        self.state.should_execute(command_id)
+        self.executions.append(command_id)
+        return self._finish(command_id, "EXECUTED", None, channel)
+
+    def _finish(
+        self, command_id: str, outcome: str, failure_code: str | None, channel: CommandChannel
+    ) -> str:
+        result = {
+            "outcome": outcome,
+            "executed_at": _stamp(self.server_now()),
+            "failure_code": failure_code,
+        }
+        self.state.command_results[command_id] = result
+        self._save()  # stored before it is sent: a re-delivery re-sends it (rule 1)
+        channel.result(command_id, result)
+        return "executed" if failure_code is None else f"failed-{failure_code}"
 
     # --------------------------------------------------------------- events (§7)
     def record_event(
@@ -604,10 +717,52 @@ class SimulatedAgent:
         policy = self.enforced_policy()
         if policy is None or self.usage is None:
             return None
-        weekend = self.usage.today().weekday() >= 5  # Saturday, Sunday
+        today = self.usage.today()
+        weekend = today.weekday() >= 5  # Saturday, Sunday
         screen = policy["screen_time"]
         quota = screen["weekend_quota_min"] if weekend else screen["weekday_quota_min"]
-        return max(0, int(quota) * 60 - self.usage.used_today())
+        granted = self.state.granted_sec.get(today.isoformat(), 0)  # executed grants (T168)
+        return max(0, int(quota) * 60 + granted - self.usage.used_today())
+
+
+LOCK_FAMILY = ("LOCK", "UNLOCK")
+
+
+def _instant(value: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def _stamp(instant: dt.datetime) -> str:
+    return instant.astimezone(dt.UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _is_reply(message: dict[str, Any]) -> bool:
+    """An answer to something the agent sent, as opposed to a server-initiated message."""
+    kind = str(message["type"])
+    return kind.endswith(".ok") or kind in ("heartbeat.ack", "error")
+
+
+class CommandChannel(Protocol):
+    """Where the agent acknowledges and reports a command: the socket or REST."""
+
+    def ack(self, command: dict[str, Any]) -> None: ...
+
+    def result(self, command_id: str, result: dict[str, Any]) -> None: ...
+
+
+class RestCommands:
+    """agent-sync §6: acknowledgements and results over REST (both idempotent)."""
+
+    def __init__(self, agent: SimulatedAgent) -> None:
+        self._agent = agent
+
+    def ack(self, command: dict[str, Any]) -> None:
+        path = f"/device/commands/{command['command_id']}/acknowledgements"
+        self._agent.device_request("POST", path)
+
+    def result(self, command_id: str, result: dict[str, Any]) -> None:
+        path = f"/device/commands/{command_id}/results"
+        self._agent.device_request("POST", path, json_body=result)
 
 
 def _refusal_code(exc: BaseException) -> str | None:
@@ -632,6 +787,8 @@ class AgentSocket:
             raise RuntimeError(f"expected hello, got {hello['type']}")
         self.hello: dict[str, Any] = hello["payload"]
         self.connected_heartbeat: str | None = None
+        self._early: list[dict[str, Any]] = []  # replies read while waiting for another one
+        agent.observe_server_time(self.hello["server_time"])
 
     def on_connected(self) -> None:
         """v1.4.0, after ``hello``: reset the backoff and send a heartbeat at once (its
@@ -668,11 +825,23 @@ class AgentSocket:
 
     def _reply_to(self, message_id: str) -> dict[str, Any]:
         """Read until the reply to ``message_id``, handling whatever arrives before it."""
+        return self._await(lambda m: m["payload"].get("in_reply_to") == message_id)
+
+    def _await(self, wanted: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
+        """Read until a message ``wanted`` matches. Handling a command while waiting waits for
+        its own replies, so a reply meant for an outer wait is kept for it, never dropped."""
         while True:
+            for kept in self._early:  # a nested wait may have kept it while handling
+                if wanted(kept):
+                    self._early.remove(kept)
+                    return kept
             message = self._receive()
-            if message["payload"].get("in_reply_to") == message_id:
+            if wanted(message):
                 return message
-            self.handle(message)
+            if _is_reply(message):
+                self._early.append(message)
+            else:
+                self.handle(message)
 
     def heartbeat(self, *, state: str = "ACTIVE", used_sec: int = 0) -> str:
         """A WebSocket heartbeat; fetches when ``sync_required``. ``in-sync`` otherwise."""
@@ -681,9 +850,35 @@ class AgentSocket:
             if reply["payload"]["code"] == "INVALID_MESSAGE":
                 return self._agent.heartbeat(state=state, used_sec=used_sec)  # REST names it
             raise RuntimeError(f"heartbeat refused: {reply['payload']['code']}")
+        self._agent.observe_server_time(reply["payload"]["server_time"])
         if not reply["payload"]["sync_required"]:
             return "in-sync"
         return self._agent.sync_policy()
+
+    # ------------------------------------------------------------------ commands (§5.3, §5.4)
+    def ack(self, command: dict[str, Any]) -> None:
+        command_id = str(command["command_id"])
+        sent = self._send("command.ack", {"command_id": command_id, "seq": command["seq"]})
+        self._command_reply(sent, "command.ack.ok", command_id)
+
+    def result(self, command_id: str, result: dict[str, Any]) -> None:
+        sent = self._send("command.result", {"command_id": command_id, **result})
+        self._command_reply(sent, "command.result.ok", command_id)
+
+    def _command_reply(self, message_id: str, kind: str, command_id: str) -> dict[str, Any]:
+        """Read until the reply for ``command_id``, or an error naming ``message_id`` (e.g.
+        NOT_FOUND: nothing more the agent can do)."""
+
+        def wanted(message: dict[str, Any]) -> bool:
+            payload = message["payload"]
+            if message["type"] == "error":
+                return bool(payload.get("in_reply_to") == message_id)
+            return bool(message["type"] == kind and payload.get("command_id") == command_id)
+
+        return self._await(wanted)
+
+    def run_queued(self) -> list[str]:
+        return self._agent.run_queued(self)
 
     def pump(self) -> str:
         """Handle the next server message."""
@@ -695,6 +890,10 @@ class AgentSocket:
             if int(payload["effective_revision"]) <= self._agent.state.applied_revision:
                 return "policy-ignored"  # a duplicate or a lower revision (§6.3)
             return f"policy-{self._agent.sync_policy()}"
+        if kind == "command.deliver":
+            return self._agent.process_command(payload, self)
+        if kind == "command.cancelled":
+            return self._agent.drop_command(str(payload["command_id"]))
         if kind == "auth.expiring":
             self._agent.refresh()
             token = self._agent.state.access_token

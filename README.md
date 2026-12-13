@@ -110,6 +110,17 @@ secrets, deployment, verification, rollback, and the approved staging-only excep
   fields are stored, the subject encrypted. `retention_activity` deletes events older than 90
   days every hour, and the purge of a revoked or removed device deletes its usage and events
   with it ([PRIVACY.md](PRIVACY.md)).
+- **Remote commands are few and short-lived.** A parent can send `LOCK`, `UNLOCK` or
+  `GRANT_EXTRA_TIME` (15 minutes) to one of their ACTIVE devices (`POST /api/v1/devices/{id}/commands`):
+  at most 10 per device per minute (429 with `Retry-After`), an `Idempotency-Key` makes a retry
+  create one command, and each issue is audited with the parent's address (503 without one). A
+  newer lock or unlock supersedes the open ones; grants add up with no daily cap and extend the
+  day's quota only, never a restricted schedule slot; `UNLOCK` lifts only the command lock. The
+  agent gets the command over the WebSocket at once, or in its next heartbeat, and executes it at
+  most once. Locks and unlocks expire after 10 minutes, grants at the child's next local
+  midnight (`expire_commands`, every 10 s); revoking or removing the device closes its open
+  commands. `retention_operational` deletes finished commands after 90 days
+  ([PRIVACY.md](PRIVACY.md)).
 - **Backups are point-in-time.** Restore with `ogk backup restore`, which replays the deletion
   journal before the server starts serving again. Deleted data is never served again.
 

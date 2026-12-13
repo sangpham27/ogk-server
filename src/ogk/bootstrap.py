@@ -39,12 +39,28 @@ from ogk.modules.classification.infrastructure.reader import SqlClassificationRe
 from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
 from ogk.modules.classification.presentation.routers import build_classification_router
 from ogk.modules.classification.public import read_classification, read_system_revisions
+from ogk.modules.commands.application import expiry as command_expiry
+from ogk.modules.commands.application import retention as command_retention
+from ogk.modules.commands.application.context import CommandsContext
+from ogk.modules.commands.application.services import CommandsServices
+from ogk.modules.commands.infrastructure.repositories import SqlCommandRepository
+from ogk.modules.commands.presentation.routers import (
+    build_command_router,
+    build_device_command_router,
+)
+from ogk.modules.commands.public import (
+    CloseOpenCommands,
+    CommandGrantedTime,
+    CommandNotifier,
+    CommandsDeviceEraser,
+)
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
 from ogk.modules.device_gateway.presentation.ws import build_device_ws_router
 from ogk.modules.device_gateway.public import (
     CLOCK_SKEW,
+    CommandPushNotifier,
     ConnectionRegistry,
     PolicyPushNotifier,
     SocketTerminator,
@@ -54,8 +70,10 @@ from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
     DeviceDataEraser,
+    DeviceDeactivationStep,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
+    GrantedTimeReader,
     NoLifecycleListener,
 )
 from ogk.modules.devices.application.services import DevicesServices
@@ -75,7 +93,7 @@ from ogk.modules.devices.presentation.routers import (
     build_device_router,
     build_enrollment_router,
 )
-from ogk.modules.devices.public import SqlDeviceDirectory
+from ogk.modules.devices.public import SqlDeviceDirectory, allocate_command_seq
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.ports import (
     ChildPolicyInitializer,
@@ -138,8 +156,17 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceLifecycleListener: NoLifecycleListener(),
     # Commands, privacy and child requests bind theirs (T236); the purge waits for them.
     DeviceReferenceChecker: (),
-    # activity deletes a due device's events and sync records with it (T361, research R-68).
-    DeviceDataEraser: (ActivityDeviceEraser(),),
+    # activity deletes a due device's events and sync records with it (T361, research R-68);
+    # commands deletes its commands (T167, research R-78).
+    DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
+    # commands closes a deactivated device's open commands inside the revoke's transaction
+    # (T166, research R-76). A class: it needs the container's clock.
+    DeviceDeactivationStep: CloseOpenCommands,
+    # commands reports a device's executed extra-time grants of the day (T382, research R-74).
+    GrantedTimeReader: CommandGrantedTime(),
+    # The device gateway pushes command.deliver and command.cancelled (T165). A class: it needs
+    # the container's ConnectionRegistry, like the terminator.
+    CommandNotifier: CommandPushNotifier,
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -174,6 +201,7 @@ class BusinessServices:
     policy_history: ChildPolicyHistory
     gateway: GatewayServices
     activity: ActivityServices
+    commands: CommandsServices
 
 
 @dataclass
@@ -251,6 +279,21 @@ def build_business_services(
             time_zone_changed=listener(policies.ctx),
         )
     )
+    command_notifier = cast(type[CommandPushNotifier], PORT_BINDINGS[CommandNotifier])(registry)
+    commands = CommandsServices(
+        CommandsContext(
+            uow=uow,
+            clock=clock,
+            ids=ids,
+            audit=audit,
+            devices=SqlDeviceDirectory(),
+            children=SqlChildDirectory(cipher),
+            allocate_seq=allocate_command_seq,
+            commands=lambda u: SqlCommandRepository(u.session),
+            notifier=command_notifier,
+        )
+    )
+    command_notifier.bind(commands.mark_delivered.execute)
     if settings.consent_text_version is None:  # validated settings always have it here
         raise RuntimeError("OGK_CONSENT_TEXT_VERSION is required for business services")
     devices = DevicesServices(
@@ -276,6 +319,10 @@ def build_business_services(
             ),
             data_erasers=cast(tuple[DeviceDataEraser, ...], PORT_BINDINGS[DeviceDataEraser]),
             policy_facts=policies.facts,
+            granted_time=cast(GrantedTimeReader, PORT_BINDINGS[GrantedTimeReader]),
+            deactivation=cast(type[CloseOpenCommands], PORT_BINDINGS[DeviceDeactivationStep])(
+                clock
+            ),
         )
     )
     return BusinessServices(
@@ -306,6 +353,10 @@ def build_business_services(
                 record=devices.record_heartbeat,
                 policy_facts=policies.facts,
                 authenticate=devices.authenticate.execute,
+                commands=commands.queue,
+                acknowledge=commands.acknowledge.execute,
+                report_result=commands.report_result.execute,
+                mark_delivered=commands.mark_delivered.execute,
             ),
             registry,
         ),
@@ -319,6 +370,7 @@ def build_business_services(
                 events=lambda u: SqlEventStore(u.session, cipher, indexer),
             )
         ),
+        commands=commands,
     )
 
 
@@ -366,6 +418,7 @@ def register_business_jobs(container: Container) -> None:
     identity = _business(container).identity
     devices = _business(container).devices
     activity = _business(container).activity
+    commands = _business(container).commands
 
     def cleanup_auth(token: CancelToken) -> None:
         identity.cleanup.run(token)
@@ -385,6 +438,20 @@ def register_business_jobs(container: Container) -> None:
     )
     container.jobs.register(
         activity_retention.JOB_NAME, activity_retention.INTERVAL_SECONDS, retention_activity
+    )
+
+    def expire_commands(token: CancelToken) -> None:
+        commands.expiry.run(token)
+
+    container.jobs.register(
+        command_expiry.JOB_NAME, command_expiry.INTERVAL_SECONDS, expire_commands
+    )
+
+    def retention_operational(token: CancelToken) -> None:
+        commands.retention.run(token)  # US8 and US10 add their rows to this job
+
+    container.jobs.register(
+        command_retention.JOB_NAME, command_retention.INTERVAL_SECONDS, retention_operational
     )
 
 
@@ -416,6 +483,8 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_child_view_policy_router(business.policies))
     api.include_router(build_device_policy_router(business.policies))
     api.include_router(build_event_router(business.activity))
+    api.include_router(build_command_router(business.commands, business.cursors))
+    api.include_router(build_device_command_router(business.commands))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
 

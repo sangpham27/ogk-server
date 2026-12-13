@@ -1,0 +1,19 @@
+# User Story 6, group (g): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T159 (restart and expiry tests) and T378 (expire_commands job every 10 s, stored lazy expiry on the heartbeat delivery); T154's us6_14 green.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/integration/commands/test_restart_and_expiry.py (before T378)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 8 items
+
+tests\integration\commands\test_restart_and_expiry.py ....xxxx           [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/integration/commands/test_restart_and_expiry.py::test_the_job_runs_every_10_seconds - RED test for US6 until T378
+XFAIL tests/integration/commands/test_restart_and_expiry.py::test_the_job_expires_overdue_open_commands_at_their_expiry_time - RED test for US6 until T378
+XFAIL tests/integration/commands/test_restart_and_expiry.py::test_a_run_that_changes_nothing_writes_no_log_entry - RED test for US6 until T378
+XFAIL tests/integration/commands/test_restart_and_expiry.py::test_a_heartbeat_stores_the_lazy_expiry_of_what_it_does_not_deliver - RED test for US6 until T378
+======================== 4 passed, 4 xfailed in 2.05s =========================

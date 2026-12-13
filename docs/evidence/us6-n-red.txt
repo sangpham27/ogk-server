@@ -1,0 +1,20 @@
+# User Story 6, group (n): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T386 (offline tests of the smoke script) and T387 (scripts/vps_smoke_us6.py); vps.md's US6 smoke paragraph aligned with the script.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/sim_agent/test_vps_smoke_us6.py (before T387)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 5 items
+
+tests\sim_agent\test_vps_smoke_us6.py xxxxx                              [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_vps_smoke_us6.py::test_the_smoke_flow_passes_against_the_app - RED test for US6 until T387
+XFAIL tests/sim_agent/test_vps_smoke_us6.py::test_a_wrong_outcome_is_a_fail - RED test for US6 until T387
+XFAIL tests/sim_agent/test_vps_smoke_us6.py::test_host_and_email_are_required_https_arguments[argv0] - RED test for US6 until T387
+XFAIL tests/sim_agent/test_vps_smoke_us6.py::test_host_and_email_are_required_https_arguments[argv1] - RED test for US6 until T387
+XFAIL tests/sim_agent/test_vps_smoke_us6.py::test_host_and_email_are_required_https_arguments[argv2] - RED test for US6 until T387
+============================= 5 xfailed in 1.98s ==============================

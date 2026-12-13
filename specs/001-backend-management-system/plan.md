@@ -1234,7 +1234,145 @@ sequenceDiagram
 | 413 above 1 MiB carries `PAYLOAD_TOO_LARGE` (or the proxy's) instead of `BATCH_TOO_LARGE` | Low | Documented in v1.4.1; same agent action; nginx 413 in the contract format |
 | Agents behind one address share the nginx limit | Low | 60/min with burst 120 is far above a household's normal rate (every 5 min per device) |
 
+## User Story 6 Design Update (2026-12-13)
+
+**Input**:
+- spec.md US6 as rewritten and clarified on 2026-12-13 (US6.1 – US6.20, FR-056 – FR-062,
+  FR-078 for commands, FR-115 – FR-121, SC-004 as revised, SC-027 – SC-029);
+- Contract Pack v1.5.0 (additive, parent routes only: 429 and 503 on `issueCommand`, 10 commands
+  per device per minute, no grant cap). No further contract change is needed.
+
+US1 – US5 decisions are kept; constitution 1.1.0 applies unchanged (no amendment; D-1 unchanged).
+Details and alternatives are in research §6g (R-69 – R-80, refining R-22); tables in
+data-model §3.7.
+
+**Done vs new**
+
+| Reused (no re-implementation) | Where | From |
+|---|---|---|
+| WebSocket endpoint and `ConnectionRegistry`: one socket per device, outbox, `post`/`notify` from any thread, `4403` on revoke | `src/ogk/modules/device_gateway/presentation/ws.py`, `src/ogk/modules/device_gateway/registry.py` | US3 |
+| REST heartbeat with the `commands` list (empty until now) | `src/ogk/modules/device_gateway/presentation/rest_fallback.py`, `application/heartbeat.py` | US3 |
+| `Idempotency-Key` persisted on the created row | `src/ogk/platform/web/idempotency.py` | US1 (R-31) |
+| `SlidingWindowRateLimiter` per device, 429 with `Retry-After` | `src/ogk/platform/ratelimit.py` | US2, US5 |
+| Audit with the client IP; 503 without it | `src/ogk/platform/web/request_context.py`, `src/ogk/modules/audit/application/recorder.py` | US1 |
+| `JobRunner` with leases, `SYSTEM` origin, one log entry per retention run | `src/ogk/platform/jobs.py`, `src/ogk/modules/activity/application/retention.py` | US1, US5 (R-62, R-67) |
+| `devices.command_seq`, `DeviceDirectory` | `migrations/versions/0003_devices.py`, `src/ogk/modules/devices/infrastructure/directory.py` | US2 |
+| Device read model with `remaining_today_sec`; the child's time zone | `src/ogk/modules/devices/application/manage_devices.py` (T318), `src/ogk/modules/households/public.py` | US3 |
+| Lifecycle and purge ports | `src/ogk/modules/devices/application/ports.py` | US2, US5 (R-68) |
+| Simulated agent and precedence evaluator | `tests/agent_sim/client.py`, `state.py`, `enforcement.py` | US3, US4 |
+| Smoke script with a WebSocket | `scripts/vps_smoke_us3.py` | US3 |
+
+New: `src/ogk/modules/commands/` (domain state machine, use cases, repository, routes,
+adapters), migration `0008_commands` (with the household-audit rebuild for `COMMAND_ISSUED`), the
+jobs `expire_commands` and `retention_operational`, `scripts/vps_smoke_us6.py`, and three small
+extensions of existing code: a "written" callback on registry outbox entries, the
+new in-transaction `DeviceDeactivationStep` port (the existing after-commit ports unchanged), and a `GrantedTimeReader` port for the
+device read model.
+
+### Constitution Check (US6)
+
+| # | Principle | US6 gate | Status |
+|---|---|---|---|
+| I, II | Clean architecture, modular monolith | All command logic in `commands`; it reads devices and children through `devices.public` / `households.public`; `devices` learns about grants and command closure only through its own ports (no cycle); the gateway calls `commands.public` | **PASS** |
+| IV | API-first | Routes, schemas, messages and statuses exactly as Contract Pack v1.5.0; no new field or route | **PASS** |
+| V | Database integrity | CHECKs for type, status, origin, grant pair, failure code, `closed_origin`; UQ `(device_id, seq)`; FKs; conditional updates; tested upgrade, idempotence and downgrade, incl. the audit rebuild keeping the chain | **PASS** |
+| VII | Privacy | Failure codes only, no agent text; nothing sent to the device or child view names the parent or the address; admins cannot reach commands | **PASS** |
+| VIII | Atomicity | Issue = sequence + supersession + insert + audit in one transaction; revoke closes open commands in its own transaction | **PASS** |
+| XII | Audit | `COMMAND_ISSUED` with actor `PARENT` and client IP (503 without it); jobs `expire_commands` and `retention_operational` are `SYSTEM` with their origin and a log entry (R-67); command status changes are operational, not audited state | **PASS** (reading of R-67 extended to command rows, see risks) |
+| XIII | Test-first | RED first with red markers; no real sleeps; property test of the state machine | **PASS** |
+| XIV | Performance | p95 ≤ 5 s per type over 20 trials (SC-004) with the simulator and on the VPS; memory impact < 1 MiB on the single worker (peak ~158 MiB after US5) | **PASS** (to be measured) |
+| D-1 | `ogk.policy/1` | Unchanged: no policy document change | **PASS** |
+
+### Decisions
+
+| # | Area | Decision | Research |
+|---|---|---|---|
+| 1 | Storage | `remote_commands` with `closed_origin` (`SUPERSEDED`, `EXPIRY`, `DEVICE_REVOKED`, `DEVICE_REMOVED`) and `completed_at` for every terminal status; partial indexes for open commands by `(device_id, seq)` and by `expires_at`; `(completed_at)` for retention | R-69 |
+| 2 | Sequence | `devices.command_seq + 1 … WHERE status = 'ACTIVE' RETURNING` inside the issuing `BEGIN IMMEDIATE`; never reused after retention | R-69 |
+| 3 | Supersession | Same transaction; every open `LOCK`/`UNLOCK` of the device; `command.cancelled SUPERSEDED` after commit (best effort); grants untouched | R-70 |
+| 4 | Delivery | Push after commit; every open command not yet acknowledged (`PENDING`, `DELIVERED`) re-sent in `seq` order after each `hello` (6 at a time, more after ack/result/heartbeat) and listed in every REST heartbeat until acknowledged or closed, so a lost response never loses a command (clarified 2026-12-13) | R-71 |
+| 5 | `DELIVERED` | WebSocket: when the frame was written to the socket (writer callback, conditional update); REST: in the heartbeat transaction before the response | R-71 |
+| 6 | Transitions | One domain function; conditional updates; repeats no-ops; result for `EXPIRED` → `LATE_COMMAND_RESULT`; failure codes only | R-72 |
+| 7 | Expiry | Fixed at issue (10 min; next local midnight in the child's time zone); lazy check on every read and use; job `expire_commands` every 10 s, log entry only when rows changed | R-73 |
+| 8 | Grants | Executed grants of the child's current local date (by creation) added to `remaining_today_sec` through a `devices` port; no cap; schedule never relaxed | R-74 |
+| 9 | Audit | `COMMAND_ISSUED` household record (parent, IP, `{command_id, type}`); 0008 rebuilds `household_audit_records` for the new action | R-75 |
+| 10 | Revoke / remove | New in-transaction `DeviceDeactivationStep` port (existing after-commit ports unchanged) → open commands `EXPIRED` with `closed_origin` `DEVICE_REVOKED` / `DEVICE_REMOVED`; the `4403` close stays after commit; existing revoke/remove tests unchanged; a failed revoke leaves commands open and the socket untouched (clarified 2026-12-13) | R-76 |
+| 11 | Rate limit | In memory, 10 per device per 60 s, 429 with `Retry-After`; restart clears it | R-77 |
+| 12 | Retention and purge | `retention_operational` (24 h) with the US5 pattern deletes terminal commands after 90 days; a `DeviceDataEraser` for the purge | R-78 |
+| 13 | Latency | Perf test (`tests/perf/test_command_latency.py`, T170): 20 trials per type, p95 ≤ 5 s, evidence JSON; VPS smoke: three agents round-robin, 20 trials each | R-79 |
+| 14 | Deployment and tests | 0008 rehearsal incl. the audit-chain check; no nginx change; test strategy | R-80 |
+
+### Flow: issue, deliver, execute
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Parent (Dashboard)
+    participant R as Route (commands)
+    participant U as IssueCommand
+    participant DB as SQLite
+    participant G as Gateway (registry)
+    participant A as Agent
+    P->>R: POST /devices/{id}/commands {type} (+ Idempotency-Key)
+    R->>R: session, CSRF, client IP (503); owner (404); 10/min (429)
+    R->>U: issue
+    U->>DB: BEGIN IMMEDIATE; command_seq+1 WHERE ACTIVE (else 409)
+    U->>DB: supersede open LOCK/UNLOCK; INSERT PENDING; COMMAND_ISSUED audit; COMMIT
+    U-->>R: command (PENDING)
+    R-->>P: 201
+    U->>G: on_commit: command.deliver (+ command.cancelled for superseded)
+    G-->>A: command.deliver (frame written → DELIVERED)
+    A-->>G: command.ack → ACKNOWLEDGED
+    A-->>G: command.result EXECUTED → EXECUTED
+    P->>R: GET /commands/{id} → EXECUTED
+```
+
+### Module impact
+
+- **commands** (new content in an existing empty module): domain (`Command`, `transition`,
+  expiry instants), application (`IssueCommand`, `ListCommands`, `GetCommand`,
+  `AcknowledgeCommand`, `ReportResult`, `OpenCommandsFor`, `MarkDelivered`, `ExpireCommands`,
+  `RetainCommands`), infrastructure (`remote_commands` model and repository; adapters for the
+  `DeviceDeactivationStep` port, the purge eraser and the grants port), presentation (the three parent routes
+  and the two device routes).
+- **devices**: `allocate_command_seq` in `public.py`; a new `DeviceDeactivationStep` port
+  called inside the revoke, remove and refresh-reuse transactions (with `uow` and origin);
+  `DeviceLifecycleListener` and `DeviceConnectionTerminator` unchanged (after commit);
+  `GrantedTimeReader` port used by the read model.
+- **device_gateway**: `command.ack` / `command.result` handled; deliveries after `hello`, after
+  issue and on heartbeat; the registry's written-callback; the REST heartbeat fills `commands`.
+- **audit**: `COMMAND_ISSUED` action; `LATE_COMMAND_RESULT` security event.
+- **platform**: none (rate limiter, jobs, idempotency reused).
+- **migrations**: `0008_commands`. **deploy/vps**: none. **scripts**: `vps_smoke_us6.py`.
+- **PRIVACY.md**: the `remote_commands` row (90 days after a terminal status).
+
+### US6 risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| The household-audit rebuild in 0008 breaks the hash chain or drops triggers | High (Constitution XII) | Same rebuild pattern as 0003 / 0005; the migration test verifies the chain and triggers after upgrade and downgrade; rehearsal on a VPS backup copy checks both chains with 0 breaks |
+| Many open grants on reconnect fill the 8-frame outbox | Low–Medium: a closed socket (1011) and a reconnect | At most 6 posted at a time, the rest after acks or the next heartbeat; the REST heartbeat lists up to 50 |
+| `DELIVERED` marked late because the callback write waits for the single writer | Low | The mark is a conditional update; an ack or result that arrives first wins; status reads never show `EXECUTED` early |
+| Command status changes are not audit records (only the issue is) | Low | Reading of R-67 extended to command rows (operational records); to confirm with the project owner at plan approval |
+| Rate limiter in memory resets on restart | Low | At most 10 more commands per device in that minute (R-77) |
+| SC-004 measured with an instant simulated execution | Medium until the real agent | The VPS smoke measures the network path; the real-agent run remains the external validation |
+| A late result after the lazy expiry | Low | Answered `EXPIRED`, `LATE_COMMAND_RESULT` recorded, nothing applied |
+
 ## Readiness for `/speckit-tasks`
+
+> **User Story 6 (2026-12-13)**: design complete (R-69 – R-80, refining R-22); constitution
+> gates pass on 1.1.0 (D-1 unchanged); spec markers resolved by the 2026-12-13 clarifications.
+> Contract Pack v1.5.0 is already published with the spec (additive, parent routes only); no
+> further contract change. Ready for `/speckit-tasks`, which regenerates the US6 phase
+> (migration 0008 with the audit rebuild, the state machine, issue/list/read routes, delivery
+> and the written-callback, ack and result over WebSocket and REST, expiry job, grants in the
+> read model, revoke closure, rate limit, retention and purge eraser, agent_sim, latency
+> evidence, deployment); done on 2026-12-13 (tasks T154 – T170, T369 – T389). To confirm
+> at approval: command status changes are operational records, not audit records (R-75).
+> Approved at plan review (2026-12-13): only the issue is audited (R-75); the `DEVICE_REVOKED`
+> record format is unchanged; the separate `retention_operational` job (R-78); the column
+> names `completed_at` and `parent_id`; SC-004 measured with an instantly executing simulated
+> agent. Clarified: redelivery until acknowledged (R-71) and the revoke hook order (R-76).
 
 > **User Story 5 (2026-12-11)**: design complete (R-58 – R-66; R-23, R-24, R-25 revised);
 > constitution gates pass on 1.1.0; spec markers resolved by the 2026-12-11 clarifications.

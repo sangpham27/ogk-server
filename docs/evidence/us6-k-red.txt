@@ -1,0 +1,27 @@
+# User Story 6, group (k): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T169 (simulated-agent command tests) and T168 (command handling in the simulated agent: stored results, seq rule, server-time offset, lock_command, grant counter, cancelled queue); T154's remaining journeys green; no US6 red markers left.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/sim_agent/test_commands.py (before T168)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 12 items
+
+tests\sim_agent\test_commands.py xxxxxxxxxxxx                            [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_commands.py::test_a_delivered_command_is_acknowledged_executed_and_reported - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_a_heartbeat_listed_command_is_executed_and_reported_over_rest - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_a_redelivered_command_resends_its_stored_result_and_runs_once - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_a_lost_heartbeat_response_lists_the_command_again_and_it_runs_once - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_a_lower_lock_family_seq_fails_superseded_on_device - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_an_overdue_command_fails_expired_on_device - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_expiry_uses_the_server_time_offset_not_the_local_clock - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_a_fast_local_clock_does_not_expire_a_fresh_command - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_command_cancelled_drops_a_queued_command - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_a_lock_keeps_exemptions_and_survives_a_restart_and_a_lost_connection - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_unlock_inside_a_restricted_slot_stays_restricted - RED test for US6 until T168
+XFAIL tests/sim_agent/test_commands.py::test_an_executed_grant_extends_the_quota_for_that_day_only - RED test for US6 until T168
+============================= 12 xfailed in 2.16s =============================

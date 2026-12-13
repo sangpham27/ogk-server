@@ -25,6 +25,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from ogk.modules.audit.public import CHANGED
 from ogk.modules.devices.application.context import DevicesContext
@@ -67,7 +68,9 @@ def details(
         used = ctx.usage(uow).used_on(device.id, today)
         quota = facts.weekend_quota_min if today.weekday() in WEEKEND else facts.weekday_quota_min
         if quota is not None:
-            remaining = max(0, quota * 60 - (used or 0))
+            start, end = local_day(today, zone.zone)
+            granted = ctx.granted_time.granted_sec(uow, device.id, start, end)  # R-74, no cap
+            remaining = max(0, quota * 60 + granted - (used or 0))
     return DeviceDetails(
         view,
         online=last is not None and now - last < ONLINE_WINDOW,
@@ -75,6 +78,22 @@ def details(
         used_today_sec=used,
         remaining_today_sec=remaining,
     )
+
+
+def local_day(day: dt.date, zone: ZoneInfo) -> tuple[dt.datetime, dt.datetime]:
+    """The UTC instants of ``day``'s first local instant and the next day's (DST-safe)."""
+
+    def first(of: dt.date) -> dt.datetime:
+        return dt.datetime.combine(of, dt.time(0), tzinfo=zone).astimezone(dt.UTC)
+
+    return first(day), first(day + dt.timedelta(days=1))
+
+
+def deactivate_in_transaction(
+    ctx: DevicesContext, uow: UnitOfWork, device_id: uuid.UUID, origin: str
+) -> None:
+    """Let other modules close the device's open work inside this transaction (R-76)."""
+    ctx.deactivation.on_deactivation(uow, device_id, origin)
 
 
 def deactivate_after_commit(ctx: DevicesContext, uow: UnitOfWork, device_id: uuid.UUID) -> None:
@@ -146,6 +165,8 @@ def change_device(
         devices.save(changed)
         if deactivates:
             ctx.credentials(uow).revoke_all(device.id, now)
+            if device.status is DeviceStatus.ACTIVE:  # a REVOKED device's commands are closed
+                deactivate_in_transaction(ctx, uow, device.id, action)
             deactivate_after_commit(ctx, uow, device.id)
         ctx.audit.record_household_change(
             uow,

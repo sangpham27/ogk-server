@@ -31,6 +31,7 @@ from tests.ws.conftest import WS, device, on_loop, registry, round_trip
 pytestmark = [pytest.mark.ws, pytest.mark.req("FR-022", "FR-099", "SC-019")]
 
 
+@pytest.mark.req("FR-058")  # reused by US6 (T369)
 @pytest.mark.parametrize("action", ["revoke", "remove"])
 def test_revoke_or_remove_closes_the_socket_with_4403(
     bclient: TestClient, home: Household, fake_clock: FakeClock, action: str

@@ -1,0 +1,20 @@
+# User Story 6, group (i): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T381 (read-model tests for executed grants) and T382 (devices.GrantedTimeReader in the read model, commands CommandGrantedTime adapter bound in PORT_BINDINGS); US3 read-model tests unchanged. First full run: 1 failed, 7 errors (the same two US4 places read devices with today's app on a 0005 database: pre-update NoGrantedTime stub, approved); this is the second run.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/integration/devices/test_remaining_with_grants.py (before T382)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 6 items
+
+tests\integration\devices\test_remaining_with_grants.py xxxx.x           [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/integration/devices/test_remaining_with_grants.py::test_an_executed_grant_adds_15_minutes_to_its_device_only - RED test for US6 until T382
+XFAIL tests/integration/devices/test_remaining_with_grants.py::test_grants_add_up_with_no_cap - RED test for US6 until T382
+XFAIL tests/integration/devices/test_remaining_with_grants.py::test_a_grant_lifts_a_floored_remaining_time - RED test for US6 until T382
+XFAIL tests/integration/devices/test_remaining_with_grants.py::test_the_grant_counts_until_the_childs_local_midnight_across_a_dst_change - RED test for US6 until T382
+XFAIL tests/integration/devices/test_remaining_with_grants.py::test_a_grant_of_the_previous_local_day_adds_nothing - RED test for US6 until T382
+======================== 1 passed, 5 xfailed in 1.94s =========================

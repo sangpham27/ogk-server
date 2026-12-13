@@ -1,0 +1,33 @@
+# User Story 6, group (a): RED run of T154 (Q10 and Q11 journeys, US6.1 - US6.20). 2026-12-13.
+# Branch feat/us6-commands, Python 3.12, from the repository root, in the foreground.
+# Each journey is strict xfail until the last GREEN task it needs (T164, T165, T166, T167, T168, T378).
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/acceptance/test_q10_q11_commands.py
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 17 items
+
+tests\acceptance\test_q10_q11_commands.py xxxxxxxxxxxxxxxxx              [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_1_9_each_type_is_executed_on_a_connected_agent - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_2_7_another_household_and_an_administrator_are_refused - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_3_revoke_and_removal_close_open_commands_and_refuse_new_ones - RED test for US6 until T166
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_4_each_issue_is_audited_and_needs_the_client_address - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_5_the_eleventh_command_in_a_minute_is_rate_limited - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_6_a_repeated_request_with_the_same_key_creates_one_command - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_8_a_delivered_command_is_never_shown_executed - RED test for US6 until T165
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_10_a_failure_keeps_only_its_code - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_11_the_list_is_newest_first_in_pages - RED test for US6 until T164
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_12_a_command_delivered_twice_is_executed_once - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_13_a_pending_command_survives_a_restart_and_is_delivered_on_reconnect - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_14_unexecuted_commands_expire_and_a_late_result_is_not_applied - RED test for US6 until T378
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_15_an_offline_lock_then_unlock_delivers_only_the_newer - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_16_19_a_lock_keeps_exemptions_and_survives_an_agent_restart - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_17_unlock_keeps_a_schedule_restriction - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_18_each_executed_grant_adds_15_minutes_for_the_day - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_20_terminal_commands_are_deleted_after_90_days - RED test for US6 until T167
+============================= 17 xfailed in 6.48s =============================

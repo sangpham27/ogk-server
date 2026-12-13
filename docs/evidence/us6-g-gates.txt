@@ -1,0 +1,105 @@
+# User Story 6, group (g): T159 (restart and expiry tests) and T378 (expire_commands job every 10 s, stored lazy expiry on the heartbeat delivery); T154's us6_14 green.
+# 2026-12-13. Branch feat/us6-commands, Python 3.12, from the repository root, in the foreground.
+# Seeds 1 - 3 run once at the end of the story (T385). Local paths removed.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+563 files already formatted
+== mypy
+Success: no issues found in 249 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 298 files, 1410 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 22%]
+........................................................................ [ 25%]
+........................................................................ [ 28%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 44%]
+........................................................................ [ 47%]
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+......................................................................x. [ 72%]
+xxx.xx....xxx.x......................................................... [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+........................................................                 [100%]
+=========================== short test summary info ===========================
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_15_an_offline_lock_then_unlock_delivers_only_the_newer - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_3_revoke_and_removal_close_open_commands_and_refuse_new_ones - RED test for US6 until T166
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_12_a_command_delivered_twice_is_executed_once - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_10_a_failure_keeps_only_its_code - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_1_9_each_type_is_executed_on_a_connected_agent - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_13_a_pending_command_survives_a_restart_and_is_delivered_on_reconnect - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_18_each_executed_grant_adds_15_minutes_for_the_day - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_20_terminal_commands_are_deleted_after_90_days - RED test for US6 until T167
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_17_unlock_keeps_a_schedule_restriction - RED test for US6 until T168
+XFAIL tests/acceptance/test_q10_q11_commands.py::test_us6_16_19_a_lock_keeps_exemptions_and_survives_an_agent_restart - RED test for US6 until T168
+2278 passed, 6 deselected, 10 xfailed in 336.53s (0:05:36)
+== traceability
+  note: US7: pending (6 requirements)
+  note: US8: pending (7 requirements)
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (no backend-side test yet)
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed

@@ -104,6 +104,7 @@ def _compare(model: type[BaseModel], schema: dict[str, Any], where: str) -> list
                 "DisplayName",
                 "Hostname",
                 "CommandType",
+                "CommandStatus",  # US6 (approved 2026-12-13)
                 "CategoryCode",
                 "RegistrableDomain",
             }:

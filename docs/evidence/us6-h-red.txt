@@ -1,0 +1,19 @@
+# User Story 6, group (h): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T379 (revoke-hook tests), T380 (devices.DeviceDeactivationStep, called inside revoke, removal and refresh-reuse before commit), T166 (commands CloseOpenCommands bound in PORT_BINDINGS); T154's us6_3 green; existing US2/US3 revoke and remove tests unchanged. First full run: 1 failed, 7 errors (two US4 modules revoke devices with today's app on a 0005 database: pre-update closing step stubbed, approved); this is the second run.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/integration/commands/test_revoke_closes_commands.py (before T380, T166)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 5 items
+
+tests\integration\commands\test_revoke_closes_commands.py xxxx.          [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/integration/commands/test_revoke_closes_commands.py::test_a_parent_revoke_or_removal_closes_the_open_commands[revoke-DEVICE_REVOKED] - RED test for US6 until T166
+XFAIL tests/integration/commands/test_revoke_closes_commands.py::test_a_parent_revoke_or_removal_closes_the_open_commands[remove-DEVICE_REMOVED] - RED test for US6 until T166
+XFAIL tests/integration/commands/test_revoke_closes_commands.py::test_a_refresh_reuse_revocation_closes_the_open_commands - RED test for US6 until T166
+XFAIL tests/integration/commands/test_revoke_closes_commands.py::test_a_revoke_that_rolls_back_closes_nothing_and_keeps_the_socket - RED test for US6 until T380
+======================== 1 passed, 4 xfailed in 2.55s =========================

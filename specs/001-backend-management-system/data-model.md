@@ -228,7 +228,7 @@ Enrollment is one transaction, so a refusal (409 `DEVICE_ALREADY_ENROLLED`) leav
 
 - **Why removed rows are kept**: for event attribution and deletion tracking.
 - **Purge rule**: the devices job `purge_removed_devices` deletes a `REVOKED` or `REMOVED` row when
-  `coalesce(removed_at, revoked_at) + 90 d < now` (FR-021a) **and** every `DeviceReferenceChecker` port (activity, commands, privacy, child_requests;
+  `coalesce(removed_at, revoked_at) + 90 d < now` (FR-021a) **and** every `DeviceReferenceChecker` port (privacy, child_requests; activity and commands delete their rows through a `DeviceDataEraser` instead, R-68, R-78;
   R-33) reports no remaining rows. Normally the references are gone by then through their own
   90-day retention. Otherwise the device is retried on the next run.
 - **No cascade**: because device FKs cascade, the job must never rely on the cascade to delete
@@ -547,48 +547,60 @@ child-local dates entirely before the date containing `range_end` is discarded (
 
 #### `remote_commands`
 
+Revised for User Story 6 (2026-12-13; research R-69 – R-78). Migration `0008_commands`.
+
 | Column | Type | NN | Notes |
 |---|---|---|---|
-| id | UUID | ✔ | PK; the command identifier |
-| parent_id | UUID | ✔ | **Owner** |
+| id | UUID | ✔ | PK; the contract's `command_id` |
+| parent_id | UUID | ✔ | **Owner** (the household) |
 | device_id | UUID | ✔ | FK devices CASCADE |
 | type | TEXT | ✔ | CK `IN ('LOCK','UNLOCK','GRANT_EXTRA_TIME')` |
-| grant_minutes | INT | | CK `(type='GRANT_EXTRA_TIME' AND grant_minutes=15) OR (type<>'GRANT_EXTRA_TIME' AND grant_minutes IS NULL)` |
-| seq | INT | ✔ | UQ `(device_id, seq)` |
+| grant_minutes | INT | | CK `(type='GRANT_EXTRA_TIME' AND coalesce(grant_minutes, 0)=15) OR (type<>'GRANT_EXTRA_TIME' AND grant_minutes IS NULL)` |
+| seq | INT | ✔ | UQ `(device_id, seq)`; from `devices.command_seq` (allocated in the issuing transaction, never reused) |
 | status | TEXT | ✔ | CK `IN ('PENDING','DELIVERED','ACKNOWLEDGED','EXECUTED','FAILED','EXPIRED','SUPERSEDED')` |
-| origin | TEXT | ✔ | CK `IN ('PARENT','CHILD_REQUEST')` |
+| origin | TEXT | ✔ | CK `IN ('PARENT','CHILD_REQUEST')`; US6 writes `PARENT` only |
 | issued_by_user_id | UUID | | FK users SET NULL |
-| child_request_id | UUID | | FK child_requests SET NULL; UQ (**exactly one grant per approval**) |
 | idempotency_key | TEXT | | UQ `(issued_by_user_id, idempotency_key)` (R-31) |
 | request_hash | HASH | | |
-| expires_at | TS | ✔ | |
-| delivered_at / acknowledged_at / completed_at | TS | | |
-| failure_code | TEXT | | CK `failure_code IS NULL OR status='FAILED'` |
-| superseded_by_id | UUID | | FK remote_commands SET NULL |
-| version | INT | ✔ | |
+| created_at | TS | ✔ | |
+| expires_at | TS | ✔ | CK `expires_at > created_at`; `LOCK`/`UNLOCK` +10 min; `GRANT_EXTRA_TIME` the next local midnight in the child's time zone, fixed at issue (R-73) |
+| delivered_at / acknowledged_at | TS | | set by the first move into that status |
+| completed_at | TS | | set when the command becomes terminal (any of the four terminal statuses); CK `(completed_at IS NULL) = (status IN ('PENDING','DELIVERED','ACKNOWLEDGED'))` |
+| failure_code | TEXT | | CK `IN ('EXPIRED_ON_DEVICE','SUPERSEDED_ON_DEVICE','ENFORCEMENT_ERROR','NOT_APPLICABLE')`; CK `(failure_code IS NOT NULL) = (status='FAILED')` |
+| closed_origin | TEXT | | CK `IN ('SUPERSEDED','EXPIRY','DEVICE_REVOKED','DEVICE_REMOVED')`; CK `(closed_origin IS NOT NULL) = (status IN ('EXPIRED','SUPERSEDED'))`; CK `(closed_origin = 'SUPERSEDED') = (status = 'SUPERSEDED')` |
+| superseded_by_id | UUID | | FK remote_commands SET NULL; set with `SUPERSEDED` |
 
-IX `(device_id, status, seq)` for pending delivery. IX `(status, expires_at)` for the expiry sweep.
-Retention: 90 days after a terminal state (G-3).
+IX partial `ix_remote_commands_open` `(device_id, seq)` WHERE status IN
+(`PENDING`,`DELIVERED`,`ACKNOWLEDGED`) for delivery. IX partial `ix_remote_commands_open_expiry`
+`(expires_at)` with the same predicate for `expire_commands`. IX `(completed_at)` for
+`retention_operational`. IX `(device_id, created_at)` for the parent's list (newest first).
+`child_request_id` (FK child_requests SET NULL, unique: exactly one grant per approval) is added
+by User Story 10's migration with `ADD COLUMN` and a unique index; no rebuild is needed.
+Retention: 90 days after a terminal status (G-3, R-78); the purge deletes a due device's
+commands through a `DeviceDataEraser` (R-78).
 
-**State machine**
+**State machine** (one domain function applies it; every write is a conditional update on the
+status read, R-72)
 
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING : issued (commit)
-    PENDING --> DELIVERED : sent on WS / in heartbeat response
+    PENDING --> DELIVERED : WS frame written / returned in a heartbeat
     DELIVERED --> DELIVERED : re-sent (reconnect / heartbeat)
     DELIVERED --> ACKNOWLEDGED : agent command.ack
-    PENDING --> ACKNOWLEDGED : ack via heartbeat path
+    PENDING --> ACKNOWLEDGED : ack before the written-callback
     ACKNOWLEDGED --> EXECUTED : agent command.result EXECUTED
     ACKNOWLEDGED --> FAILED : agent command.result FAILED
     DELIVERED --> EXECUTED : result without separate ack
     DELIVERED --> FAILED : result without separate ack
-    PENDING --> EXPIRED : now >= expires_at
-    DELIVERED --> EXPIRED : now >= expires_at
-    ACKNOWLEDGED --> EXPIRED : now >= expires_at (no result)
-    PENDING --> SUPERSEDED : newer LOCK/UNLOCK for device
-    DELIVERED --> SUPERSEDED : newer LOCK/UNLOCK for device
-    ACKNOWLEDGED --> SUPERSEDED : newer LOCK/UNLOCK for device
+    PENDING --> EXECUTED : result before the delivery mark (written-callback lag, ack lost)
+    PENDING --> FAILED : result before the delivery mark
+    PENDING --> EXPIRED : expiry (EXPIRY) or device revoked / removed
+    DELIVERED --> EXPIRED : expiry or device revoked / removed
+    ACKNOWLEDGED --> EXPIRED : expiry (no result) or device revoked / removed
+    PENDING --> SUPERSEDED : newer LOCK/UNLOCK for the device
+    DELIVERED --> SUPERSEDED : newer LOCK/UNLOCK for the device
+    ACKNOWLEDGED --> SUPERSEDED : newer LOCK/UNLOCK for the device
     EXECUTED --> [*]
     FAILED --> [*]
     EXPIRED --> [*]
@@ -599,9 +611,20 @@ Rules:
 
 - Terminal states are immutable. A transition from a terminal state is an idempotent no-op that
   returns the current state.
-- A result for an `EXPIRED` command is recorded as security event `LATE_COMMAND_RESULT` and does
-  not change the state.
-- Only `GRANT_EXTRA_TIME` may be created with `origin = CHILD_REQUEST`.
+- A non-terminal command with `expires_at <= now` is `EXPIRED` for every read and use (lazy
+  check); a write path persists it with `closed_origin = 'EXPIRY'` and `completed_at =
+  expires_at`. The job `expire_commands` (10 s) does the same for the rest.
+- A result for an `EXPIRED` command (stored or due) is recorded as security event
+  `LATE_COMMAND_RESULT` and does not change the state.
+- Revoking or removing a device moves its open commands to `EXPIRED` with `closed_origin`
+  `DEVICE_REVOKED` / `DEVICE_REMOVED` in the same transaction (R-76).
+- A new `LOCK`/`UNLOCK` supersedes every open `LOCK`/`UNLOCK` of the device in its issuing
+  transaction; `GRANT_EXTRA_TIME` never supersedes and is never superseded (R-70).
+- Only `GRANT_EXTRA_TIME` may be created with `origin = CHILD_REQUEST` (User Story 10).
+- Issuing writes one household audit record `COMMAND_ISSUED` (actor `PARENT`, client IP, values
+  `{command_id, type}`); later status changes are operational and not audited (R-75).
+- Executed grants of the child's current local date (by `created_at`) add
+  `grant_minutes × 60` to the device's `remaining_today_sec` (R-74).
 
 ### 3.8 Child Requests
 
@@ -873,8 +896,9 @@ are unchanged.
 | `0004_audit_actor_required` | drops the `actor_type` DEFAULT `'PARENT'` and the `hash_version` DEFAULT 1 on `household_audit_records` (rebuild keeping rows, order, the hash chain, constraints and both triggers): every writer states its actor and hash version (T296) | US2 |
 | `0005_policies` | domain_categories (seed of 6), domain_classifications, exempted_resources (+ initial exemption seed from the Contract Pack baseline), system_revisions, policies, policy_versions, rule tables, device_policy_state, policy-version immutability triggers. Audit (R-39, R-40): rebuilds `policy_audit_records` (aborts unless empty; adds `origin`, `origin_run_at`, `hash_version` and the actor and address CHECKs) and `household_audit_records` (adds `origin`, `origin_run_at`, `hash_version` 3 and the version-3 CHECKs), re-creating every trigger on both. Last step: the idempotent **default-policy backfill** for every live child without a child policy, with one `SYSTEM` `POLICY_CREATED` record per child (origin `migration:0005_policies`), chained per household with a frozen copy of the default profile and the hash formula (R-41). Rehearsed on a copy of the VPS backup before deployment (R-47) | US3 |
 | `0006_seed_classification` | Data migration, no schema change (R-50): dataset v1 from a frozen copy of `data/classification/v1/domains.json` (≥ 200 rows, ≥ 20 per classified category), `system_revisions.classification` 0 → 1, and in the same transaction the propagation of R-51: every ACTIVE device with a state row raised by one, one `SYSTEM` `DATASET_CHANGED` record per affected child policy (origin `migration:0006_seed_classification`), chained with the frozen R-40 hash formula. Idempotent (guarded by the revision). Rehearsed on a copy of the VPS backup (R-56) | US4 |
-| `0007_activity_privacy` | activity_events, event_sync_records, data_deletion_requests and deletion_tombstones (`child_id` without FK), device_deletion_instructions | US5 (tombstone checks); behavior in US8 |
-| `0008_commands_requests` | remote_commands, child_requests (mutual FK via `child_request_id`) | US6 |
+| `0007_activity_events` | activity_events, event_sync_records (activity only since 2026-12-11; the privacy tables moved to `0009_privacy`) | US5 |
+| `0008_commands` | remote_commands; rebuilds `household_audit_records` to add the action `COMMAND_ISSUED` (rows, order and hash chain kept; both triggers re-created). `child_requests` and `remote_commands.child_request_id` move to User Story 10's migration (R-69) | US6 |
+| `0009_privacy` | data_deletion_requests, deletion_tombstones (`child_id` without FK), device_deletion_instructions (planned, T147; moved from 0007 on 2026-12-11) | US8 |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.
 

@@ -182,11 +182,11 @@ def test_the_checks_refuse_what_the_contract_forbids(at_0006: Path) -> None:
 
 
 def test_a_second_upgrade_is_a_no_op_and_the_downgrade_round_trips(at_0006: Path) -> None:
-    migrate(at_0006)
+    migrate(at_0006, "0007")
     with database(at_0006) as db:
         before = db.execute("SELECT sql FROM sqlite_master ORDER BY name").fetchall()
         assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0007"
-    migrate(at_0006)
+    migrate(at_0006, "0007")
     with database(at_0006) as db:
         assert db.execute("SELECT sql FROM sqlite_master ORDER BY name").fetchall() == before
     downgrade(at_0006, "0006")

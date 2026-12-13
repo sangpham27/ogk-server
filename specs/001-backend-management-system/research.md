@@ -150,7 +150,7 @@ items that need *team confirmation* (not blockers) are collected in §9.
 
   | Job | Interval | Work |
   |---|---|---|
-  | `expire_commands` | 15 s | Move overdue commands to `EXPIRED` and push nothing |
+  | `expire_commands` | 10 s (US6, R-73; was 15 s) | Move overdue commands to `EXPIRED` and push nothing |
   | `retention_activity` | 1 h | Delete activity events, sync records, and daily usage older than 90 days; delete expired tombstones |
   | `retention_security` | 24 h | Delete security events and admin audit records older than 365 days |
   | `cleanup_auth` | 1 h | Delete expired sessions, credentials, and enrollment codes |
@@ -1017,7 +1017,8 @@ responses would mean storing plaintext secrets.
   | `classification.DatasetChangeListener` → `policies` | *Deferred with User Story 12 (out of v1): not built; migration 0006 raises revisions itself (R-51).* Bump revisions and write household audit records (P-1) on dataset change |
   | `devices.DeviceConnectionTerminator` → `device_gateway` | Close the socket with 4403 after commit on revoke or remove |
   | `devices.PresenceProvider` → `device_gateway` | Online status |
-  | `devices.DeviceLifecycleListener` → `commands`, `privacy` | End open commands; mark instructions `UNCONFIRMABLE` |
+  | `devices.DeviceDeactivationStep` → `commands` | In the revoke/remove transaction: close open commands (R-76; T380, T166) |
+  | `devices.DeviceLifecycleListener` → `privacy` | After commit: mark instructions `UNCONFIRMABLE` (T192) |
   | `devices.UsageTombstonePolicy` → `privacy` | Discard usage for tombstoned dates |
   | `devices.GrantedTimeReader` → `commands` | Executed grants for remaining time |
   | `devices.DeviceReferenceChecker` → `activity`, `commands`, `privacy`, `child_requests` | Removed-device purge (G2) |
@@ -2006,6 +2007,329 @@ semantics, revised), R-26 (tombstones; Story 8).
   virtual clock, the no-content sentinel search (logs, database file, responses).
 - Property: random batches replayed in random order store each `event_id` once (SC-024).
 - Simulated agent: queue, split, lost-response retry. Perf: R-63. No real sleeps.
+
+## 6g. User Story 6 Design Decisions (2026-12-13)
+
+Input: spec.md US6 (US6.1 – US6.20, FR-056 – FR-062, FR-078 for commands, FR-115 – FR-121,
+SC-004 as revised, SC-027 – SC-029) and the clarifications of 2026-12-13; Contract Pack v1.5.0
+(additive: 429 and 503 on `issueCommand`; the agent protocol is unchanged). R-22 (command
+lifecycle, ordering, supersession) stays the base and is refined below; R-06 (commit hooks),
+R-07 (jobs), R-31 (idempotency), R-67 (retention record) and R-68 (purge) are kept.
+
+Reused without change (no re-implementation):
+
+| What | Where | From |
+|---|---|---|
+| WebSocket endpoint, `ConnectionRegistry` (one socket per device, outbox of 8, `4403` on revoke, `post` / `notify` from any thread) | `src/ogk/modules/device_gateway/presentation/ws.py`, `src/ogk/modules/device_gateway/registry.py` | US3 (T121 – T123) |
+| REST heartbeat with a `commands` list (empty until now) | `src/ogk/modules/device_gateway/presentation/rest_fallback.py`, `src/ogk/modules/device_gateway/application/heartbeat.py` | US3 (T116) |
+| `Idempotency-Key`: key and request hash stored on the created row, 200 replay, 422 reuse | `src/ogk/platform/web/idempotency.py` (pattern: `children`, migration 0002) | US1 (R-31) |
+| `SlidingWindowRateLimiter` keyed per device, 429 with `Retry-After` | `src/ogk/platform/ratelimit.py` (as in `src/ogk/modules/activity/application/services.py`) | US2 (R-09), US5 |
+| Audit with the client IP; 503 `CLIENT_ADDRESS_UNAVAILABLE` before the use case runs | `src/ogk/platform/web/request_context.py`, `src/ogk/modules/audit/application/recorder.py` | US1 |
+| Security events (free `type`, no CHECK) | `src/ogk/modules/audit/infrastructure/models.py` (`SecurityEventRow`) | US1 |
+| `JobRunner` with leases; `SYSTEM` origin; one log entry per retention run | `src/ogk/platform/jobs.py`, `src/ogk/modules/activity/application/retention.py` | US1 (R-07), US5 (R-62, R-67) |
+| `devices.command_seq` (last used sequence per device), read by `DeviceDirectory` | `migrations/versions/0003_devices.py`, `src/ogk/modules/devices/infrastructure/directory.py` | US2 |
+| Device read model with `remaining_today_sec`; the child's time zone | `src/ogk/modules/devices/application/manage_devices.py` (T318), `src/ogk/modules/households/public.py` (`time_zone_of`) | US3 |
+| Port pattern (`DeviceLifecycleListener`, `DeviceDataEraser`); a new in-transaction `DeviceDeactivationStep` follows it (R-76) | `src/ogk/modules/devices/application/ports.py` | US2, US5 (R-68) |
+| Simulated agent: WebSocket transport, executed-command ids, precedence evaluator (`LockState.lock_command`) | `tests/agent_sim/client.py`, `tests/agent_sim/state.py`, `tests/agent_sim/enforcement.py` | US3, US4 |
+| Smoke-script pattern with a WebSocket (`websockets.sync.client`, already a dependency through `uvicorn[standard]`) | `scripts/vps_smoke_us3.py` | US3 |
+
+New: the content of `src/ogk/modules/commands/` (empty until now), migration 0008, and small
+extensions named in each decision (a write callback in the registry, a new in-transaction deactivation
+step port, a grants port for the device read model).
+
+### R-69 Storage: `remote_commands` and migration `0008_commands`
+
+- **Decision**:
+  - Table `remote_commands` (data-model §3.7): `id` (the contract's `command_id`), `parent_id`
+    (the household owner, as on every household table; there is no separate household id),
+    `device_id` (FK devices CASCADE), `type`, `grant_minutes`, `seq`, `status`, `origin`
+    (`PARENT`, `CHILD_REQUEST`; only `PARENT` is written in US6), `issued_by_user_id`
+    (FK users SET NULL), `idempotency_key`, `request_hash`, `created_at`, `expires_at`,
+    `delivered_at`, `acknowledged_at`, `completed_at` (the contract's field name; the plan
+    request called it `finished_at`), `failure_code`, `closed_origin`, `superseded_by_id`
+    (FK remote_commands SET NULL).
+  - `closed_origin` records why a command that never ran was closed: `SUPERSEDED`, `EXPIRY`
+    (the job or a lazy check), `DEVICE_REVOKED`, `DEVICE_REMOVED`; NULL for `EXECUTED` and
+    `FAILED` and for open commands. CHECK: `closed_origin IS NOT NULL` exactly when status is
+    `EXPIRED` or `SUPERSEDED`; `SUPERSEDED` ⇔ `closed_origin = 'SUPERSEDED'`.
+  - Other CHECKs: type, status, origin, the grant pair (`GRANT_EXTRA_TIME` ⇔ `grant_minutes =
+    15`), `failure_code` only with `FAILED` and from the contract's four codes, `expires_at >
+    created_at`.
+  - Indexes: UQ `(device_id, seq)`; partial `ix_remote_commands_open` on `(device_id, seq)`
+    WHERE status IN (`PENDING`, `DELIVERED`, `ACKNOWLEDGED`) for delivery; partial
+    `ix_remote_commands_open_expiry` on `(expires_at)` with the same predicate for the expiry
+    job; `ix_remote_commands_completed_at` on `(completed_at)` for retention; `(device_id,
+    created_at)` for the parent's list; UQ `(issued_by_user_id, idempotency_key)`.
+  - `completed_at` is set for every terminal status (the time it became terminal), so one
+    retention index covers all of them.
+  - **Sequence**: inside the issuing `BEGIN IMMEDIATE` transaction, `UPDATE devices SET
+    command_seq = command_seq + 1 WHERE id = ? AND parent_id = ? AND status = 'ACTIVE'
+    RETURNING command_seq`, through a new `devices.public` operation
+    (`allocate_command_seq`). No row → the device is not ACTIVE (409) or not the parent's
+    (404, decided by a read before). SQLite has one writer and `BEGIN IMMEDIATE` takes the
+    write lock first, so two issues can never get the same number; the in-transaction status
+    check is also the revoke-wins check (US3 pattern).
+  - **Migration 0008 is DDL only** (plus the audit rebuild of R-75): `remote_commands`.
+    `child_requests` and the `child_request_id` column come with User Story 10 (SQLite allows
+    `ADD COLUMN … REFERENCES` with a NULL default, and the one-grant-per-approval rule becomes a
+    unique index then), so US6 does not create an empty table for a later story. The `origin`
+    CHECK already allows `CHILD_REQUEST`, so US10 needs no rebuild of this table.
+- **Rationale**: the contract's names where it has them; one partial index each for the two hot
+  queries keeps them small (open commands are few, terminal rows grow until retention).
+- **Alternatives considered**: `MAX(seq) + 1` from `remote_commands` (rejected: retention
+  deletes old rows, so numbers could repeat and the agent's "lower than the highest executed
+  lock-family `seq`" rule would refuse new commands); a status history table (rejected: the
+  contract exposes the step times only, and the spec says the step times are the history);
+  creating `child_requests` now as data-model §6 first planned (rejected: an empty table for
+  US10, and US5 set the precedent of moving later-story tables to their story).
+
+### R-70 Supersession
+
+- **Decision**: in the issuing transaction, after the sequence is allocated and before the
+  insert, a new `LOCK` or `UNLOCK` runs `UPDATE remote_commands SET status = 'SUPERSEDED',
+  closed_origin = 'SUPERSEDED', superseded_by_id = :new, completed_at = :now WHERE device_id =
+  ? AND type IN ('LOCK','UNLOCK') AND status IN ('PENDING','DELIVERED','ACKNOWLEDGED')`.
+  `GRANT_EXTRA_TIME` neither supersedes nor is superseded. After commit, for each superseded
+  command the gateway posts `command.cancelled {command_id, reason: "SUPERSEDED"}` to a
+  connected agent (best effort; websocket §6.5). A superseded command is terminal, so it is
+  never re-sent (R-71); a late result for it returns `SUPERSEDED` unchanged (R-72).
+- **Rationale**: the contract's rule (openapi `issueCommand`, R-22); one transaction means the
+  parent never sees two open lock-family commands for one device.
+- **Alternatives considered**: superseding only `PENDING` ones of the opposite kind (the
+  author's draft; rejected: the contract is wider and the agent's `seq` rule assumes it).
+
+### R-71 Delivery and the moment a command becomes `DELIVERED`
+
+- **Decision**:
+  - **On issue**: after commit (R-06 hook), the gateway posts `command.deliver` (websocket
+    §6.4: `command_id`, `seq`, `type`, `grant_minutes`, `created_at`, `expires_at`,
+    `server_time`) if the device has a connection.
+  - **WebSocket, exact moment**: a command becomes `DELIVERED` when the connection's writer has
+    handed the frame to the socket (`send_text` returned without error). The registry's
+    outbox entries gain an optional "written" callback; for a `command.deliver` frame it runs
+    `MarkDelivered` in the thread pool: `UPDATE … SET status = 'DELIVERED', delivered_at = :now
+    WHERE id = ? AND status = 'PENDING'`. A frame that is discarded (socket closed, outbox
+    cleared, revocation) is never marked. If the ack arrives first, the conditional update
+    changes nothing.
+  - **Redelivery rule (clarified 2026-12-13)**: every open command **not yet acknowledged**
+    (`PENDING` and `DELIVERED`, not expired) is re-sent on each WebSocket `hello` and listed in
+    every REST heartbeat response until it is acknowledged or closed. `DELIVERED` is therefore
+    never a reason to stop sending: a lost heartbeat response, or a frame written to a socket
+    that died before the agent read it, can never lose a command; the agent's `command_id`
+    dedup (websocket §6.4 rule 1) keeps execution at most once. `ACKNOWLEDGED` commands are not
+    re-sent: the agent acknowledged them only after queuing them durably (§5.3, §6.4 "re-sends
+    un-acked commands").
+  - **On every (re)connection**, right after `hello`: those unacknowledged commands of the
+    device, in `seq` order. The outbox holds 8 frames; the gateway posts at most 6 at a time (2 stay free for replies)
+    and posts the next ones after each `command.ack` / `command.result` and on each WebSocket
+    `heartbeat`. The connection remembers which command ids it already posted, so a command is
+    posted once per connection (and again on the next connection).
+  - **REST heartbeat**: inside the heartbeat's transaction, the same unacknowledged list (seq
+    order, at most 50) is returned in `commands` of **every** response, and the `PENDING` ones
+    become `DELIVERED` before the response (agent-sync §6). A `DELIVERED` command stays in the
+    list of the next heartbeat until its ack arrives.
+  - **Test** (RED first): a command marked `DELIVERED` through a REST heartbeat whose response
+    is dropped is listed again in the next heartbeat; the simulated agent then executes it once
+    and its status ends `EXECUTED` with one result applied.
+  - Nothing in a delivered command names the parent, the origin, the issuer or the source
+    address (FR-121).
+- **Rationale**: "written to the socket" is the last point the server can observe; marking
+  after the write keeps `DELIVERED` honest (US6.8) without blocking the writer on the database.
+- **Alternatives considered**: marking `DELIVERED` when posted to the outbox (rejected: a
+  closed socket would leave a never-sent command `DELIVERED`); raising the outbox limit
+  (rejected: it protects memory against slow readers, US3).
+
+### R-72 Transitions, at most once and idempotency
+
+- **Decision**:
+  - One domain function, `commands.domain.transition(command, event, now)`, holds the whole
+    state machine of data-model §3.7 and is the only code that changes a status. Events:
+    `delivered`, `acknowledged`, `result(EXECUTED | FAILED, failure_code)`, `expired(origin)`,
+    `superseded(by)`. A move the machine does not allow from the current status is a no-op
+    that returns the current status; terminal statuses never change. Each write is a
+    conditional `UPDATE … WHERE id = ? AND status = :seen`, so a concurrent change wins once.
+    A result may arrive while the command is still `PENDING` (the written-callback has not run
+    yet and the ack was lost): `PENDING → EXECUTED | FAILED` is allowed (the contract is silent
+    on it; added at analysis, 2026-12-13).
+  - Ack and result arrive over the WebSocket (`command.ack`, `command.result`, replacing the
+    US3 `NOT_FOUND` answer) or REST (`POST /device/commands/{id}/acknowledgements` and
+    `/results`); both call the same use cases. A command of another device, or an unknown id,
+    is `NOT_FOUND` (WebSocket `error NOT_FOUND`, REST 404).
+  - The result body is the contract's `CommandResult` with no other field: `FAILED` needs one
+    of the four failure codes; `EXECUTED` with a failure code, or `FAILED` without one, is
+    invalid (REST 422 `VALIDATION_FAILED`, WebSocket `error INVALID_MESSAGE`); values are never
+    echoed or logged.
+  - A result for a command that is `EXPIRED`, stored or due (R-73), changes nothing, answers
+    `EXPIRED`, and records security event `LATE_COMMAND_RESULT` (device id, reason code only).
+  - The agent dedupes by `command_id` (contract); the server makes repeats harmless:
+    a repeated ack or result returns the current status. `Idempotency-Key` on the parent's
+    `POST` follows R-31 (replay 200 with `Idempotent-Replayed: true`; same key, other body
+    422 `IDEMPOTENCY_KEY_REUSED`).
+- **Rationale**: one place for the rules makes SC-027 provable with a property test over random
+  event orders.
+- **Alternatives considered**: per-route status checks (rejected: the WebSocket and REST paths
+  would drift).
+
+### R-73 Expiry
+
+- **Decision**:
+  - `expires_at` is fixed at issue: `LOCK`, `UNLOCK` → `created_at + 10 min`;
+    `GRANT_EXTRA_TIME` → the first instant of the next local date in the **child's time zone**
+    (`children.time_zone`, the household time zone set by the parent, read through
+    `households.public.time_zone_of`), computed with `zoneinfo`; if local midnight does not
+    exist that day (a DST jump at midnight), the first existing instant after it. A later
+    change of the child's time zone does not move an issued command's expiry.
+  - **Lazy check**: every read and use (status and list reads, delivery, ack, result) treats a
+    non-terminal command with `expires_at <= now` as `EXPIRED`; a write path (ack, result,
+    delivery) persists it with `closed_origin = 'EXPIRY'`. The parent's reads report it
+    `EXPIRED` at once, so the 15 s of SC-029 hold for what the parent sees.
+  - **Job `expire_commands`** (the R-07 job, interval **10 s**, lease): `UPDATE … SET status =
+    'EXPIRED', closed_origin = 'EXPIRY', completed_at = expires_at WHERE status IN (open) AND
+    expires_at <= now` through the partial expiry index. It is a `SYSTEM` change with origin
+    `job:expire_commands`; it writes one structured log entry only when it changed rows
+    (R-67's elements, counts only), not every 10 s. It pushes nothing (the agent checks
+    `expires_at` itself, websocket §6.4 rule 2): `command.cancelled {reason: EXPIRED}` is never
+    sent, neither on expiry nor on revoke; the contract makes it best effort (§6.5) and only
+    `SUPERSEDED` cancellations are sent.
+- **Rationale**: 10 s (not R-07's 15 s) keeps stored statuses within SC-029 even without a
+  read; the lazy check covers the gap between runs.
+- **Alternatives considered**: only the job (rejected: a read just after expiry could still
+  show `PENDING`); only lazy checks (rejected: stored rows would stay open and keep counting as
+  open for delivery queries).
+
+### R-74 The grant's effect on remaining time
+
+- **Decision**: an executed `GRANT_EXTRA_TIME` always belongs to the child's local date on
+  which it was **created**, since it expires at the next local midnight. The device read model
+  (`manage_devices.py`, T318) adds, through a new consumer-owned port in `devices`
+  (`GrantedTimeReader`, adapter in `commands`, bound in `ogk.bootstrap`), the sum of
+  `grant_minutes × 60` over that device's `EXECUTED` grants created on the child's current local
+  date: `remaining_today_sec = max(0, quota_sec + granted_sec − used_sec)`; with no quota it
+  stays `null`. Grants add up with no cap. The schedule is never relaxed: the server reports
+  quota time only, and the agent never lets granted time be used inside a restricted slot (the
+  agent's rule; US6.18). The agent applies the grant to its own counter when it executes it.
+  FR-117's "local day on which it executed" and the creation date are the same day: a grant
+  expires at the next local midnight, so it can only execute on the day it was created.
+- **Rationale**: the `devices` → `commands` direction would be a cycle in the module graph
+  (R-33; `commands` already uses `devices.public`), so a port keeps `devices` independent, as
+  `DeviceDataEraser` did in US5.
+- **Alternatives considered**: storing granted seconds in `device_daily_usage` (rejected: usage
+  is device-reported only, R-25/R-26); counting grants by execution date (rejected: the result
+  can arrive after midnight while the grant was for the day before).
+
+### R-75 Audit of issued commands
+
+- **Decision**: each issued command writes one household audit record in the issuing
+  transaction: actor `PARENT`, the parent's user id, the client IP (encrypted, as for every
+  household record), action `COMMAND_ISSUED`, target `DEVICE` / device id, values
+  `{command_id, type}` (no grant amount choice exists; `grant_minutes` is implied).
+  `household_audit_records` allows a fixed set of actions (CHECK), so migration 0008 rebuilds
+  that table to add `COMMAND_ISSUED`, keeping every row, its order and hash chain, all
+  constraints, and re-creating both immutability triggers (the 0003 / 0005 pattern, data-model
+  §6). Status changes after the issue (delivery, results, expiry, supersession, revoke closure)
+  are operational records of the command, not audited state (R-67's reading): they are kept on
+  the command row (`closed_origin`, step times) and, for jobs, in the job's log entry.
+- **Rationale**: FR-121 (actor and address); the rebuild is the only way SQLite changes a CHECK.
+- **Alternatives considered**: a security event per command (rejected: security events are not
+  the parent's audit trail); dropping the CHECK (rejected: Constitution V).
+
+### R-76 Revoke and removal close open commands
+
+- **Decision**: a **new in-transaction port** in `devices`, `DeviceDeactivationStep`:
+  `on_deactivation(uow, device_id, origin)` with origin `DEVICE_REVOKED` or `DEVICE_REMOVED`,
+  called by every use case that moves a device out of `ACTIVE` (parent revoke, parent remove,
+  the refresh-reuse revocation) inside its transaction, before commit. The existing
+  `DeviceLifecycleListener` is **not changed**: it stays an after-commit call, exactly as T086's
+  tests assert (`tests/integration/devices/test_revocation_ports.py`), and remains free for
+  privacy (T192). (Corrected 2026-12-13 at task generation: changing that port's timing would
+  have changed T086's tests, which must stay unchanged.) The commands adapter runs `UPDATE … SET
+  status = 'EXPIRED', closed_origin = :origin, completed_at = :now WHERE device_id = ? AND
+  status IN (open)`. Nothing is pushed. **Order (clarified 2026-12-13)**: the command closure
+  is part of the revoke's transaction; the WebSocket close `4403` (`DeviceConnectionTerminator`)
+  and the `DeviceLifecycleListener` stay **after-commit** hooks as today, so a revoke that rolls back closes nothing and leaves
+  the commands open. All existing US2/US3 revoke and remove tests stay green **unchanged**; a
+  new test forces the revoke transaction to fail after the hook ran and asserts the device stays
+  `ACTIVE`, its commands stay open (status and `closed_origin` unchanged) and its socket stays
+  open and served.
+  The revoke's own `DEVICE_REVOKED` / `DEVICE_REMOVED` household record is unchanged; the
+  commands' `closed_origin` distinguishes them from a natural expiry (`EXPIRY`). Privacy's
+  planned consumer (T192) uses the same in-transaction call.
+- **Rationale**: the spec requires the same transaction (US6.3, FR-119); a separate port leaves
+  the after-commit contract of the existing ports, and their tests, untouched.
+- **Alternatives considered**: the existing after-commit call (rejected: a crash between commit
+  and the call would leave open commands of a revoked device); a new `CANCELLED` status
+  (rejected: not in the contract).
+
+### R-77 Issue limit: 10 commands per device per minute
+
+- **Decision**: a `SlidingWindowRateLimiter(limit=10, window=60 s)` keyed by device id, checked
+  after ownership (404) and before the transaction; over the limit → 429 `RATE_LIMITED` with
+  `Retry-After` (seconds until the oldest hit leaves the window), nothing created. Idempotent
+  replays do not count. Memory only: one worker (R-02), so one limiter; a restart clears it,
+  which at worst allows 10 more commands to a device in the minute of the restart — acceptable
+  for a limit that protects the agent and the parent's own device from bursts.
+- **Alternatives considered**: a persisted window (rejected: a write per issue for no security
+  gain); counting rows in `remote_commands` (rejected: idempotent replays and superseded rows
+  would complicate the count, and it adds a query to every issue).
+
+### R-78 Retention of terminal commands (FR-078)
+
+- **Decision**: the R-07 job `retention_operational` (24 h, lease), built now for commands
+  only, with the US5 retention pattern (`RetainActivity`: chunks of 1 000 rows per transaction,
+  one structured log entry per run with origin `job:retention_operational`, run time and
+  counts, R-67): `DELETE FROM remote_commands WHERE completed_at < now − 90 d` (terminal rows
+  only; open rows have no `completed_at`). Resolved child requests (US10) and deletion requests
+  (US8) join the same job later. For the device purge, `commands` binds a `DeviceDataEraser`
+  (R-68 pattern) instead of the reference checker planned for T236: when a REVOKED or REMOVED
+  device is due, its commands (all terminal since R-76) are deleted with it.
+- **Rationale**: the job that R-07 and data-model §5 already assign to commands; the module that
+  owns the rows deletes them (R-33), with the same code shape as `retention_activity`.
+- **Alternatives considered**: adding commands to `retention_activity` (rejected: the activity
+  module would delete another module's rows; the plan request said "reuse the US5 job", and
+  this reuses its pattern and runner, not its module); a reference checker (rejected: the purge
+  would wait up to one more retention run for nothing).
+
+### R-79 Latency: SC-004 (p95 ≤ 5 s over 20 trials per type)
+
+- **Decision**:
+  - **Local latency test** (`tests/perf/test_command_latency.py`, required for T170 by
+    tests/traceability/performance_gate.yml; run with `-m perf` at its group and before release): one simulated agent
+    connected by WebSocket to the app; for each type, 20 trials: issue → `command.deliver` →
+    `command.ack` → execute (instant in the simulator) → `command.result` → the parent's
+    `GET /commands/{id}` shows `EXECUTED`. Each trial's wall time (monotonic clock, no sleeps)
+    is recorded; p95 per type must be ≤ 5 s (it is expected in milliseconds; the budget is for
+    the real agent and network). Values go to `docs/evidence/perf/command_latency.json`.
+  - **VPS smoke** (`scripts/vps_smoke_us6.py`, US3 pattern with `websockets.sync.client`):
+    three synthetic agents, one per type, round-robin, 20 trials each over the real network
+    and nginx; at most 10 per device per minute, so about 2 minutes; prints the p95 per type
+    and PASS/FAIL, no content. The real-agent run stays the external validation of SC-004.
+- **Alternatives considered**: a test in the normal suite (rejected: the performance gate
+  already lists T170's file under `tests/perf`; the Q10 acceptance journey (T154) still checks
+  the functional path in every run).
+
+### R-80 Deployment, memory and tests for User Story 6
+
+- **Deployment**: rehearse 0008 on a backup copy (second `EnvironmentFile`, as for 0005 –
+  0007): both chains verify with 0 breaks before and after the household-audit rebuild, the
+  record count unchanged, `remote_commands` present and empty, a second upgrade a no-op, the
+  real database at 0007. No nginx change (the command routes sit under the existing
+  `/api/v1/` location). Then the update and `vps_smoke_us6.py` (R-79), revoke with an open
+  command → `EXPIRED`, a late result → `LATE_COMMAND_RESULT`.
+- **Memory**: one worker. New state in memory: the rate limiter (≤ 10 timestamps per device)
+  and each connection's set of posted command ids (open commands only): well under 1 MiB for a
+  household-sized VPS; the measured peak (~158 MiB after US5) is expected to stay within a few
+  MiB of it, far below `MemoryHigh` 450M. Recorded in the smoke evidence.
+- **Tests** (RED first; `red(story="US6", task=…)` naming the GREEN task; no real sleeps):
+  unit (the state machine, every allowed and refused move; expiry instants incl. a DST
+  midnight; the grant sum); property (random orders of deliver / ack / result / expiry /
+  supersede: at most one terminal move, never `EXECUTED` without a result, SC-027); API against
+  the contract (201, 404, 409, 422, 429, 503, replay, admin 403, list paging); integration
+  (migration 0008 upgrade / idempotent / downgrade and the audit rebuild keeping the chain;
+  supersession; revoke closes open commands in the same transaction; restart keeps `PENDING`
+  and delivers on reconnect, SC-028; the expiry job with the virtual clock, SC-029; retention
+  and the purge eraser); simulated agent (deliver, ack, result, duplicate frames over WebSocket
+  and heartbeat, `command.cancelled`, `LOCK` with the evaluator: exemptions allowed, everything
+  else blocked; `UNLOCK` under a schedule slot still restricted); acceptance Q10, Q11 (R-79).
 
 ## 7. Dependencies (all declared in `pyproject.toml`, locked with `uv.lock`)
 

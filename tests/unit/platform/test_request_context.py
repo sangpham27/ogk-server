@@ -25,6 +25,7 @@ KNOWN = RequestContext(request_id="r1", client_ip="203.0.113.7")
 UNKNOWN = RequestContext(request_id="r2", client_ip=None)
 
 
+@pytest.mark.req("FR-121")  # reused by US6 (T369)
 @pytest.mark.parametrize("role", ["PARENT", "ADMIN"])
 def test_a_user_write_needs_the_client_address(role: str) -> None:
     ctx = KNOWN.audit_context(USER, role)  # type: ignore[arg-type]

@@ -9,8 +9,13 @@ FR-095; R-44, R-45; agent-sync-protocol §6).
    it by one when the cached document was signed under another key id).
 3. ``sync_required`` = effective revision > the applied revision the device reports.
 
+4. Over REST only (``deliver_commands``): the device's unacknowledged open commands (seq order,
+   at most 50) in the same transaction, the ``PENDING`` ones marked ``DELIVERED`` before the
+   response (US6, R-71). The WebSocket heartbeat marks nothing: there a command is ``DELIVERED``
+   once its own frame was written.
+
 Heartbeats are telemetry: nothing is audited, so no client address is needed (R-14 applies to
-audited writes only). Commands and deletion instructions join with User Stories 6 and 8.
+audited writes only). Deletion instructions join with User Story 8.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
+from ogk.modules.commands.public import Command
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.devices.public import HeartbeatState
 from ogk.platform.db.uow import UnitOfWork
@@ -43,13 +49,16 @@ class HeartbeatOutcome:
     sync_required: bool
     latest_effective_revision: int
     next_heartbeat_sec: int = HEARTBEAT_INTERVAL_SEC
+    commands: tuple[Command, ...] = ()
 
 
 class ProcessHeartbeat:
     def __init__(self, ctx: GatewayContext) -> None:
         self._ctx = ctx
 
-    def execute(self, device: HeartbeatDevice, state: HeartbeatState) -> HeartbeatOutcome:
+    def execute(
+        self, device: HeartbeatDevice, state: HeartbeatState, *, deliver_commands: bool = False
+    ) -> HeartbeatOutcome:
         ctx = self._ctx
         ctx.record.validate(state)
 
@@ -72,10 +81,14 @@ class ProcessHeartbeat:
             latest = ctx.policy_facts.revision_for_sync(
                 uow, device_id=device.device_id, child_id=device.child_id
             )
+            commands = (
+                tuple(ctx.commands.deliver_in(uow, device.device_id)) if deliver_commands else ()
+            )
             return HeartbeatOutcome(
                 server_time=ctx.clock.now(),
                 sync_required=latest > state.applied_effective_revision,
                 latest_effective_revision=latest,
+                commands=commands,
             )
 
         return ctx.uow.run(write)

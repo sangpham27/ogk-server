@@ -166,6 +166,7 @@ def test_request_context_exposes_request_id_and_ip() -> None:
     assert body["ip"] is not None
 
 
+@pytest.mark.req("FR-056")  # reused by US6 (T369)
 def test_idempotency_replay_and_body_mismatch() -> None:
     STORE.clear()
     c = client(make_app())
@@ -181,6 +182,7 @@ def test_idempotency_replay_and_body_mismatch() -> None:
     assert mismatch.json()["error"]["code"] == "IDEMPOTENCY_KEY_REUSED"
 
 
+@pytest.mark.req("FR-056")  # reused by US6 (T369)
 def test_request_hash_is_order_independent() -> None:
     assert request_hash({"a": 1, "b": [1, 2]}) == request_hash({"b": [1, 2], "a": 1})
     with pytest.raises(IdempotencyKeyReused):

@@ -1,4 +1,4 @@
-# Single-VPS deployment (production-like, US1 – US5)
+# Single-VPS deployment (production-like, US1 – US6)
 
 How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
 **production-like test deployment with synthetic data only**. It is not a statement of production
@@ -680,6 +680,32 @@ of one 500-event batch; after the parent revokes the device an upload is 403 `DE
 stores nothing; the device is removed. The script never reads the server's disk: compare the
 `df` and `du` numbers with "Disk budget" above.
 
+### User Story 6 smoke test
+
+`scripts/vps_smoke_us6.py` runs after the update to the release with User Story 6 (item 6),
+with the same rules as the US5 script: host and admin e-mail as arguments, the admin password at
+its prompt, `@example.test` data only, PASS/FAIL lines without tokens, passwords, codes, ids,
+e-mail addresses or the host. Record the memory before the update and after the smoke (numbers
+only):
+
+```sh
+systemctl show ogk -p MemoryCurrent -p MemoryPeak
+sudo du -b /var/lib/ogk/ogk.sqlite3
+PYTHONPATH=. python scripts/vps_smoke_us6.py --base https://<host>   --admin-email <admin-email> --evidence docs/evidence/vps-us6.txt
+systemctl show ogk -p MemoryCurrent -p MemoryPeak
+```
+
+It checks, through nginx and the real network: three synthetic agents on the WebSocket, one per
+type, 20 trials each (issue → `command.deliver` → `command.ack` → `command.result` → the parent
+reads `EXECUTED`), kept within 10 per device per minute, so about two minutes; it prints the p95
+per type against SC-004's 5 s. Then, offline: a repeated `Idempotency-Key` returns the same
+command; a LOCK followed by an UNLOCK is `SUPERSEDED` and the next heartbeat executes the newer
+one, never the LOCK; an eleventh command within a minute is 429 with `Retry-After`; revoking a
+device with open commands closes them (`EXPIRED`) and a new command is 409; a result sent after
+a LOCK's 10-minute expiry is answered `EXPIRED`, unchanged. That expiry makes the whole run take
+about **12 minutes**. Every device it enrols is revoked and removed at the end. (Another
+household's device being 404 is covered by the in-process journeys; the smoke has one parent.)
+
 ## Updating to a new release
 
 1. Repeat step 4 into a new `/opt/ogk/releases/<rev>`, but leave out its `ln -sfn` line, so
@@ -786,6 +812,32 @@ stores nothing; the device is removed. The script never reads the server's disk:
    counts, sizes, `df` lines and duration (no host, no paths) in section "Migration 0007
    rehearsal" of `docs/evidence/vps-us5.txt`. Any other result: stop, keep the old release.
 
+   **Only for the first release that contains User Story 6** (migration 0008, the
+   `remote_commands` table and the rebuild of `household_audit_records` that allows the
+   `COMMAND_ISSUED` action; task T387): rehearse the same way, steps a) to g) above. The rebuild
+   copies every household audit record in order and re-creates the table's constraints and both
+   immutability triggers, so the household chain must verify **exactly as before**. Before d) and
+   after the first upgrade in d), record the disk, the database size, the household record count
+   and the integrity checks of the copy, and time the first upgrade (read-only; no write to the
+   copy):
+
+   ```sh
+   df -h /var/lib/ogk /var/backups/ogk
+   $RUN /usr/bin/du -b "$REH/ogk.sqlite3"
+   $RUN /opt/ogk/releases/$REV/venv/bin/python -c "import os, sqlite3; c = sqlite3.connect('file:' + os.environ['OGK_DATABASE_PATH'] + '?mode=ro', uri=True); print('household records', c.execute('SELECT count(*) FROM household_audit_records').fetchone()[0], 'triggers', c.execute(\"SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'household_audit_records'\").fetchone()[0], 'commands', [c.execute('SELECT count(*) FROM remote_commands').fetchone()[0] for (t,) in c.execute(\"SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'remote_commands'\")], 'integrity', c.execute('PRAGMA integrity_check').fetchone()[0], 'foreign keys', len(c.execute('PRAGMA foreign_key_check').fetchall()))"
+   time $RUN -p WorkingDirectory=/opt/ogk/releases/$REV /opt/ogk/releases/$REV/venv/bin/alembic upgrade head
+   ```
+
+   Expected, exactly: **both chains** of `ogk audit verify` the same before and after (households
+   and records checked unchanged, `breaks: 0`; migration 0008 writes no audit record); the
+   household record count the same before and after; `triggers 2` before and after; `commands
+   []` before and `commands [0]` after; `integrity ok` and `foreign keys 0` before and after;
+   `alembic current` shows `0008 (head)` and the second upgrade is a no-op; step f) still shows
+   `0007`. Record the counts, sizes, `df` lines and duration (no host, no paths) in section
+   "Migration 0008 rehearsal" of `docs/evidence/vps-us6.txt`. Any other result: stop, keep the
+   old release. **No nginx change**: the command routes sit under the existing `/api/v1/`
+   location, and commands reach agents over the existing WebSocket and heartbeat.
+
    Continue only if the household chain's counts are unchanged, the policy chain holds exactly
    one backfill record per live child, both show 0 breaks, the second upgrade is a no-op and the
    real database is still at the previous head. Record the counts (no host, no paths). Also
@@ -836,7 +888,10 @@ stores nothing; the device is removed. The script never reads the server's disk:
    User Story 5 release, run `scripts/vps_smoke_us5.py` (step 11, "User Story 5 smoke test")
    and `scripts/vps_smoke_us4.py`, count the smoke's sentinel in the service log (0), and record
    `MemoryCurrent`, `MemoryPeak`, the database size and `df -h /var/lib/ogk /var/backups/ogk`
-   again, compared with "Disk budget".
+   again, compared with "Disk budget". For the User Story 6 release, run
+   `scripts/vps_smoke_us6.py` (step 11, "User Story 6 smoke test"), `scripts/vps_smoke_us5.py`
+   and `ogk audit verify` once more, and record `MemoryCurrent`, `MemoryPeak` and the database
+   size again.
 
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.

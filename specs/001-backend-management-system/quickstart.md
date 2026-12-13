@@ -119,8 +119,8 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q8c | US4 Delivery after restart | Sim agents (one WebSocket, one heartbeat-only, virtual clock) hold a document; stop the app, upgrade to 0006, start it | WebSocket agent: `hello.latest_effective_revision` is higher, its reconnect heartbeat gets `sync_required` and it fetches; heartbeat agent: `sync_required` on its first heartbeat; both hold the new revision within one heartbeat interval (60 s ± 5 s) of their first successful contact after the restart, plus the fetch, starting from the maximum backoff (R-51, Contract Pack v1.4.0) |
 | Q8d | US4 Precedence & size | Sim agent evaluates `vn.example-game.com` with `GAMING` blocked and an allow rule; `ads.example.com` with `example.com` allowed (subdomains) and `ads.example.com` blocked; the allowed `vn.example-game.com` at bedtime and under `LOCK`; an exempted resource at bedtime; build the maximum document | The first two allowed; the allowed host blocked at bedtime and under `LOCK` (time limits are absolute, Contract Pack v1.4.0); the exempted resource allowed; exempted resources allowed under every rule, lock and quota (SC-023); maximum document ≤ 1 MiB, compiled ≤ 1 s p95, 0 recompiles for one revision (SC-021) |
 | Q9 | US5 Events | Sim agent uploads batch (valid + `window_title` extra field + full URL subject) twice | 1st: ACCEPTED / REJECTED `PROHIBITED_FIELD` / REJECTED `INVALID_SUBJECT`; 2nd: DUPLICATE; DB + logs contain no rejected content |
-| Q10 | US6 Commands | Connected sim agent; parent issues LOCK | **Acceptance target**: EXECUTED within 5 s in each of 20 trials (record the measured values); status never EXECUTED before agent result; duplicate delivery executes once |
-| Q11 | US6 Offline & restart | Agent offline → LOCK issued → restart server → agent reconnects after 11 min | Command EXPIRED, never executed; GRANT issued at 23:00 local expires at 00:00 local |
+| Q10 | US6 Commands | Connected sim agent; parent issues LOCK, UNLOCK and GRANT_EXTRA_TIME, 20 trials each | **Acceptance target** (SC-004, revised 2026-12-13): p95 from issue to EXECUTED ≤ 5 s per type (values in `docs/evidence/perf/command_latency.json`); status never EXECUTED before the agent's result; a duplicate delivery executes once |
+| Q11 | US6 Offline & restart | Agent offline → LOCK issued → restart server → agent reconnects within 10 min; a second LOCK reconnects after 11 min; LOCK then UNLOCK while offline | First: still PENDING after the restart, delivered on reconnect (SC-028); second: EXPIRED, never delivered (SC-029); the LOCK SUPERSEDED, only the UNLOCK delivered; a GRANT issued at 23:00 local expires at 00:00 local |
 | Q12 | US7 Audit | Publish 3 versions → `GET /children/{id}/policy-history`; child-view history; try SQL UPDATE on audit row | 3 complete records (actor, ts, IP, prev, new); the child's initial policy record names the creating parent with the request IP (C1); child sees same records without IP; trigger aborts UPDATE; `ogk audit verify` passes |
 | Q13 | US8 Retention & deletion | Seed events at 89/91 days → run `ogk maintenance run retention_activity`; deletion request with one online + one offline sim agent; replay old events | 91-day events gone; online device CONFIRMED, offline PENDING until reconnect; replay → DUPLICATE/DISCARDED, nothing restored |
 | Q14 | US9 Status | Heartbeats then stop for 181 s | online → offline, `stale: true`, last-known values retained |
@@ -271,3 +271,49 @@ agent-sync-protocol §7).
    "Disk budget").
 
    Evidence: `docs/evidence/vps-us5.txt` (counts only; no host, no local paths).
+
+## 12. User Story 6: remote commands (local checks, then the VPS)
+
+Design: research R-69 – R-80; contract `POST /devices/{device_id}/commands`,
+`GET /devices/{device_id}/commands`, `GET /commands/{command_id}`, the two device routes and
+websocket-protocol §5.3, §5.4, §6.4, §6.5 (Contract Pack v1.5.0).
+
+**Local validation** (offline, synthetic data only):
+
+1. `pytest tests -k commands` and the full gates. Expected: 201 `PENDING` for an ACTIVE device;
+   404 for another household's device; 409 for a REVOKED or REMOVED one; the 11th command to a
+   device within a minute → 429 with `Retry-After`; no client IP → 503
+   `CLIENT_ADDRESS_UNAVAILABLE`, nothing created; an `Idempotency-Key` replay → 200
+   `Idempotent-Replayed: true`, one command; an admin session → 403.
+2. Lifecycle with the simulated agent: `command.deliver` → `DELIVERED` once the frame is
+   written, `command.ack` → `ACKNOWLEDGED`, `command.result` → `EXECUTED`; repeated acks and
+   results change nothing; a `FAILED` result with free text is refused; a result after expiry →
+   `EXPIRED` unchanged and one `LATE_COMMAND_RESULT` security event.
+3. Supersession, expiry and revoke with the virtual clock: LOCK then UNLOCK → the LOCK
+   `SUPERSEDED` (`command.cancelled` to a connected agent); 10 min without execution →
+   `EXPIRED` within 15 s; revoking the device → its open commands `EXPIRED` with origin
+   `DEVICE_REVOKED`, nothing delivered.
+4. Effect: under an executed LOCK the evaluator allows the exempted resources and blocks the
+   rest; an UNLOCK during a restricted schedule slot leaves the device restricted; an executed
+   GRANT raises `remaining_today_sec` by 900 for that local day only.
+5. Q10 latency (20 trials per type) → `docs/evidence/perf/command_latency.json`. SC-004 is
+   measured here (and in the VPS smoke) as **server plus network time with a simulated agent
+   that executes instantly**; the real agent's execution time is validated externally.
+6. Redelivery: a command marked `DELIVERED` through a heartbeat whose response is lost is
+   listed again in the next heartbeat and executed once.
+
+**On the VPS** (each step needs explicit approval; the project owner runs every command):
+
+1. **Rehearsal of migration 0008 on a copy** (second `EnvironmentFile`, docs/deployment/vps.md).
+   **Acceptance**: both audit chains verify with 0 breaks before and after, the household
+   record count unchanged (the table is rebuilt for `COMMAND_ISSUED`); `alembic current` 0008;
+   `remote_commands` present and empty; a second upgrade is a no-op; the real database still at
+   0007.
+2. **Update**: as for US5 (backup, install, migrate, switch, restart); no nginx change.
+   `alembic downgrade` is never run.
+3. **Smoke**: `scripts/vps_smoke_us6.py --base https://<host> --admin-email <admin>`: three
+   synthetic agents, one per type, 20 trials each (about 2 minutes, within 10 per device per
+   minute); p95 per type ≤ 5 s; revoke with an open command → `EXPIRED`; record
+   `MemoryCurrent` and `MemoryPeak` and the database size.
+
+   Evidence: `docs/evidence/vps-us6.txt` (counts only; no host, no local paths).
