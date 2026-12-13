@@ -1077,8 +1077,10 @@ only; spec scenarios US6.1 – US6.20 (T154).
 
 ### Group (l): property and latency (lock-in)
 
-- [ ] T383 [P] [US6] (lock-in) Write the property test: random interleavings of issue, deliver, ack, result, expiry, supersession and revoke never produce two terminal moves, never `EXECUTED` without a result, never a delivery after a terminal status, and each command executes at most once on the simulated agent (SC-027). Target: tests/property/test_command_lifecycle.py. Deps: T168. ~2h
-- [ ] T170 [P] [US6] (lock-in) Write the SC-004 latency test (R-79; a perf test, as tests/traceability/performance_gate.yml requires for T170): 20 trials per type with the connected simulated agent (instant execution: server plus transport time), p95 ≤ 5 s per type, values written to docs/evidence/perf/command_latency.json; the real-agent validation stays T255. Target: tests/perf/test_command_latency.py. Deps: T168, T126. ~1h
+- [X] T383 [P] [US6] (lock-in) Write the property test: random interleavings of issue, deliver, ack, result, expiry, supersession and revoke never produce two terminal moves, never `EXECUTED` without a result, never a delivery after a terminal status, and each command executes at most once on the simulated agent (SC-027). Target: tests/property/test_command_lifecycle.py. Deps: T168. ~2h
+- [X] T170 [P] [US6] (lock-in) Write the SC-004 latency test (R-79; a perf test, as tests/traceability/performance_gate.yml requires for T170): 20 trials per type with the connected simulated agent (instant execution: server plus transport time), p95 ≤ 5 s per type, values written to docs/evidence/perf/command_latency.json; the real-agent validation stays T255. Target: tests/perf/test_command_latency.py. Deps: T168, T126. ~1h
+
+**Note (2026-12-13)**: both lock-in, passed at once (no red evidence). T383: hypothesis, 40 examples of up to 12 steps on a fresh device per example (issue, the agent's REST heartbeat or a lost response, stray ack and result, the clock with `expire_commands`, revoke); each example signs the parent in again (the shared clock outlives the fixture's session). T170 (dev machine, wall clock): p95 LOCK 0.037 s, UNLOCK 0.033 s, GRANT_EXTRA_TIME 0.032 s (limit 5 s); report docs/evidence/perf/command_latency.json.
 
 **Gate (l)**: lock-in tests green; includes the performance suite once (`-m perf`), with the latency report saved as evidence. Evidence: docs/evidence/us6-l-gates.txt.
 
