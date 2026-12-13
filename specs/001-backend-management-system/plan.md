@@ -1358,7 +1358,148 @@ sequenceDiagram
 | SC-004 measured with an instant simulated execution | Medium until the real agent | The VPS smoke measures the network path; the real-agent run remains the external validation |
 | A late result after the lazy expiry | Low | Answered `EXPIRED`, `LATE_COMMAND_RESULT` recorded, nothing applied |
 
+## User Story 7 Design Update (2026-12-13)
+
+**Input**:
+- spec.md US7 as rewritten and clarified on 2026-12-13 (US7.1 – US7.10, FR-073a read access
+  out of scope, FR-074 – FR-077, FR-122 – FR-125, SC-030 – SC-032);
+- Contract Pack v1.6.0 (child view only: `source_ip` is shown as the parent sees it; no schema
+  change). The parent route `listPolicyHistory` exists since v1.0.0. No further contract change
+  is needed; `PolicyAuditRecord` gets **no** `origin` field (decided 2026-12-13: `actor_role`
+  `SYSTEM` is enough).
+
+US1 – US6 decisions are kept; constitution 1.1.0 applies unchanged (no amendment; D-1
+unchanged). Details and alternatives are in research §6h (R-81 – R-87); tables in data-model
+§3.9 and §5.
+
+**Done vs new**
+
+| Reused (no re-implementation) | Where | From |
+|---|---|---|
+| `policy_audit_records`: writer, hash chain, triggers (`policy_audit_records_no_update`, `_no_delete` only while the owner is `PURGING`), `ogk audit verify` | `src/ogk/modules/audit/application/recorder.py`, `infrastructure/store.py`, `migrations/versions/0005_policies.py`, `src/ogk/cli.py` | US3 |
+| Child history query and read model (newest first by `seq`, keyset cursor, snapshot mapping incl. the `OVERRIDE_REMOVED` `new_value` null) | `src/ogk/modules/audit/application/policy_history.py` (`ChildPolicyHistory`), `infrastructure/store.py:112` (`child_policy_history`) | US3 (T333) |
+| Child-view route and the `PolicyAuditRecord` / `PolicyAuditPage` response models | `src/ogk/modules/audit/presentation/child_view.py` | US3 |
+| IP encryption with per-table AAD (`POLICY_IP_AAD`, `SECURITY_IP_AAD`) and `_dec` | `src/ogk/modules/audit/infrastructure/store.py:27–42`, `src/ogk/platform/security/cipher.py` | US1, US3 |
+| Cursor codec, `Limit` (1–100, default 50), `InvalidCursor` 400 | `src/ogk/platform/web/pagination.py` | US1 |
+| Identity boundaries: parent session + child ownership (404), admin 403, child-view token 401 on parent routes | `src/ogk/platform/web/auth_guards.py`, `src/ogk/modules/households/public.py` | US1, US2 |
+| `security_events` table (no CHECK on `type`), its retention-window and pseudonymize-only triggers, `record_security_event` | `migrations/versions/0001_identity_audit.py:41–50` (re-created in `0003_devices.py:71–80`), `src/ogk/modules/audit/infrastructure/models.py:201`, `application/recorder.py:250` | US1, US2 |
+| Security-event writers: `LOGIN_FAILED`, `ACCOUNT_LOCKED`, `LOGIN_SUCCEEDED`, `LOGOUT`, `PASSWORD_CHANGED`, `PASSWORD_CHANGE_FAILED`, `RATE_LIMITED`, enrollment outcomes, `DEVICE_REFRESH_REUSE`, `LATE_COMMAND_RESULT` | `identity/application/auth.py`, `context.py:38`, `devices/application/enroll_device.py:129,149`, `tokens.py:271`, `commands/application/device_events.py:51` | US1, US2, US6 |
+| Device revoke and removal transaction (`change_device`, household audit, in-transaction deactivation step) | `src/ogk/modules/devices/application/manage_devices.py:143–235` | US2, US6 |
+| Retention-job pattern: chunked delete, `CancelToken` checked before each chunk, one `SYSTEM` log entry with origin | `src/ogk/modules/commands/application/retention.py`, `src/ogk/modules/activity/application/retention.py` | US5, US6 (R-67, R-78) |
+| `JobRunner` with leases and the bounded shutdown wait | `src/ogk/platform/jobs.py`, job registration in `src/ogk/bootstrap.py:420–456` | US1, US6 (PR #24) |
+| Log-privacy test pattern with sentinels | `tests/unit/platform/test_log_privacy.py` | US1 |
+
+New: the parent route `GET /children/{child_id}/policy-history` sharing one history use case and
+one record mapper with the child view (FR-122, FR-123); `source_ip` decrypted for both readers;
+`DEVICE_REVOKED` and `DEVICE_REMOVED` security events in the parent's revoke and removal
+transactions (FR-124); the `retention_security` job (FR-125); a guard test that no job deletes
+policy audit records (SC-031); a sentinel test for security events (SC-032). **No migration**
+(R-83): the planned US8 migration keeps the number `0009_privacy`.
+
+### Constitution Check (US7)
+
+| # | Principle | US7 gate | Status |
+|---|---|---|---|
+| I, II | Clean architecture, modular monolith | History and retention stay in `audit`; `audit` reads child ownership and device membership through `households.public` / `devices.public`; `devices` writes security events through the existing `ctx.audit` port | **PASS** |
+| IV | API-first | Routes and fields exactly as Contract Pack v1.6.0; no new field (no `origin`), no new route | **PASS** |
+| V | Database integrity | No schema change; the retention delete states the trigger's own window, so a chunk never aborts; triggers unchanged | **PASS** |
+| VII | Privacy | The child sees the parent's address (brief F4 + NT5, v1.6.0); `SYSTEM` records none; security events never reach the child view and hold no secret or unknown e-mail (SC-032); PRIVACY.md updated in tasks | **PASS** (approved change of G-4) |
+| VIII | Atomicity | The revoke/remove security event is written in the same transaction as the status change and its household record | **PASS** |
+| XII | Audit | Children review the history (child view); policy audit records are never deleted by a job (SC-031); `retention_security` is `SYSTEM` with origin `job:retention_security` and one log entry; security events stay separate from audit and activity | **PASS** |
+| XIII | Test-first | RED first with `red(story="US7", task=…)`; existing tests changed only where approved (below) | **PASS** |
+| XIV | Performance | Read routes page at most 100 records; retention chunks of 1 000 rows; memory impact below 1 MiB at rest (peak ~168 MiB after US6) | **PASS** (to be measured) |
+| D-1 | `ogk.policy/1` | Unchanged | **PASS** |
+
+The interpretation recorded under the first Constitution Check ("The child view redacts the
+parent's source IP in policy history (G-4)") is **superseded** by Contract Pack v1.6.0; its text
+is edited in tasks (list below).
+
+### Decisions
+
+| # | Area | Decision | Research |
+|---|---|---|---|
+| a | Parent route | `GET /children/{child_id}/policy-history`: child of this parent (404 otherwise, also for a deleted child), optional `device_id` that is this child's device in any status, or one that appears in this child's records after a purge (404 otherwise); same query as the child view (`parent_id`, `child_id`, optional `device_id`, `seq < cursor`, `ORDER BY seq DESC`, `limit + 1`); one use case `PolicyHistory.page` and one mapper for both routes | R-81 |
+| b | `source_ip` | Decrypted (`POLICY_IP_AAD`) for both readers; `SYSTEM` records null; only difference kept: the child view nulls `actor_user_id` of `ADMIN` records (none exist in v1) | R-82 |
+| c | FR-124 | `DEVICE_REVOKED` / `DEVICE_REMOVED` security events (parent id, device id, client IP, reason `PARENT`) inside `change_device`; `type` has no CHECK → **no migration**; 0009 stays `0009_privacy` | R-83 |
+| d | FR-125 | Job `retention_security`, every 24 h, deletes `security_events` with `occurred_at` before both the clock's `now − 365 d` and the trigger's own window, 1 000 rows per transaction, token checked before each chunk; worst case after `stop()`: one chunk | R-84 |
+| e | No policy-audit deletion | The `_no_delete` trigger plus a guard test that runs every registered job on aged data and asserts the policy-audit count and chain unchanged, and fails if a new job is registered without being added to it | R-85 |
+| f | SC-032 | Sentinel password, token, cookie and unknown e-mail driven through every security-event writer; no sentinel in any `security_events` column (IP decrypted) or in the captured logs | R-86 |
+| — | Deployment, memory, tests, approved edits | No rehearsal needed (no migration); update; smokes incl. US3 (fixed) and a US7 smoke; approved changes listed below | R-87 |
+
+### Flow: one history, two readers
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Parent (Dashboard)
+    participant C as Child view (Tray UI)
+    participant R as Routes (audit)
+    participant H as PolicyHistory.page
+    participant DB as SQLite
+    P->>R: GET /children/{child_id}/policy-history?device_id&limit&cursor
+    R->>R: session; child is this parent's (404); device is this child's (404)
+    C->>R: GET /child-view/policy-history?limit&cursor
+    R->>R: child-view token decides parent and child
+    R->>H: page(parent_id, child_id, device_id?, before_seq, limit)
+    H->>DB: policy_audit_records WHERE parent, child [, device] AND seq < s ORDER BY seq DESC LIMIT n+1
+    H-->>R: entries (source_ip decrypted; SYSTEM → null)
+    R-->>P: PolicyAuditPage (to_record(entry, viewer=PARENT))
+    R-->>C: PolicyAuditPage (to_record(entry, viewer=CHILD): ADMIN actor id null)
+```
+
+### Module impact
+
+- **audit**: `PolicyHistory` replaces `ChildPolicyHistory` (one query with an optional device
+  filter; `source_ip` decrypted); one `to_record` mapper; the new parent route module
+  `presentation/policy_history.py`; `RetainSecurityEvents` and the store method
+  `delete_security_events_before(cutoff, chunk)`.
+- **devices**: `change_device` records `DEVICE_REVOKED` / `DEVICE_REMOVED` through
+  `ctx.audit.record_security_event` (the refresh-reuse auto-revocation keeps its single
+  `DEVICE_REFRESH_REUSE` event); `devices.public` gains `child_has_device(parent_id, child_id,
+  device_id)` (any status).
+- **households**: none (the existing child-ownership lookup is reused).
+- **bootstrap**: registers the parent route and `retention_security`.
+- **migrations**: none. **deploy/vps**: none. **scripts**: `vps_smoke_us7.py`, and the fixed
+  US3 smoke check.
+
+### Approved changes to existing artifacts (edited in tasks / implement, not in this plan)
+
+| Artifact | Change |
+|---|---|
+| `data-model.md:731` ("Child view (P-1, G-4): `source_ip` is redacted") | The child view shows `source_ip` as the parent sees it (v1.6.0); `ADMIN` actor id stays null |
+| `data-model.md` §5 row "Policy versions and policy audit" ("source IP redacted, G-4") | Viewers: parent and child, both with the source address |
+| `research.md:1150–1152` and §9 row G-4 | Superseded by Contract Pack v1.6.0 (spec FR-123) |
+| `plan.md:120` (interpretation G-4) and `plan.md:533` (matrix: "self (IP redacted)") | Superseded; matrix "✔ self (with IP)" |
+| `tasks.md:1114`, `tasks.md:1832` (G-4 mapped to T333/T174, T332/T172) | Rewritten by `/speckit-tasks` for US7 |
+| `PRIVACY.md`, the two `policy_audit_records` rows | The child view shows the parent's source address; who can see it: the parent and the child |
+| `tests/api/policies/test_child_view_policy_minimal.py:7,140` | Expect the request IP on parent records and null only on `SYSTEM` records |
+| `tests/acceptance/test_q05_q07_policies.py:568` | Same rule |
+| `scripts/vps_smoke_us3.py:20,244`, `tests/sim_agent/test_vps_smoke_us3.py:49`, `docs/deployment/vps.md:609` | "every source address empty" → "every parent change shows a source address, every `SYSTEM` record none" (the next US3 smoke must not fail) |
+| `docs/deployment/vps.md` (new items from the 2026-12-13 maintenance) | (1) SSH hardening: `/etc/ssh/sshd_config.d/01-ogk-hardening.conf` with `PermitRootLogin no` (the name sorts before `50-cloud-init.conf`, so its value wins); check with `sshd -T` and a second session before closing the first. (2) Release retention: keep only the current and previous release in `/opt/ogk/releases`, delete older ones by explicit name |
+| `quickstart.md` Q12 and Q17a | Updated in this plan (validation guide) |
+
+### US7 risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| The child now sees the parent's IP address (privacy change) | Medium: the parent may not expect it | Decided by brief F4 + NT5; Contract Pack v1.6.0; PRIVACY.md updated; the consent text wording is checked by its owner (spec Assumption); Tray UI and Dashboard teams told after deploy |
+| The retention delete hits the trigger when the app clock runs ahead of SQLite's `now` (virtual clocks in tests, a skewed host) | Medium: the chunk aborts, the job logs an error | The delete states the trigger's own window as a second condition (R-84); tests seed rows relative to the real time |
+| A future job deletes policy audit records | High (Constitution XII) | Trigger allows deletes only while purging; the guard test enumerates registered jobs (R-85) |
+| Large policy snapshots make a history page heavy (2 snapshots × up to 100 records) | Low–Medium: memory spike on one request | Existing `Limit` maximum of 100 kept; measured in the US7 smoke (MemoryPeak); a smaller page is a client choice |
+| Device filter for a purged device | Low | Accepted when the device appears in that child's records (R-81) |
+| US3 smoke fails after deploy until updated | Medium | Changed with US7 before the deploy (approved list) |
+
 ## Readiness for `/speckit-tasks`
+
+> **User Story 7 (2026-12-13)**: design complete (R-81 – R-87); constitution gates pass on
+> 1.1.0 (D-1 unchanged); spec markers resolved by the 2026-12-13 clarifications. Contract Pack
+> v1.6.0 is published with the spec (child view only); no further contract change, no `origin`
+> field. No migration: US8 keeps `0009_privacy`. Ready for `/speckit-tasks`, which regenerates
+> the US7 phase (shared history and parent route, `source_ip` for both readers, revoke/remove
+> security events, `retention_security`, the no-deletion guard, the sentinel test, the approved
+> edits of existing artifacts and tests, the VPS doc items, the US7 smoke). Open: whether
+> `retention_security` also deletes administrator audit records older than 365 days (FR-078,
+> data-model §5); not planned in US7.
 
 > **User Story 6 (2026-12-13)**: design complete (R-69 – R-80, refining R-22); constitution
 > gates pass on 1.1.0 (D-1 unchanged); spec markers resolved by the 2026-12-13 clarifications.

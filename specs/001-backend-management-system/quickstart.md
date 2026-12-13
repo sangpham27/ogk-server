@@ -121,12 +121,12 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q9 | US5 Events | Sim agent uploads batch (valid + `window_title` extra field + full URL subject) twice | 1st: ACCEPTED / REJECTED `PROHIBITED_FIELD` / REJECTED `INVALID_SUBJECT`; 2nd: DUPLICATE; DB + logs contain no rejected content |
 | Q10 | US6 Commands | Connected sim agent; parent issues LOCK, UNLOCK and GRANT_EXTRA_TIME, 20 trials each | **Acceptance target** (SC-004, revised 2026-12-13): p95 from issue to EXECUTED ≤ 5 s per type (values in `docs/evidence/perf/command_latency.json`); status never EXECUTED before the agent's result; a duplicate delivery executes once |
 | Q11 | US6 Offline & restart | Agent offline → LOCK issued → restart server → agent reconnects within 10 min; a second LOCK reconnects after 11 min; LOCK then UNLOCK while offline | First: still PENDING after the restart, delivered on reconnect (SC-028); second: EXPIRED, never delivered (SC-029); the LOCK SUPERSEDED, only the UNLOCK delivered; a GRANT issued at 23:00 local expires at 00:00 local |
-| Q12 | US7 Audit | Publish 3 versions → `GET /children/{id}/policy-history`; child-view history; try SQL UPDATE on audit row | 3 complete records (actor, ts, IP, prev, new); the child's initial policy record names the creating parent with the request IP (C1); child sees same records without IP; trigger aborts UPDATE; `ogk audit verify` passes |
+| Q12 | US7 Audit | Publish 3 versions → `GET /children/{id}/policy-history`; child-view history; try SQL UPDATE on audit row | 3 complete records (actor, ts, IP, prev, new); the child's initial policy record names the creating parent with the request IP (C1); child sees the same records, order and content, including the IP (Contract Pack v1.6.0; `SYSTEM` records without one); trigger aborts UPDATE; `ogk audit verify` passes |
 | Q13 | US8 Retention & deletion | Seed events at 89/91 days → run `ogk maintenance run retention_activity`; deletion request with one online + one offline sim agent; replay old events | 91-day events gone; online device CONFIRMED, offline PENDING until reconnect; replay → DUPLICATE/DISCARDED, nothing restored |
 | Q14 | US9 Status | Heartbeats then stop for 181 s | online → offline, `stale: true`, last-known values retained |
 | Q15 | US10 Requests | Child-view `POST /child-view/requests {ADDITIONAL_TIME}` → parent approves twice concurrently; a second request left pending 30 days (clock advanced) | Exactly one APPROVED + one GRANT_EXTRA_TIME (15 min) to originating device; second → 409 `REQUEST_ALREADY_RESOLVED`; the stale request becomes `EXPIRED` and approval → 409 `REQUEST_EXPIRED` |
 | Q16 | US11 Reports | Seed known events + usage → parent and child-view report endpoints | Identical figures; top domains labelled `DNS_LOOKUP_COUNT`; top apps `APPLICATION_RUNNING_TIME_SEC` |
-| Q17a | US7/US12 Dataset change history — **deferred (out of v1 scope)** | Admin reclassifies a domain blocked by one household's category rule | Exactly one `DATASET_CHANGED` record in that household's history (admin + IP for parent; redacted for child); none for an unaffected household |
+| Q17a | US7/US12 Dataset change history — **deferred (out of v1 scope)** | Admin reclassifies a domain blocked by one household's category rule | Exactly one `DATASET_CHANGED` record in that household's history (admin + IP for parent and child; admin id null for the child); none for an unaffected household |
 | Q17 | US12 Admin boundaries (FR-085, delivered; stays in v1) | Admin tries `GET /children`, `POST /devices/{id}/commands`, reports | 403 `ROLE_NOT_PERMITTED` on every household route |
 | Q18 | US12 Disable & purge — **deferred (out of v1 scope)** | Admin disables parent → parent login; sim agent heartbeat; admin purges active account; admin purges disabled account | Login refused, device still served; purge of active → 409 `ACCOUNT_NOT_DISABLED`; purge of disabled → 202, WS `4403`, zero household rows remain (SC-014), security events unlinked |
 | Q19 | US8 No restoration | Upload events + usage → backup → deletion request → `ogk backup restore <file>` → sim agent replays old events and usage backfill | Server refuses to serve until `replay-deletions` completes; after restore, deleted events/usage absent; replays → DUPLICATE/DISCARDED |
@@ -317,3 +317,38 @@ websocket-protocol §5.3, §5.4, §6.4, §6.5 (Contract Pack v1.5.0).
    `MemoryCurrent` and `MemoryPeak` and the database size.
 
    Evidence: `docs/evidence/vps-us6.txt` (counts only; no host, no local paths).
+
+## 13. User Story 7: policy history and security events (local checks, then the VPS)
+
+Design: research R-81 – R-87; contract `GET /children/{child_id}/policy-history`
+(`listPolicyHistory`) and `GET /child-view/policy-history` (Contract Pack v1.6.0).
+
+**Local validation** (offline, synthetic data only):
+
+1. `pytest tests -k "policy_history or security"` and the full gates. Expected: the parent gets
+   every record of the child policy and of every override (also of revoked and removed
+   devices), newest first, in pages of `limit`; `device_id` narrows to that device's records;
+   another household's child or a device of another child → 404; an admin session → 403; a
+   child-view token → 401; a bad cursor → 400.
+2. Same history: for the same child, the parent's unfiltered pages and the child view's pages
+   are identical field by field, including `source_ip` on parent changes; `SYSTEM` records
+   (0005 backfill, 0006 dataset release) have actor role `SYSTEM`, no actor id and no address
+   (SC-030).
+3. Security events: a revoke and a removal each write one event (`DEVICE_REVOKED`,
+   `DEVICE_REMOVED`) in the same transaction; a rolled-back revoke writes none; the sentinel
+   run finds no password, token, cookie or unknown e-mail (SC-032).
+4. Retention: `ogk maintenance run retention_security` with events at 364 and 366 days → only
+   the 366-day one is deleted, one log entry with origin `job:retention_security`; running
+   every registered job leaves the policy-audit count and both chains unchanged (SC-031).
+
+**On the VPS** (each step needs explicit approval; the project owner runs every command):
+
+1. **Update**: no migration (`alembic current` stays 0008); as for US6 (backup, install,
+   switch, restart). Both chains verify with 0 breaks; `retention_security` logs its first run.
+2. **Smokes**: US2 – US6 (the US3 smoke expects addresses on parent changes) and
+   `scripts/vps_smoke_us7.py --base https://<host> --admin-email <admin>`: the same history for
+   parent and child, the device filter, 404 for another household, a revoke counted as one
+   `DEVICE_REVOKED` security event (numbers only). Record `MemoryCurrent`, `MemoryPeak` and the
+   database size.
+
+   Evidence: `docs/evidence/vps-us7.txt` (counts only; no host, no local paths).
