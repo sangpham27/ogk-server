@@ -1470,7 +1470,7 @@ sequenceDiagram
 | `data-model.md` §5 row "Policy versions and policy audit" ("source IP redacted, G-4") | Viewers: parent and child, both with the source address |
 | `research.md:1150–1152` and §9 row G-4 | Superseded by Contract Pack v1.6.0 (spec FR-123) |
 | `plan.md:120` (interpretation G-4) and `plan.md:533` (matrix: "self (IP redacted)") | Superseded; matrix "✔ self (with IP)" |
-| `tasks.md:1114`, `tasks.md:1832` (G-4 mapped to T333/T174, T332/T172) | Rewritten by `/speckit-tasks` for US7 |
+| tasks.md: the G-4 row of the requirement matrix and the US12 tasks T233 / T234 | Done in the `tasks(us7)` commit (2026-12-13) |
 | `PRIVACY.md`, the two `policy_audit_records` rows | The child view shows the parent's source address; who can see it: the parent and the child |
 | `tests/api/policies/test_child_view_policy_minimal.py:7,140` | Expect the request IP on parent records and null only on `SYSTEM` records |
 | `tests/acceptance/test_q05_q07_policies.py:568` | Same rule |

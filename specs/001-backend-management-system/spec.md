@@ -1275,8 +1275,8 @@ checked against the code on 2026-12-13)
 
 New: the parent's policy-history read route (`GET /children/{child_id}/policy-history`,
 FR-122); filling `source_ip` in the child view (FR-123, Contract Pack v1.6.0); a security
-event for a parent's device revocation, which today writes only a household audit record
-(FR-124); and the security-event retention job, which deletes events older than one year
+event for a parent's device revocation and removal, which today write only a household audit
+record (FR-124); and the security-event retention job, which deletes events older than one year
 (FR-125). The parent's household-audit read route is **out of scope**: the contract has no
 such parent route (only the deferred `/admin/audit-records`).
 
@@ -1317,8 +1317,8 @@ one year.
    reports 0 breaks.
 
 **D. Security events**
-7. **Given** a sign-in failure, a lockout, a parent's device revocation, a
-   refresh-token reuse or a late command result, **Then** a security event is
+7. **Given** a sign-in failure, a lockout, a parent's device revocation or
+   removal, a refresh-token reuse or a late command result, **Then** a security event is
    recorded with time, event type, the user or device id if known, source
    address and a reason code; never a password, token, cookie, or the
    plaintext e-mail of an unknown account.
@@ -2060,7 +2060,7 @@ each heading for traceability.
   `childViewPolicyHistory`).
 - **FR-124**: At least these occurrences MUST be recorded as security events: a failed sign-in
   (also for an unknown e-mail address, which MUST NOT be stored), an account lockout, a parent's
-  revocation of a device, a refresh-token reuse, and a late command result (FR-120). Each records
+  revocation or removal of a device (`DEVICE_REVOKED`, `DEVICE_REMOVED`), a refresh-token reuse, and a late command result (FR-120). Each records
   the time, the event type, the user or device id when known, the source address (encrypted) and
   a reason code, and nothing else. Security events MUST never be shown in the child view; v1 has
   no read route for them.
