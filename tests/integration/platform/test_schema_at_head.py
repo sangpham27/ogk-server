@@ -380,7 +380,6 @@ REMOTE_COMMANDS: dict[str, Any] = {
 }
 
 
-@pytest.mark.red(story="US6", task="T161")
 @pytest.mark.req("FR-057")
 def test_remote_commands_constraints_exist_at_head(db: sqlite3.Connection) -> None:
     EXPECTED["remote_commands"] = REMOTE_COMMANDS

@@ -555,7 +555,7 @@ Revised for User Story 6 (2026-12-13; research R-69 – R-78). Migration `0008_c
 | parent_id | UUID | ✔ | **Owner** (the household) |
 | device_id | UUID | ✔ | FK devices CASCADE |
 | type | TEXT | ✔ | CK `IN ('LOCK','UNLOCK','GRANT_EXTRA_TIME')` |
-| grant_minutes | INT | | CK `(type='GRANT_EXTRA_TIME' AND grant_minutes=15) OR (type<>'GRANT_EXTRA_TIME' AND grant_minutes IS NULL)` |
+| grant_minutes | INT | | CK `(type='GRANT_EXTRA_TIME' AND coalesce(grant_minutes, 0)=15) OR (type<>'GRANT_EXTRA_TIME' AND grant_minutes IS NULL)` |
 | seq | INT | ✔ | UQ `(device_id, seq)`; from `devices.command_seq` (allocated in the issuing transaction, never reused) |
 | status | TEXT | ✔ | CK `IN ('PENDING','DELIVERED','ACKNOWLEDGED','EXECUTED','FAILED','EXPIRED','SUPERSEDED')` |
 | origin | TEXT | ✔ | CK `IN ('PARENT','CHILD_REQUEST')`; US6 writes `PARENT` only |

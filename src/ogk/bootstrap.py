@@ -39,6 +39,7 @@ from ogk.modules.classification.infrastructure.reader import SqlClassificationRe
 from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
 from ogk.modules.classification.presentation.routers import build_classification_router
 from ogk.modules.classification.public import read_classification, read_system_revisions
+from ogk.modules.commands.public import CommandsDeviceEraser
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
@@ -138,8 +139,9 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceLifecycleListener: NoLifecycleListener(),
     # Commands, privacy and child requests bind theirs (T236); the purge waits for them.
     DeviceReferenceChecker: (),
-    # activity deletes a due device's events and sync records with it (T361, research R-68).
-    DeviceDataEraser: (ActivityDeviceEraser(),),
+    # activity deletes a due device's events and sync records with it (T361, research R-68);
+    # commands deletes its commands (T167, research R-78).
+    DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.

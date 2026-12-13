@@ -19,8 +19,7 @@ On throwaway databases only (the VPS never downgrades):
   ``COMMAND_ISSUED`` record exists, because deleting an audit record would break its chain;
 - like the earlier revisions, the migration imports nothing from ``ogk`` but the column types.
 
-Every function is red until T161 writes the migration: ``migrate(path, "0008")`` fails while
-the revision does not exist, so the red run never executes 0008.
+The red run (before T161) failed on ``migrate(path, "0008")`` alone, so it never executed 0008.
 """
 
 from __future__ import annotations
@@ -60,7 +59,6 @@ from tests.integration.platform.test_migration_0005 import add_child, add_device
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.req("FR-057", "FR-121"),
-    pytest.mark.red(story="US6", task="T161"),
 ]
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -368,6 +366,42 @@ def test_seq_is_unique_per_device_and_a_device_delete_cascades(at_0008: Path) ->
 
 
 # ----------------------------------------------------------------------------- household audit
+def referencing_household(path: Path) -> list[str]:
+    """Tables with a foreign key that references ``household_audit_records``."""
+    with connect(path) as db:
+        names = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        return [
+            name
+            for name in names
+            for fk in db.execute(f"PRAGMA foreign_key_list('{name}')")
+            if fk[2] == HOUSEHOLD
+        ]
+
+
+def clean_database(path: Path) -> None:
+    with connect(path) as db:
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+
+
+def test_the_rebuild_handles_foreign_keys_as_0005_and_leaves_a_clean_database(
+    at_0007: Path,
+) -> None:
+    # No table references the audit table, so renaming it during the rebuild rewrites nothing.
+    assert referencing_household(at_0007) == []
+    # Same handling as 0005: no PRAGMA of its own (the engine keeps foreign_keys=ON and
+    # legacy_alter_table stays at its default, off).
+    for name in ("0005_policies.py", "0008_commands.py"):
+        code = (MIGRATION.parent / name).read_text(encoding="utf-8").split('"""', 2)[2].lower()
+        assert re.search(r"pragma\s+\w+\s*=", code) is None  # sets no PRAGMA
+        assert "legacy_alter_table" not in code
+    migrate(at_0007, "0008")
+    assert referencing_household(at_0007) == []
+    clean_database(at_0007)
+    downgrade(at_0007, "0007")
+    clean_database(at_0007)
+
+
 def test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger(
     at_0007: Path, settings: Settings
 ) -> None:
