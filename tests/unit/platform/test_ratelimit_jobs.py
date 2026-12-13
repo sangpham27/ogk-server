@@ -19,6 +19,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.req("FR-004")]
 START = dt.datetime(2026, 11, 29, 8, 0, tzinfo=dt.UTC)
 
 
+@pytest.mark.req("FR-118")  # reused by US6 (T369)
 def test_sliding_window_allows_limit_then_refuses_with_retry_after() -> None:
     clock = FakeClock(START)
     limiter = SlidingWindowRateLimiter(clock, limit=3, window_seconds=60)
@@ -29,6 +30,7 @@ def test_sliding_window_allows_limit_then_refuses_with_retry_after() -> None:
     assert limiter.hit("198.51.100.2").allowed  # keys are independent
 
 
+@pytest.mark.req("FR-118")  # reused by US6 (T369)
 def test_window_slides() -> None:
     clock = FakeClock(START)
     limiter = SlidingWindowRateLimiter(clock, limit=2, window_seconds=60)

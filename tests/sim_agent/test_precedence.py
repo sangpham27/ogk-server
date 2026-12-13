@@ -159,6 +159,7 @@ def test_a_block_rule_matches_its_subdomains_only_when_asked() -> None:
     ("flags", "kind"),
     [(BEDTIME, "SCHEDULE_OR_QUOTA"), (USED_UP, "SCHEDULE_OR_QUOTA"), (LOCKED, "LOCK_COMMAND")],
 )
+@pytest.mark.req("FR-116")  # reused by US6 (T369)
 def test_time_limits_are_absolute_for_hosts(flags: dict[str, bool], kind: str) -> None:
     doc = document(domains=[rule("vn.example-game.example", "ALLOW")])
     assert host(doc, "vn.example-game.example", flags) == (False, kind)
@@ -166,6 +167,7 @@ def test_time_limits_are_absolute_for_hosts(flags: dict[str, bool], kind: str) -
     assert host(doc, "emergency.example", flags) == (True, "EXEMPTION")
 
 
+@pytest.mark.req("FR-116")  # reused by US6 (T369)
 def test_lock_command_ranks_above_the_schedule() -> None:
     doc = document()
     both = {**BEDTIME, **USED_UP, **LOCKED}

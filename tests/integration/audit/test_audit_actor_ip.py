@@ -93,6 +93,7 @@ def test_the_default_policy_is_audited_with_the_parent_and_the_request_ip(
     assert version == (120, 180, str(parent.user_id))
 
 
+@pytest.mark.req("FR-121")  # reused by US6 (T369)
 def test_no_system_actor_is_ever_written_by_a_request(
     bclient: TestClient, parent: Session, db: sqlite3.Connection
 ) -> None:
