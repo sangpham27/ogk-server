@@ -222,7 +222,6 @@ def test_us6_2_7_another_household_and_an_administrator_are_refused(  # noqa: PL
     assert command_rows(db, device_id) == 1
 
 
-@pytest.mark.red(story="US6", task="T166")
 def test_us6_3_revoke_and_removal_close_open_commands_and_refuse_new_ones(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:

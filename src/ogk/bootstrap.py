@@ -47,7 +47,7 @@ from ogk.modules.commands.presentation.routers import (
     build_command_router,
     build_device_command_router,
 )
-from ogk.modules.commands.public import CommandNotifier, CommandsDeviceEraser
+from ogk.modules.commands.public import CloseOpenCommands, CommandNotifier, CommandsDeviceEraser
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
@@ -64,6 +64,7 @@ from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
     DeviceDataEraser,
+    DeviceDeactivationStep,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
     NoLifecycleListener,
@@ -151,6 +152,9 @@ PORT_BINDINGS: dict[type[Any], object] = {
     # activity deletes a due device's events and sync records with it (T361, research R-68);
     # commands deletes its commands (T167, research R-78).
     DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
+    # commands closes a deactivated device's open commands inside the revoke's transaction
+    # (T166, research R-76). A class: it needs the container's clock.
+    DeviceDeactivationStep: CloseOpenCommands,
     # The device gateway pushes command.deliver and command.cancelled (T165). A class: it needs
     # the container's ConnectionRegistry, like the terminator.
     CommandNotifier: CommandPushNotifier,
@@ -306,6 +310,9 @@ def build_business_services(
             ),
             data_erasers=cast(tuple[DeviceDataEraser, ...], PORT_BINDINGS[DeviceDataEraser]),
             policy_facts=policies.facts,
+            deactivation=cast(type[CloseOpenCommands], PORT_BINDINGS[DeviceDeactivationStep])(
+                clock
+            ),
         )
     )
     return BusinessServices(

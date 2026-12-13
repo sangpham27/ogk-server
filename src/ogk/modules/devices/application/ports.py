@@ -11,6 +11,12 @@ never after a rollback. Their adapters belong to the consuming modules:
 
 Implementations must not block and must not raise; a failure is logged by the dispatcher.
 
+``DeviceDeactivationStep`` (US6, T380; research R-76) is called instead *inside* the
+transaction that moves a device out of ``ACTIVE`` (parent revoke, parent removal, refresh-reuse
+revocation), before commit, with origin ``DEVICE_REVOKED`` or ``DEVICE_REMOVED``: commands
+closes the device's open commands there (T166), so a revoke that rolls back closes nothing. It
+may write, and a failure rolls the whole revoke back. ``NoDeactivationStep`` does nothing.
+
 ``DeviceReferenceChecker`` is asked by the purge instead (``purge_removed_devices``, FR-021a):
 inside the purge's transaction, whether the module still holds rows about the device; the purge
 waits while any does. Commands, privacy and child requests bind theirs with T236.
@@ -37,6 +43,10 @@ class DeviceLifecycleListener(Protocol):
     def device_deactivated(self, device_id: uuid.UUID) -> None: ...
 
 
+class DeviceDeactivationStep(Protocol):
+    def on_deactivation(self, uow: UnitOfWork, device_id: uuid.UUID, origin: str) -> None: ...
+
+
 class DeviceReferenceChecker(Protocol):
     @property
     def tables(self) -> tuple[str, ...]:
@@ -60,6 +70,16 @@ class DeviceDataEraser(Protocol):
 
 class NoConnectionTerminator:
     def terminate(self, device_id: uuid.UUID) -> None:  # noqa: ARG002 - no sockets before US3
+        return None
+
+
+class NoDeactivationStep:
+    def on_deactivation(
+        self,
+        uow: UnitOfWork,  # noqa: ARG002 - nothing to close
+        device_id: uuid.UUID,  # noqa: ARG002 - nothing to close
+        origin: str,  # noqa: ARG002 - nothing to close
+    ) -> None:
         return None
 
 

@@ -12,10 +12,12 @@ from typing import Any
 from ogk.modules.commands.application.delivery import DeviceCommandQueue
 from ogk.modules.commands.application.ports import CommandNotifier, NoCommandNotifier
 from ogk.modules.commands.domain.command import Command
+from ogk.modules.commands.infrastructure.device_deactivation import CloseOpenCommands
 from ogk.modules.commands.infrastructure.device_eraser import CommandsDeviceEraser
 from ogk.platform.web.timestamps import api_timestamp
 
 __all__ = [
+    "CloseOpenCommands",
     "Command",
     "CommandNotifier",
     "CommandsDeviceEraser",

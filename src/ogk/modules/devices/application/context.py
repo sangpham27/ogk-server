@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ogk.modules.audit.public import AuditRecorder
 from ogk.modules.devices.application.ports import (
     DeviceConnectionTerminator,
     DeviceDataEraser,
+    DeviceDeactivationStep,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
+    NoDeactivationStep,
 )
 from ogk.modules.devices.domain.repositories import (
     CredentialRepository,
@@ -56,3 +58,5 @@ class DevicesContext:
     """Other modules' rows the purge deletes with a due device (activity, T361, R-68)."""
     policy_facts: DevicePolicyFacts
     """A device's effective revision and governing quotas, for the read model (T318)."""
+    deactivation: DeviceDeactivationStep = field(default_factory=NoDeactivationStep)
+    """Runs inside a revoke, removal or reuse revocation, before commit (US6, T380, R-76)."""

@@ -36,7 +36,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ogk.modules.devices.application.context import DevicesContext
-from ogk.modules.devices.application.manage_devices import deactivate_after_commit
+from ogk.modules.devices.application.manage_devices import (
+    deactivate_after_commit,
+    deactivate_in_transaction,
+)
 from ogk.modules.devices.domain.credentials import CredentialKind, DeviceCredential
 from ogk.modules.devices.domain.fingerprint import Fingerprint
 from ogk.modules.devices.domain.lifecycle import DeviceStatus
@@ -247,6 +250,7 @@ class RefreshDeviceTokens:
         device = devices.get(holder.credential.device_id)
         if device is not None and device.status is DeviceStatus.ACTIVE:
             devices.save(device.revoke(now))
+            deactivate_in_transaction(ctx, uow, device.id, "DEVICE_REVOKED")
             audit = reuse_audit(device.id, now)
             if (audit.actor_role, audit.actor_device_id, audit.origin) != (
                 "DEVICE",

@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ogk.modules.devices.application.ports import NoDeactivationStep
 from ogk.platform.clock import FakeClock
 from ogk.platform.config import Settings
 from tests._support.accounts import API
@@ -108,6 +109,8 @@ def test_q8c_a_dataset_release_reaches_every_device_after_the_restart(
     tmp_path: Path,
     fake_clock: FakeClock,
 ) -> None:
+    devices = business_app.state.container.business.devices
+    object.__setattr__(devices.ctx, "deactivation", NoDeactivationStep())  # the database is at 0005
     with running(business_app) as old:  # the release before the dataset
         home: Household = new_household(business_app, old, admin, "release@example.test")
         pushed = enroll_agent(old, home, fingerprint())

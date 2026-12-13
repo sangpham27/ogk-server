@@ -77,6 +77,13 @@ def details(
     )
 
 
+def deactivate_in_transaction(
+    ctx: DevicesContext, uow: UnitOfWork, device_id: uuid.UUID, origin: str
+) -> None:
+    """Let other modules close the device's open work inside this transaction (R-76)."""
+    ctx.deactivation.on_deactivation(uow, device_id, origin)
+
+
 def deactivate_after_commit(ctx: DevicesContext, uow: UnitOfWork, device_id: uuid.UUID) -> None:
     """Close the socket and tell the listeners, once and only if the transaction commits."""
     uow.on_commit(lambda: ctx.terminator.terminate(device_id))
@@ -146,6 +153,8 @@ def change_device(
         devices.save(changed)
         if deactivates:
             ctx.credentials(uow).revoke_all(device.id, now)
+            if device.status is DeviceStatus.ACTIVE:  # a REVOKED device's commands are closed
+                deactivate_in_transaction(ctx, uow, device.id, action)
             deactivate_after_commit(ctx, uow, device.id)
         ctx.audit.record_household_change(
             uow,
