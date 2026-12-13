@@ -47,7 +47,12 @@ from ogk.modules.commands.presentation.routers import (
     build_command_router,
     build_device_command_router,
 )
-from ogk.modules.commands.public import CloseOpenCommands, CommandNotifier, CommandsDeviceEraser
+from ogk.modules.commands.public import (
+    CloseOpenCommands,
+    CommandGrantedTime,
+    CommandNotifier,
+    CommandsDeviceEraser,
+)
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
@@ -67,6 +72,7 @@ from ogk.modules.devices.application.ports import (
     DeviceDeactivationStep,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
+    GrantedTimeReader,
     NoLifecycleListener,
 )
 from ogk.modules.devices.application.services import DevicesServices
@@ -155,6 +161,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     # commands closes a deactivated device's open commands inside the revoke's transaction
     # (T166, research R-76). A class: it needs the container's clock.
     DeviceDeactivationStep: CloseOpenCommands,
+    # commands reports a device's executed extra-time grants of the day (T382, research R-74).
+    GrantedTimeReader: CommandGrantedTime(),
     # The device gateway pushes command.deliver and command.cancelled (T165). A class: it needs
     # the container's ConnectionRegistry, like the terminator.
     CommandNotifier: CommandPushNotifier,
@@ -310,6 +318,7 @@ def build_business_services(
             ),
             data_erasers=cast(tuple[DeviceDataEraser, ...], PORT_BINDINGS[DeviceDataEraser]),
             policy_facts=policies.facts,
+            granted_time=cast(GrantedTimeReader, PORT_BINDINGS[GrantedTimeReader]),
             deactivation=cast(type[CloseOpenCommands], PORT_BINDINGS[DeviceDeactivationStep])(
                 clock
             ),

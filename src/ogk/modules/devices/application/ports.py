@@ -17,6 +17,11 @@ revocation), before commit, with origin ``DEVICE_REVOKED`` or ``DEVICE_REMOVED``
 closes the device's open commands there (T166), so a revoke that rolls back closes nothing. It
 may write, and a failure rolls the whole revoke back. ``NoDeactivationStep`` does nothing.
 
+``GrantedTimeReader`` (US6, T382; research R-74) is read by the device read model: the seconds
+of the device's ``EXECUTED`` extra-time grants created in ``[start, end)``, the child's current
+local date in UTC. ``remaining_today_sec`` adds them to the quota. commands binds it; without
+it, ``NoGrantedTime`` adds nothing.
+
 ``DeviceReferenceChecker`` is asked by the purge instead (``purge_removed_devices``, FR-021a):
 inside the purge's transaction, whether the module still holds rows about the device; the purge
 waits while any does. Commands, privacy and child requests bind theirs with T236.
@@ -28,6 +33,7 @@ binds one for events and sync records (T361, research R-68), so they never hold 
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from collections.abc import Mapping
 from typing import Protocol
@@ -45,6 +51,12 @@ class DeviceLifecycleListener(Protocol):
 
 class DeviceDeactivationStep(Protocol):
     def on_deactivation(self, uow: UnitOfWork, device_id: uuid.UUID, origin: str) -> None: ...
+
+
+class GrantedTimeReader(Protocol):
+    def granted_sec(
+        self, uow: UnitOfWork, device_id: uuid.UUID, start: dt.datetime, end: dt.datetime
+    ) -> int: ...
 
 
 class DeviceReferenceChecker(Protocol):
@@ -81,6 +93,17 @@ class NoDeactivationStep:
         origin: str,  # noqa: ARG002 - nothing to close
     ) -> None:
         return None
+
+
+class NoGrantedTime:
+    def granted_sec(
+        self,
+        uow: UnitOfWork,  # noqa: ARG002 - no grants
+        device_id: uuid.UUID,  # noqa: ARG002 - no grants
+        start: dt.datetime,  # noqa: ARG002 - no grants
+        end: dt.datetime,  # noqa: ARG002 - no grants
+    ) -> int:
+        return 0
 
 
 class NoLifecycleListener:

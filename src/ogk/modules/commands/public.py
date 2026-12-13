@@ -14,11 +14,13 @@ from ogk.modules.commands.application.ports import CommandNotifier, NoCommandNot
 from ogk.modules.commands.domain.command import Command
 from ogk.modules.commands.infrastructure.device_deactivation import CloseOpenCommands
 from ogk.modules.commands.infrastructure.device_eraser import CommandsDeviceEraser
+from ogk.modules.commands.infrastructure.granted_time_adapter import CommandGrantedTime
 from ogk.platform.web.timestamps import api_timestamp
 
 __all__ = [
     "CloseOpenCommands",
     "Command",
+    "CommandGrantedTime",
     "CommandNotifier",
     "CommandsDeviceEraser",
     "DeviceCommandQueue",

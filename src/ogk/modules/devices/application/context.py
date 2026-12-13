@@ -12,7 +12,9 @@ from ogk.modules.devices.application.ports import (
     DeviceDeactivationStep,
     DeviceLifecycleListener,
     DeviceReferenceChecker,
+    GrantedTimeReader,
     NoDeactivationStep,
+    NoGrantedTime,
 )
 from ogk.modules.devices.domain.repositories import (
     CredentialRepository,
@@ -60,3 +62,5 @@ class DevicesContext:
     """A device's effective revision and governing quotas, for the read model (T318)."""
     deactivation: DeviceDeactivationStep = field(default_factory=NoDeactivationStep)
     """Runs inside a revoke, removal or reuse revocation, before commit (US6, T380, R-76)."""
+    granted_time: GrantedTimeReader = field(default_factory=NoGrantedTime)
+    """Executed extra-time grants of the child's local day, for the read model (T382, R-74)."""

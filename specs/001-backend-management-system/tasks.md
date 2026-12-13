@@ -1048,8 +1048,12 @@ only; spec scenarios US6.1 – US6.20 (T154).
 
 ### Group (i): grants in the remaining time
 
-- [ ] T381 [P] [US6] (RED, marked for T382) Write the read-model tests (R-74): an `EXECUTED` grant created on the child's current local date adds 900 s to `remaining_today_sec` of that device only; two grants add 1 800 s (no cap); a grant created the previous local day, a `PENDING`, `FAILED`, `EXPIRED` or `SUPERSEDED` grant adds nothing; `null` stays `null` without a quota; the local date follows the child's time zone across midnight and a DST change. Target: tests/integration/devices/test_remaining_with_grants.py. Deps: T050. ~2h
-- [ ] T382 [US6] (GREEN) Add the `GrantedTimeReader` port to `devices` (used by the read model of `manage_devices.py`), implement its adapter in `commands`, bind it. Remove T381's markers. Target: src/ogk/modules/devices/application/, src/ogk/modules/commands/infrastructure/granted_time_adapter.py, src/ogk/bootstrap.py. Deps: T381, T163. ~2h
+- [X] T381 [P] [US6] (RED, marked for T382) Write the read-model tests (R-74): an `EXECUTED` grant created on the child's current local date adds 900 s to `remaining_today_sec` of that device only; two grants add 1 800 s (no cap); a grant created the previous local day, a `PENDING`, `FAILED`, `EXPIRED` or `SUPERSEDED` grant adds nothing; `null` stays `null` without a quota; the local date follows the child's time zone across midnight and a DST change. Target: tests/integration/devices/test_remaining_with_grants.py. Deps: T050. ~2h
+- [X] T382 [US6] (GREEN) Add the `GrantedTimeReader` port to `devices` (used by the read model of `manage_devices.py`), implement its adapter in `commands`, bind it. Remove T381's markers. Target: src/ogk/modules/devices/application/, src/ogk/modules/commands/infrastructure/granted_time_adapter.py, src/ogk/bootstrap.py. Deps: T381, T163. ~2h
+
+**Note (2026-12-13)**: the contract requires both quotas (`PolicyContent`, integers 0 - 1440), so "`null` stays `null` without a quota" cannot be reached through the API; the read model's `quota is None` branch is unchanged (granted time is only added inside the quota branch) and no test function covers it. "Issued, failed or closed grants add nothing" already held before T382 (nothing was added), so it is an unmarked regression function (C1 rule). The local day's bounds come from `manage_devices.local_day` (DST-safe through `zoneinfo`).
+
+**Approved 2026-12-13**: the same two US4 places as in group (h) (`test_migration_0006.py`'s `world` fixture, Q8c) also give the pre-update app a `NoGrantedTime` reader, since the read model sums grants from 0008's table on a 0005 database; approved for any later US6 `devices` port with the same cause. The scenarios and assertions are unchanged.
 
 **Gate (i)**: read-model tests green; the US3 read-model tests pass unchanged. Evidence: docs/evidence/us6-i-red.txt, docs/evidence/us6-i-gates.txt.
 

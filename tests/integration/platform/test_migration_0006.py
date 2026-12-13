@@ -35,7 +35,7 @@ import pytest
 from alembic import command
 from fastapi.testclient import TestClient
 
-from ogk.modules.devices.application.ports import NoDeactivationStep
+from ogk.modules.devices.application.ports import NoDeactivationStep, NoGrantedTime
 from ogk.platform.clock import FakeClock
 from ogk.platform.config import Settings
 from tests._support.accounts import Session, create_child
@@ -91,6 +91,7 @@ class World:
 def world(business_app: Any, admin: Session, settings: Settings) -> World:
     devices = business_app.state.container.business.devices
     object.__setattr__(devices.ctx, "deactivation", NoDeactivationStep())  # the database is at 0005
+    object.__setattr__(devices.ctx, "granted_time", NoGrantedTime())
     with TestClient(business_app, base_url="https://testserver") as client:
         a = new_household(business_app, client, admin, "release-a@example.test")
         b = new_household(business_app, client, admin, "release-b@example.test")
