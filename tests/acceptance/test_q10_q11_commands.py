@@ -41,7 +41,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ogk.platform.clock import FakeClock
-from tests._support.accounts import API, Session
+from tests._support.accounts import API, PASSWORD, Session, sign_in
 from tests.acceptance.test_q05_q07_policies import content, error_code, no_address_client, publish
 from tests.agent_sim.client import Computer, HttpTransport, SimulatedAgent, WsTransport
 from tests.agent_sim.enforcement import LockState
@@ -428,7 +428,6 @@ def test_us6_13_a_pending_command_survives_a_restart_and_is_delivered_on_reconne
     assert again.executions == [created["id"]]
 
 
-@pytest.mark.red(story="US6", task="T378")
 @pytest.mark.req("SC-029")
 def test_us6_14_unexecuted_commands_expire_and_a_late_result_is_not_applied(  # noqa: PLR0917 - fixtures
     business_app: Any,
@@ -465,8 +464,10 @@ def test_us6_14_unexecuted_commands_expire_and_a_late_result_is_not_applied(  # 
     assert len(security_events(db, "LATE_COMMAND_RESULT")) == 1
 
     fake_clock.set(next_local_midnight(parse(grant["created_at"])) + dt.timedelta(seconds=1))
-    assert status_of(bclient, home, grant["id"]) == "EXPIRED"  # lazily, before the job runs
-    beat = agent.device_request("POST", "/device/heartbeats", json=agent.heartbeat_body())
+    # Hours later the parent signs in again (the earlier session has timed out).
+    again = Household(sign_in(business_app, "parent@example.test", PASSWORD), home.child_id)
+    assert status_of(bclient, again, grant["id"]) == "EXPIRED"  # lazily, before the job runs
+    beat = agent.device_request("POST", "/device/heartbeats", json_body=agent.heartbeat_body())
     assert beat.json()["commands"] == []  # never delivered afterwards
 
 

@@ -39,6 +39,7 @@ from ogk.modules.classification.infrastructure.reader import SqlClassificationRe
 from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
 from ogk.modules.classification.presentation.routers import build_classification_router
 from ogk.modules.classification.public import read_classification, read_system_revisions
+from ogk.modules.commands.application import expiry as command_expiry
 from ogk.modules.commands.application.context import CommandsContext
 from ogk.modules.commands.application.services import CommandsServices
 from ogk.modules.commands.infrastructure.repositories import SqlCommandRepository
@@ -400,6 +401,7 @@ def register_business_jobs(container: Container) -> None:
     identity = _business(container).identity
     devices = _business(container).devices
     activity = _business(container).activity
+    commands = _business(container).commands
 
     def cleanup_auth(token: CancelToken) -> None:
         identity.cleanup.run(token)
@@ -419,6 +421,13 @@ def register_business_jobs(container: Container) -> None:
     )
     container.jobs.register(
         activity_retention.JOB_NAME, activity_retention.INTERVAL_SECONDS, retention_activity
+    )
+
+    def expire_commands(token: CancelToken) -> None:
+        commands.expiry.run(token)
+
+    container.jobs.register(
+        command_expiry.JOB_NAME, command_expiry.INTERVAL_SECONDS, expire_commands
     )
 
 

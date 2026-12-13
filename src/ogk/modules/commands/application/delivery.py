@@ -3,7 +3,8 @@
 - ``DeviceCommandQueue.unacknowledged``: the device's open commands not yet acknowledged and
   not due, in ``seq`` order (sent after every ``hello`` and listed in every REST heartbeat).
 - ``DeviceCommandQueue.deliver_in``: the same list inside the caller's (heartbeat) transaction,
-  with the ``PENDING`` ones marked ``DELIVERED`` before the response.
+  with the ``PENDING`` ones marked ``DELIVERED`` before the response; the device's overdue open
+  commands are stored ``EXPIRED`` first (the lazy check on a write path, R-73).
 - ``MarkDelivered``: the written-callback of a ``command.deliver`` frame; a conditional
   ``PENDING → DELIVERED`` (an ack that came first, or any later status, wins).
 """
@@ -38,6 +39,7 @@ class DeviceCommandQueue:
     ) -> list[Command]:
         repository = self._commands(uow)
         now = self._clock.now()
+        repository.expire_due(now, device_id)  # the lazy check, stored on a write path (R-73)
         listed = []
         for found in repository.unacknowledged(device_id, now, limit):
             command = found

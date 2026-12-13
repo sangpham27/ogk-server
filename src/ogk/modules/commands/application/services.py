@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from ogk.modules.commands.application.context import CommandsContext
 from ogk.modules.commands.application.delivery import DeviceCommandQueue, MarkDelivered
 from ogk.modules.commands.application.device_events import AcknowledgeCommand, ReportCommandResult
+from ogk.modules.commands.application.expiry import ExpireCommands
 from ogk.modules.commands.application.issue import IssueCommand
 from ogk.modules.commands.application.read import GetCommand, ListCommands
 from ogk.platform.ratelimit import SlidingWindowRateLimiter
@@ -27,6 +28,7 @@ class CommandsServices:
     report_result: ReportCommandResult = field(init=False)
     mark_delivered: MarkDelivered = field(init=False)
     queue: DeviceCommandQueue = field(init=False)
+    expiry: ExpireCommands = field(init=False)
     issues: SlidingWindowRateLimiter = field(init=False)
 
     def __post_init__(self) -> None:
@@ -40,3 +42,4 @@ class CommandsServices:
         self.report_result = ReportCommandResult(self.ctx)
         self.mark_delivered = MarkDelivered(self.ctx)
         self.queue = DeviceCommandQueue(self.ctx.clock, self.ctx.commands)
+        self.expiry = ExpireCommands(self.ctx)

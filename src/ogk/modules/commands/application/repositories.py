@@ -30,6 +30,11 @@ class CommandRepository(Protocol):
         """``PENDING`` and ``DELIVERED`` commands not yet due, in ``seq`` order."""
         ...
 
+    def expire_due(self, now: dt.datetime, device_id: uuid.UUID | None = None) -> int:
+        """Store every open command due at ``now`` (of one device, or all) as ``EXPIRED`` by
+        ``EXPIRY``, completed at its ``expires_at``. Returns the number of commands."""
+        ...
+
     def save_transition(self, seen_status: str, command: Command) -> bool:
         """Write the command's new state if its stored status is still ``seen_status``."""
         ...

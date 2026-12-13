@@ -17,8 +17,10 @@ from sqlalchemy.orm import Session
 from ogk.modules.commands.application.repositories import IdempotencyKeyTaken
 from ogk.modules.commands.domain.command import Command
 from ogk.modules.commands.domain.values import (
+    CLOSED_BY_EXPIRY,
     CLOSED_BY_SUPERSESSION,
     DELIVERED,
+    EXPIRED,
     LOCK_FAMILY,
     OPEN_STATUSES,
     PENDING,
@@ -110,6 +112,22 @@ class SqlCommandRepository:
             .limit(limit)
         ).all()
         return [to_command(r) for r in rows]
+
+    def expire_due(self, now: dt.datetime, device_id: uuid.UUID | None = None) -> int:
+        query = update(RemoteCommandRow).where(
+            RemoteCommandRow.status.in_(sorted(OPEN_STATUSES)),
+            RemoteCommandRow.expires_at <= now,
+        )
+        if device_id is not None:
+            query = query.where(RemoteCommandRow.device_id == device_id)
+        result = self._session.execute(
+            query.values(
+                status=EXPIRED,
+                closed_origin=CLOSED_BY_EXPIRY,
+                completed_at=RemoteCommandRow.expires_at,
+            )
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
 
     def save_transition(self, seen_status: str, command: Command) -> bool:
         result = self._session.execute(
