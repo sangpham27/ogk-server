@@ -171,6 +171,8 @@ us6 smoke: all checks passed
     LOCK             p95 0.212 s  (max 0.220 s)
     UNLOCK           p95 0.225 s  (max 0.251 s)
     GRANT_EXTRA_TIME p95 0.224 s  (max 0.241 s)
-  after the re-run: MemoryCurrent, MemoryPeak and the database size were not included in the
-  re-run report (the values sent were placeholders); the figures after the first run are above.
+  after the re-run:
+    MemoryCurrent 109,015,040 B (~104.0 MiB), MemoryPeak 176,222,208 B (~168.1 MiB)
+      (below MemoryHigh 450M; +1.3 MiB peak over the first run, +9.7 MiB over the baseline)
+    database: 2,080,768 bytes (WAL not yet checkpointed)
 Result: T388 and T389 done; every US6 smoke check passed on the VPS.
