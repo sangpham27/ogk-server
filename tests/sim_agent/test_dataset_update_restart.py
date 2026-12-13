@@ -104,6 +104,17 @@ def restart(settings: Settings, fake_clock: FakeClock, fast_hasher: Any) -> Call
     return start
 
 
+class NoCommandsYet:
+    """The release before US6 had no commands table: its heartbeats and sockets list none
+    (US6 group (f), approved 2026-12-13; the app after the upgrade uses the real queue)."""
+
+    def unacknowledged(self, uow: Any, device_id: Any, limit: int = 50) -> list[Any]:
+        return []
+
+    def deliver_in(self, uow: Any, device_id: Any, limit: int = 50) -> list[Any]:
+        return []
+
+
 def new_agent(
     service: Service, path: Path, clock: FakeClock, seed: int, *, websocket: bool
 ) -> SimulatedAgent:
@@ -131,6 +142,8 @@ def test_a_dataset_release_reaches_both_agents_from_the_worst_case_backoff(
     socket = new_agent(service, tmp_path / "ws.json", fake_clock, 12, websocket=True)
 
     # The release before the dataset: both agents hold a document and just sent a heartbeat.
+    gateway = business_app.state.container.business.gateway
+    object.__setattr__(gateway.ctx, "commands", NoCommandsYet())  # the database is at 0005
     with TestClient(business_app, base_url="https://testserver") as old:
         service.client = old
         home: Household = new_household(business_app, old, admin, "restart@example.test")

@@ -26,6 +26,10 @@ class CommandRepository(Protocol):
 
     def for_device(self, device_id: uuid.UUID, command_id: uuid.UUID) -> Command | None: ...
 
+    def unacknowledged(self, device_id: uuid.UUID, now: dt.datetime, limit: int) -> list[Command]:
+        """``PENDING`` and ``DELIVERED`` commands not yet due, in ``seq`` order."""
+        ...
+
     def save_transition(self, seen_status: str, command: Command) -> bool:
         """Write the command's new state if its stored status is still ``seen_status``."""
         ...

@@ -16,6 +16,13 @@ websocket-protocol.md §2, §7, §9, §10).
   clock skew. After that the handshake's database check alone refuses the device, and ``sweep``
   evicts the mark, so the set stays bounded by the revocations of the last 17 minutes.
 - **Outgoing queue.** At most 8 messages wait per connection; a 9th closes it with ``1011``.
+  An entry may carry an async *written* callback (US6, R-71): ``write_next`` runs it once after
+  the frame was handed to the socket. A frame discarded by a close, an overflow or a
+  revocation, or whose write failed, never runs it.
+- **Commands in flight (US6, R-71).** A connection remembers the command ids posted on it
+  (``command_ids``) and the ones not yet settled by an ack or result (``in_flight``, at most
+  ``COMMAND_WINDOW``), so a command is posted once per connection and the outbox keeps room for
+  replies.
 - **Token expiry.** ``sweep`` (every second, and from tests through the loop) sends
   ``auth.expiring`` once, 60 s before the access token expires, and closes with ``4401`` at
   expiry. ``extend`` moves the expiry after a valid ``auth.refresh``.
@@ -34,7 +41,8 @@ import logging
 import threading
 import uuid
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 
 from ogk.platform.clock import Clock
@@ -56,6 +64,15 @@ SWEEP_INTERVAL_SEC = 1.0
 CLOCK_SKEW = dt.timedelta(minutes=2)
 DEFAULT_REVOKED_TTL = dt.timedelta(minutes=15) + CLOCK_SKEW  # composed from ACCESS_TTL
 SHUTDOWN_WAIT_SEC = 5.0
+COMMAND_WINDOW = 6  # commands posted at a time; 2 of the 8 outbox places stay free for replies
+
+Written = Callable[[], Awaitable[None]]
+
+
+@dataclass(frozen=True, slots=True)
+class OutboxEntry:
+    text: str
+    written: Written | None = None
 
 
 class Connection:
@@ -68,19 +85,21 @@ class Connection:
         self.revoked = False
         self.close_code: int | None = None
         self.posted = 0
-        self._outbox: deque[str] = deque()
+        self._outbox: deque[OutboxEntry] = deque()
+        self.command_ids: set[uuid.UUID] = set()
+        self.in_flight: set[uuid.UUID] = set()
         self.has_mail = asyncio.Event()
         self.closing = asyncio.Event()
         self.loop: asyncio.AbstractEventLoop | None = None  # set when registered
 
-    def post(self, text: str) -> bool:
+    def post(self, text: str, *, written: Written | None = None) -> bool:
         if self.closing.is_set():
             return False
         if len(self._outbox) >= OUTBOX_LIMIT:
             log.warning("outgoing queue full", extra={"event": "ws_outbox_overflow"})
             self.close(CLOSE_SERVER_ERROR)
             return False
-        self._outbox.append(text)
+        self._outbox.append(OutboxEntry(text, written))
         self.posted += 1
         self.has_mail.set()
         return True
@@ -90,13 +109,30 @@ class Connection:
         return len(self._outbox)
 
     def take(self) -> str | None:
+        entry = self.take_entry()
+        return None if entry is None else entry.text
+
+    def take_entry(self) -> OutboxEntry | None:
         if not self._outbox:
             self.has_mail.clear()
             return None
-        text = self._outbox.popleft()
+        entry = self._outbox.popleft()
         if not self._outbox:
             self.has_mail.clear()
-        return text
+        return entry
+
+    def post_command(
+        self, command_id: uuid.UUID, text: str, *, written: Written | None = None
+    ) -> bool:
+        """Post a ``command.deliver`` once per connection and within the window. False when it
+        was already posted, the window is full (it follows a later top-up) or the post failed."""
+        if command_id in self.command_ids or len(self.in_flight) >= COMMAND_WINDOW:
+            return False
+        if not self.post(text, written=written):
+            return False
+        self.command_ids.add(command_id)
+        self.in_flight.add(command_id)
+        return True
 
     def close(self, code: int | None) -> None:
         """Ask the endpoint to close with ``code`` (``None``: the client is already gone). The
@@ -107,6 +143,18 @@ class Connection:
         self._outbox.clear()
         self.closing.set()
         self.has_mail.set()
+
+
+async def write_next(connection: Connection, send: Callable[[str], Awaitable[None]]) -> bool:
+    """The writer's step: hand the next frame to ``send``, then run its written-callback. False
+    when nothing is queued. A failing ``send`` propagates and the callback does not run."""
+    entry = connection.take_entry()
+    if entry is None:
+        return False
+    await send(entry.text)
+    if entry.written is not None:
+        await entry.written()
+    return True
 
 
 class ConnectionRegistry:
@@ -166,6 +214,37 @@ class ConnectionRegistry:
 
         self._on_loop(post)
 
+    def notify_command(
+        self,
+        device_id: uuid.UUID,
+        command_id: uuid.UUID,
+        payload: dict[str, Any],
+        written: Written | None = None,
+    ) -> None:
+        """Post ``command.deliver`` to the device's connection, if any, within its window."""
+
+        def post() -> None:
+            connection = self.open_connection(device_id)
+            if connection is not None:
+                self.post_command(connection, command_id, payload, written)
+
+        self._on_loop(post)
+
+    def cancel_command(self, device_id: uuid.UUID, command_id: uuid.UUID, reason: str) -> None:
+        """Best effort ``command.cancelled`` (websocket §6.5); frees its place in the window."""
+
+        def post() -> None:
+            connection = self.open_connection(device_id)
+            if connection is not None:
+                connection.in_flight.discard(command_id)
+                connection.post(
+                    self.envelope(
+                        "command.cancelled", {"command_id": str(command_id), "reason": reason}
+                    )
+                )
+
+        self._on_loop(post)
+
     # ------------------------------------------------------------------ loop thread only
     def envelope(self, kind: str, payload: dict[str, Any]) -> str:
         return json.dumps(
@@ -206,13 +285,32 @@ class ConnectionRegistry:
         if self._connections.get(connection.device_id) is connection:
             del self._connections[connection.device_id]
 
-    def post(self, device_id: uuid.UUID, kind: str, payload: dict[str, Any]) -> bool:
+    def open_connection(self, device_id: uuid.UUID) -> Connection | None:
         if self.is_revoked(device_id):
-            return False
+            return None
         connection = self._connections.get(device_id)
         if connection is None or connection.revoked:
+            return None
+        return connection
+
+    def post(self, device_id: uuid.UUID, kind: str, payload: dict[str, Any]) -> bool:
+        connection = self.open_connection(device_id)
+        if connection is None:
             return False
         return connection.post(self.envelope(kind, payload))
+
+    def post_command(
+        self,
+        connection: Connection,
+        command_id: uuid.UUID,
+        payload: dict[str, Any],
+        written: Written | None = None,
+    ) -> bool:
+        """Loop thread: ``command.deliver`` with the server's time at posting (§6.4)."""
+        body = {**payload, "server_time": api_timestamp(self._clock.now())}
+        return connection.post_command(
+            command_id, self.envelope("command.deliver", body), written=written
+        )
 
     def connection_count(self) -> int:
         return len(self._connections)

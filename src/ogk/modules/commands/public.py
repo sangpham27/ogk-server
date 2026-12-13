@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ogk.modules.commands.application.delivery import DeviceCommandQueue
 from ogk.modules.commands.application.ports import CommandNotifier, NoCommandNotifier
 from ogk.modules.commands.domain.command import Command
 from ogk.modules.commands.infrastructure.device_eraser import CommandsDeviceEraser
@@ -18,6 +19,7 @@ __all__ = [
     "Command",
     "CommandNotifier",
     "CommandsDeviceEraser",
+    "DeviceCommandQueue",
     "NoCommandNotifier",
     "delivery_payload",
 ]

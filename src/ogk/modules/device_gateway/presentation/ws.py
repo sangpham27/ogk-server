@@ -13,10 +13,17 @@ processed, the 41st closes with ``4429``. An expired access token closes with ``
 frame is read (the registry's sweep also closes idle sockets at expiry).
 
 Messages: ``heartbeat`` runs the REST heartbeat's use case and is answered ``heartbeat.ack``;
-``auth.refresh`` moves the expiry (``auth.ok``) or closes ``4401``. ``command.ack``,
-``command.result`` and ``deletion.confirm`` answer ``error NOT_FOUND`` until User Stories 6 and 8
-create commands and instructions. Unknown types get ``error UNKNOWN_TYPE``, invalid payloads
-``error INVALID_MESSAGE``; payload values are never echoed.
+``auth.refresh`` moves the expiry (``auth.ok``) or closes ``4401``. ``command.ack`` and
+``command.result`` run commands' use cases (US6) and are answered ``command.ack.ok`` /
+``command.result.ok`` (another device's or an unknown command: ``error NOT_FOUND``).
+``deletion.confirm`` answers ``error NOT_FOUND`` until User Story 8 creates instructions. Unknown
+types get ``error UNKNOWN_TYPE``, invalid payloads ``error INVALID_MESSAGE``; payload values are
+never echoed.
+
+Commands (US6, research R-71): right after ``hello``, the device's unacknowledged open commands
+are posted in ``seq`` order, at most 6 in flight; the next ones follow each ack, result and
+heartbeat (before the heartbeat's ack). A command is posted once per connection, and becomes
+``DELIVERED`` when its frame was written.
 
 Use cases run in the thread pool; the connection, its outbox and the registry stay on the loop.
 """
@@ -29,15 +36,17 @@ import logging
 import uuid
 from collections import deque
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 import anyio.to_thread
 from fastapi import APIRouter, WebSocket
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, ValidationError
 from starlette.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
+from ogk.modules.commands.public import delivery_payload
+from ogk.modules.device_gateway.adapters import written_callback
 from ogk.modules.device_gateway.application.context import AuthenticatedDevice
 from ogk.modules.device_gateway.application.heartbeat import HeartbeatDevice
 from ogk.modules.device_gateway.application.services import GatewayServices
@@ -51,11 +60,13 @@ from ogk.modules.device_gateway.registry import (
     CLOSE_UNAUTHORIZED,
     Connection,
     ConnectionRegistry,
+    write_next,
 )
 from ogk.platform.clock import Clock
 from ogk.platform.web.timestamps import api_timestamp
 from ogk.shared.domain.errors import (
     DomainError,
+    InvalidValue,
     NotFound,
     PermissionDenied,
     Unauthenticated,
@@ -71,12 +82,29 @@ RATE_WINDOW_SEC = 10.0
 RATE_ALLOWED = 20
 RATE_CLOSE_AFTER = 40
 ENVELOPE_KEYS = frozenset({"type", "id", "ts", "payload"})
-NOT_YET = frozenset({"command.ack", "command.result", "deletion.confirm"})  # US6, US8
+NOT_YET = frozenset({"deletion.confirm"})  # US8
 
 
 class AuthRefresh(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     access_token: str
+
+
+class CommandAck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    command_id: uuid.UUID
+    seq: int
+
+
+class CommandResultMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    command_id: uuid.UUID
+    outcome: Literal["EXECUTED", "FAILED"]
+    executed_at: AwareDatetime
+    failure_code: (
+        Literal["EXPIRED_ON_DEVICE", "SUPERSEDED_ON_DEVICE", "ENFORCEMENT_ERROR", "NOT_APPLICABLE"]
+        | None
+    ) = None
 
 
 class _Violation(Exception):
@@ -203,6 +231,7 @@ class DeviceSocket:
                 },
             )
         )
+        await self._top_up(device, connection)
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(self._write, connection)
             tasks.start_soon(self._read, device, connection)
@@ -215,11 +244,8 @@ class DeviceSocket:
             await connection.has_mail.wait()
             if connection.closing.is_set():
                 return
-            text = connection.take()
-            if text is None:
-                continue
             try:
-                await self._ws.send_text(text)
+                await write_next(connection, self._ws.send_text)
             except (RuntimeError, WebSocketDisconnect, OSError):
                 connection.close(None)
                 return
@@ -275,6 +301,10 @@ class DeviceSocket:
             await self._heartbeat(device, connection, payload, reply_to)
         elif kind == "auth.refresh":
             await self._refresh(device, connection, payload, reply_to)
+        elif kind == "command.ack":
+            await self._command_ack(device, connection, payload, reply_to)
+        elif kind == "command.result":
+            await self._command_result(device, connection, payload, reply_to)
         elif kind in NOT_YET:
             self._error(connection, "NOT_FOUND", "Unknown for this device.", reply_to)
         else:
@@ -305,6 +335,7 @@ class DeviceSocket:
         except (PermissionDenied, NotFound):
             connection.close(CLOSE_REVOKED)
             return
+        await self._top_up(device, connection)
         self._reply(
             connection,
             "heartbeat.ack",
@@ -316,6 +347,85 @@ class DeviceSocket:
                 "online_threshold_sec": ONLINE_THRESHOLD_SEC,
             },
         )
+
+    # ------------------------------------------------------------------ commands (US6)
+    async def _top_up(self, device: AuthenticatedDevice, connection: Connection) -> None:
+        """Post the unacknowledged commands not yet posted on this connection, within the
+        window. Settled ones (acknowledged, done, expired) leave the window."""
+        commands = await anyio.to_thread.run_sync(
+            self._services.open_commands.execute, device.device_id
+        )
+        connection.in_flight &= {c.id for c in commands}
+        mark = self._services.ctx.mark_delivered
+        for command in commands:
+            if command.id in connection.command_ids:
+                continue
+            if not self._registry.post_command(
+                connection,
+                command.id,
+                delivery_payload(command),
+                written_callback(mark, device.device_id, command.id),
+            ):
+                return  # the window is full (or the connection is closing)
+
+    async def _command_ack(
+        self,
+        device: AuthenticatedDevice,
+        connection: Connection,
+        payload: dict[str, Any],
+        reply_to: str,
+    ) -> None:
+        try:
+            command_id = CommandAck.model_validate(payload).command_id
+        except ValidationError:
+            self._error(connection, "INVALID_MESSAGE", "The message is invalid.", reply_to)
+            return
+        try:
+            command = await anyio.to_thread.run_sync(
+                self._services.ctx.acknowledge, device.device_id, command_id
+            )
+        except NotFound:
+            self._error(connection, "NOT_FOUND", "Unknown for this device.", reply_to)
+            return
+        connection.in_flight.discard(command_id)
+        self._reply(
+            connection, "command.ack.ok", {"command_id": str(command.id), "status": command.status}
+        )
+        await self._top_up(device, connection)
+
+    async def _command_result(
+        self,
+        device: AuthenticatedDevice,
+        connection: Connection,
+        payload: dict[str, Any],
+        reply_to: str,
+    ) -> None:
+        try:
+            result = CommandResultMessage.model_validate(payload)
+        except ValidationError:
+            self._error(connection, "INVALID_MESSAGE", "The message is invalid.", reply_to)
+            return
+        try:
+            command = await anyio.to_thread.run_sync(
+                self._services.ctx.report_result,
+                device.device_id,
+                result.command_id,
+                result.outcome,
+                result.failure_code,
+            )
+        except InvalidValue:
+            self._error(connection, "INVALID_MESSAGE", "The message is invalid.", reply_to)
+            return
+        except NotFound:
+            self._error(connection, "NOT_FOUND", "Unknown for this device.", reply_to)
+            return
+        connection.in_flight.discard(result.command_id)
+        self._reply(
+            connection,
+            "command.result.ok",
+            {"command_id": str(command.id), "status": command.status},
+        )
+        await self._top_up(device, connection)
 
     async def _refresh(
         self,

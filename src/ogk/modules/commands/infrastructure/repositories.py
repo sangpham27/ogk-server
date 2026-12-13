@@ -18,8 +18,10 @@ from ogk.modules.commands.application.repositories import IdempotencyKeyTaken
 from ogk.modules.commands.domain.command import Command
 from ogk.modules.commands.domain.values import (
     CLOSED_BY_SUPERSESSION,
+    DELIVERED,
     LOCK_FAMILY,
     OPEN_STATUSES,
+    PENDING,
     SUPERSEDED,
 )
 from ogk.modules.commands.infrastructure.models import RemoteCommandRow
@@ -95,6 +97,19 @@ class SqlCommandRepository:
             )
         ).first()
         return None if row is None else to_command(row)
+
+    def unacknowledged(self, device_id: uuid.UUID, now: dt.datetime, limit: int) -> list[Command]:
+        rows = self._session.scalars(
+            select(RemoteCommandRow)
+            .where(
+                RemoteCommandRow.device_id == device_id,
+                RemoteCommandRow.status.in_((PENDING, DELIVERED)),
+                RemoteCommandRow.expires_at > now,
+            )
+            .order_by(RemoteCommandRow.seq)
+            .limit(limit)
+        ).all()
+        return [to_command(r) for r in rows]
 
     def save_transition(self, seen_status: str, command: Command) -> bool:
         result = self._session.execute(

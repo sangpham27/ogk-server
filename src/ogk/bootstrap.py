@@ -46,13 +46,14 @@ from ogk.modules.commands.presentation.routers import (
     build_command_router,
     build_device_command_router,
 )
-from ogk.modules.commands.public import CommandNotifier, CommandsDeviceEraser, NoCommandNotifier
+from ogk.modules.commands.public import CommandNotifier, CommandsDeviceEraser
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.device_gateway.presentation.rest_fallback import build_rest_fallback_router
 from ogk.modules.device_gateway.presentation.ws import build_device_ws_router
 from ogk.modules.device_gateway.public import (
     CLOCK_SKEW,
+    CommandPushNotifier,
     ConnectionRegistry,
     PolicyPushNotifier,
     SocketTerminator,
@@ -149,8 +150,9 @@ PORT_BINDINGS: dict[type[Any], object] = {
     # activity deletes a due device's events and sync records with it (T361, research R-68);
     # commands deletes its commands (T167, research R-78).
     DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
-    # The device gateway pushes command.deliver and command.cancelled (T165); nothing until then.
-    CommandNotifier: NoCommandNotifier(),
+    # The device gateway pushes command.deliver and command.cancelled (T165). A class: it needs
+    # the container's ConnectionRegistry, like the terminator.
+    CommandNotifier: CommandPushNotifier,
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -263,6 +265,21 @@ def build_business_services(
             time_zone_changed=listener(policies.ctx),
         )
     )
+    command_notifier = cast(type[CommandPushNotifier], PORT_BINDINGS[CommandNotifier])(registry)
+    commands = CommandsServices(
+        CommandsContext(
+            uow=uow,
+            clock=clock,
+            ids=ids,
+            audit=audit,
+            devices=SqlDeviceDirectory(),
+            children=SqlChildDirectory(cipher),
+            allocate_seq=allocate_command_seq,
+            commands=lambda u: SqlCommandRepository(u.session),
+            notifier=command_notifier,
+        )
+    )
+    command_notifier.bind(commands.mark_delivered.execute)
     if settings.consent_text_version is None:  # validated settings always have it here
         raise RuntimeError("OGK_CONSENT_TEXT_VERSION is required for business services")
     devices = DevicesServices(
@@ -318,6 +335,10 @@ def build_business_services(
                 record=devices.record_heartbeat,
                 policy_facts=policies.facts,
                 authenticate=devices.authenticate.execute,
+                commands=commands.queue,
+                acknowledge=commands.acknowledge.execute,
+                report_result=commands.report_result.execute,
+                mark_delivered=commands.mark_delivered.execute,
             ),
             registry,
         ),
@@ -331,19 +352,7 @@ def build_business_services(
                 events=lambda u: SqlEventStore(u.session, cipher, indexer),
             )
         ),
-        commands=CommandsServices(
-            CommandsContext(
-                uow=uow,
-                clock=clock,
-                ids=ids,
-                audit=audit,
-                devices=SqlDeviceDirectory(),
-                children=SqlChildDirectory(cipher),
-                allocate_seq=allocate_command_seq,
-                commands=lambda u: SqlCommandRepository(u.session),
-                notifier=cast(CommandNotifier, PORT_BINDINGS[CommandNotifier]),
-            )
-        ),
+        commands=commands,
     )
 
 

@@ -314,7 +314,6 @@ def test_us6_6_a_repeated_request_with_the_same_key_creates_one_command(
 
 
 # ----------------------------------------------------------------------------- B. status
-@pytest.mark.red(story="US6", task="T165")
 def test_us6_8_a_delivered_command_is_never_shown_executed(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:

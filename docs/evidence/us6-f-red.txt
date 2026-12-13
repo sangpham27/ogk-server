@@ -1,0 +1,30 @@
+# User Story 6, group (f): RED run. 2026-12-13. Branch feat/us6-commands, Python 3.12, foreground.
+# T375, T158, T376, T377 (written-callback, write_next), T165 (gateway delivery: post after commit, DELIVERED from the written-callback, 6-command window after hello, command.ack / command.result over the socket, command.cancelled, heartbeat commands list); T154's us6_8 green; US3 WebSocket and heartbeat tests unchanged. First full run failed 1 test (US4 sim_agent restart test ran the app on a 0005 database: pre-update command queue stubbed, approved); this is the second run.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/unit/device_gateway tests/ws/test_command_delivery.py tests/integration/device_gateway/test_heartbeat_redelivery.py (before T377, T165)
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 17 items
+
+tests\unit\device_gateway\test_registry_written_callback.py xxxx.        [ 29%]
+tests\ws\test_command_delivery.py ..xxxxx                                [ 70%]
+tests\integration\device_gateway\test_heartbeat_redelivery.py .xxxx      [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/unit/device_gateway/test_registry_written_callback.py::test_the_callback_runs_once_after_its_frame_was_written - RED test for US6 until T377
+XFAIL tests/unit/device_gateway/test_registry_written_callback.py::test_a_failed_write_never_runs_the_callback - RED test for US6 until T377
+XFAIL tests/unit/device_gateway/test_registry_written_callback.py::test_a_frame_discarded_by_close_or_revocation_never_runs_it - RED test for US6 until T377
+XFAIL tests/unit/device_gateway/test_registry_written_callback.py::test_an_overflowing_frame_is_refused_and_never_runs_it - RED test for US6 until T377
+XFAIL tests/ws/test_command_delivery.py::test_a_connected_agent_gets_the_command_right_after_the_issue - RED test for US6 until T165
+XFAIL tests/ws/test_command_delivery.py::test_an_offline_command_stays_pending_and_is_delivered_after_hello - RED test for US6 until T165
+XFAIL tests/ws/test_command_delivery.py::test_unacknowledged_commands_follow_hello_six_at_a_time_in_seq_order - RED test for US6 until T165
+XFAIL tests/ws/test_command_delivery.py::test_an_invalid_result_over_the_socket_is_refused_without_echo - RED test for US6 until T165
+XFAIL tests/ws/test_command_delivery.py::test_a_superseded_command_is_cancelled_on_a_connected_agent - RED test for US6 until T165
+XFAIL tests/integration/device_gateway/test_heartbeat_redelivery.py::test_every_heartbeat_lists_unacknowledged_commands_and_marks_them_delivered - RED test for US6 until T165
+XFAIL tests/integration/device_gateway/test_heartbeat_redelivery.py::test_a_dropped_response_is_listed_again_and_executed_once - RED test for US6 until T165
+XFAIL tests/integration/device_gateway/test_heartbeat_redelivery.py::test_an_acknowledged_command_is_no_longer_listed - RED test for US6 until T165
+XFAIL tests/integration/device_gateway/test_heartbeat_redelivery.py::test_at_most_50_are_listed_and_the_51st_follows - RED test for US6 until T165
+======================== 4 passed, 13 xfailed in 2.87s ========================
