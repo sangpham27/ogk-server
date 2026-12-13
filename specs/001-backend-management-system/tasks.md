@@ -1086,8 +1086,8 @@ only; spec scenarios US6.1 – US6.20 (T154).
 
 ### Group (m): documentation, traceability and story done
 
-- [ ] T384 [P] [US6] Update PRIVACY.md (the `remote_commands` row: kept 90 days after a terminal status, deleted with a purged device; failure codes only, no agent text; nothing names the parent to the child), README.md (commands and their limits), docs/deployment/vps.md (0008 rehearsal with the second `EnvironmentFile` checking **both audit chains** and the household record count, no nginx change, the US6 smoke, `MemoryCurrent` / `MemoryPeak`). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T167, T165. ~1.5h
-- [ ] T385 [US6] Check that no US6 red marker remains (T154's were removed by T164, T165, T166, T167, T168 and T378), refresh the matrix rows FR-056 – FR-062, FR-115 – FR-121, SC-004, SC-027 – SC-029, NFR-009, NFR-012 (and FR-078's command part) with the final test files, mark US6 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3. Target: tests/acceptance/test_q10_q11_commands.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us6-m-gates.txt. Deps: T154 – T170, T369 – T384. ~1.5h
+- [X] T384 [P] [US6] Update PRIVACY.md (the `remote_commands` row: kept 90 days after a terminal status, deleted with a purged device; failure codes only, no agent text; nothing names the parent to the child), README.md (commands and their limits), docs/deployment/vps.md (0008 rehearsal with the second `EnvironmentFile` checking **both audit chains** and the household record count, no nginx change, the US6 smoke, `MemoryCurrent` / `MemoryPeak`). Target: PRIVACY.md, README.md, docs/deployment/vps.md. Deps: T167, T165. ~1.5h
+- [X] T385 [US6] Check that no US6 red marker remains (T154's were removed by T164, T165, T166, T167, T168 and T378), refresh the matrix rows FR-056 – FR-062, FR-115 – FR-121, SC-004, SC-027 – SC-029, NFR-009, NFR-012 (and FR-078's command part) with the final test files, mark US6 `done` in tests/traceability/manifest.yml once every milestone-mode gate is green on seeds 1, 2 and 3. Target: tests/acceptance/test_q10_q11_commands.py, specs/001-backend-management-system/tasks.md, tests/traceability/manifest.yml, docs/evidence/us6-m-gates.txt. Deps: T154 – T170, T369 – T384. ~1.5h
 
 **Gate (m)**: US6 `done`; zero red markers for US6. Evidence: docs/evidence/us6-m-gates.txt.
 
@@ -1695,13 +1695,13 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-053a | T150, T151 | T145, T141; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/activity/test_ingestion_rules.py`, `sim_agent/test_event_sync.py`, `sim_agent/test_vps_smoke_us5.py` |
 | FR-054 | T150 | T145, T354; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_db_uow.py` |
 | FR-055 | T033, T149, T146 | T143, T352, T246; final tests: `acceptance/test_q09_events.py`, `integration/platform/test_migration_0007.py`, `privacy/test_prohibited_fields_and_schema.py`, `unit/activity/test_event_validator.py`, `unit/platform/test_log_privacy.py`, `unit/platform/test_logging_redaction.py` |
-| FR-056 | T163, T164 | T155, T154, T369 |
-| FR-057 | T161, T162, T163 | T157, T370, T371 |
-| FR-058 | T377, T165 | T158, T376, T375 |
-| FR-059 | T162, T374 | T157, T156 |
-| FR-060 | T163, T374, T165, T168 | T169, T156, T376, T383 |
-| FR-061 | T163, T165 | T159, T243 |
-| FR-062 | T162, T378 | T157, T159 |
+| FR-056 | T163, T164 | T155, T154, T369; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `integration/commands/test_issue_command.py`, `unit/platform/test_web_primitives.py` |
+| FR-057 | T161, T162, T163 | T157, T370, T371; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `integration/platform/test_migration_0008.py`, `integration/platform/test_schema_at_head.py` |
+| FR-058 | T377, T165 | T158, T376, T375; US6 final tests: `acceptance/test_q10_q11_commands.py`, `ws/test_revocation_closes_socket.py`, `ws/test_ws_handshake.py` |
+| FR-059 | T162, T374 | T157, T156; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `api/device/test_command_ack_result.py`, `integration/commands/test_issue_command.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `sim_agent/test_commands.py`, `unit/commands/test_command_domain.py`, `ws/test_command_delivery.py` |
+| FR-060 | T163, T374, T165, T168 | T169, T156, T376, T383; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/device/test_command_ack_result.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `sim_agent/test_commands.py` |
+| FR-061 | T163, T165 | T159, T243; US6 final tests: `acceptance/test_q10_q11_commands.py` |
+| FR-062 | T162, T378 | T157, T159; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `api/device/test_command_ack_result.py`, `integration/commands/test_restart_and_expiry.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `unit/commands/test_command_domain.py`, `unit/device_gateway/test_registry_written_callback.py`, `ws/test_command_delivery.py` |
 | FR-063 | T207, T208 | T202 |
 | FR-064 | T207 | T206, T201 |
 | FR-064a | T211 | T210, T201 |
@@ -1720,7 +1720,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-076 | T045, T069 | T062, T171 |
 | FR-076a | T175 | T173 |
 | FR-077 | T033, T045 | T062, T246 |
-| FR-078 | T167, T190, T209, T232, T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py` |
+| FR-078 | T167, T190, T209, T232, T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py` |
 | FR-079 | T188, T189 | T178 |
 | FR-080 | T188, T193 | T178, T184 |
 | FR-081 | T188, T192, T193 | T184, T195 |
@@ -1757,13 +1757,13 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-112 | T146, T150 | T145, T352, T351; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_ingestion_rules.py`, `integration/platform/test_migration_0007.py`, `perf/test_event_batches.py`, `unit/platform/test_security_primitives.py` |
 | FR-113 | T150 | T354, T351; final tests: `acceptance/test_q09_events.py`, `api/device/test_heartbeat.py`, `integration/activity/test_revoke_race_and_isolation.py` |
 | FR-114 | T151, T356 | T141, T355, T366; final tests: `acceptance/test_q09_events.py`, `api/device/test_event_batches.py`, `integration/platform/test_nginx_config.py`, `unit/platform/test_web_primitives.py`, `sim_agent/test_vps_smoke_us5.py` |
-| FR-115 | T162, T163, T165 | T157, T371, T158 |
-| FR-116 | T168 (simulated agent; enforcement is the agent's) | T169, T154 |
-| FR-117 | T382, T168 | T381, T169 |
-| FR-118 | T164, T372 | T155, T371 |
-| FR-119 | T380, T166 | T379 |
-| FR-120 | T162, T374, T165 | T157, T156, T383 |
-| FR-121 | T163, T164, T165 | T155, T371, T158 |
+| FR-115 | T162, T163, T165 | T157, T371, T158; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `integration/commands/test_issue_command.py`, `unit/commands/test_command_domain.py`, `ws/test_command_delivery.py` |
+| FR-116 | T168 (simulated agent; enforcement is the agent's) | T169, T154; US6 final tests: `acceptance/test_q10_q11_commands.py`, `sim_agent/test_precedence.py` |
+| FR-117 | T382, T168 | T381, T169; US6 final tests: `acceptance/test_q10_q11_commands.py`, `integration/devices/test_remaining_with_grants.py`, `sim_agent/test_commands.py`, `unit/commands/test_command_domain.py` |
+| FR-118 | T164, T372 | T155, T371; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `sim_agent/test_commands.py`, `unit/platform/test_ratelimit_jobs.py` |
+| FR-119 | T380, T166 | T379; US6 final tests: `acceptance/test_q10_q11_commands.py`, `integration/commands/test_revoke_closes_commands.py` |
+| FR-120 | T162, T374, T165 | T157, T156, T383; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/device/test_command_ack_result.py`, `integration/commands/test_restart_and_expiry.py`, `unit/commands/test_command_domain.py` |
+| FR-121 | T163, T164, T165 | T155, T371, T158; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `integration/audit/test_audit_actor_ip.py`, `integration/commands/test_issue_command.py`, `integration/platform/test_migration_0008.py`, `unit/platform/test_request_context.py`, `ws/test_command_delivery.py` |
 ### Non-functional requirements
 
 | NFR | Implementation | Verification |
@@ -1792,7 +1792,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-001 | T064, T055 |
 | SC-002 | (a) T078, T082; (b) external, PENDING with the client applications |
 | SC-003 | T127 (simulated), T255 (**PENDING**) |
-| SC-004 | T170 (simulated: server plus transport, instant execution), T387 (VPS smoke), T255 (**PENDING**) |
+| SC-004 | T170 (simulated: server plus transport, instant execution), T387 (VPS smoke), T255 (**PENDING**); US6 final tests: `acceptance/test_q10_q11_commands.py`, `perf/test_command_latency.py` |
 | SC-005 | T144, T362 (superseded for events by SC-024); final tests: `integration/activity/test_idempotency.py`, `sim_agent/test_event_sync.py` |
 | SC-006 | T215 |
 | SC-007 | T104, T312, T171 |
@@ -1816,9 +1816,9 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-024 | T150 | T144, T362, T153; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_idempotency.py`, `perf/test_event_batches.py`, `property/test_event_dedup.py`, `sim_agent/test_event_sync.py` |
 | SC-025 | T357 | T143, T366; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `sim_agent/test_vps_smoke_us5.py` |
 | SC-026 | T150 | T354, T140; final tests: `acceptance/test_q09_events.py`, `integration/activity/test_revoke_race_and_isolation.py` |
-| SC-027 | T383, T169, T376 |
-| SC-028 | T159, T154 |
-| SC-029 | T159, T155 |
+| SC-027 | T383, T169, T376; US6 final tests: `acceptance/test_q10_q11_commands.py`, `property/test_command_lifecycle.py` |
+| SC-028 | T159, T154; US6 final tests: `acceptance/test_q10_q11_commands.py`, `integration/commands/test_restart_and_expiry.py` |
+| SC-029 | T159, T155; US6 final tests: `acceptance/test_q10_q11_commands.py`, `integration/commands/test_restart_and_expiry.py` |
 ### User stories, accepted decisions, and validation scenarios
 
 | Item | Tasks |
