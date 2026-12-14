@@ -1,0 +1,101 @@
+# User Story 7 on the VPS (tasks T406, T407), 2026-12-14.
+# Counts only: no addresses, no paths, no secrets; the host is shown as <host>. Read-only database
+# queries opened the database file directly in read-only mode as ogk (/etc/ogk/ogk.env does not
+# set OGK_DATABASE_PATH). Recorded from the project owner's run; the owner ran every VPS command.
+
+== Release
+  release: 6fdc90dd9292 (merge of PR #25); previous release: bbf3f375081e
+  built locally from a clean worktree of origin/main (vps.md step 4); the three files' sha256
+  were checked on the server before the install (3x OK); pip install OK
+  no migration (alembic stays at 0008), so no rehearsal; no nginx change
+
+== Update to the US7 release (T406)
+  backup before the update: ogk-20261214T130628Z.sqlite3, 2,125,824 bytes
+  baseline before the update:
+    MemoryCurrent 117,075,968 B (~111.7 MiB), MemoryPeak 209,686,528 B (~200.0 MiB)
+      (peak since the service's start after the reboot on 2026-12-13)
+    disk: df -h 24G total, 3.8G used (17 %)
+    database: 2,125,824 bytes
+    security events: 363; DEVICE_REVOKED / DEVICE_REMOVED: none (only this release writes them)
+  stop 13:07:02 UTC -> active 13:07:12 UTC (about 10 s)
+  alembic current: 0008 (head)
+  readiness through nginx: the first call right after the start answered 502 (the app was still
+    starting); a few seconds later {"status":"ok"}. vps.md item 6 now says to wait and retry.
+  ERROR/CRITICAL lines in the service log since the start: 0
+  audit after the update:
+    household audit: households 24, records 317, breaks 0
+    policy audit:    households 23, records 60, breaks 0
+
+== retention_security, first run (T406; FR-125)
+  log entries for the job since the start: 1; deleted_security_events 0 (expected: the oldest
+    security event is from 2026-12-05, under a year old)
+  job lease row: released 2026-12-14T13:07:19Z, seconds after the start (the job runs at start,
+    then every 24 h)
+
+== Smoke tests on <host> after the update (from a local checkout of 6fdc90dd9292; US7 last)
+  us2 smoke run 1b0cfefc: all checks passed (docs/evidence/vps-us2.txt)
+  us3 smoke run 10f96a9d: all checks passed (docs/evidence/vps-us3.txt); the fixed check (T401):
+    the child's history shows every parent change with a source address, every SYSTEM record
+    without one (Contract Pack v1.6.0)
+  us4 smoke run 0c334f0b: all checks passed (docs/evidence/vps-us4.txt)
+  us5 smoke run ffecac22: all checks passed (docs/evidence/vps-us5.txt); sentinel bd1a4908b74d;
+    one 500-event batch: 0.367 s
+  us6 smoke run 18a0ac64: all checks passed (docs/evidence/vps-us6.txt), including the connection
+    count after the US6 fix: 3 connections, 2 idle waits of 30 s or more
+  SC-004 over the network (20 trials per type, limit 5 s):
+    LOCK             p95 0.213 s
+    UNLOCK           p95 0.212 s
+    GRANT_EXTRA_TIME p95 0.206 s
+  us7 smoke run 17a5f3d5: all checks passed, 22 of 22 (T407; output below); the parent's and the
+    child's histories are equal (3 and 3 records)
+
+== After the smoke tests (T406, T407)
+  ERROR/CRITICAL lines in the service log since the smokes' start: 0
+  us5 sentinel in the service log: 0 lines
+  test secrets in the service log: "Smoke-" 0, "example.test" 0, session/bearer/authorization/
+    CSRF/password-field forms 0
+  household audit: households 30, records 440, breaks 0   (+6 households, +123 records)
+  policy audit:    households 29, records 73, breaks 0    (+6 households, +13 records)
+  MemoryCurrent 108,929,024 B (~103.9 MiB), MemoryPeak 176,361,472 B (~168.2 MiB)
+    (below MemoryHigh 450M; the peak counts from the restart at 13:07)
+  disk: df -h 24G total, 3.8G used (17 %)
+  database: 2,752,512 bytes (+626,688 bytes)
+  security events written by a parent's revoke and removal (FR-124), read-only, numbers only:
+    DEVICE_REVOKED 9, DEVICE_REMOVED 9 = the smokes' 9 devices (US2 1, US3 1, US4 1, US5 1,
+    US6 3, US7 2), each revoked and removed once
+
+== Release cleanup (vps.md "Keep two releases")
+  deleted by explicit name: d1544d485566; kept: 6fdc90dd9292 (current), bbf3f375081e
+
+== Contract Pack v1.6.0 notice (T407)
+  The Tray UI and Dashboard teams are told by the project owner after this deploy (decided
+  2026-12-13); not recorded here.
+
+== US7 smoke output (scripts/vps_smoke_us7.py)
+us7 smoke  run 17a5f3d5  started 2026-12-14T13:25:31Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates child 1 (201)  (201)
+  [PASS] a pairing code for child 1 (201)  (201)
+  [PASS] parent creates child 2 (201)  (201)
+  [PASS] a pairing code for child 2 (201)  (201)
+  [PASS] two agents enroll, one per child
+  [PASS] the parent publishes version 2 and sets an override (201, 201)  (201, 201)
+  [PASS] the parent's and the child's histories are equal, newest first  (3 and 3 records)
+  [PASS] every parent change has a source address, the same one  (3 parent changes, 1 distinct address(es))
+  [PASS] every SYSTEM record has none
+  [PASS] one record per page walks the same history
+  [PASS] the device filter returns the override's records only  (1 record(s))
+  [PASS] another child's device is 404  (404 NOT_FOUND)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] the revoked device's records are still filtered (200)  (200)
+  [PASS] the parent revokes and removes every smoke device
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  on the VPS (project owner, read-only): count the DEVICE_REVOKED and DEVICE_REMOVED security events (numbers only); record MemoryCurrent / MemoryPeak and the database size
+  agent state folder deleted: True
+us7 smoke: all checks passed
+

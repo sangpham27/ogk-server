@@ -1213,8 +1213,8 @@ US7.1 – US7.10 (T171).
 
 ### Group (h): deployment of the US7 release — **STOP before this group** (the project owner runs every VPS command)
 
-- [ ] T406 [US7] Update the VPS to the US7 release per docs/deployment/vps.md (backup, install, switch, restart; **no migration**: `alembic current` stays 0008; no nginx change; rollback = restore the pre-update backup, never `alembic downgrade`): readiness, `ogk audit verify` (both chains, 0 breaks), `retention_security` logs its first run, the US2 – US6 smokes (US3 with T401's check), `MemoryCurrent` / `MemoryPeak` below `MemoryHigh`, database size and `df -h`, 0 ERROR lines. Evidence: docs/evidence/vps-us7.txt (no host, no local paths). Deps: T405, **STOP**. ~1.5h
-- [ ] T407 [US7] Run `scripts/vps_smoke_us7.py` on the VPS and the read-only `DEVICE_REVOKED` count; append to docs/evidence/vps-us7.txt. Then tell the Tray UI and Dashboard teams about Contract Pack v1.6.0 (decided 2026-12-13: after deploy). Deps: T406. ~1h
+- [X] T406 [US7] Update the VPS to the US7 release per docs/deployment/vps.md (backup, install, switch, restart; **no migration**: `alembic current` stays 0008; no nginx change; rollback = restore the pre-update backup, never `alembic downgrade`): readiness, `ogk audit verify` (both chains, 0 breaks), `retention_security` logs its first run, the US2 – US6 smokes (US3 with T401's check), `MemoryCurrent` / `MemoryPeak` below `MemoryHigh`, database size and `df -h`, 0 ERROR lines. Evidence: docs/evidence/vps-us7.txt (no host, no local paths). Deps: T405, **STOP**. ~1.5h
+- [X] T407 [US7] Run `scripts/vps_smoke_us7.py` on the VPS and the read-only `DEVICE_REVOKED` count; append to docs/evidence/vps-us7.txt. Then tell the Tray UI and Dashboard teams about Contract Pack v1.6.0 (decided 2026-12-13: after deploy). Deps: T406. ~1h
 
 **Gate (h)**: smokes passed on the VPS; evidence recorded.
 
