@@ -908,6 +908,10 @@ second `EnvironmentFile` sets it.
    # policy audit: households checked: P, records checked: Q, breaks: 0
    ```
 
+   Right after `systemctl start ogk` the readiness call can briefly answer **502** from nginx
+   while the app is still starting (seen once on 2026-12-14, US7 update): wait a few seconds and
+   retry; only a 502 that persists means a failed start (`systemctl status ogk`).
+
    On any break, or "could not be read", stop and investigate before parents use the release;
    if the update caused it, roll back as below. Then run the User Story 2 smoke test
    (step 11, `scripts/vps_smoke_us2.py`), from User Story 3 also `scripts/vps_smoke_us3.py`, and

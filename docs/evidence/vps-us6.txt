@@ -176,3 +176,36 @@ us6 smoke: all checks passed
       (below MemoryHigh 450M; +1.3 MiB peak over the first run, +9.7 MiB over the baseline)
     database: 2,080,768 bytes (WAL not yet checkpointed)
 Result: T388 and T389 done; every US6 smoke check passed on the VPS.
+us6 smoke  run 18a0ac64  started 2026-12-14T13:11:40Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a pairing code for computer 1 (201)  (201)
+  [PASS] a pairing code for computer 2 (201)  (201)
+  [PASS] a pairing code for computer 3 (201)  (201)
+  [PASS] three agents enroll, one per command type
+  [PASS] the three WebSockets open (hello)
+  [PASS] all 60 commands are EXECUTED, each executed once by its agent
+  [PASS] LOCK: p95 0.213 s over 20 trials (limit 5 s)  (max 0.214 s)
+  [PASS] UNLOCK: p95 0.212 s over 20 trials (limit 5 s)  (max 0.215 s)
+  [PASS] GRANT_EXTRA_TIME: p95 0.206 s over 20 trials (limit 5 s)  (max 0.215 s)
+  [PASS] a LOCK for the expiry check is issued (201)  (201)
+  [PASS] a repeated Idempotency-Key returns the same command (200)  (201, 200)
+  [PASS] an offline LOCK and UNLOCK are issued (201)
+  [PASS] a LOCK issued while offline is SUPERSEDED by the later UNLOCK
+  [PASS] the next heartbeat executes the UNLOCK, never the superseded LOCK
+  [PASS] 10 commands in a minute are accepted, the 11th is 429 with Retry-After  (429 RATE_LIMITED)
+  [PASS] the parent revokes the third computer (200)  (200)
+  [PASS] revoking the device closes its open commands (EXPIRED)
+  [PASS] a new command for the revoked device is 409  (409 CONFLICT)
+  waiting 603 s for the LOCK's expiry
+  [PASS] a result after the expiry is answered EXPIRED, unchanged  (200)
+  [PASS] the parent revokes and removes every smoke device
+  [PASS] every HTTP request went over one connection between idle waits  (3 connection(s), 2 idle wait(s) of 30 s or more)
+  now record: systemctl show ogk -p MemoryCurrent -p MemoryPeak; sudo du -b /var/lib/ogk/ogk.sqlite3
+  agent state folder deleted: True
+us6 smoke: all checks passed
+
