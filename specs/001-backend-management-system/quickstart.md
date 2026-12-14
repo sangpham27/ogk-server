@@ -122,14 +122,14 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q10 | US6 Commands | Connected sim agent; parent issues LOCK, UNLOCK and GRANT_EXTRA_TIME, 20 trials each | **Acceptance target** (SC-004, revised 2026-12-13): p95 from issue to EXECUTED ≤ 5 s per type (values in `docs/evidence/perf/command_latency.json`); status never EXECUTED before the agent's result; a duplicate delivery executes once |
 | Q11 | US6 Offline & restart | Agent offline → LOCK issued → restart server → agent reconnects within 10 min; a second LOCK reconnects after 11 min; LOCK then UNLOCK while offline | First: still PENDING after the restart, delivered on reconnect (SC-028); second: EXPIRED, never delivered (SC-029); the LOCK SUPERSEDED, only the UNLOCK delivered; a GRANT issued at 23:00 local expires at 00:00 local |
 | Q12 | US7 Audit | Publish 3 versions → `GET /children/{id}/policy-history`; child-view history; try SQL UPDATE on audit row | 3 complete records (actor, ts, IP, prev, new); the child's initial policy record names the creating parent with the request IP (C1); child sees the same records, order and content, including the IP (Contract Pack v1.6.0; `SYSTEM` records without one); trigger aborts UPDATE; `ogk audit verify` passes |
-| Q13 | US8 Retention & deletion | Seed events at 89/91 days → run `ogk maintenance run retention_activity`; deletion request with one online + one offline sim agent; replay old events | 91-day events gone; online device CONFIRMED, offline PENDING until reconnect; replay → DUPLICATE/DISCARDED, nothing restored |
+| Q13 | US8 Retention & deletion | Seed events and usage at 89/91 days → `ogk maintenance run retention_activity`; activity deletion with one online (WebSocket) and one offline (REST heartbeat) sim agent; replay old events and usage backfill; delete a child with a device | 91-day events and usage gone; `202`, both devices `CONFIRMED` (the offline one after it reconnects), server `COMPLETED`; replay → `DUPLICATE` / `DISCARDED DELETED_RANGE`, past-day usage discarded, today's kept only while today; child 404, its device 403 `DEVICE_DELETION_PENDING`, `CHILD` instruction confirmed → device `REVOKED`; audit chains 0 breaks; no child name, age band or time zone left (SC-033 – SC-035) |
 | Q14 | US9 Status | Heartbeats then stop for 181 s | online → offline, `stale: true`, last-known values retained |
 | Q15 | US10 Requests | Child-view `POST /child-view/requests {ADDITIONAL_TIME}` → parent approves twice concurrently; a second request left pending 30 days (clock advanced) | Exactly one APPROVED + one GRANT_EXTRA_TIME (15 min) to originating device; second → 409 `REQUEST_ALREADY_RESOLVED`; the stale request becomes `EXPIRED` and approval → 409 `REQUEST_EXPIRED` |
 | Q16 | US11 Reports | Seed known events + usage → parent and child-view report endpoints | Identical figures; top domains labelled `DNS_LOOKUP_COUNT`; top apps `APPLICATION_RUNNING_TIME_SEC` |
 | Q17a | US7/US12 Dataset change history — **deferred (out of v1 scope)** | Admin reclassifies a domain blocked by one household's category rule | Exactly one `DATASET_CHANGED` record in that household's history (admin + IP for parent and child; admin id null for the child); none for an unaffected household |
 | Q17 | US12 Admin boundaries (FR-085, delivered; stays in v1) | Admin tries `GET /children`, `POST /devices/{id}/commands`, reports | 403 `ROLE_NOT_PERMITTED` on every household route |
 | Q18 | US12 Disable & purge — **deferred (out of v1 scope)** | Admin disables parent → parent login; sim agent heartbeat; admin purges active account; admin purges disabled account | Login refused, device still served; purge of active → 409 `ACCOUNT_NOT_DISABLED`; purge of disabled → 202, WS `4403`, zero household rows remain (SC-014), security events unlinked |
-| Q19 | US8 No restoration | Upload events + usage → backup → deletion request → `ogk backup restore <file>` → sim agent replays old events and usage backfill | Server refuses to serve until `replay-deletions` completes; after restore, deleted events/usage absent; replays → DUPLICATE/DISCARDED |
+| Q19 | US8 No restoration | Upload events + usage → copy the database file (backup) → deletion request → stop → copy the backup back → start → sim agent replays old events and usage backfill; then prune the journal past the backup and start again | Readiness 503 (the app does not accept connections) until the journal is re-applied; deleted events and usage absent; replays → `DUPLICATE` / `DISCARDED`; the too-old database refuses to start with a clear error (FR-129, SC-033) |
 | Q20 | US4/US6 Offline exemptions | Sim agent `offline_long` profile: quota exhausted + LOCK + 7 days offline + corrupted cache | Exempted resources reachable in every state; baseline exemptions used when cache invalid |
 | Q21 | NFR-016 Idempotency | Repeat `POST /devices/{id}/commands`, `/children`, `/activity-deletions`, `/child-view/requests` with same `Idempotency-Key` across a server restart; reuse key with different body; lose a refresh response and retry within 60 s | One effect each, replay → 200 `Idempotent-Replayed: true`; different body → 422 `IDEMPOTENCY_KEY_REUSED`; refresh retry → fresh pair, no family revocation |
 
@@ -158,22 +158,22 @@ for Q5 and Q10.
 
 ## 8. Backup & Restore Drill
 
+Backups are copies of the database file (`deploy/vps/ogk-backup.sh`, online SQLite backup, 7 days
+kept). The deletion journal `<OGK_DATA_DIR>/journal/deletions.jsonl` is **not** part of a backup
+and must never be deleted or replaced (research R-32, R-93).
+
+To restore, stop the service, put the backup in place of the database file (remove any `-wal` and
+`-shm` files), run `alembic upgrade head` if the backup is older than the release, and start. At
+every start, before it accepts connections, the service re-applies the deletion journal: missing
+requests, tombstones and instructions are re-created, child erasures re-applied, server deletions
+completed; readiness answers 503 until then. A database older than the journal covers (its applied
+sequence below the journal's `pruned_through`) refuses to start; restore a newer backup.
+
 ```bash
-uv run ogk backup create            # online SQLite backup API → /data/backups/ogk-YYYYMMDD.sqlite3 (7 kept)
-uv run ogk backup verify <file>     # integrity_check + migration revision
+uv run ogk privacy journal-status   # entries, pruned_through, applied sequence, to replay (counts only)
 ```
 
-To restore, stop the service and run `uv run ogk backup restore <file>`. This one command:
-
-1. Replaces the database file and writes a `restore-pending` marker.
-2. Runs `alembic upgrade head`.
-3. Runs `ogk privacy replay-deletions --since <backup timestamp>` from
-   `/data/journal/deletions.jsonl`. This re-applies the tombstones, deletions, and purges recorded
-   after the backup (ids and ranges only) and re-issues device instructions.
-4. Runs the retention jobs.
-5. Removes the marker.
-
-Startup refuses to serve while the marker exists (research R-32). Validated by Q19.
+Validated by Q19 (normal and too-old restore).
 
 ## 9. User Story 3 on the VPS: migration rehearsal and smoke test
 
@@ -353,3 +353,41 @@ Design: research R-81 – R-87; contract `GET /children/{child_id}/policy-histor
    database size.
 
    Evidence: `docs/evidence/vps-us7.txt` (counts only; no host, no local paths).
+
+## 14. User Story 8: retention and deletion (local checks, then the VPS)
+
+Design: research R-88 – R-97; data-model §3.10; Contract Pack v1.7.0.
+
+**Locally** (fake clock, simulated agents; no real waits):
+
+1. Q13 and Q19 above.
+2. Migration 0009: upgrade, a second upgrade is a no-op, downgrade on an empty copy, refusal with
+   data; both audit chains and the household record count unchanged; `foreign_key_check` and
+   `integrity_check` clean.
+3. Requests: `202`; another household's child 404; admin 403; no client address 503 and nothing
+   deleted; bad ranges 422; the same `Idempotency-Key` → `200` with the same request;
+   `ACTIVITY_DELETION_REQUESTED` holds identifiers and the range only.
+4. Day end: with the fake clock past the child's midnight, `privacy_deletions` deletes the
+   deletion day's usage and later reports for it are discarded.
+5. Child deletion: 30 days later `revoke_deleted_child_devices` revokes an unconfirmed device
+   (`SYSTEM`, origin); `purge_deleted_children` removes the row only after the device purge.
+6. Privacy notice: `tests/privacy/test_privacy_notice_complete.py` passes (SC-036).
+
+**On the VPS** (each step needs explicit approval; the project owner runs every command):
+
+1. **Rehearsal** of 0009 on a copy of the latest backup (second `EnvironmentFile`, as for 0008):
+   both chains and the household record count unchanged, triggers 2, the three privacy tables
+   `[]` → `[0, 0, 0]`, `deletion_journal_state` 0, integrity ok, foreign keys 0, the second
+   upgrade a no-op, duration. Stop on any other result.
+2. **Update** (backup, install, migrate, switch, restart): readiness, `ogk audit verify`,
+   `ogk privacy journal-status` (0 entries, nothing to replay), the new jobs' lease rows.
+   Rollback to the US7 release only while the journal is empty; afterwards roll forward.
+3. **Smokes**: US2 – US7 and `scripts/vps_smoke_us8.py --base https://<host> --admin-email
+   <admin>`: online and offline confirmation, idempotency, late replay, child deletion with
+   deletion-only mode and revocation on confirmation. Then the journal's line count (+2) and mode
+   (`600 ogk`), `systemctl restart ogk` → ready again with nothing to replay. Record
+   `MemoryCurrent`, `MemoryPeak` and the database size. The 30-day revocation and the 90-day
+   retentions are checked by their lease rows only; the day-end clearing by a read-only count the
+   next day.
+
+   Evidence: `docs/evidence/vps-us8.txt` (counts only; no host, no local paths).

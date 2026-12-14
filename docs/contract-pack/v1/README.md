@@ -53,6 +53,10 @@ this.
     shows the required `deletion_request_id` and `scope`, as in the `DeletionInstruction` schema.
   - `deleteChild` summary (wording only): it now cites scenario US8.10 (the US8 scenarios were
     renumbered).
+  - `agent-sync-protocol.md` §6 usage rules (wording only, decided 2026-12-14): the usage of the
+    date containing a deletion's `range_end` is accepted only while that date is still today in the
+    child's time zone; when it ends, the server deletes it and discards every later report for it,
+    backfill included. Agents keep sending usage as before (they never see a usage outcome).
   - Not changed: after a child deletion the parent follows its deletion request by the id from the
     `202` (`GET /activity-deletions/{deletion_id}`); a household-level list of deletion requests is a
     possible later change.

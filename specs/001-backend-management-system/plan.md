@@ -609,6 +609,8 @@ sequenceDiagram
 
 ### Parent activity deletion
 
+> Superseded for User Story 8 by "Flow: request, delivery, replay" (2026-12-14, R-89 – R-93).
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -1491,7 +1493,180 @@ sequenceDiagram
 | Device filter for a purged device | Low | Accepted when the device appears in that child's records (R-81) |
 | US3 smoke fails after deploy until updated | Medium | Changed with US7 before the deploy (approved list) |
 
+## User Story 8 Design Update (2026-12-14)
+
+**Input**:
+- spec.md US8 as rewritten and clarified on 2026-12-14 (US8.1 – US8.15, FR-078 – FR-083,
+  FR-126 – FR-132, SC-033 – SC-036; FR-127 revised in this plan: the deletion day's usage is
+  accepted only while that date is still today);
+- Contract Pack v1.7.0 (parent routes only: 503 on `requestActivityDeletion`; wording: the
+  `/health/ready` journal replay, the heartbeat example, the agent-sync §6 usage rule). No
+  further contract change is needed.
+
+US1 – US7 decisions are kept, except where R-26 and R-32 are revised (marked there);
+constitution 1.1.0 applies unchanged (no amendment; D-1 unchanged). Details and alternatives are in
+research §6i (R-88 – R-97); tables in data-model §3.10 and §5.
+
+**Done vs new**
+
+| Reused (no re-implementation) | Where | From |
+|---|---|---|
+| `DELETION_PENDING` status and 403 `DEVICE_DELETION_PENDING` on every device route except refresh, heartbeat and deletion instructions | `src/ogk/modules/devices/domain/lifecycle.py`, `devices/application/authenticate.py`, `devices/application/tokens.py`, `policies/application/signed_policy.py`, `devices/infrastructure/directory.py` (a deleted child's device is missing for parents) | US2, US3 |
+| `children.deleted_at` (unused until now) | `src/ogk/modules/households/infrastructure/models.py` | US1 (0002) |
+| `CHILD_DELETED` action with its identifiers-only guard; child-profile fields only as `"[changed]"` | `src/ogk/modules/audit/application/recorder.py` (`record_household_change`), `audit/domain/records.py` (`protected_values_only_marked`) | US1, US2 |
+| `DISCARDED` `DELETED_RANGE` reason value | `src/ogk/modules/activity/domain/events.py` | US5 |
+| Heartbeat `deletion_instructions` field (always empty until now) | `src/ogk/modules/device_gateway/presentation/rest_fallback.py` | US3 |
+| WebSocket registry and outbox with the *written* callback; redelivery after `hello` and in every REST heartbeat until settled; `deletion.confirm` already parsed (`NOT_YET`) | `src/ogk/modules/device_gateway/registry.py`, `presentation/ws.py` (`_top_up`), `application/heartbeat.py`, `application/commands.py` | US3, US6 (R-71) |
+| `Idempotency-Key` persisted on the created row | `src/ogk/platform/web/idempotency.py` | US1 (R-31) |
+| Audit with the client IP; 503 `CLIENT_ADDRESS_UNAVAILABLE` without it | `src/ogk/platform/web/request_context.py`, `audit/application/recorder.py` | US1 |
+| Retention pattern: chunks of 1 000, `CancelToken` before each chunk, one `SYSTEM` log entry; bounded shutdown wait | `src/ogk/modules/activity/application/retention.py`, `commands/application/retention.py`, `audit/application/security_retention.py`, `src/ogk/platform/jobs.py` | US5 – US7 |
+| `JobRunner` with `job_leases`, job registration | `src/ogk/platform/jobs.py`, `src/ogk/bootstrap.py` | US1, US6 |
+| Device ports: in-transaction `DeviceDeactivationStep`, `DeviceReferenceChecker`, `DeviceDataEraser`; device purge | `src/ogk/modules/devices/application/ports.py`, `devices/application/purge.py` | US5, US6 |
+| Event ingestion in one unit of work, sync records kept (`DUPLICATE`), retention check | `src/ogk/modules/activity/application/ingest.py`, `activity/domain/events.py` | US5 |
+| Usage writes (maximum, date window today − 7 … today + 1) | `src/ogk/modules/devices/application/record_heartbeat.py`, `devices/infrastructure/usage.py` | US3 |
+| Startup checks in the lifespan (`StartupRefused`), readiness | `src/ogk/main.py`, `src/ogk/platform/health.py` | US1 |
+| Household audit rebuild pattern (rows, order, hashes, triggers kept) | `migrations/versions/0008_commands.py` | US6 |
+| Simulated agent with local tombstones; smoke scripts with a WebSocket | `tests/agent_sim/client.py`, `tests/agent_sim/state.py`, `scripts/vps_smoke_us6.py` | US3 – US7 |
+| Backups (online copy, integrity check, 7 days) and the systemd unit (`UMask=0077`, `ReadWritePaths=/var/lib/ogk`) | `deploy/vps/ogk-backup.sh`, `deploy/vps/ogk.service` | US1 |
+
+New: the `privacy` module (today an empty skeleton: `src/ogk/modules/privacy/`) with the
+request and child-deletion use cases, routes, repositories, the journal, the start-up replay and
+four jobs (`privacy_deletions`, `revoke_deleted_child_devices`, `purge_deleted_children`, `retention_privacy`);
+migration `0009_privacy` (three tables, `deletion_journal_state`, the household-audit rebuild);
+small extensions: tombstone ports in `activity` (ingestion) and `devices` (heartbeat usage), the
+gateway's instruction delivery and confirmation, `retention_activity` (usage) and a fourth job
+`retention_privacy` (tombstones, requests, journal pruning), the readiness flag, the CLI `ogk privacy
+journal-status`, `OwnerScope` children queries with `deleted_at IS NULL`, the PRIVACY.md test,
+`scripts/vps_smoke_us8.py`, and vps.md (backup, restore, rollback).
+
+### Constitution Check (US8)
+
+| # | Principle | US8 gate | Status |
+|---|---|---|---|
+| I, II | Clean architecture, modular monolith | All deletion logic in `privacy` (layer 6), which calls the lower `households`, `policies` and `devices` through `public.py` and reaches `activity` (layer 7) and `commands` (same layer) only through eraser ports it defines, bound in `bootstrap`; `activity` and `device_gateway` read `privacy.public` (higher layers); `devices` reads tombstones through its own port; `.importlinter` layers unchanged (R-33) | **PASS** |
+| IV | API-first | Routes, schemas, statuses and messages exactly as Contract Pack v1.7.0; no new field or route | **PASS** |
+| V | Database integrity | CHECKs for scope, statuses, time pairs, ranges, the one-row journal state; FKs (`child_id` deliberately without FK, data-model); conditional updates; tested upgrade, no-op, downgrade and refusals; the audit rebuild keeps every chain; `children` is not rebuilt (cascade risk, R-88) | **PASS** |
+| VI | AuthN/AuthZ | Parent session and household ownership (404), admin 403, device token and own instruction (404) | **PASS** |
+| VII | Privacy | Server and agent deletion; offline devices on reconnection; no restoration through late sync (tombstones) or backups (journal); the child profile erased in place; audit and journal hold identifiers only; PRIVACY.md completeness test | **PASS** |
+| X | Idempotency | `Idempotency-Key`; instruction redelivery and confirmation idempotent; replay idempotent | **PASS** |
+| XII | Audit | `ACTIVITY_DELETION_REQUESTED` and `CHILD_DELETED` with the parent and IP (503 without); revocations by the confirmation or the 30-day job are `SYSTEM` with origin; the four jobs log one `SYSTEM` entry with counts; no job deletes a policy audit record (R-85 guard extended) | **PASS** |
+| XIII | Test-first | RED first with `red(story="US8", task=…)`; fake clock; existing tests changed only where approved (below) | **PASS** |
+| XIV | Performance | Chunks of 1 000; replay bounded by a week-old backup; memory impact a few MiB at most (peak ~168 MiB after US7) | **PASS** (to be measured) |
+| D-1 | `ogk.policy/1` | Unchanged | **PASS** |
+
+### Decisions
+
+| # | Area | Decision | Research |
+|---|---|---|---|
+| a | Migration | `0009_privacy`: `data_deletion_requests` (+`scope`, `created_at`), `device_deletion_instructions` (+`closed_at`), `deletion_tombstones` (+`end_local_date`, `end_day_cleared_at`, `created_at`), `deletion_journal_state` (one row); `household_audit_records` rebuilt for `ACTIVITY_DELETION_REQUESTED` as in 0008; downgrade refuses with data. **STOP before its first run; VPS rehearsal on a backup copy required** | R-88 |
+| b | Activity deletion | One transaction: request, tombstone, instructions (ACTIVE → `PENDING`, revoked/removed → `UNCONFIRMABLE`), `ACTIVITY_DELETION_REQUESTED` (IP first, 503); then journal, push, `202`; job `privacy_deletions` deletes events and past-day usage in chunks, then `COMPLETED` | R-89 |
+| c | Instructions | WebSocket `deletion.instruction` after commit, after `hello` and after each heartbeat until settled (written callback → `DELIVERED`); REST heartbeat lists open ones; idempotent confirm over WS and REST; revoke/remove → `UNCONFIRMABLE` (deactivation step); a `CHILD` confirmation revokes the device (`SYSTEM`, origin `deletion-confirmed`); earlier instructions stay confirmable | R-91 |
+| d | Late data | Ingestion: `DISCARDED DELETED_RANGE` inside a tombstone (after duplicate and retention checks); heartbeat usage for covered dates discarded except the deletion day while still today; day end deletes that day's rows; a deleted child's devices: uploads 403, usage ignored | R-90 |
+| e | Child deletion | One transaction: `deleted_at`, the profile erased with fixed placeholders, request and tombstone, devices `DELETION_PENDING` with `CHILD` instructions, open commands deleted, `CHILD_DELETED`; the job deletes events, usage, commands, policies; policy audit kept (FR-076a); `revoke_deleted_child_devices` after 30 days (`SYSTEM`, origin); `purge_deleted_children` once no device row remains | R-92 |
+| f | Journal | `<OGK_DATA_DIR>/journal/deletions.jsonl`, `0700`/`0600`, owner `ogk`; ids, ranges, a date, timestamps; fsync after commit, before `202`; replayed at **every** start in the lifespan before jobs and before connections (readiness 503 until done); coverage: 30-day retention against 7-day backups **and** refusal when `applied_seq < pruned_through`; reconciliation of unjournaled requests; `ogk privacy journal-status` | R-93 |
+| g | vps.md | Backup section: the journal is not in backups and never replaced; restore = copy and start (replay is automatic); rollback within US8+ releases unchanged; back to the US7 release only while the journal is empty, otherwise roll forward | R-94 |
+| h | Retention | `retention_activity` deletes usage with `local_date < today_utc − 91 d` (T190); the new `retention_privacy` (24 h) deletes expired tombstones, requests 90 days after completion and closure, and prunes the journal (`retention_operational` is in `commands`, same layer, so it cannot) | R-95 |
+| i | PRIVACY.md test | Every metadata `(table, column)` must be in the notice and every notice row must exist; no exemptions (technical tables listed as "no personal data"); the FR-132 statements present | R-96 |
+| j | Simulator and smoke | `agent_sim` handles instructions (delete, tombstone, `CHILD` stop, confirm); `vps_smoke_us8.py`: online and offline confirmation, idempotency, late replay, child deletion and revocation on confirmation; 30-day, day-end and 90-day effects checked only by lease rows and read-only counts | R-97 |
+
+### Flow: request, delivery, replay
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Parent
+    participant R as privacy routes
+    participant DB as SQLite
+    participant JF as Journal file
+    participant GW as device_gateway
+    participant A1 as Agent online (WS)
+    participant A2 as Agent offline
+    participant J as privacy_deletions
+    P->>R: POST /children/{c}/activity-deletions (Idempotency-Key)
+    R->>R: client IP (503), child is this parent's (404), range (422)
+    R->>DB: Tx: request, tombstone, instructions, ACTIVITY_DELETION_REQUESTED
+    R->>JF: append line, fsync; DB: journal_seq, applied_seq
+    R-)GW: post deletion.instruction (written → DELIVERED)
+    R-)J: kick
+    R-->>P: 202 DeletionRequest (IN_PROGRESS)
+    GW-)A1: deletion.instruction
+    A1-->>GW: deletion.confirm → CONFIRMED → deletion.confirm.ok
+    loop chunks of 1 000
+        J->>DB: delete events in range, past-day usage
+    end
+    J->>DB: COMPLETED
+    Note over A2: reconnects: REST heartbeat lists the instruction → confirm (REST) → CONFIRMED
+    Note over DB,JF: every start: coverage check, replay missing entries, finish deletions, then ready
+```
+
+The older "Parent activity deletion" flow under Key Flows is superseded by this one (the journal and
+the written callback were added).
+
+### Module impact
+
+- **privacy** (new): domain (scopes, statuses, transitions, range rules, the deletion-day rule);
+  application (`RequestActivityDeletion`, `DeleteChild`, `ReadDeletion`, `ListDeletions`,
+  `ConfirmInstruction`, `OpenInstructions`, `ExecuteServerDeletions` with the day-end step,
+  `RevokeDeletedChildDevices`, `PurgeDeletedChildren`, `ReplayJournal`, `JournalWriter`);
+  infrastructure (models, repositories, the journal file); presentation (the four parent routes,
+  the device confirmation route); `public.py` (tombstone readers, instruction ports, the
+  deactivation step, the reference checker).
+- **households**: every `OwnerScope` children query adds `deleted_at IS NULL`; `erase_child` (in
+  place, placeholders) and the purge delete through `households.public`.
+- **devices**: `DELETION_PENDING` transition for a child's devices; a consumer-owned usage port
+  for tombstones (implemented by `privacy`); revoke helpers reused by the confirmation and the
+  30-day job; a usage-retention method in `devices.public`.
+- **activity**: ingestion reads tombstones from `privacy.public`; implements `privacy`'s event
+  eraser port; `retention_activity` gains usage (through `devices.public`).
+- **commands**: implements `privacy`'s command eraser port (open commands of given devices; a
+  child's commands); no delivery to `DELETION_PENDING` devices.
+- **policies**: delete a child's policy and overrides (versions follow).
+- **device_gateway**: `deletion.instruction` posting with the written callback; `deletion.confirm`
+  out of `NOT_YET`; REST heartbeat list; the `4403` close after a `CHILD` confirmation.
+- **audit**: action `ACTIVITY_DELETION_REQUESTED`; the R-85 guard's job list.
+- **platform**: readiness checks the privacy flag; the lifespan runs the replay.
+- **bootstrap / cli**: routes, jobs, ports; `ogk privacy journal-status`.
+- **migrations**: `0009_privacy`. **deploy/vps**: none (the unit already allows the data dir).
+  **scripts**: `vps_smoke_us8.py`.
+
+### Approved changes to existing artifacts (edited in tasks / implement, not in this plan)
+
+| Artifact | Change |
+|---|---|
+| `docs/deployment/vps.md` step 10 (backups) and "Updating to a new release" items 6 – 7 and the rollback procedure | The journal; restore = copy and start; rollback to the US7 release only while the journal is empty; `journal-status`, the journal's mode, the new lease rows (R-94) |
+| `PRIVACY.md` | Rows for the four new tables and the journal; the deletion-day usage rule; rule reasons kept in the policy history for the account's life (with the Dashboard advice); the erased child row; any column the new test finds missing |
+| `tests/integration/audit/test_no_job_deletes_policy_audit.py` (US7, R-85) | The pinned job list gains `privacy_deletions`, `revoke_deleted_child_devices`, `purge_deleted_children`, `retention_privacy` |
+| `src/ogk/platform/health.py` summary text | Mentions the journal replay (Contract Pack v1.7.0 wording) |
+| `src/ogk/modules/device_gateway/presentation/ws.py` (`NOT_YET`), `rest_fallback.py` (`deletion_instructions=[]`) | Replaced by the real delivery and confirmation |
+| Any test asserting that `deletion.confirm` is `NOT_FOUND` or that the heartbeat's list is always empty | Updated to the US8 behaviour (listed in tasks) |
+| `quickstart.md` §8, Q13, Q19, §14 | Updated in this plan |
+
+### US8 risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Rollback to the US7 release after a deletion would bring deleted data back (it cannot replay) | High (privacy) | vps.md: roll back to US7 only while the journal is empty; otherwise roll forward; checked with `wc -l` before any rollback |
+| The journal is lost or deleted on the VPS | High: a later restore could serve deleted data | Outside the backup folder, `0600`, documented as never to be deleted; `journal-status` in every update; the `applied_seq` check refuses a database the remaining journal does not cover |
+| Start-up replay is slow after a restore | Medium: readiness late, nginx 502 meanwhile | Bounded by a week-old backup; chunked; measured in Q19 |
+| The 0009 audit rebuild breaks a chain | High | The 0008 pattern; rehearsal on a copy with both chains and counts before and after; stop on any difference |
+| Placeholder age band and time zone on the hidden child row are taken for real data | Low | Fixed constants for every deleted child, never shown (`deleted_at` filter), row purged after the devices; documented in PRIVACY.md and data-model |
+| The `policy_versions_no_delete` trigger refuses the child-policy deletion | Medium | A test proves the cascade order (policy first); if it fails, tasks stop and report before any change to the trigger |
+| A crash between commit and the journal append | Medium: one deletion missing from the journal | Start-up reconciliation journals every request without `journal_seq` |
+| The 30-day and day-end effects cannot be watched on the VPS in one session | Low | Fake-clock tests; lease rows and a read-only count the next day |
+
 ## Readiness for `/speckit-tasks`
+
+> **User Story 8 (2026-12-14)**: design complete (R-88 – R-97; R-26 and R-32 revised);
+> constitution gates pass on 1.1.0 (D-1 unchanged); spec markers resolved by the 2026-12-14
+> clarifications; FR-127 revised in this plan (the deletion day's usage only while it is today).
+> Contract Pack v1.7.0 is published with the spec and this plan (parent routes only, plus wording);
+> no further contract change. Ready for `/speckit-tasks`, which regenerates the US8 phase
+> (migration 0009 with the audit rebuild and its rehearsal, the request and child-deletion use
+> cases, delivery and confirmation, late-data checks, the day-end step, the four jobs, the journal
+> and the start-up replay, usage and privacy retention, the PRIVACY.md test, agent_sim, the US8
+> smoke, vps.md and PRIVACY.md, deployment). **Implementation stops before the first run of 0009.**
+> To confirm at approval: the erased child row keeps fixed placeholders for `age_band` and
+> `time_zone` (R-92) instead of a `children` rebuild.
 
 > **User Story 7 (2026-12-13)**: design complete (R-81 – R-87); constitution gates pass on
 > 1.1.0 (D-1 unchanged); spec markers resolved by the 2026-12-13 clarifications. Contract Pack

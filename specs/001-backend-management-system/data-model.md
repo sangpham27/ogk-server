@@ -48,6 +48,7 @@ unless noted.
 | DataDeletionRequest | Persisted | `data_deletion_requests` |
 | Deletion tombstone | Persisted (prevents restoration) | `deletion_tombstones` |
 | DeviceDeletionInstruction | Persisted | `device_deletion_instructions` |
+| Deletion journal state | Persisted (one row; coverage of the journal, R-93) | `deletion_journal_state` |
 | Job lease | Persisted (duplicate-safe background jobs) | `job_leases` |
 | Rate-limit counters | **Not persisted** (in-memory, R-09) | — |
 | WebSocket connections | **Not persisted** (in-memory registry, R-02) | — |
@@ -162,10 +163,13 @@ IX `(user_id, revoked_at)`. Retention: deleted 24 h after expiry or revocation (
 | version | INT | ✔ | |
 | created_at | TS | ✔ | returned by the API; pagination key `(created_at, id)` |
 | updated_at | TS | ✔ | |
-| deleted_at | TS | | soft delete (FR-079a, R-26). Every `OwnerScope` query adds `deleted_at IS NULL`; at deletion `display_name_enc` is overwritten with the encryption of an empty string |
+| deleted_at | TS | | soft delete (FR-079a, R-26, R-92). Every `OwnerScope` query adds `deleted_at IS NULL`; at deletion the profile is erased in place: `display_name_enc` = the encryption of an empty string, `age_band` = `AGE_6_11` and `time_zone` = `UTC` (fixed placeholders, the same for every deleted child; US8, 2026-12-14) |
 
 UQ `(id, parent_id)` (target of the composite FK). IX `(parent_id)`. A deleted child's row is removed
-by the `purge_deleted_children` job once all of its devices are `REVOKED` or `REMOVED`. No birth date, photo, school,
+by the `purge_deleted_children` job once **no device row** of the child remains (revoked devices are
+purged by `purge_removed_devices` 90 days after revocation; R-92, revised 2026-12-14). The table is
+not rebuilt for US8: with `foreign_keys=ON` during migrations a rebuild would cascade-delete every
+device, policy and usage row (R-88). No birth date, photo, school,
 or contact data (FR-013).
 
 ### 3.3 Devices
@@ -292,8 +296,13 @@ IX `(child_id, local_date)`.
 - **Writes**: upsert with
   `ON CONFLICT(device_id, local_date) DO UPDATE SET used_sec = max(used_sec, excluded.used_sec)`,
   which makes repeated or reordered reports idempotent.
-- **Tombstones**: reports for tombstoned dates are discarded (R-26).
-- **Retention**: 90 days. Included in deletion requests and purge.
+- **Tombstones** (R-26, R-90; FR-127): reports for dates a tombstone covers are discarded, except
+  the date containing `range_end` while it is still today in the child's time zone; when that date
+  ends, `privacy_deletions` deletes its rows and later reports for it are discarded. A deleted
+  child's devices (`DELETION_PENDING`) have their heartbeat usage ignored.
+- **Retention**: 90 days: `retention_activity` deletes rows with `local_date < today_utc − 91 d`
+  (every time zone's day ended more than 90 days ago; R-95, US8). Included in deletion requests and
+  purge.
 - **Validation** (US3, R-45): `used_sec` 0–86 400 and `usage_backfill` ≤ 7 entries. One invalid
   entry rejects the whole heartbeat (422) and nothing from it is stored.
 - **Read model** (`Device.connectivity`, R-45):
@@ -538,10 +547,15 @@ rehearsal and the smoke record the database size; the perf test measures bytes p
 | child_id | UUID | ✔ | **no FK**: the tombstone outlives a purged child (FR-079a, R-26) |
 | range_start | TS | | NULL = from the beginning |
 | range_end | TS | ✔ | an "all data" request uses the request time |
+| end_local_date | DATE | ✔ | the child-local date containing `range_end`, fixed at creation (US8, R-90) |
+| end_day_cleared_at | TS | | set when that date's usage rows were deleted after the date ended; set at creation for a child deletion |
+| created_at | TS | ✔ | |
 
-IX `(child_id, range_end)`. Retention: deleted only when `range_end + 90 d < now`, never with the
-request row. Tombstones apply to `activity_events` (by `ts`) and to `device_daily_usage`. Usage for
-child-local dates entirely before the date containing `range_end` is discarded (R-26).
+IX `(child_id, range_end)`; partial IX `(end_local_date) WHERE end_day_cleared_at IS NULL`.
+Retention: deleted only when `range_end + 90 d < now` (`retention_privacy`, R-95), never with the
+request row. Tombstones apply to `activity_events` (by `ts`, `DISCARDED DELETED_RANGE`) and to
+`device_daily_usage`: usage for every child-local date the tombstone covers is discarded, except
+`end_local_date` while it is still today (R-26 revised, R-90).
 
 ### 3.7 Commands
 
@@ -744,7 +758,7 @@ Account, child-profile, and device changes (FR-073a, FR-022a, R-14).
 | id | UUID | ✔ | PK |
 | parent_id | UUID | ✔ | FK users CASCADE (purge only; trigger requires `status='PURGING'`) |
 | seq | INT | ✔ | UQ `(parent_id, seq)` (chain order) |
-| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED','ENROLLMENT_CODE_ISSUED','DEVICE_ENROLLED','DEVICE_RENAMED','DEVICE_REVOKED','DEVICE_REMOVED')` (device actions from 0003, FR-022a) |
+| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED','ENROLLMENT_CODE_ISSUED','DEVICE_ENROLLED','DEVICE_RENAMED','DEVICE_REVOKED','DEVICE_REMOVED','COMMAND_ISSUED','ACTIVITY_DELETION_REQUESTED')` (device actions from 0003, FR-022a; `COMMAND_ISSUED` from 0008; `ACTIVITY_DELETION_REQUESTED` from 0009, FR-126: actor the parent, the client IP, target the child, `new_value {deletion_request_id, range_start, range_end}`) |
 | target_type | TEXT | ✔ | CK `IN ('PARENT_ACCOUNT','CHILD','DEVICE','ENROLLMENT_CODE')` |
 | target_id | UUID | ✔ | no FK (survives child deletion) |
 | actor_type | TEXT | ✔ | CK `IN ('PARENT','DEVICE','SYSTEM')`; rows written before 0003 become `PARENT`; no default from 0004: every writer states it |
@@ -815,12 +829,19 @@ child view; no password, token, cookie or unknown e-mail in any column (SC-032).
 | requested_by_user_id | UUID | | FK users SET NULL |
 | idempotency_key | TEXT | | UQ `(parent_id, idempotency_key)` (R-31) |
 | request_hash | HASH | | |
-| server_status | TEXT | ✔ | CK `IN ('IN_PROGRESS','COMPLETED')` |
+| scope | TEXT | ✔ | CK `IN ('ACTIVITY','CHILD')` (US8, R-88); CK a `CHILD` request has no range |
+| server_status | TEXT | ✔ | CK `IN ('IN_PROGRESS','COMPLETED')`; CK `(server_status = 'COMPLETED') = (server_completed_at IS NOT NULL)` |
 | server_completed_at | TS | | |
-| journal_seq | INT | | sequence number of the deletion-journal line (R-32) |
+| journal_seq | INT | | sequence number of the deletion-journal line (R-32, R-93); NULL until journaled (the start-up reconciliation journals it) |
+| created_at | TS | ✔ | returned by the API; list order `(created_at, id)` |
 
-Retention: deleted 90 days after all instructions are terminal (G-3). The tombstone survives
-(`SET NULL`).
+CK `range_start < range_end` when both are set. IX `(parent_id, child_id, created_at)`; partial IX
+`(created_at) WHERE server_status = 'IN_PROGRESS'` (the `privacy_deletions` job). Retention:
+deleted 90 days after the request is `COMPLETED` and every instruction is closed (`max(closed_at)`;
+`retention_privacy`, R-95; G-3). The tombstone survives (`SET NULL`).
+
+The household audit records the request as `ACTIVITY_DELETION_REQUESTED` (identifiers and range
+only, FR-126); a child deletion as `CHILD_DELETED` (identifiers only).
 
 #### `device_deletion_instructions`
 
@@ -830,9 +851,32 @@ Retention: deleted 90 days after all instructions are terminal (G-3). The tombst
 | deletion_request_id | UUID | ✔ | FK CASCADE |
 | device_id | UUID | ✔ | FK devices CASCADE; UQ `(deletion_request_id, device_id)` |
 | status | TEXT | ✔ | CK `IN ('PENDING','DELIVERED','CONFIRMED','UNCONFIRMABLE')` |
-| delivered_at / confirmed_at | TS | | CK `status <> 'CONFIRMED' OR confirmed_at IS NOT NULL` |
+| delivered_at / confirmed_at | TS | | CK `(status = 'CONFIRMED') = (confirmed_at IS NOT NULL)`; `confirmed_at` is the server's time (the agent's `deleted_at` is validated, not stored; R-91) |
+| closed_at | TS | | CK `(status IN ('CONFIRMED','UNCONFIRMABLE')) = (closed_at IS NOT NULL)`; used by retention (US8, R-88) |
 
-IX `(device_id, status)`.
+IX `(device_id, status)`. `DELIVERED` is set when the WebSocket frame was written (writer callback,
+conditional update) or in the REST heartbeat's transaction (R-91). A `CHILD` confirmation revokes the
+device in the same transaction; any revocation or removal closes the device's open instructions as
+`UNCONFIRMABLE` (in-transaction `DeviceDeactivationStep`). The device purge waits while an
+instruction names the device (`DeviceReferenceChecker`).
+
+#### `deletion_journal_state` (US8, R-88, R-93)
+
+| Column | Type | NN | Notes |
+|---|---|---|---|
+| id | INT | ✔ | PK; CK `id = 1` (one row, inserted by 0009) |
+| applied_seq | INT | ✔ | the highest deletion-journal sequence this database has applied; 0 from 0009 |
+
+A restored database carries the value of its backup. At start, `applied_seq < pruned_through` of the
+journal refuses the start (the database is older than the journal covers); otherwise the journal is
+re-applied and `applied_seq` raised before readiness.
+
+**Deletion journal** (file, not a table): `<OGK_DATA_DIR>/journal/deletions.jsonl`, directory `0700`,
+file `0600`, owner the service user. One canonical-JSON line per deletion:
+`{seq, scope, deletion_request_id, parent_id, child_id, range_start, range_end, end_local_date,
+created_at}`; after pruning the first line is `{pruned_through}`. Written and fsynced after the
+request's commit, before the `202`. Kept 30 days (backups: 7), pruned atomically by
+`retention_privacy` (R-93, R-95).
 
 ```mermaid
 stateDiagram-v2
@@ -869,7 +913,7 @@ stateDiagram-v2
 | Report performance | Composite indexes on `(child_id, ts)`, `(child_id, type, ts)`, `device_daily_usage(child_id, local_date)` |
 | Retention | Chunked deletes by indexed timestamp (R-07) |
 | Immutability | Triggers on `policy_versions`, `policy_audit_records`, `household_audit_records`, `admin_audit_records`, `security_events` |
-| Restoration prevention | Kept sync records, independent tombstones (events and usage), the 90-day timestamp floor (R-26), and the deletion journal replayed on backup restore (R-32) |
+| Restoration prevention | Kept sync records, independent tombstones (events and usage), the 90-day timestamp floor (R-26), and the deletion journal re-applied at every start before readiness (R-32, R-93) |
 | API idempotency | Idempotency key + request hash columns with unique constraints, the refresh `rotation_key` (R-31) |
 | Single instance | Exclusive OS file lock `<data dir>/ogk.instance.lock` at startup (R-02) |
 
@@ -880,16 +924,16 @@ stateDiagram-v2
 | Activity events | 90 days | `retention_activity`; parent request | Parent, the child (child view) |
 | Device daily usage | 90 days | `retention_activity`; parent request | Parent, the child |
 | Event sync records | `event_ts` + 90 days | `retention_activity` | System only |
-| Deletion tombstones | Until `range_end` + 90 days (independent of request metadata) | `retention_activity` | System only |
-| Deletion journal (file, outside the DB) | 30 days | `retention_operational` | Operator only (ids and ranges, no content) |
+| Deletion tombstones | Until `range_end` + 90 days (independent of request metadata) | `retention_privacy` | System only |
+| Deletion journal (file, outside the DB) | 30 days (backups: 7 days); re-applied at every start (R-93) | `retention_privacy` | Operator only (ids, ranges and timestamps, no content) |
 | Policy versions and policy audit | Life of parent account | Policy versions go with a deleted child's policy (User Story 8); otherwise none in v1: account purge is deferred with User Story 12 | Parent and the child, both with the source address (FR-123, Contract Pack v1.6.0); none for `SYSTEM` records |
 | Household audit (account, child-profile, and device changes) | Life of parent account | None in v1: account purge is deferred with User Story 12 | Parent |
 | Admin audit | 365 days (automatic deletion deferred with User Story 12 and its admin chain verifier, which must define verification after head records are deleted; no record reaches 365 days before December 2027) | — in v1 | Administrators only; no read route in v1 |
 | Security events | 365 days | `retention_security` (User Story 7, R-84) | No read route in v1 (administrator listing deferred with User Story 12); never the child |
 | Remote commands | 90 days after terminal | `retention_operational` | Parent |
 | Child requests | Pending: expire after 30 days. Resolved or expired: deleted 90 days later | `retention_operational` and the expiry job | Parent, the child |
-| Deletion requests and instructions | All instructions terminal + 90 days | `retention_operational` | Parent |
-| Deleted child profile (row with erased name) | Until all its devices are revoked or removed (at most 30 days) | `purge_deleted_children` | — |
+| Deletion requests and instructions | `COMPLETED` and all instructions closed + 90 days | `retention_privacy` | Parent |
+| Deleted child profile (row with the name erased, placeholder age band and time zone) | Until no device row of the child remains (revocation ≤ 30 days, then the device purge 90 days later) | `purge_deleted_children` | — |
 | Revoked and removed devices | 90 days after revocation or removal, once nothing refers to them (FR-021a) | `purge_removed_devices` | Parent (status filter) |
 | Sessions, credentials, enrollment codes | Expiry + 24 h (revoked device credentials too: kept until their expiry, so they answer 403, F5) | `cleanup_auth` | — |
 | Backups | 7 daily copies | Rotation | Operator only |
@@ -911,7 +955,7 @@ are unchanged.
 | `0007_activity_events` | activity_events, event_sync_records (activity only since 2026-12-11; the privacy tables moved to `0009_privacy`) | US5 |
 | `0008_commands` | remote_commands; rebuilds `household_audit_records` to add the action `COMMAND_ISSUED` (rows, order and hash chain kept; both triggers re-created). `child_requests` and `remote_commands.child_request_id` move to User Story 10's migration (R-69) | US6 |
 | — | User Story 7 needs no migration (R-83): the security-event types are not constrained, and the history reads use the existing `(parent_id, seq)` index | US7 |
-| `0009_privacy` | data_deletion_requests, deletion_tombstones (`child_id` without FK), device_deletion_instructions (planned, T147; moved from 0007 on 2026-12-11) | US8 |
+| `0009_privacy` | data_deletion_requests (with `scope`, `created_at`), deletion_tombstones (`child_id` without FK; `end_local_date`, `end_day_cleared_at`, `created_at`), device_deletion_instructions (with `closed_at`), deletion_journal_state (one row, 0); rebuilds `household_audit_records` to add the action `ACTIVITY_DELETION_REQUESTED` (rows, order and hash chain kept; both triggers re-created; `foreign_key_check` and `integrity_check` clean). Downgrade refuses while privacy rows or an `ACTIVITY_DELETION_REQUESTED` record exist. Rehearsed on a copy of the VPS backup (R-88, R-97) | US8 |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.
 

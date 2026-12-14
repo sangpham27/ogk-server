@@ -763,6 +763,12 @@ items that need *team confirmation* (not blockers) are collected in §9.
 
 ### R-26 (ADR-0014) Deletion without restoration
 
+> **Revised 2026-12-14 (User Story 8, spec FR-127 – FR-131; details in R-88 – R-97).** Server
+> deletions run in the `privacy_deletions` job (R-89), not inline; the usage rule below keeps the
+> deletion day's usage only while that date is still *today* (R-90); the child row is erased with
+> constant placeholders, its devices are revoked by `revoke_deleted_child_devices` and the row
+> is purged only after its devices are purged (R-92). The struck items are marked below.
+
 - **Decision**: A parent deletion request runs as follows:
   1. **Tx 1**: insert the `data_deletion_request`, a `deletion_tombstone` (child, optional range),
      and one `device_deletion_instruction` per device of the child. Devices whose status is
@@ -774,14 +780,16 @@ items that need *team confirmation* (not blockers) are collected in §9.
   4. Instructions are pushed immediately and also included in heartbeats. The agent replies with
      `deletion.confirm`, and only then is the instruction marked `CONFIRMED` (FR-081).
   5. While step 2 is running, report queries exclude tombstoned ranges.
-- **Usage rule**:
+- **Usage rule** (revised 2026-12-14, R-90; spec FR-127):
   - On deletion, server-side `device_daily_usage` rows are deleted for every child-local date that
-    intersects the range.
-  - Heartbeat usage for a date **entirely before** the date containing `range_end` is then
-    **discarded**. The tombstone covers it, and nothing is stored.
-  - The date containing `range_end` (normally *today*, for an "all data" request) is an exception:
-    later reports for that date are accepted again. Today's cumulative counter is live enforcement
-    state, needed so the quota keeps working after deletion; it is not restored history.
+    intersects the range, **except** the date containing `range_end` while that date is still
+    today in the child's time zone.
+  - Heartbeat usage for any date the tombstone covers is **discarded**, and nothing is stored.
+  - The date containing `range_end` (normally *today*, for an "all data" request) is accepted
+    **only while it is still today** in the child's time zone: today's cumulative counter is live
+    enforcement state, needed so the quota keeps working after deletion. When that date ends, its
+    row is deleted and every later report for it is discarded. ~~Later reports for that date are
+    accepted again.~~ (A child deletion deletes all usage at once, today's included.)
   - The deletion instruction tells the agent to delete its usage **history** for the range.
   - This trade-off is documented in PRIVACY.md.
 - **Retention**:
@@ -810,8 +818,12 @@ items that need *team confirmation* (not blockers) are collected in §9.
      `REVOKED` (an unconfirmed instruction becomes `UNCONFIRMABLE`). An agent that receives a
      revoked response wipes its local cache, which covers devices offline for more than 30 days
      (agent-sync-protocol §9).
-  4. **Purge**: the `purge_deleted_children` job deletes the child row (cascading to devices and
-     credentials) once all of its devices are `REVOKED` or `REMOVED`.
+  4. **Purge** (revised 2026-12-14, R-92): the `purge_deleted_children` job deletes the child row
+     once **no device row of the child remains**: the revoked devices are purged by
+     `purge_removed_devices` (90 days after revocation, after their credentials left the
+     revocation list), so a revoked device keeps answering 403 `DEVICE_REVOKED` until then.
+     ~~Cascading to devices and credentials once all devices are `REVOKED` or `REMOVED`~~ (that
+     would turn the agent's 403 into a 401 and the agent would never wipe).
   5. **Survivors**: `deletion_tombstones.child_id` and `data_deletion_requests.child_id` have no
      cascading FK, so the tombstone and the request metadata outlive the child row and follow their
      own retention.
@@ -926,25 +938,32 @@ responses would mean storing plaintext secrets.
 
 ### R-32 (ADR-0016) No restoration of deleted data from backups
 
-- **Decision**: maintain an append-only **deletion journal** at `<data dir>/journal/deletions.jsonl`
-  on the same volume. It is copied off-host together with the backups when an off-host copy
-  exists.
-  - **Contents**: one line per parent deletion request and one per account purge, containing
-    `{journal_seq, kind, id, child_id or parent_id, range_start, range_end, created_at}`. There
-    is no activity content.
-  - **Durability**: each line is written and fsynced **after** the transaction that created
-    the request commits and **before** the 202 response.
-  - **Lifetime**: entries are kept for 30 days, longer than the 7-day backup rotation.
+> **Revised 2026-12-14 (User Story 8, spec FR-129; details in R-93, R-94).** The journal is
+> re-applied at **every** start before readiness, so any restore path is covered, including the
+> vps.md rollback that copies a backup file into place. The `ogk backup restore` command, the
+> `restore-pending` marker and `ogk privacy replay-deletions --since` of the first version are
+> dropped (none was built).
 
-  The restore procedure (`ogk backup restore <file>`) runs these steps:
-  1. Replace the database file.
-  2. Run `alembic upgrade head`.
-  3. Run `ogk privacy replay-deletions --since <backup timestamp>`. This idempotently re-creates
-     the tombstones and deletions, re-runs purges, and re-issues device instructions; agents treat
-     repeated instructions as no-ops.
-  4. Run the retention jobs (90 d and 365 d).
-  5. Only then start serving. Startup refuses to serve while a `restore-pending` marker file
-     exists; step 3 removes the marker.
+- **Decision**: maintain an append-only **deletion journal** at
+  `<OGK_DATA_DIR>/journal/deletions.jsonl` on the same volume as the database but outside the
+  database file, so a restore never rolls it back.
+  - **Contents**: one line per deletion (activity-data deletion or child deletion; the account
+    purge of User Story 12 later), with identifiers, ranges, a date and timestamps only (R-93).
+    There is no activity content and no personal field.
+  - **Durability**: each line is written and fsynced **after** the transaction that created the
+    request commits and **before** the `202` response; a request committed without its line is
+    journaled by the start-up reconciliation (R-93).
+  - **Lifetime**: entries are kept for **30 days**, against backups kept for **7 days**
+    (`deploy/vps/ogk-backup.sh`, `KEEP_DAYS=7`): a 23-day margin.
+  - **Coverage guarantee**: the database records the highest journal sequence it has applied
+    (the single row of `deletion_journal_state`). If a database is older than the journal covers
+    (its sequence is below the journal's pruned-through sequence), the start is refused with a
+    clear error; the operator restores a newer backup.
+
+  At every start, before any job starts and before the app accepts connections, the service
+  re-applies the journal idempotently: it re-creates missing requests, tombstones and
+  instructions, re-applies child erasures, completes every server deletion, and records the new
+  sequence; readiness answers 503 until this is done.
 - **Why this is sufficient**:
   - Deleted events cannot come back from agents, because agents deleted their caches and keep
     local tombstones.
@@ -953,7 +972,9 @@ responses would mean storing plaintext secrets.
   - Usage history for deleted dates is discarded by the R-26 usage rule once the tombstone is
     replayed.
 - **Alternatives considered**: storing the journal inside SQLite (rejected: the backup would roll
-  it back too); not supporting restore (rejected: Constitution XIV and operational need).
+  it back too); not supporting restore (rejected: Constitution XIV and operational need); an
+  explicit restore command with a marker file (rejected 2026-12-14: a plain file copy, as in the
+  vps.md rollback, would bypass it).
 
 ---
 
@@ -2453,6 +2474,343 @@ owner; external teams are told after deploy.
   events in the same transaction, none on a rolled-back revoke; `retention_security` with
   rows at 364 and 366 days, the token stopping between chunks; the job sweep of R-85; the
   sentinels of R-86); acceptance Q12. Existing tests changed only as approved (plan.md).
+
+## 6i. User Story 8 Design Decisions (2026-12-14)
+
+Input: spec.md US8 as rewritten and clarified on 2026-12-14 (US8.1 – US8.15, FR-078 – FR-083,
+FR-126 – FR-132, SC-033 – SC-036) and Contract Pack v1.7.0 (parent routes only). These
+decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
+
+### R-88 Migration `0009_privacy` (spec FR-126; data-model §3.10)
+
+- **Decision**: one revision, `0009_privacy`:
+  1. **`data_deletion_requests`**, **`device_deletion_instructions`**, **`deletion_tombstones`**
+     as in data-model §3.10, with these additions to the planned tables: `scope`
+     (`ACTIVITY`, `CHILD`) and `created_at` on the request; `closed_at` on the instruction (set
+     for `CONFIRMED` and `UNCONFIRMABLE`, used by retention); `end_local_date` and
+     `end_day_cleared_at` on the tombstone (the deletion-day rule, R-90). CHECKs encode the
+     contract's vocabulary and single-row rules (scope, statuses, `COMPLETED` ⇔
+     `server_completed_at`, `CONFIRMED` ⇔ `confirmed_at`, terminal ⇔ `closed_at`, `range_start <
+     range_end`, a `CHILD` request has no range). `child_id` has no foreign key on the request
+     and the tombstone (they outlive the child).
+  2. **`household_audit_records` rebuilt** so its action CHECK accepts
+     `ACTIVITY_DELETION_REQUESTED`, exactly as 0008 did for `COMMAND_ISSUED`: every row copied
+     in its original order with its stored hashes (each household's chain unchanged), every
+     constraint keeps its name, the index re-created, both append-only triggers re-created word
+     for word. No table references `household_audit_records`, so the rename rewrites nothing
+     else; `PRAGMA foreign_key_check` and `integrity_check` are clean afterwards.
+  3. **`deletion_journal_state`**, one row (`id = 1`, CK), `applied_seq` 0: the highest journal
+     sequence the database has applied (R-93). A table of its own, because `system_revisions`
+     has a CHECK on `name` and belongs to `classification` (adding a name would rebuild it).
+  - **Downgrade** (local throwaway databases only; the VPS rolls back by restoring a backup):
+    refuses while any request, instruction or tombstone row exists, or any
+    `ACTIVITY_DELETION_REQUESTED` record exists (dropping a tombstone could restore deleted data;
+    removing an audit record would break a chain); otherwise drops them and
+    `deletion_journal_state`, and restores the exact 0008 household table. Tested: upgrade, a
+    second upgrade is a no-op, downgrade on an empty copy, refusal with data.
+  - **Gate**: the implementation stops before the first run of 0009 against any database other
+    than a test one; a rehearsal on a copy of the VPS backup is required before the deploy
+    (R-97).
+- **Rationale**: the tables were designed in data-model since 2026-11-29 and moved out of 0007 on
+  2026-12-11; the audit rebuild is the proven 0005 / 0008 pattern.
+- **Rejected**: a separate revision for the audit rebuild (two rehearsals for one release); a
+  table of allowed actions instead of a CHECK (changes the audit design for one value);
+  rebuilding `children` to make `age_band` and `time_zone` nullable (R-92: with
+  `foreign_keys=ON` during migrations, dropping `children` would cascade-delete every device,
+  policy and usage row).
+
+### R-89 Activity-data deletion request (spec FR-079, FR-080, FR-126, FR-128; US8.2 – US8.4)
+
+- **Decision**: `POST /children/{child_id}/activity-deletions` in the new `privacy` module.
+  1. Parent session and CSRF; the client IP is resolved first (503
+     `CLIENT_ADDRESS_UNAVAILABLE` before any write); the body: both bounds omitted = all data
+     (the tombstone ends at the request time), `range_end` alone = from the beginning,
+     `range_start < range_end ≤ now` (422 `VALIDATION_FAILED` otherwise, field paths only);
+     `Idempotency-Key` as R-31 (same key and body → `200` with the same request).
+  2. **One `BEGIN IMMEDIATE` transaction**: the child is this parent's and not deleted (404);
+     insert the request (`scope ACTIVITY`, `IN_PROGRESS`), its tombstone (`end_local_date` = the
+     child-local date of the end), one instruction per device of the child (ACTIVE →
+     `PENDING`; REVOKED or REMOVED → `UNCONFIRMABLE` with `closed_at`), and the household record
+     `ACTIVITY_DELETION_REQUESTED` (actor the parent, the client IP, target the child,
+     `new_value {deletion_request_id, range_start, range_end}`: identifiers and the range only).
+  3. After commit: append the journal line (fsync) and store its `journal_seq` (R-93); post
+     `deletion.instruction` to connected devices (R-91); kick the `privacy_deletions` job.
+  4. Answer `202` with `DeletionRequest` (`server_status IN_PROGRESS`, per-device statuses).
+  - **Server deletion**: job `privacy_deletions` (every 60 s, and kicked after each request;
+    job lease; `CancelToken` checked before each chunk, R-67 pattern): for each `IN_PROGRESS`
+    request, oldest first, delete the child's events in the range (their sync records are kept
+    with `activity_event_id` NULL, so a re-upload stays `DUPLICATE`) and the usage rows of the
+    range's past local dates, 1 000 rows per transaction. `privacy` (layer 6) cannot import
+    `activity` (layer 7) or `commands` (same layer), so it defines eraser ports that those
+    modules implement and `bootstrap` binds; `devices`, `policies` and `households` are lower
+    and called through their `public.py`; then `COMPLETED` with
+    `server_completed_at`. The same job runs the day-end step of R-90. One `SYSTEM` log entry per
+    run that changed anything (origin `job:privacy_deletions`, counts only).
+  - Reads: no route returns past-day usage or events yet (reports are User Story 11), so nothing
+    is visible while a request is `IN_PROGRESS`; US11 must exclude tombstoned ranges (R-26 step
+    5, unchanged).
+- **Rationale**: the contract answers `202`; chunks keep heartbeats and uploads waiting at most
+  one short transaction; a crash leaves `IN_PROGRESS` rows that the next run (or the start-up
+  replay) completes.
+- **Rejected**: deleting inline before answering (long request, one large transaction blocking
+  every writer); a background task tied to the request (lost on restart); soft-delete flags
+  (R-26).
+
+### R-90 Late data and the deletion-day rule (spec FR-082, FR-127; US8.2, US8.7, US8.8)
+
+- **Decision**:
+  - **Events**: inside the upload's existing unit of work (`activity/application/ingest.py`),
+    after the duplicate check and the validator (so `RETENTION_EXPIRED` keeps priority), an event
+    whose `ts` lies in a tombstone of its child (`[range_start or −∞, range_end]`) is
+    `DISCARDED` `DELETED_RANGE`; its `event_id` is recorded like any discarded one, so a replay
+    is `DUPLICATE`. The tombstones are read once per batch from `privacy.public` (`activity`
+    is layer 7, `privacy` layer 6, so the import is allowed; `.importlinter`, R-33).
+  - **Usage** (`devices/application/record_heartbeat.py`, through a consumer-owned port that
+    `devices` (layer 5) defines and `privacy` implements, bound in `bootstrap`): an entry of `usage` or `usage_backfill` whose local date a tombstone covers is
+    discarded silently (like dates outside today − 7 … today + 1), **except** the date containing
+    `range_end` while that date is still today in the child's time zone. "Covered" = from the
+    local date of `range_start` (or the beginning) through `end_local_date`.
+  - **Day end**: the `privacy_deletions` job deletes, for each tombstone with
+    `end_day_cleared_at` NULL whose `end_local_date` is before the child's today, the usage rows
+    of that date, and sets `end_day_cleared_at`; from then on every report for the date is
+    discarded by the rule above. A `CHILD` tombstone is cleared at creation (all usage goes at
+    once).
+  - **Deleted child**: its devices are `DELETION_PENDING`: uploads are 403
+    `DEVICE_DELETION_PENDING` (existing), heartbeats are served but their usage is ignored, and
+    after revocation everything is 403 `DEVICE_REVOKED` (existing).
+  - The agent side is unchanged (agent-sync-protocol §6 wording revised in Contract Pack v1.7.0,
+    no message shape change; agents never see a usage outcome).
+- **Rationale**: the decision of 2026-12-14 (spec FR-127): today's counter is enforcement state,
+  past days are history.
+- **Rejected**: accepting the deletion day's reports after it ended (deleted usage would come
+  back through the next day's backfill); deleting today's row at once (the quota would restart
+  from zero until the next heartbeat).
+
+### R-91 Delivering and confirming instructions (spec FR-080, FR-081, FR-128; US8.5, US8.6, US8.12)
+
+- **Decision** (the US6 command pattern, R-71):
+  - **WebSocket**: `deletion.instruction` frames, payload exactly the contract's
+    `DeletionInstruction` (`scope` from the request). Posted after the creating commit to a
+    connected device (`registry.post` with a *written* callback), after every `hello`, and after
+    every WebSocket heartbeat for each open instruction (`PENDING`, `DELIVERED`) not yet posted
+    on this connection. The written callback moves `PENDING → DELIVERED` with a conditional
+    update. Agents deduplicate by `instruction_id`.
+  - **REST heartbeat**: `deletion_instructions` lists every open instruction of the device; they
+    become `DELIVERED` in the heartbeat's transaction. Listed until confirmed or closed, so a
+    lost response never loses one.
+  - **Confirm**: `deletion.confirm` (WebSocket, answered `deletion.confirm.ok`; removed from
+    `NOT_YET` in `device_gateway/presentation/ws.py`) or `POST
+    /device/deletion-instructions/{id}/confirmations` (`200`). Another device's or an unknown
+    instruction → `NOT_FOUND`. A conditional update moves an open instruction to `CONFIRMED`
+    (`confirmed_at` and `closed_at` = server time; the agent's `deleted_at` is validated, not
+    stored); a repeat, or a closed instruction, answers OK with nothing changed.
+  - **`CHILD` confirmation**: in the same transaction the device becomes `REVOKED` (credentials
+    revoked; household `DEVICE_REVOKED` with actor `SYSTEM` and origin `deletion-confirmed`, the
+    server's consequence of the confirmation, so the existing origin and address CHECKs hold
+    without a change; security event `DEVICE_REVOKED` reason `CHILD_DELETED` with the request's
+    address when known), and its other open instructions become
+    `UNCONFIRMABLE`; after commit the socket is closed with `4403` once
+    `deletion.confirm.ok` was written, and the revocation is published to the registry.
+  - **Revoke or removal** (parent, refresh reuse, the 30-day job): `privacy` binds an
+    in-transaction `DeviceDeactivationStep` (US6 port, `devices/application/ports.py`) that
+    closes the device's open instructions as `UNCONFIRMABLE`.
+  - **Child deletion over earlier requests**: earlier instructions stay open and deliverable in
+    deletion-only mode; whichever is confirmed first, the revocation closes the rest.
+  - Purge: `privacy` binds a `DeviceReferenceChecker`, so a device is not purged while
+    instructions still name it (they go with their request's retention, R-95).
+- **Rationale**: the same guarantees as commands (delivered at once when possible, redelivered
+  until settled) with code that already exists.
+- **Rejected**: marking `DELIVERED` when posted (a frame queued on a dying socket would count);
+  a window as for commands (instructions are few and small); storing the agent's `deleted_at`
+  (agent clock, no use).
+
+### R-92 Child deletion end to end (spec FR-079a, FR-130, FR-131; US8.10 – US8.13)
+
+- **Decision**: `DELETE /children/{child_id}` (owned by `privacy`, which calls
+  `households.public`, `devices.public` and `policies.public`, and reaches commands and activity
+  data only through its eraser ports, R-89).
+  1. Session, CSRF, client IP (503 first); the child is this parent's and not deleted (404, also
+     for a repeat).
+  2. **One transaction**: `children.deleted_at` = now; the profile is erased in place:
+     `display_name_enc` = the encryption of `""`, `age_band` = the constant `AGE_6_11` and
+     `time_zone` = `UTC` (fixed placeholders, the same for every deleted child; the row is never
+     shown again, and every `OwnerScope` children query adds `deleted_at IS NULL`); a request
+     (`scope CHILD`, no range) with its tombstone (no start, end = now, cleared at once); every
+     ACTIVE device → `DELETION_PENDING` with a `PENDING` instruction (REVOKED or REMOVED →
+     `UNCONFIRMABLE`); the devices' **open** commands are deleted (they could no longer be
+     acknowledged; their `COMMAND_ISSUED` records stay); the household record `CHILD_DELETED`
+     with identifiers only (existing guard).
+  3. After commit: journal line, `deletion.instruction` (`scope CHILD`) to connected devices,
+     kick `privacy_deletions`, `202` with the request.
+  - **Server data** (`privacy_deletions`, chunks): all events, all usage (today's included),
+    the remaining commands, the child policy and every device override (versions go with their
+    policy; the `policy_versions_no_delete` trigger allows it because the policy row is gone
+    first, proven by a test), child requests when User Story 10 exists. Kept: policy audit
+    records (FR-076a), household records, security events (FR-125), event sync records (no
+    content, 90-day retention), `device_policy_state` until the device is purged.
+  - **Devices**: deletion-only mode as built (`devices/application/authenticate.py`); the
+    gateway delivers no command to a `DELETION_PENDING` device. Revoked on confirmation (R-91)
+    or by the new job **`revoke_deleted_child_devices`** (hourly, lease, `SYSTEM`, origin
+    `job:revoke_deleted_child_devices`): a `DELETION_PENDING` device whose `CHILD` request is
+    more than 30 days old becomes `REVOKED` (household `DEVICE_REVOKED` actor `SYSTEM` with
+    origin, security event `DEVICE_REVOKED` reason `CHILD_DELETED`, open instructions
+    `UNCONFIRMABLE`, `4403` after commit), one log entry with counts.
+  - **Purge**: the new job **`purge_deleted_children`** (hourly) deletes a deleted child's row
+    once no device row of the child remains (revoked devices are purged by
+    `purge_removed_devices` 90 days after revocation, R-68), so the erased row lives at most
+    about 120 days.
+  - **No child data in audit** (verified 2026-12-14): household records hold child fields only
+    as `"[changed]"` and `CHILD_DELETED` ids only (`audit/domain/records.py`,
+    `audit/application/recorder.py`); policy audit content has no profile field. A test scans
+    every table after a deletion for the child's original display name, a unique time zone and
+    age band (SC-035).
+- **Rationale**: devices must stay addressable to receive their `CHILD` instruction (R-26); the
+  erased placeholders remove the child's data without a risky table rebuild.
+- **Rejected**: a `children` rebuild with nullable fields (cascade risk, R-88); deleting the row
+  at once (devices cascade, no instruction delivery); cascading the child purge to devices
+  (R-26 revised); keeping the real age band and time zone on the hidden row (personal data,
+  FR-079a).
+
+### R-93 The deletion journal (spec FR-129; US8.9; revises R-32)
+
+- **Decision**:
+  - **File**: `<OGK_DATA_DIR>/journal/deletions.jsonl` (VPS: `/var/lib/ogk/journal/`). The
+    directory is created `0700` and the file `0600` by the service user (`ogk`; `umask 077`
+    under systemd), never by root.
+  - **Line** (canonical JSON, one per deletion): `{"seq", "scope", "deletion_request_id",
+    "parent_id", "child_id", "range_start", "range_end", "end_local_date", "created_at"}`:
+    identifiers, timestamps and one date; nothing else. After pruning the first line is
+    `{"pruned_through": N}`.
+  - **Write**: after the request's commit, under a process lock: `seq` = last + 1 (from the file,
+    never from the database, so a restored database cannot reuse a number), `write` + `fsync`
+    (and `fsync` of the directory when the file is created), then a short transaction stores
+    `journal_seq` and raises `deletion_journal_state.applied_seq`. Only then `202`. If the append
+    fails the request is still committed: the answer is a plain 500 and the start-up
+    reconciliation journals it (a request without `journal_seq`).
+  - **Start-up replay** (`main.py` lifespan, after the schema check, before jobs and the
+    gateway start, before the app accepts connections):
+    1. read and validate the journal (a malformed line refuses the start);
+    2. **coverage**: `H` = `deletion_journal_state.applied_seq`, `P` =
+       `pruned_through` (0 if none); `H < P` refuses the start: "the database is older than the
+       deletion journal covers; restore a newer backup" (`StartupRefused` in the lifespan, like
+       the existing schema-head refusal: the service stops and systemd shows the error);
+    3. for every entry whose request is missing: re-create the request, tombstone and
+       instructions (child's ACTIVE devices → `PENDING`); for `CHILD`, re-apply the erasure and
+       `DELETION_PENDING`; no audit record is written (the journal is the record; one `SYSTEM`
+       log entry with counts, origin `startup:replay`);
+    4. complete every `IN_PROGRESS` server deletion and the due day-end steps (bounded: the
+       restored database is at most a week old);
+    5. journal every request without `journal_seq` (reconciliation);
+    6. set `H` to the last sequence, then mark the privacy state ready.
+    `/health/ready` answers 503 unless both the schema check and this flag hold (during the
+    lifespan the app accepts no connection at all; nginx answers 502, as seen on 2026-12-14).
+  - **Coverage choice**: both mechanisms. Retention 30 days against 7 days of backups (a 23-day
+    margin) means a normal restore never hits the refusal; the `H < P` refusal is the hard
+    guarantee for an older copy kept elsewhere.
+  - **Pruning**: `retention_privacy` (24 h, R-95) rewrites the file atomically (temporary file in
+    the same directory, `fsync`, `rename`, `fsync` of the directory), keeping entries younger
+    than 30 days and recording the highest dropped `seq` as `pruned_through`.
+  - **CLI**: `ogk privacy journal-status` (read-only): entries, `pruned_through`, the database's
+    `H`, entries a start would replay, the file mode and owner check; counts only.
+  - **Tests**: a normal restore (backup before a deletion → start → deleted data absent, ready);
+    a too-old restore (journal pruned past the backup's `H` → start refused, never ready); two
+    starts in a row (idempotent); a crash between commit and append (reconciled); file and
+    directory modes.
+- **Rationale**: the plain file copy of the vps.md rollback is covered with no operator step.
+- **Rejected**: the restore command and marker of R-32 v1 (bypassed by a file copy); the
+  journal inside SQLite (rolled back with it); time-based coverage (`backup age > 30 d`; the file
+  sequence is exact and needs no clock); writing the journal before the commit (a failed commit
+  would leave a deletion the parent never got).
+
+### R-94 Backup and rollback on the VPS (spec FR-129; docs/deployment/vps.md)
+
+- **Decision** (edited in tasks, in vps.md):
+  - **Backups** (step 10): the journal lives in `/var/lib/ogk/journal/` and is not part of the
+    backup; it must never be deleted or replaced. A restore = stop `ogk`, install the backup over
+    `/var/lib/ogk/ogk.sqlite3`, remove `-wal`/`-shm`, start: the replay runs by itself; readiness
+    may take longer. Check with `ogk privacy journal-status` (counts only).
+  - **Rollback** (Updating, item 7 and the "only like this" procedure): between releases that
+    contain User Story 8 the procedure is unchanged and the replay covers it. **Back to a release
+    without User Story 8** (the US8 deploy's own rollback): only while the journal is absent or
+    empty (`sudo wc -l /var/lib/ogk/journal/deletions.jsonl`); otherwise roll forward, because an
+    older release cannot replay deletions.
+  - **Update** (item 6) adds: `ogk privacy journal-status` (0 to replay, `H` = last sequence),
+    `stat` of the journal (`600 ogk`), the new jobs' lease rows.
+- **Rejected**: copying the journal next to each backup (a restore would then roll it back too).
+
+### R-95 Retention for usage and privacy records (spec FR-078; US8.1)
+
+- **Decision**:
+  - `retention_activity` (hourly, existing) gains **daily usage**: rows with
+    `local_date < today_utc − 91 days` (every time zone's day ended more than 90 days ago, at most
+    about 1.6 days late), deleted through `devices.public` (lower than `activity`). Same chunk
+    size, token check and one log entry with the new count. This is T190.
+  - New job **`retention_privacy`** (24 h, `privacy` module, the R-84 pattern) deletes
+    **tombstones** with `range_end < now − 90 d` (never with their request, R-26), **deletion
+    requests** (instructions cascade) 90 days after the request is `COMPLETED` and every
+    instruction is closed (`max(closed_at)`), and prunes the journal (R-93). It is a job of its
+    own because `retention_operational` belongs to `commands`, which is in the same layer as
+    `privacy` and may not touch its tables (`.importlinter`, R-33).
+  - The US7 guard (R-85) enumerates registered jobs: its pinned job list gains
+    `privacy_deletions`, `revoke_deleted_child_devices`, `purge_deleted_children` and
+    `retention_privacy` (approved
+    change to an existing test); none of them deletes a policy audit record.
+- **Rationale**: PRIVACY.md already promises the usage retention; the jobs and their pattern
+  exist.
+- **Rejected**: a separate usage job (one more lease for the same pattern); extending
+  `retention_operational` (layer rule above); computing each
+  child's own time zone (the deleted child's placeholder zone would be wrong; one day of margin is
+  simpler).
+
+### R-96 PRIVACY.md completeness test (spec FR-083, FR-132, SC-036)
+
+- **Decision**: `tests/privacy/test_privacy_notice_complete.py` collects every `(table, column)`
+  from the application's SQLAlchemy metadata (all modules imported through `bootstrap`; the
+  existing `tests/integration/platform/test_schema_at_head.py` already proves that the migrated
+  schema equals that metadata) and parses the PRIVACY.md data table (first cell
+  `table.column, column, …`). It fails on a column missing from the notice and on a notice row
+  naming a column that does not exist. **No exemptions**: technical tables (`job_leases`,
+  `system_revisions`, `alembic_version` is not in the metadata) are listed with "no personal data"
+  as their purpose. It also checks that the notice contains the three statements of FR-132.
+- **Rejected**: an allow-list in the test (silent gaps); reading the live database (slower, and
+  equal by the schema test).
+
+### R-97 Simulator, smoke, deployment, memory and tests for User Story 8
+
+- **Simulated agent** (`tests/agent_sim/`; local tombstones already exist in `state.py`):
+  handles `deletion.instruction` (WebSocket) and `deletion_instructions` (REST heartbeat):
+  deletes cached events and usage history in the range, keeps today's counter, adds the
+  tombstone, stops enforcing and recording on `CHILD` (unknown scope = `CHILD`), confirms over the
+  socket or REST.
+- **Smoke** `scripts/vps_smoke_us8.py` (one HTTP connection plus WebSockets, synthetic data,
+  counts only): child A with agent 1 online and agent 2 offline; events uploaded; a deletion
+  request → agent 1 gets it over the socket and confirms, agent 2 gets it in its next REST
+  heartbeat and confirms; the request shows `COMPLETED` and both `CONFIRMED`; the same
+  `Idempotency-Key` returns the same request; re-uploading the old events gives `DUPLICATE`, new
+  events in the range `DISCARDED DELETED_RANGE`; child B with agent 3: delete → `202`, the child
+  is 404, agent 3's policy fetch is 403 `DEVICE_DELETION_PENDING`, it receives the `CHILD`
+  instruction, confirms, is then 403 `DEVICE_REVOKED` / closed `4403` and wipes; child A's
+  devices are revoked and removed at the end.
+  **Not checkable on the VPS without waiting**: the 30-day revocation, the day-end clearing (next
+  day: a read-only count of tombstones with `end_day_cleared_at`), the 90-day retentions; their
+  jobs are checked by their lease rows moving, as for `expire_commands`.
+- **Deployment**: rehearsal of 0009 on a copy of the backup (as 0008: both chains and the
+  household record count unchanged, triggers 2, the three tables `[]` → `[0, 0, 0]`,
+  `deletion_journal_state.applied_seq` 0, integrity ok, foreign keys 0, the second upgrade a no-op,
+  duration); `ogk privacy journal-status` on the copy (no journal: 0 entries). Update, then:
+  readiness, `ogk audit verify`, `journal-status`, the smokes US2 – US7 and US8, the journal's
+  line count (2 per smoke run) and mode, `systemctl restart ogk` → ready again with nothing to
+  replay. No nginx change (the routes are under `/api/v1/`).
+- **Memory**: no new state in memory except the journal writer's last sequence; replay reads
+  the journal line by line. Peak after US7 ~168 MiB; expected within a few MiB; recorded.
+- **Tests** (RED first, `red(story="US8", task=…)`, no real sleeps, fake clock): migration
+  (upgrade, no-op, downgrade, refusals, chain and integrity checks); API against the contract
+  (202, 404 other household, 403 admin, 503 without address, 422 ranges, idempotency, 200 on
+  read, 404 after child deletion for the child routes); integration (transaction contents, the
+  job's chunks and token, the day-end step, ingestion and usage discards, delivery and
+  confirmation over WebSocket and REST, `UNCONFIRMABLE`, `CHILD` confirmation revoke, 30-day
+  job, purge, journal and replay, coverage refusal); privacy (SC-035 scan, the notice test);
+  acceptance Q13 and Q19.
 
 ## 7. Dependencies (all declared in `pyproject.toml`, locked with `uv.lock`)
 

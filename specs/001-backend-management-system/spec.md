@@ -423,7 +423,8 @@ value it wins, except the approved change below (v1.7.0).
 - Q: What does an activity-data deletion delete? → A: The child's events in the requested range
   (all, or a time range as the contract allows) and the daily usage of every past local day that
   intersects it, at once. The usage of the local day that contains the range's end (today, for
-  "all") is enforcement state, kept until that day ends and then deleted by retention. A child
+  "all") is enforcement state, accepted only while that date is still today; when it ends, it is
+  deleted and every later report for it is discarded (decided 2026-12-14). A child
   deletion deletes everything, today's usage included (US8.2, US8.10, FR-127).
 - Q: What happens to the audit records of a deleted child? → A: They are kept as accountability
   evidence, and both chains stay unchanged and verifiable (FR-076a). They must hold no personal
@@ -1485,9 +1486,9 @@ reappears and every device ends confirmed or revoked.
    **Then** the child's events in the range and the child's daily usage of
    every past local day that intersects the range are deleted at once; the
    usage of the local day containing the range's end (today, for "all") is
-   kept as enforcement state until that day ends and is then deleted by
-   retention; the response is `202` with the deletion request (FR-079,
-   FR-080, FR-127).
+   kept as enforcement state only while that day is still today; when it
+   ends, it is deleted and every later report for it is discarded; the
+   response is `202` with the deletion request (FR-079, FR-080, FR-127).
 3. **Given** another household's parent, **When** they request deletion of
    this child's data, **Then** they get 404 exactly as for a non-existent
    child; an administrator session gets 403. Every accepted request is
@@ -1585,8 +1586,8 @@ reappears and every device ends confirmed or revoked.
   instruction becomes `UNCONFIRMABLE` (US8.6).
 - A child is deleted while an activity-data deletion is pending: the child
   deletion covers it (US8.12).
-- A range that ends today: the usage of today is kept until the day ends
-  (US8.2).
+- A range that ends today: the usage of today is kept only while it is today, then deleted, and
+  later reports for that date are discarded (US8.2).
 - A deleted child's device that stays offline: revoked after 30 days; when it
   reconnects it is told it is revoked and wipes its cache (US8.11).
 - A late event for a deleted child: the device is in deletion-only mode, so
@@ -2313,10 +2314,11 @@ each heading for traceability.
   only, saved together with the request (FR-073a). A request with no resolvable client IP MUST be
   refused with 503 `CLIENT_ADDRESS_UNAVAILABLE`, and nothing deleted or created (Contract Pack
   v1.7.0).
-- **FR-127**: For an activity-data deletion, the daily usage of the child's local day that contains
-  the range's end MUST be kept as enforcement state until that day ends and then deleted by
-  retention; the usage of every other local day that intersects the range MUST be deleted at once
-  (FR-080), and later reports for those days discarded (FR-082). Events in a deleted range MUST be
+- **FR-127**: For an activity-data deletion, usage reports for the child's local day that contains
+  the range's end MUST be accepted only while that date is still today in the child's time zone
+  (enforcement state); when that date ends, its usage MUST be deleted and every later report for
+  it discarded. The usage of every other local day that intersects the range MUST be deleted at
+  once (FR-080), and later reports for those days discarded (FR-082). Events in a deleted range MUST be
   answered `DISCARDED` with reason `DELETED_RANGE`. A child deletion MUST delete all of the child's
   usage, today's included (FR-079a).
 - **FR-128**: The same deletion request repeated with the same `Idempotency-Key` MUST return the
@@ -2787,11 +2789,12 @@ planning.
 - **Rule reasons (US8)**: policy rule reasons are free text kept in the policy history for the
   account's life (FR-076a); this risk is accepted, PRIVACY.md states it, and the Dashboard advises
   parents not to enter personal information in reasons.
-- **Deletion-day usage (US8)**: the usage of the day a deletion ends in is kept until that day
-  ends, because the device needs it to enforce the daily quota (FR-127).
-- **Deletion journal coverage (US8)**: backups are kept 7 days (vps.md step 10); the journal must
-  outlive the oldest one, or a start on an older database is refused (FR-129). The plan picks the
-  mechanism and the margin.
+- **Deletion-day usage (US8)**: the usage of the day a deletion ends in is accepted only while
+  that day is still today, because the device needs it to enforce the daily quota; then it is
+  deleted and later reports for it are discarded (FR-127).
+- **Deletion journal coverage (US8)**: backups are kept 7 days (vps.md step 10); the journal is
+  kept 30 days, and a start on a database older than the journal covers is refused (FR-129;
+  plan: research R-93).
 - **Administrator boundaries**: Administrators provision parent accounts, reset temporary
   passwords and list accounts (User Story 1); they have no access to household data and cannot
   issue commands. Further administration (classifications, exempted resources, disable, purge)
