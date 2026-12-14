@@ -226,7 +226,7 @@ The response:
   "sync_required": true,
   "latest_effective_revision": 43,
   "commands": [ { "command_id": "…", "seq": 17, "type": "GRANT_EXTRA_TIME", "grant_minutes": 15, "created_at": "…", "expires_at": "…" } ],
-  "deletion_instructions": [ { "instruction_id": "…", "child_id": "…", "range_start": null, "range_end": "…" } ],
+  "deletion_instructions": [ { "instruction_id": "…", "deletion_request_id": "…", "child_id": "…", "scope": "ACTIVITY", "range_start": null, "range_end": "…" } ],
   "next_heartbeat_sec": 60
 }
 ```

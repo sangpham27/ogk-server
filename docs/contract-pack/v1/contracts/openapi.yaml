@@ -75,8 +75,13 @@ paths:
   /health/ready:
     get:
       tags: [health]
-      summary: Readiness probe (DB reachable, migrations at head, keys loaded)
+      summary: Readiness probe (DB reachable, migrations at head, keys loaded, deletion journal re-applied)
       operationId: healthReady
+      description: |
+        Ready only when the database is reachable, migrations are at head, the keys are loaded and, at every
+        start, the deletion journal has been re-applied to the database (FR-082; Contract Pack v1.7.0, wording
+        only). Until then the answer is 503, so a database restored from a backup taken before a deletion is
+        never served.
       x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
       responses:
         '200': { description: Ready, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
@@ -424,7 +429,7 @@ paths:
         '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     delete:
       tags: [children]
-      summary: Delete a child and all of the child's data (FR-079a, US8.9)
+      summary: Delete a child and all of the child's data (FR-079a, US8.10)
       operationId: deleteChild
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       description: |
@@ -833,6 +838,10 @@ paths:
       operationId: requestActivityDeletion
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       x-idempotent: key
+      description: |
+        The request is audited with the client IP as an `ACTIVITY_DELETION_REQUESTED` household audit entry holding
+        identifiers and the range only (FR-073a); without a resolvable client IP it is refused with 503 and nothing
+        is deleted (Contract Pack v1.7.0).
       security: [ { sessionCookie: [], csrfToken: [] } ]
       parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
       requestBody:
@@ -842,6 +851,7 @@ paths:
         '202': { description: Accepted; server deletion in progress, device instructions issued, content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequest' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     get:
       tags: [privacy]
       summary: List deletion requests for the child

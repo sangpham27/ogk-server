@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.6.0
+# OpenGuard Kids Contract Pack v1.7.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -37,6 +37,25 @@ A contract change requires deliberately publishing a new pack version. The drift
 this.
 
 ## Revision notes
+
+- **v1.7.0 (2026-12-14)**: **Dashboard: additive, parent routes only** (no schema change; the agent
+  protocol's messages and fields, vectors, examples and the signed policy document unchanged;
+  `schema` stays `ogk.policy/1`, deviation D-1 of the constitution stays). For User Story 8:
+  - `POST /children/{child_id}/activity-deletions` (`requestActivityDeletion`): 503
+    `CLIENT_ADDRESS_UNAVAILABLE` is now declared, as on the other household-audited parent routes.
+    The request is audited with the client IP (household audit action
+    `ACTIVITY_DELETION_REQUESTED`, identifiers and the range only) and refused without one; nothing
+    is deleted.
+  - `GET /health/ready` (wording only): readiness also waits until the deletion journal has been
+    re-applied at start, so a database restored from an older backup is never served (503 until
+    then).
+  - `agent-sync-protocol.md` §6 (wording only): the heartbeat example's deletion instruction now
+    shows the required `deletion_request_id` and `scope`, as in the `DeletionInstruction` schema.
+  - `deleteChild` summary (wording only): it now cites scenario US8.10 (the US8 scenarios were
+    renumbered).
+  - Not changed: after a child deletion the parent follows its deletion request by the id from the
+    `202` (`GET /activity-deletions/{deletion_id}`); a household-level list of deletion requests is a
+    possible later change.
 
 - **v1.6.0 (2026-12-13)**: **Child view: behaviour change, child-view responses only** (no schema
   change; parent routes, the agent protocol, vectors, examples and the signed policy document
