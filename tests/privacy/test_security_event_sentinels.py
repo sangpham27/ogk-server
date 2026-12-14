@@ -36,7 +36,7 @@ from tests.api.devices.conftest import (
     rotated,
 )
 
-pytestmark = [pytest.mark.privacy, pytest.mark.req("SC-032", "FR-124", "FR-076")]
+pytestmark = [pytest.mark.privacy, pytest.mark.req("SC-032", "FR-077", "FR-124", "FR-076")]
 
 MARK = uuid.uuid4().hex
 PASSWORD = f"sentinel-pw-{MARK}"

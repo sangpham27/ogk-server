@@ -117,7 +117,8 @@ NEEDS CLARIFICATION remains.**
 **No violations.** Two interpretations are recorded rather than treated as violations:
 
 - `device_daily_usage` is a separate, minimal usage dataset rather than an activity event (R-25).
-- The child view redacts the parent's source IP in policy history (G-4).
+- The child view shows the parent's source IP in policy history as the parent sees it
+  (superseded G-4 on 2026-12-13: Contract Pack v1.6.0, spec FR-123, research R-82).
 
 ## Architecture
 
@@ -455,8 +456,9 @@ The common transaction rule is that one write use case equals one `UnitOfWork` (
 
 #### 11. `audit`: policy audit, admin audit, security events
 
-- **Responsibilities**: append-only recording (hash chain), queries for the parent, child (IP
-  redacted), and admin, and the `ogk audit verify` command.
+- **Responsibilities**: append-only recording (hash chain), queries for the parent, child (with
+  the IP, as the parent sees it, from Contract Pack v1.6.0), and admin, and the `ogk audit verify`
+  command.
 - **Domain**: `PolicyAuditRecord`, `AdminAuditRecord`, `SecurityEvent`; `HashChain`.
 - **Public transactional API**: `record_policy_change(uow, …)`, `record_admin_action(uow, …)`,
   `record_security_event(uow, …)`.
@@ -530,7 +532,7 @@ resource outside the household), — = not applicable.
 | Submit child request | ✖ | ✔ self | ✖ | ✖ (only via a child-view token) |
 | Approve / reject child request | ✔ own | ✖ | ✖ | ✖ |
 | Reports | ✔ own children | ✔ self (same data) | **✖** | ✖ |
-| Policy history | ✔ own (with IP) | ✔ self (IP redacted) | ✖ | ✖ |
+| Policy history | ✔ own (with IP) | ✔ self (with IP) | ✖ | ✖ |
 | Request activity deletion / view status | ✔ own | ✖ | ✖ | ✖ |
 | Issue child-view token | ✖ | ✖ | ✖ | ✔ self |
 

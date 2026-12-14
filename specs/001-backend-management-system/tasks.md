@@ -1197,10 +1197,10 @@ US7.1 – US7.10 (T171).
 
 ### Group (f): documentation, approved edits, traceability and story done
 
-- [ ] T398 [P] [US7] Apply the approved "IP redacted" edits (plan.md, "Approved changes to existing artifacts"): data-model.md:731 and the §5 "Policy versions and policy audit" row (viewers: parent and child, both with the address); research.md:1150–1152 and the §9 G-4 row (superseded by Contract Pack v1.6.0, spec FR-123); plan.md:120 (interpretation superseded) and plan.md:533 (matrix: "✔ self (with IP)"); README.md (the parent's history route). Target: the listed files. Deps: T174. ~1h
-- [ ] T399 [P] [US7] Update PRIVACY.md: the two `policy_audit_records` rows (the child view shows the parent's source address; who can see it: the parent and the child; `SYSTEM` records have none); the `security_events` row (`DEVICE_REVOKED` and `DEVICE_REMOVED` written for a parent's revoke and removal; deleted automatically after 1 year by `retention_security`; no read route in v1; never shown to the child); and a new `admin_audit_records` row: purpose "accountability of administrator actions"; who can see it "administrators only; no read route in v1"; retention "365 days; automatic deletion is added with the administration features (User Story 12); no record reaches 365 days before December 2027" — it must not claim that automatic deletion exists. Target: PRIVACY.md. Deps: T175, T395. ~1h
-- [ ] T402 [P] [US7] Add the two items from the 2026-12-13 maintenance to docs/deployment/vps.md: (1) SSH hardening: `/etc/ssh/sshd_config.d/01-ogk-hardening.conf` with `PermitRootLogin no` (the name sorts before `50-cloud-init.conf`, so its value wins); check with `sudo sshd -T | grep -i permitrootlogin` and from a second session before closing the first; (2) release retention: keep only the current and the previous release in /opt/ogk/releases, delete older ones by explicit name (never a glob), after checking which release `current` points to. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: —. ~0.5h
-- [ ] T403 [US7] Check that no US7 red marker remains (T171's were removed by T174, T395 and T175), refresh the matrix rows FR-073 – FR-077, FR-076a, FR-122 – FR-125, SC-030 – SC-032 (and FR-078's deferred admin part) with the final test files; run seeds 1, 2 and 3 (the milestone-mode gates) and mark US7 `done` in tests/traceability/manifest.yml once all are green. Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us7-f-gates.txt. Deps: T171 – T175, T390 – T402. ~1.5h
+- [X] T398 [P] [US7] Apply the approved "IP redacted" edits (plan.md, "Approved changes to existing artifacts"): data-model.md:731 and the §5 "Policy versions and policy audit" row (viewers: parent and child, both with the address); research.md:1150–1152 and the §9 G-4 row (superseded by Contract Pack v1.6.0, spec FR-123); plan.md:120 (interpretation superseded) and plan.md:533 (matrix: "✔ self (with IP)"); README.md (the parent's history route). Target: the listed files. Deps: T174. ~1h
+- [X] T399 [P] [US7] Update PRIVACY.md: the two `policy_audit_records` rows (the child view shows the parent's source address; who can see it: the parent and the child; `SYSTEM` records have none); the `security_events` row (`DEVICE_REVOKED` and `DEVICE_REMOVED` written for a parent's revoke and removal; deleted automatically after 1 year by `retention_security`; no read route in v1; never shown to the child); and a new `admin_audit_records` row: purpose "accountability of administrator actions"; who can see it "administrators only; no read route in v1"; retention "365 days; automatic deletion is added with the administration features (User Story 12); no record reaches 365 days before December 2027" — it must not claim that automatic deletion exists. Target: PRIVACY.md. Deps: T175, T395. ~1h
+- [X] T402 [P] [US7] Add the two items from the 2026-12-13 maintenance to docs/deployment/vps.md: (1) SSH hardening: `/etc/ssh/sshd_config.d/01-ogk-hardening.conf` with `PermitRootLogin no` (the name sorts before `50-cloud-init.conf`, so its value wins); check with `sudo sshd -T | grep -i permitrootlogin` and from a second session before closing the first; (2) release retention: keep only the current and the previous release in /opt/ogk/releases, delete older ones by explicit name (never a glob), after checking which release `current` points to. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: —. ~0.5h
+- [X] T403 [US7] Check that no US7 red marker remains (T171's were removed by T174, T395 and T175), refresh the matrix rows FR-073 – FR-077, FR-076a, FR-122 – FR-125, SC-030 – SC-032 (and FR-078's deferred admin part) with the final test files; run seeds 1, 2 and 3 (the milestone-mode gates) and mark US7 `done` in tests/traceability/manifest.yml once all are green. Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us7-f-gates.txt. Deps: T171 – T175, T390 – T402. ~1.5h
 
 **Gate (f)**: US7 `done`; zero red markers for US7. Evidence: docs/evidence/us7-f-gates.txt.
 
@@ -1809,18 +1809,18 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-070 | T216 | T214 |
 | FR-071 | T216 | T214 |
 | FR-072 | T217 | T215 |
-| FR-073 | T045, T110, T113 (T234, the administrator part, deferred) | T027, T104, T106 (T233 deferred) |
+| FR-073 | T045, T110, T113 (T234, the administrator part, deferred) | T027, T104, T106 (T233 deferred); US7 final tests: `acceptance/test_q12_audit.py`, `integration/audit/test_policy_audit.py` |
 | FR-073a | T261, T264, T272 | T263, T272 |
-| FR-074 | T044, T297, T307 | T027, T297, T304, T171, T390 |
-| FR-075 | T333, T174, T234 | T332, T172, T391, T171, T233 |
-| FR-076 | T045, T069, T395 | T062, T171, T394 |
-| FR-076a | T175 | T173, T396 |
-| FR-122 | T174, T393 | T172, T392, T171 |
-| FR-123 | T174 | T172, T391, T171 |
-| FR-124 | T395 (and the US1, US2, US6 writers) | T394, T171, T397 |
-| FR-125 | T175 | T173, T396, T171 |
-| FR-077 | T033, T045 | T062, T246, T397 |
-| FR-078 | T167, T190, T209, T232 (admin part, deferred with US12), T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py` |
+| FR-074 | T044, T297, T307 | T027, T297, T304, T171, T390; US7 final tests: `acceptance/test_q12_audit.py` (US7.6), `integration/audit/test_audit_verify_cli.py`, `integration/audit/test_no_job_deletes_policy_audit.py` |
+| FR-075 | T333, T174, T234 (admin part deferred) | T332, T172, T391, T171, T233 (deferred); US7 final tests: `api/audit/test_history_visibility.py`, `api/policies/test_child_view_policy_minimal.py`, `acceptance/test_q05_q07_policies.py`, `acceptance/test_q12_audit.py` |
+| FR-076 | T045, T069, T395 | T062, T171, T394; US7 final tests: `integration/devices/test_revoke_security_events.py`, `security/test_device_tokens.py`, `acceptance/test_q01_q02_accounts.py`, `privacy/test_security_event_sentinels.py` |
+| FR-076a | T175 | T173, T396; US7 final tests: `integration/audit/test_no_job_deletes_policy_audit.py`, `acceptance/test_q12_audit.py` (US7.10) |
+| FR-122 | T174, T393 | T172, T392, T171; US7 final tests: `api/audit/test_history_visibility.py`, `integration/devices/test_child_has_device.py`, `acceptance/test_q12_audit.py` |
+| FR-123 | T174 | T172, T391, T171; US7 final tests: `api/audit/test_history_visibility.py`, `api/policies/test_child_view_policy_minimal.py`, `acceptance/test_q05_q07_policies.py`, `acceptance/test_q12_audit.py` |
+| FR-124 | T395 (and the US1, US2, US6 writers) | T394, T171, T397; US7 final tests: `integration/devices/test_revoke_security_events.py`, `security/test_device_tokens.py`, `api/device/test_command_ack_result.py`, `privacy/test_security_event_sentinels.py`, `acceptance/test_q12_audit.py` |
+| FR-125 | T175 | T173, T396, T171; US7 final tests: `integration/audit/test_security_retention.py`, `integration/audit/test_no_job_deletes_policy_audit.py`, `acceptance/test_q12_audit.py` |
+| FR-077 | T033, T045 | T062, T246, T397; US7 final tests: `privacy/test_security_event_sentinels.py` |
+| FR-078 | T167, T190, T209, T232 (admin part, deferred with US12), T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py`; US7: security events after 1 year are FR-125 (`integration/audit/test_security_retention.py`); the administrator audit part stays deferred to US12 with the admin chain verifier (R-84), regression `test_administrator_audit_records_stay_untouched_by_every_job` |
 | FR-079 | T188, T189 | T178 |
 | FR-080 | T188, T193 | T178, T184 |
 | FR-081 | T188, T192, T193 | T184, T195 |
@@ -1898,9 +1898,9 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-007 | T104, T312, T171 |
 | SC-008 | T180 |
 | SC-008a | T173 |
-| SC-030 | T174 / T172, T171 |
-| SC-031 | T175 / T173, T396, T171 |
-| SC-032 | T395 / T397 |
+| SC-030 | T174 / T172, T171 (`api/audit/test_history_visibility.py`, `acceptance/test_q12_audit.py`) |
+| SC-031 | T175 / T173, T396, T171 (`integration/audit/test_security_retention.py`, `integration/audit/test_no_job_deletes_policy_audit.py`) |
+| SC-032 | T395 / T397 (`privacy/test_security_event_sentinels.py`, `acceptance/test_q12_audit.py`) |
 | SC-009 | T181, T183 |
 | SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
 | SC-011 | T201, T204 |

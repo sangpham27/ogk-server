@@ -717,8 +717,7 @@ IX `(child_id, occurred_at)`. Retention: for the lifetime of the parent account 
 - **Readers (User Story 7, R-81, R-82)**: the parent (`listPolicyHistory`, per child, optional
   device filter incl. revoked, removed and purged devices) and the child view read the same
   query and mapping, newest first by `seq`; both see `source_ip` (Contract Pack v1.6.0), null
-  for `SYSTEM`. No job deletes these rows (R-85). The "Child view (P-1, G-4)" line below is
-  superseded and edited in tasks.
+  for `SYSTEM`. No job deletes these rows (R-85).
 
   A child time-zone change is a household record, not a policy record.
 - **Values**: full canonical-JSON snapshots of the policy content. An override removal stores
@@ -734,7 +733,7 @@ Excluded from activity deletion requests.
   needs the user row to still exist.
 - **Hashing and keys**: `record_hash` covers plaintext values (R-14). Ciphertexts keep their
   original key id permanently (R-36).
-- **Child view** (P-1, G-4): `source_ip` is redacted, and for `ADMIN` actors `actor_user_id` is returned as null.
+- **Child view** (P-1; FR-123, Contract Pack v1.6.0, superseding G-4): the same records, order and content as the parent's, `source_ip` included (null for `SYSTEM`); for `ADMIN` actors `actor_user_id` is returned as null.
 
 #### `household_audit_records` (append-only; trigger-protected; hash-chained per household)
 
@@ -883,7 +882,7 @@ stateDiagram-v2
 | Event sync records | `event_ts` + 90 days | `retention_activity` | System only |
 | Deletion tombstones | Until `range_end` + 90 days (independent of request metadata) | `retention_activity` | System only |
 | Deletion journal (file, outside the DB) | 30 days | `retention_operational` | Operator only (ids and ranges, no content) |
-| Policy versions and policy audit | Life of parent account | Policy versions go with a deleted child's policy (User Story 8); otherwise none in v1: account purge is deferred with User Story 12 | Parent; the child (source IP redacted, G-4) |
+| Policy versions and policy audit | Life of parent account | Policy versions go with a deleted child's policy (User Story 8); otherwise none in v1: account purge is deferred with User Story 12 | Parent and the child, both with the source address (FR-123, Contract Pack v1.6.0); none for `SYSTEM` records |
 | Household audit (account, child-profile, and device changes) | Life of parent account | None in v1: account purge is deferred with User Story 12 | Parent |
 | Admin audit | 365 days (automatic deletion deferred with User Story 12 and its admin chain verifier, which must define verification after head records are deleted; no record reaches 365 days before December 2027) | — in v1 | Administrators only; no read route in v1 |
 | Security events | 365 days | `retention_security` (User Story 7, R-84) | No read route in v1 (administrator listing deferred with User Story 12); never the child |

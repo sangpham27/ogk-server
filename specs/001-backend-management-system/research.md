@@ -1147,9 +1147,9 @@ mandatory.
   For a classification change, that means a policy blocking or allowing that category. For an
   exemption change, it means every household with an active device. Unaffected households get
   no record, which prevents noise.
-- **Visibility**: parents see the record with the IP. The child view sees it with the IP redacted
-  and the admin shown only as "Administrator" (no admin id). These are the same rules as R-14 and
-  G-4.
+- **Visibility**: parents and the child view see the record with the IP (superseded 2026-12-13
+  by Contract Pack v1.6.0 and spec FR-123: the child sees the address as the parent does); the
+  child view shows the admin only as "Administrator" (no admin id). Same rules as R-14 and R-82.
 - **Volume**: with ≤ 100 households, ≤ 100 rows per change, inserted in one transaction.
 - **Schema**: `'DATASET_CHANGED'` is part of the `policy_audit_records.action` CHECK from migration
   0001. No later rebuild is needed, so the table's triggers stay intact.
@@ -2501,7 +2501,7 @@ decisions).
 | G-1 | Admin disable, enable, and purge of parent accounts (deferred with User Story 12, out of v1) | spec FR-087, FR-088, US12.5–7, SC-014; R-29; openapi `/admin/parents/*` |
 | G-2 | Admin audit records retained 365 days | spec FR-078; data-model §3.9, §5 |
 | G-3 | Terminal commands, resolved requests, and deletion-request metadata retained 90 days after reaching a terminal state; tombstones independent and kept until `range_end + 90 d` | spec FR-078, FR-082; R-26; data-model §3.6, §3.10, §5 |
-| G-4 | Parent source IP redacted in the child-view policy history | spec FR-075; openapi `PolicyAuditRecord.source_ip` |
+| G-4 | ~~Parent source IP redacted in the child-view policy history~~ superseded 2026-12-13: the child view shows the address as the parent sees it (Contract Pack v1.6.0, spec FR-123, R-82) | spec FR-123; openapi `PolicyAuditRecord.source_ip` |
 | G-5 | Heartbeat-reported per-device usage is the authoritative screen-time source, with backfill, dedup, retention, and deletion rules | spec FR-068, FR-082, US8.6; R-25, R-26 |
 | G-6 | Approval for an inactive device returns 409 `TARGET_DEVICE_INACTIVE`, and the request stays pending | spec FR-066, US10.6; openapi approve 409 |
 

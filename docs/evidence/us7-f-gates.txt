@@ -1,0 +1,112 @@
+# User Story 7, group (f): T398, T399, T402 (documentation and approved edits) and T403; US7 marked done.
+# 2026-12-13. Branch feat/us7-audit, Python 3.12, from the repository root, in the foreground.
+# Seeds 1 - 3 run once at the end of the story (T403). Local paths removed.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+588 files already formatted
+== mypy
+Success: no issues found in 254 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 303 files, 1460 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+........................................................................ [ 30%]
+........................................................................ [ 33%]
+........................................................................ [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+...................................................................      [100%]
+2371 passed, 7 deselected in 469.47s (0:07:49)
+== traceability
+  note: US8: pending (7 requirements)
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (has backend-side evidence)
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed
+exit status: 0
+
+## pytest -q -W error -m "not perf and not e2e_agent" --randomly-seed=1, 2, 3 (with tests/traceability/manifest.yml US7: done)
+== seed 1
+2371 passed, 7 deselected in 475.94s (0:07:55)
+== seed 2
+2371 passed, 7 deselected in 471.36s (0:07:51)
+== seed 3
+2371 passed, 7 deselected in 372.48s (0:06:12)
+(Seeds run one per foreground command; a first combined run of the three was stopped after seed 1 completed, and seeds 2 and 3 were run again on their own.)
+
+## US7 done (T403)
+- Red markers: none for US7 (grep of red(story="US7") in tests: 0; the red-marker gate passes); T171's journeys in tests/acceptance/test_q12_audit.py all pass.
+- Matrix rows FR-073 - FR-077, FR-076a, FR-122 - FR-125, SC-030 - SC-032 and FR-078 (security events via FR-125; the administrator part stays deferred to US12, R-84) list the final test files (tasks.md). Added tags: FR-076a on the job sweep, FR-077 on the sentinel test.
+- T398: data-model.md (readers note, Child view line, section 5 row), research.md (DATASET_CHANGED visibility, G-4 row superseded), plan.md (interpretation, audit module responsibilities, matrix "self (with IP)"), README.md (policy history and security events).
+- T399: PRIVACY.md (policy_audit_records rows: the child sees the address; security_events row; new admin_audit_records row with the decided wording, no claim of automatic deletion; retention summary; retention_security log entry).
+- T402: docs/deployment/vps.md (SSH hardening drop-in 01-ogk-hardening.conf with PermitRootLogin no, sshd -T check and a second session; keep two releases, delete by explicit name). Commands only; the project owner runs them.
+- Not here: group (g) T404, T405 (vps_smoke_us7.py) and group (h) deployment (STOP).

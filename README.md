@@ -121,6 +121,14 @@ secrets, deployment, verification, rollback, and the approved staging-only excep
   midnight (`expire_commands`, every 10 s); revoking or removing the device closes its open
   commands. `retention_operational` deletes finished commands after 90 days
   ([PRIVACY.md](PRIVACY.md)).
+- **Policy history and security events.** A parent reads a child's policy history, including the
+  overrides of the child's devices (revoked, removed and purged ones too), at
+  `GET /api/v1/children/{child_id}/policy-history` (optional `device_id`, newest first, cursor
+  pages); the child view reads the same records at `GET /api/v1/child-view/policy-history`. Both
+  show the source address of a parent's change; `SYSTEM` records have none. No job deletes a
+  policy audit record. Security events (sign-in failures, lockouts, a parent's revoke and
+  removal, refresh-token reuse, late command results) have no read route in v1;
+  `retention_security` deletes them after a year ([PRIVACY.md](PRIVACY.md)).
 - **Backups are point-in-time.** Restore with `ogk backup restore`, which replays the deletion
   journal before the server starts serving again. Deleted data is never served again.
 

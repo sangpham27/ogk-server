@@ -32,7 +32,7 @@ from tests.api.policies.conftest import content, publish
 from tests.integration.activity.conftest import entries, ingest, new_device
 from tests.integration.audit.test_audit_verify_cli import environment, verify
 
-pytestmark = [pytest.mark.integration, pytest.mark.req("FR-125", "SC-031")]
+pytestmark = [pytest.mark.integration, pytest.mark.req("FR-125", "FR-076a", "SC-031")]
 
 __all__ = ["environment"]
 

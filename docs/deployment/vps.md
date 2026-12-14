@@ -1007,6 +1007,42 @@ exist, ship them a backup pin for the new key **before** changing the name (SECU
 management). Until then nothing is affected: the simulated agent pins only the policy-signing
 key, not the TLS key.
 
+## Maintenance: SSH hardening and old releases (2026-12-13)
+
+The project owner runs these commands; nothing here is automated.
+
+### Refuse root logins over SSH
+
+The drop-in's name sorts before the image's `50-cloud-init.conf`, and for `sshd` the first value
+read wins, so this setting is the one that applies:
+
+```sh
+printf 'PermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/01-ogk-hardening.conf
+sudo chmod 644 /etc/ssh/sshd_config.d/01-ogk-hardening.conf
+sudo sshd -t                                   # the whole configuration parses: no output
+sudo systemctl reload ssh
+sudo sshd -T | grep -i permitrootlogin          # expect: permitrootlogin no
+```
+
+**Keep the current session open.** From a second terminal, log in again as the operator account
+and run `sudo -v`; only when that works, close the first session. If it fails, delete the drop-in
+from the still-open session and reload `ssh`.
+
+### Keep two releases
+
+Keep only the release `current` points to and the one before it in `/opt/ogk/releases`, so a
+rollback stays one `ln -sfn` away and the disk budget holds.
+
+```sh
+readlink -f /opt/ogk/current                    # the release in use: never delete this one
+ls -lt /opt/ogk/releases                        # newest first: the first two stay
+sudo rm -rf -- /opt/ogk/releases/<old-rev>      # one explicit name per command, never a glob
+ls /opt/ogk/releases                            # two directories remain
+df -h /                                         # the disk use after the cleanup
+```
+
+Check each `<old-rev>` against the `readlink` output before deleting it.
+
 ## Not covered
 
 - Off-host backups.
