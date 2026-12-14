@@ -1206,8 +1206,8 @@ US7.1 – US7.10 (T171).
 
 ### Group (g): US7 smoke script
 
-- [ ] T404 [P] [US7] (RED, marked for T405) Write the offline tests of the smoke script against the in-process app (as for US6): the flow passes; a wrong outcome is a FAIL; the report has no e-mail address, shows the host as `<host>` and prints counts only; host and admin e-mail are required HTTPS arguments. Target: tests/sim_agent/test_vps_smoke_us7.py. Deps: T403. ~1.5h
-- [ ] T405 [US7] (GREEN) Write `scripts/vps_smoke_us7.py` (US6 pattern; password through `getpass`; `@example.test` only; PASS/FAIL without content): a synthetic parent, child, device and override; the parent's and the child's histories are equal with the request address on parent changes; the device filter; another child's device → 404; a revoke; a closing reminder to count `DEVICE_REVOKED` security events on the VPS with a read-only query (numbers only) and to record `MemoryCurrent` / `MemoryPeak` and the database size. Remove T404's markers. Target: scripts/vps_smoke_us7.py. Deps: T404. ~2h
+- [X] T404 [P] [US7] (RED, marked for T405) Write the offline tests of the smoke script against the in-process app (as for US6): the flow passes; a wrong outcome is a FAIL; the report has no e-mail address, shows the host as `<host>` and prints counts only; host and admin e-mail are required HTTPS arguments. Target: tests/sim_agent/test_vps_smoke_us7.py. Deps: T403. ~1.5h
+- [X] T405 [US7] (GREEN) Write `scripts/vps_smoke_us7.py` (US6 pattern; password through `getpass`; `@example.test` only; PASS/FAIL without content): a synthetic parent, child, device and override; the parent's and the child's histories are equal with the request address on parent changes; the device filter; another child's device → 404; a revoke; a closing reminder to count `DEVICE_REVOKED` security events on the VPS with a read-only query (numbers only) and to record `MemoryCurrent` / `MemoryPeak` and the database size. Remove T404's markers. Target: scripts/vps_smoke_us7.py. Deps: T404. ~2h
 
 **Gate (g)**: script and its offline tests green (full gates). Evidence: docs/evidence/us7-g-red.txt, docs/evidence/us7-g-gates.txt.
 

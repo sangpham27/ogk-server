@@ -1,0 +1,21 @@
+# User Story 7, group (g): RED run of T404. 2026-12-14.
+# Branch feat/us7-audit, Python 3.12, from the repository root, in the foreground.
+# Every function is marked for T405 (scripts/vps_smoke_us7.py does not exist yet). Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/sim_agent/test_vps_smoke_us7.py
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: D:\openGuardKids\ogk-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 5 items
+
+tests\sim_agent\test_vps_smoke_us7.py xxxxx                              [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_vps_smoke_us7.py::test_the_smoke_flow_passes_against_the_app - RED test for US7 until T405
+XFAIL tests/sim_agent/test_vps_smoke_us7.py::test_a_wrong_outcome_is_a_fail - RED test for US7 until T405
+XFAIL tests/sim_agent/test_vps_smoke_us7.py::test_host_and_email_are_required_https_arguments[argv0] - RED test for US7 until T405
+XFAIL tests/sim_agent/test_vps_smoke_us7.py::test_host_and_email_are_required_https_arguments[argv1] - RED test for US7 until T405
+XFAIL tests/sim_agent/test_vps_smoke_us7.py::test_host_and_email_are_required_https_arguments[argv2] - RED test for US7 until T405
+============================= 5 xfailed in 1.72s ==============================
