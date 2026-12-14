@@ -1147,9 +1147,9 @@ mandatory.
   For a classification change, that means a policy blocking or allowing that category. For an
   exemption change, it means every household with an active device. Unaffected households get
   no record, which prevents noise.
-- **Visibility**: parents see the record with the IP. The child view sees it with the IP redacted
-  and the admin shown only as "Administrator" (no admin id). These are the same rules as R-14 and
-  G-4.
+- **Visibility**: parents and the child view see the record with the IP (superseded 2026-12-13
+  by Contract Pack v1.6.0 and spec FR-123: the child sees the address as the parent does); the
+  child view shows the admin only as "Administrator" (no admin id). Same rules as R-14 and R-82.
 - **Volume**: with ≤ 100 households, ≤ 100 rows per change, inserted in one transaction.
 - **Schema**: `'DATASET_CHANGED'` is part of the `policy_audit_records.action` CHECK from migration
   0001. No later rebuild is needed, so the table's triggers stay intact.
@@ -2331,6 +2331,129 @@ step port, a grants port for the device read model).
   and heartbeat, `command.cancelled`, `LOCK` with the evaluator: exemptions allowed, everything
   else blocked; `UNLOCK` under a schedule slot still restricted); acceptance Q10, Q11 (R-79).
 
+## 6h. User Story 7 Design Decisions (2026-12-13)
+
+Input: spec US7 (US7.1 – US7.10, FR-122 – FR-125, SC-030 – SC-032), Contract Pack v1.6.0. US1 –
+US6 decisions are reused, not re-planned. Decided on 2026-12-13: no `origin` field in
+`PolicyAuditRecord` (`actor_role` `SYSTEM` is enough); the consent wording is checked by its
+owner; external teams are told after deploy.
+
+### R-81 Parent policy history and one shared query (FR-122, FR-123, SC-030)
+
+- **Decision**: `GET /children/{child_id}/policy-history` (`listPolicyHistory`) in
+  `audit/presentation/policy_history.py`. Guards: parent session (admin 403, child-view token
+  401, as every parent route); the child must be this parent's and not deleted
+  (`households.public`, else 404). Optional `device_id`: accepted when `devices.public` reports
+  a device of this child in any status (ACTIVE, REVOKED, REMOVED), or, after the device was
+  purged, when this child's policy records name it; otherwise 404 (contract `DeviceFilter`).
+  `ChildPolicyHistory` becomes `PolicyHistory.page(parent_id, child_id, device_id=None,
+  before_seq, limit)`, one store query: `WHERE parent_id = ? AND child_id = ? [AND device_id =
+  ?] [AND seq < ?] ORDER BY seq DESC LIMIT limit + 1` (the unique `(parent_id, seq)` index
+  serves it; no new index). Cursor `{"s": seq}` through the existing `CursorCodec`. Both routes
+  map entries with one `to_record(entry, viewer)` function; the only branch is the `ADMIN`
+  actor id for the child (R-82). The child view calls the same use case without a device
+  filter, so SC-030 holds by construction; a test compares both pages field by field.
+- **Rationale**: one query and one mapper cannot drift; keyset on the per-household `seq` is
+  already stable and used by the child view.
+- **Rejected**: a second parent-only query (two code paths to keep equal); offset pagination
+  (unstable while records are written); refusing a purged device's filter (its history stays
+  in the unfiltered list, so the filter should still work).
+
+### R-82 Source address for both readers (FR-123; Contract Pack v1.6.0)
+
+- **Decision**: the store decrypts `source_ip_enc` with `POLICY_IP_AAD` for both readers;
+  `SYSTEM` records have none (the CHECK of 0005 already guarantees it), so `source_ip` is null
+  only for them. The child view still returns `actor_user_id` null for `ADMIN` actors (contract
+  wording kept; no such record exists in v1). `previous_value` / `new_value` keep the US3
+  mapping for both (`OVERRIDE_REMOVED` → `new_value` null, as the contract states).
+- **Rationale**: brief F4 + NT5 (spec clarification 2026-12-13).
+- **Rejected**: masking part of the address for the child (not what F4 says; would break
+  SC-030).
+
+### R-83 Security events for a parent's revoke and removal (FR-124)
+
+- **Decision**: `change_device` (`devices/application/manage_devices.py`) records, in the same
+  transaction as the status change and the household record, a security event through
+  `ctx.audit.record_security_event`: type `DEVICE_REVOKED` or `DEVICE_REMOVED` (already in
+  data-model's list of types), `user_id` the parent, `device_id`, the request's client IP,
+  `reason_code` `PARENT`. The refresh-reuse auto-revocation keeps its single
+  `DEVICE_REFRESH_REUSE` event. `security_events.type` is `String(40)` with **no CHECK**
+  (`migrations/versions/0001_identity_audit.py`, rebuilt without one in `0003_devices.py`), so
+  **no migration** is needed; the planned US8 migration keeps the number `0009_privacy` and
+  nothing is renumbered.
+- **Rationale**: the store and writer exist; the event is cheap and atomic with the change.
+- **Rejected**: writing it after commit (could be lost; FR-124 is about the change itself); a
+  CHECK on `type` (needs a table rebuild with its triggers for no gain).
+
+### R-84 `retention_security` (FR-125, SC-031)
+
+- **Decision**: `audit/application/security_retention.py`, job name `retention_security`,
+  every 24 h through the `JobRunner` lease (US6 shutdown fix applies). `cutoff = clock.now() −
+  365 d`; each transaction deletes at most 1 000 rows `WHERE occurred_at < :cutoff AND
+  occurred_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days')` (the trigger's own window,
+  `RETENTION_WINDOW` in 0001), so a chunk never aborts on the trigger. The token is checked
+  before each chunk; the worst case after `stop()` is one 1 000-row delete, far below
+  `TimeoutStopSec=20`. One log entry per run: actor `SYSTEM`, origin `job:retention_security`,
+  run time, deleted count; never an id, type or address. The `ix_security_events_occurred_at`
+  index serves the delete.
+- **Rationale**: same pattern as `retention_activity` and `retention_operational` (R-67, R-78);
+  the double condition makes the job and the trigger agree whatever the app clock says.
+- **Rejected**: folding it into `retention_operational` (different store and window); dropping
+  the trigger window (weakens append-only); a 1-hour interval (no requirement for it).
+- **Scope**: security events only. Deleting administrator audit records after 365 days
+  (FR-078) is **deferred to User Story 12** (decided 2026-12-13): `admin_audit_records` is one
+  hash chain across all records (`prev_hash`, `record_hash`, `last_admin_hash`), so deleting its
+  oldest records cuts the chain's start. The admin chain verifier, built with US12, must define
+  how a chain whose head records were deleted by retention is verified (for example, starting
+  from the oldest remaining record's `prev_hash`). No administrative record reaches 365 days
+  before December 2027.
+
+### R-85 No job deletes policy audit records (FR-125, SC-031)
+
+- **Decision**: two layers. (1) The existing `policy_audit_records_no_delete` trigger aborts
+  any delete unless the owner is `PURGING` (account purge, deferred with US12). (2) A guard test
+  builds the container, seeds aged rows of every kind (activity, commands, removed devices,
+  expired credentials, security events older than a year) together with policy audit records,
+  runs **every registered job** (`container.jobs.names()`) once, and asserts the policy-audit
+  count unchanged and `ogk audit verify` clean. The test pins the set of job names
+  (`cleanup_auth`, `purge_removed_devices`, `retention_activity`, `expire_commands`,
+  `retention_operational`, `retention_security`): a new job fails it until added. A static
+  check asserts no module outside `audit` names `policy_audit_records`.
+- **Rationale**: the trigger proves it for SQL; the job sweep proves the behaviour.
+- **Rejected**: relying on the trigger alone (a job could still try and fail noisily every day).
+
+### R-86 No secrets in security events (SC-032)
+
+- **Decision**: an integration test drives each writer with sentinel values: a wrong password
+  `sentinel-pw-…`, an unknown e-mail `sentinel-…@example.test`, a forged refresh token, a session
+  cookie and a CSRF token with sentinel content, a reused refresh token, a late command result,
+  a revoke and a removal. It then reads every `security_events` row (with `source_ip`
+  decrypted) and the captured log records, and asserts no sentinel appears; the unknown-e-mail
+  failure has `user_id` null and a reason code only. Reuses the sentinel pattern of
+  `test_log_privacy.py`.
+- **Rejected**: a schema-only argument (the columns allow free text in `reason_code`).
+
+### R-87 Deployment, memory and tests for User Story 7
+
+- **Deployment**: no migration, so no rehearsal; the usual update (backup, install, switch,
+  restart). After it: `alembic current` 0008, both chains verify, `retention_security` logs
+  its first run with origin `job:retention_security`. Smokes: US2 – US6 (US3 with its fixed
+  address check) and `vps_smoke_us7.py`: the parent and the child read the same history with
+  the request address on parent changes; a device filter; another household's child 404; a
+  revoke writes a `DEVICE_REVOKED` security event (counted on the VPS with a read-only query,
+  numbers only).
+- **Docs**: `docs/deployment/vps.md` gains the SSH hardening drop-in and the release-retention
+  rule (plan.md, approved changes).
+- **Memory**: no new state in memory; a history page holds at most 100 records with their
+  snapshots. Peak after US6 ~168 MiB; expected within a few MiB; recorded in the smoke
+  evidence.
+- **Tests** (RED first; `red(story="US7", task=…)`; no real sleeps): API against the contract
+  (parent 200 with pages and filter, 404 child / device, 403 admin, 401 child-view token, 400
+  bad cursor; parent and child pages equal, SC-030); integration (revoke and removal security
+  events in the same transaction, none on a rolled-back revoke; `retention_security` with
+  rows at 364 and 366 days, the token stopping between chunks; the job sweep of R-85; the
+  sentinels of R-86); acceptance Q12. Existing tests changed only as approved (plan.md).
+
 ## 7. Dependencies (all declared in `pyproject.toml`, locked with `uv.lock`)
 
 | Package | Purpose |
@@ -2378,7 +2501,7 @@ decisions).
 | G-1 | Admin disable, enable, and purge of parent accounts (deferred with User Story 12, out of v1) | spec FR-087, FR-088, US12.5–7, SC-014; R-29; openapi `/admin/parents/*` |
 | G-2 | Admin audit records retained 365 days | spec FR-078; data-model §3.9, §5 |
 | G-3 | Terminal commands, resolved requests, and deletion-request metadata retained 90 days after reaching a terminal state; tombstones independent and kept until `range_end + 90 d` | spec FR-078, FR-082; R-26; data-model §3.6, §3.10, §5 |
-| G-4 | Parent source IP redacted in the child-view policy history | spec FR-075; openapi `PolicyAuditRecord.source_ip` |
+| G-4 | ~~Parent source IP redacted in the child-view policy history~~ superseded 2026-12-13: the child view shows the address as the parent sees it (Contract Pack v1.6.0, spec FR-123, R-82) | spec FR-123; openapi `PolicyAuditRecord.source_ip` |
 | G-5 | Heartbeat-reported per-device usage is the authoritative screen-time source, with backfill, dedup, retention, and deletion rules | spec FR-068, FR-082, US8.6; R-25, R-26 |
 | G-6 | Approval for an inactive device returns 409 `TARGET_DEVICE_INACTIVE`, and the request stays pending | spec FR-066, US10.6; openapi approve 409 |
 

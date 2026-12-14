@@ -65,8 +65,9 @@ Windows agent and the client applications and is out of scope here.
 - Q: How long are terminal remote commands, resolved child requests, and deletion-request metadata
   kept? → A: 90 days after reaching a terminal state; deletion tombstones are kept for as long as
   needed to prevent restoration (FR-082).
-- Q: Does the child view of policy history show the parent's source IP address? → A: No — it is
-  redacted for the child view.
+- Q: Does the child view of policy history show the parent's source IP address? → A: *(Superseded
+  on 2026-12-13 by "Clarifications — Session 2026-12-13 (US7)": the child sees the source address,
+  as the parent does.)* No — it is redacted for the child view.
 - Q: What is the source of screen-time reports? → A: Device-reported per-device daily usage
   (heartbeats, including offline backfill), not application event durations.
 - Q: What happens when a parent approves a request whose originating device is no longer active?
@@ -374,6 +375,41 @@ agent-sync-protocol §5, §6) and research R-22. Where the contract defines a va
   the "no daily cap" assumption stays (US6.5, US6.18, FR-118).
 - Terminal commands are deleted 90 days after reaching a terminal state (FR-078), by a retention
   job built in this story for commands, as US5 did for events (US6.20).
+
+### Clarifications — Session 2026-12-13 (US7)
+
+Decided by the author in place of `/speckit-clarify`, checked against Contract Pack v1.5.0
+(`openapi.yaml` `listPolicyHistory`, `childViewPolicyHistory`, `PolicyAuditRecord`,
+`SecurityEvent`), the constitution (Principle XII) and the code. Where the contract defines a
+value it wins, except the one approved change below (v1.6.0).
+
+- Q: Does the child see the source address of a policy change? → A: Yes. Brief F4 (mandatory)
+  says the audit log holds "who, when, from which IP, old and new value", and NT5 says the child
+  has the right to view this log. The child sees the same records, in the same order, with the
+  same content as the parent, including `source_ip`; `SYSTEM` records have no source address for
+  either. This replaces the 2026-11-29 answer (redacted for the child) and the contract's
+  "redacted — G-4" wording: Contract Pack v1.6.0 changes the child-view description only
+  (US3.23, US7.4, FR-075, FR-123). The constitution does not require hiding the address; it
+  requires that children can review the history (Principle XII).
+- Q: What does the parent's history cover? → A: One child: the child policy and every override
+  of that child's devices, including devices since revoked or removed. The contract's shape is
+  used: `GET /children/{child_id}/policy-history` with an optional `device_id` filter (which must
+  belong to that child), `limit` and `cursor`, answering `PolicyAuditPage` (US7.1, FR-122). The
+  contract's record has no origin field, so the origin of a `SYSTEM` record is stored but not
+  returned in v1.
+- Q: How are security events kept? → A: In their own append-only store (already
+  `security_events`), with no hash chain, because retention deletes them: a `SYSTEM` job with
+  its origin deletes events older than 1 year. No read route in v1 (the administrator listing is
+  deferred with User Story 12); never in the child view; never a password, token, cookie or the
+  plaintext e-mail of an unknown account (US7.7 – US7.9, FR-124, FR-125).
+- Q: May any job delete policy audit records? → A: No retention or purge job ever deletes a
+  policy audit record (US7.10). Whether "delete all my child's data" (brief F3) removes that
+  child's policy history and security events is decided in User Story 8.
+- Q: What happens to the old scenario 7 (administrator reclassification)? → A: It stays deferred
+  with User Story 12.
+- Q: Is there a parent route for household audit records? → A: Not in the contract (only the
+  deferred `/admin/audit-records`), so that group is out of scope for v1; FR-073a's read access
+  stays unbuilt.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -747,9 +783,11 @@ appears in the dashboard view, and the audit log holds old/new values.
 22. **Given** the client IP cannot be determined on a policy write, **Then**
     503 `CLIENT_ADDRESS_UNAVAILABLE` and nothing is stored (R-14).
 23. **Given** a child view token, **When** it reads the current policy or the
-    policy history, **Then** both are returned for that child only, with the
-    source IP redacted (NT5; resolved by FR-011, FR-075 and the contract routes
-    `/child-view/policy` and `/child-view/policy-history`).
+    policy history, **Then** both are returned for that child only; the history
+    shows the same records and content as the parent's, including the source IP
+    (NT5 and brief F4; changed on 2026-12-13 by User Story 7, Contract Pack
+    v1.6.0; FR-011, FR-075, FR-123 and the contract routes `/child-view/policy`
+    and `/child-view/policy-history`).
 
 #### Edge Cases
 - Time zone change on the child: the schedule re-anchors to the new zone; the
@@ -1211,37 +1249,112 @@ v1.4.1): `LOCK`, `UNLOCK`, `GRANT_EXTRA_TIME` (15 minutes); `PENDING`,
 
 ### User Story 7 - Policy change history and audit (Priority: P2)
 
-Every policy creation or change is recorded with actor, time, source network address, previous
-value, and new value. Parents can review the history of their children's policies, and each child
-can review the history of policies that apply to them.
+Every policy creation or change is recorded with actor, time, source network
+address, previous value and new value. The parent reviews the history of each
+child's policies; the child reviews the same history (brief F4 + NT5: "the
+child has the right to view this log"). Security-relevant events are recorded
+separately from activity data and policy history.
 
-**Why this priority**: Accountability and transparency toward the child are core product values and
-a constitutional requirement; history must exist from the first policy change.
+**Why this priority**: Accountability and two-way transparency are mandatory
+in the brief (F4 BẮT BUỘC, NT5) and constitutional (Principle XII: children
+review policy change history through the child view).
 
-**Independent Test**: Make a series of policy changes, then verify complete audit records exist,
-cannot be altered, and are visible only to the owning parent and the affected child.
+**Done vs new** (rule: never re-implement what an earlier story delivered;
+checked against the code on 2026-12-13)
 
-**Acceptance Scenarios**:
+| Already delivered | By | Where |
+|---|---|---|
+| `policy_audit_records`: actor, time, encrypted source address, full previous and new snapshot, written in the same transaction as the change | US3 | `src/ogk/modules/audit/application/recorder.py`, migration 0005 |
+| Append-only triggers, per-household hash chain, `ogk audit verify` (household and policy chains) | US3 | migrations 0001 and 0005 (`policy_audit_records_no_update`, `_no_delete`), `src/ogk/cli.py` `cmd_audit_verify` |
+| `SYSTEM` actor with origin for changes no request triggered | US3, constitution 1.1.0 | `policy_audit_records.origin`, `origin_run_at` |
+| Child view `GET /child-view/policy-history`: own child only, newest first, cursor pages; `source_ip` always null | US3 | `src/ogk/modules/audit/presentation/child_view.py`, `application/policy_history.py` |
+| Household audit chain (account, child, device, `COMMAND_ISSUED`) | US1–US6 | `household_audit_records` |
+| 404 for another household, 403 for an admin session, 401 for a child-view token on parent routes | US1–US2 | identity boundaries (principal resolvers) |
+| **Security event store**: `security_events`, separate table, encrypted source address, append-only within 365 days and pseudonymization only (triggers), no hash chain | US1 | migration 0001 (`security_events_retention_only`, `security_events_pseudonymize_only`), `src/ogk/modules/audit/infrastructure/store.py` |
+| Security events already written: `LOGIN_FAILED` (also for an unknown e-mail, which is not stored), `ACCOUNT_LOCKED`, `LOGIN_SUCCEEDED`, `LOGOUT`, `PASSWORD_CHANGED`, `PASSWORD_CHANGE_FAILED`, `RATE_LIMITED`, enrollment outcomes, `DEVICE_REFRESH_REUSE`, `LATE_COMMAND_RESULT` | US1, US2, US6 | `identity/application/auth.py`, `devices/application/enroll_device.py`, `devices/application/tokens.py`, `commands/application/device_events.py` |
 
-1. **Given** a policy change, **When** it is published, **Then** a complete audit record is created
-   together with the change — either both are saved or neither is.
-2. **Given** an audit record, **When** any actor attempts to modify or delete it through the system,
-   **Then** the attempt is refused.
-3. **Given** a child with an authorized child view, **When** the child opens their policy history,
-   **Then** they see the same change history the parent sees for that child's policies.
-4. **Given** an unrelated parent, **When** they request another household's audit records,
-   **Then** access is denied.
-5. **Given** policy audit records and security events of various ages, **When** the retention
-   process runs, **Then** security events older than 1 year are deleted, policy audit records of
-   existing accounts all remain, and a parent's activity-data deletion request removes neither.
-6. **Given** sign-in failures, lockouts, and device revocations, **When** they occur, **Then** they
-   are recorded as security events separate from activity data and policy history, contain no
-   passwords or credentials, and are not visible in the child view.
-7. *(Deferred with User Story 12, out of v1 scope: no administrator dataset editing in v1.)*
-   **Given** an administrator reclassifies a domain that a household's policy blocks by category,
-   **When** the change is saved, **Then** that household's policy history gains exactly one record
-   describing the change, parents see the administrator and source address, the child sees the
-   record without either, and households whose policies are unaffected gain no record.
+New: the parent's policy-history read route (`GET /children/{child_id}/policy-history`,
+FR-122); filling `source_ip` in the child view (FR-123, Contract Pack v1.6.0); a security
+event for a parent's device revocation and removal, which today write only a household audit
+record (FR-124); and the security-event retention job, which deletes events older than one year
+(FR-125). The parent's household-audit read route is **out of scope**: the contract has no
+such parent route (only the deferred `/admin/audit-records`).
+
+**Independent Test**: Make a series of policy changes (child policy and device
+overrides), then verify the parent and the child see the same complete
+records, that records cannot be altered, that other households cannot read
+them, and that security events are recorded, kept separate and expire after
+one year.
+
+#### Acceptance Scenarios
+
+**A. Parent's policy history**
+1. **Given** a series of policy changes for a child (child policy and
+   overrides of that child's devices, including devices since revoked or
+   removed), **When** the parent opens the child's policy history, **Then**
+   every change is listed newest first with action, actor, time, source
+   address, previous value and new value, in cursor pages; with a device filter
+   only that device's override records are listed.
+2. **Given** a record created by the system (e.g. the default-policy
+   backfill or a dataset release), **Then** it shows actor role `SYSTEM`, no
+   actor id and no source address (its origin is stored with the record; the
+   contract's response has no origin field).
+3. **Given** another household's child, or a device filter naming a device
+   that is not this child's, **Then** 404; an admin session gets 403; a
+   child-view token gets 401.
+
+**B. Child's policy history (two-way transparency)**
+4. **Given** the same child, **When** the child opens their policy history,
+   **Then** they see exactly the same records, in the same order, with the
+   same content as the parent, including the source address of each change
+   (brief F4), and only records of their own policies.
+
+**C. Integrity (already delivered; regression only)**
+5. **Given** a policy change, **Then** the audit record is saved together
+   with the change: both or neither.
+6. **Given** an audit record, **When** anyone tries to modify or delete it
+   through the system, **Then** the attempt is refused; `ogk audit verify`
+   reports 0 breaks.
+
+**D. Security events**
+7. **Given** a sign-in failure, a lockout, a parent's device revocation or
+   removal, a refresh-token reuse or a late command result, **Then** a security event is
+   recorded with time, event type, the user or device id if known, source
+   address and a reason code; never a password, token, cookie, or the
+   plaintext e-mail of an unknown account.
+8. **Given** security events, **Then** they are stored separately from activity
+   data and policy history, are append-only, and never appear in any
+   child-view response.
+9. **Given** security events older than 1 year, **When** the retention job
+   runs, **Then** they are deleted (SYSTEM actor with origin); newer ones stay.
+10. **Given** policy audit records of any age, **When** any retention or purge
+    job runs (activity retention, command retention, device purge, security
+    event retention), **Then** no policy audit record is deleted.
+
+**E. Household audit for the parent: out of scope.** Contract Pack v1.6.0 has
+no parent route for household audit records (only `/admin/audit-records`,
+deferred with User Story 12), so no scenario is defined; FR-073a's read
+access stays unbuilt in v1.
+
+#### Edge Cases
+- A device override removed: the record shows action `OVERRIDE_REMOVED` and
+  new value null; the UI must say "back to the child policy", not "policy
+  deleted" (contract `PolicyAuditRecord`).
+- A device revoked or removed: its override history stays visible in the
+  child's policy history, for the parent and the child.
+- Sign-in failures for a non-existent e-mail: recorded without the e-mail in
+  plaintext (no user id; reason code only).
+- A record of a parent's change seen by the child shows the parent's source
+  address; a `SYSTEM` record shows none, for both.
+
+#### Out of Scope
+- Administrator reclassification of domains (old scenario 7): deferred with
+  US12.
+- The parent's household-audit read route (group E): not in the contract.
+- Whether "delete all my child's data" (F3) removes that child's policy
+  history and security events: decided in US8.
+- Any read route for security events (administrator feature, US12); operators
+  use the CLI/logs.
 
 ---
 
@@ -1907,8 +2020,9 @@ each heading for traceability.
   child-profile field (display name, age band, time zone) MUST be recorded only as "changed", never
   with their values, so that no child data survives a child deletion in audit records; secrets MUST
   never be recorded (FR-077). The record of a child deletion MUST contain identifiers only.
-  Household audit records MUST be viewable only by the parent of that household (read access is
-  planned with User Story 7); child-view identities and administrators MUST NOT see them.
+  Household audit records MUST be viewable only by the parent of that household (the contract has
+  no such parent route in v1, so read access is not built; User Story 7); child-view identities
+  and administrators MUST NOT see them.
 - **FR-100**: Every child-policy publish and every device-override set or removal MUST produce an
   audit record with actor, time, source network address, child, device (for overrides), and
   previous and new values, audited per the existing audit design (data-model.md). A policy change
@@ -1918,23 +2032,51 @@ each heading for traceability.
   record its origin instead (migration revision or job name, plus the run timestamp; constitution
   1.1.0).
 - **FR-074**: Audit records MUST NOT be modifiable or deletable through any system function.
-- **FR-075**: Parents MUST be able to review the policy history of their children; children MUST be
-  able to review the history of policies that apply to them, with source network addresses redacted
-  and administrator identities anonymized; all others MUST be denied.
+- **FR-075**: Parents MUST be able to review the policy history of their children (FR-122);
+  children MUST be able to review the history of policies that apply to them, with the same
+  records and content the parent sees, including source network addresses (FR-123; changed on
+  2026-12-13, brief F4 + NT5), administrator identities anonymized; all others MUST be denied.
 - **FR-076**: Security-relevant events (sign-ins, lockouts, enrollments, revocations, denied access)
-  MUST be recorded separately from activity events and from policy audit records.
+  MUST be recorded separately from activity events and from policy audit records (minimum set in
+  FR-124).
 - **FR-076a**: Policy audit records MUST be retained for as long as the owning parent account exists
   and deleted together with it; security events MUST be automatically deleted 1 year after they
-  occur. Neither is subject to the 90-day activity retention, and the parent's activity-data
-  deletion requests (FR-079) MUST NOT delete them.
+  occur (FR-125). Neither is subject to the 90-day activity retention, and the parent's
+  activity-data deletion requests (FR-079) MUST NOT delete them.
 - **FR-077**: Audit and security records MUST NOT contain passwords, credentials, or prohibited
   surveillance data.
+- **FR-122**: A parent MUST be able to list one child's policy history: every record of that
+  child's policy and of every override of that child's devices (including devices since revoked
+  or removed), newest first, in cursor pages, optionally filtered to one device of that child.
+  Each record shows the action, actor role, actor id, time, source address, policy version and
+  previous and new values; a `SYSTEM` record has no actor id and no source address. Another
+  household's child, or a device that is not that child's, MUST be refused with 404; an
+  administrator session with 403; a child-view token with 401 (Contract Pack v1.6.0
+  `listPolicyHistory`).
+- **FR-123**: The child view's policy history MUST return the same records, in the same order,
+  with the same content as the parent's history of that child without a device filter,
+  including each record's source address; only an administrator actor's id is anonymized
+  (FR-075). It MUST return only that child's records (Contract Pack v1.6.0
+  `childViewPolicyHistory`).
+- **FR-124**: At least these occurrences MUST be recorded as security events: a failed sign-in
+  (also for an unknown e-mail address, which MUST NOT be stored), an account lockout, a parent's
+  revocation or removal of a device (`DEVICE_REVOKED`, `DEVICE_REMOVED`), a refresh-token reuse, and a late command result (FR-120). Each records
+  the time, the event type, the user or device id when known, the source address (encrypted) and
+  a reason code, and nothing else. Security events MUST never be shown in the child view; v1 has
+  no read route for them.
+- **FR-125**: A `SYSTEM` job MUST delete security events older than 1 year, at least once a day,
+  recording its origin and logging only its run time and the number deleted. Retention and purge
+  jobs MUST NOT delete policy audit records.
 
 #### Data Retention and Deletion (input FR-014)
 
 - **FR-078**: System MUST automatically delete activity events and per-device daily usage older than
   90 days; terminal remote commands, resolved or expired child requests, and deletion-request metadata MUST be
-  deleted 90 days after reaching a terminal state, and administrative audit records after 365 days.
+  deleted 90 days after reaching a terminal state, and administrative audit records after 365 days
+  *(the administrative part is deferred with User Story 12, together with the administrator
+  audit-chain verifier, which must define how a chain whose oldest records were deleted by
+  retention is verified; decided 2026-12-13. No administrative record reaches 365 days before
+  December 2027.)*
 - **FR-079**: Parents MUST be able to request deletion of a child's activity data (all, or a date
   range); only the owning parent may do so.
 - **FR-079a**: Parents MUST be able to delete a child profile they own. Deletion MUST delete the
@@ -2143,14 +2285,18 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-069 | US11.4 |
 | FR-071 | US11.3 |
 | FR-072 | US11.2 |
-| FR-073 | US7.1, US3.1, US3.21, US7.7 |
+| FR-073 | US7.1, US7.5, US3.1, US3.21 |
 | FR-073a | US1.21, US8.9 |
 | FR-100 | US3.2, US3.21, US3.22 |
-| FR-074 | US7.2 |
-| FR-075 | US3.23, US7.3, US7.4, US7.7 |
-| FR-076, FR-077 | US7.6 |
-| FR-076a | US7.5 |
-| FR-078 | US8.1 |
+| FR-074 | US7.6 |
+| FR-075 | US3.23, US7.1, US7.3, US7.4 |
+| FR-076, FR-077 | US7.7, US7.8 |
+| FR-076a | US7.9, US7.10 |
+| FR-122 | US7.1, US7.2, US7.3 |
+| FR-123 | US7.4, US3.23 |
+| FR-124 | US7.7, US7.8 |
+| FR-125 | US7.9, US7.10 |
+| FR-078 | US8.1 (administrative audit part deferred with User Story 12) |
 | FR-079 | US8.2, US8.5 |
 | FR-079a | US8.9 |
 | FR-080, FR-081 | US8.2, US8.3 |
@@ -2219,9 +2365,13 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **Child Request**: Additional-time or blocked-website request from a Child to their Parent, with
   status and decision.
 - **Audit Record**: Immutable record of a policy (or administrative) change: actor, time, source
-  address, previous and new value; linked to the affected Policy.
-- **Security Event**: Record of a security-relevant occurrence (sign-in, lockout, revocation, denied
-  access), kept separately from audit records and activity events.
+  address, previous and new value; linked to the affected Policy. A child's policy records are
+  shown to the parent and, with the same content, to the child (FR-123).
+- **Security Event**: Record of a security-relevant occurrence (sign-in, lockout, revocation,
+  refresh-token reuse, late command result, denied access): time, type, user or device id when
+  known, encrypted source address, reason code. Kept separately from audit records and activity
+  events, append-only, no hash chain, deleted 1 year after it occurred; never shown to the child,
+  no read route in v1.
 - **Device Daily Usage** (usage day): Device-reported screen time for one Device and one local date
   in the Child's time zone, reported by heartbeat or backfill and only ever raised; the source of
   screen-time reports and remaining time; retained 90 days and covered by deletion.
@@ -2313,6 +2463,14 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   the device's next connection or heartbeat, unless they expired or were superseded meanwhile.
 - **SC-029**: 0 commands are delivered or executed after their expiry or after being superseded,
   and every command not executed by its expiry shows `EXPIRED` within 15 seconds of it.
+- **SC-030**: For every tested series of policy changes, 100% of the changes appear in the
+  parent's and the child's history, and the two histories are identical (records, order and
+  content, source addresses included); 0 records of another child or household appear.
+- **SC-031**: After a retention run, 0 security events older than 1 year remain and every newer
+  one remains; across every tested retention and purge run, 0 policy audit records are deleted.
+- **SC-032**: Across every tested sign-in failure, lockout, revocation, refresh-token reuse and
+  late command result, 0 passwords, tokens, cookies or e-mail addresses of unknown accounts are
+  found in security events.
 
 ## Assumptions
 
@@ -2339,6 +2497,12 @@ planning.
 - **Remaining time with grants (US6)**: the server adds executed grants of the child's local day
   to the device's remaining time; the agent applies the grant to its own quota counter when it
   executes it.
+- **Source address shown to the child (US7)**: the child sees the source address of each policy
+  change, as the parent does (brief F4 + NT5; Contract Pack v1.6.0). Whether the consent text
+  shown to the parent should mention it is for the consent text's owner; the consent version is
+  not changed by this story.
+- **Security-event retention (US7)**: the job runs at least daily, so an event may outlive its
+  year by up to one run interval.
 - **Additional screen-time approval**: There is no automatic approval and no daily cap on approved
   requests in this version (amount fixed per FR-066).
 - **Domain query reporting**: Top domains are ranked by query count; no time-on-site figures are

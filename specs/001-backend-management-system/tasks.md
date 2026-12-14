@@ -1111,28 +1111,117 @@ only; spec scenarios US6.1 – US6.20 (T154).
 
 ## Phase 9: User Story 7: Policy change history and audit (Priority: P2)
 
-**Goal**: history readable by the parent (with source IP) and the child (IP redaction, G-4), chain
-verification, and security-event retention of 365 days. Recording has been atomic since T045.
+**Regenerated 2026-12-13** by `/speckit-tasks` from the rewritten and clarified US7 (spec
+US7.1 – US7.10, FR-073 – FR-077, FR-122 – FR-125, SC-030 – SC-032), plan.md "User Story 7
+Design Update", research R-81 – R-87, data-model.md §3.9 and §5, and Contract Pack v1.6.0.
+IDs T171 – T175 are kept with updated content; new tasks are T390 – T407. **No migration**
+(R-83); if one appears, STOP. No administrator task (User Story 12), no US8 or US10 task.
 
-**Independent test**: quickstart Q12; spec scenarios US7.1 – US7.6.
+- **T176** (`ogk audit verify`) is already delivered: T297 (US2, household chains) and T307 /
+  T310 (US3, policy chain); tests/integration/audit/test_audit_verify_cli.py. Marked done by
+  reference, no new code.
+- **T225, T232** (admin audit retention) go back to User Story 12 (decided 2026-12-13): the
+  admin table is one hash chain, so retention needs the admin chain verifier (research R-84).
+- **T278** (parent household-audit read route) is **out of v1 scope**: the contract has no such
+  parent route (spec US7 group E); kept for a later version, not deleted.
 
-- [ ] T171 [P] [US7] Write acceptance tests for Q12, covering US7.1 – US7.6. Target: tests/acceptance/test_q12_audit.py. Deps: T050. ~2h
-- [ ] T172 [P] [US7] Write history contract tests: the parent sees `source_ip`, the child view gets `source_ip: null`, another household gets 404, an admin gets 403, and results are paginated. Target: tests/api/audit/test_history_visibility.py. Deps: T051. ~2h
-- [ ] T173 [P] [US7] Write chain-verify and retention tests (FR-076a, SC-008a):
-  - `ogk audit verify` detects a modified row;
-  - security events older than 365 days are deleted;
-  - policy audit records are kept;
-  - an activity deletion leaves audit records untouched.
+Reused without re-implementation (regression or re-tag only, T390): policy audit writer, chain,
+triggers and `ogk audit verify` (US2, US3); the child-view history route and its read model
+(T333); the cursor codec and `Limit`; identity boundaries; the `security_events` store, its
+triggers and its writers (US1, US2, US6); the revoke/remove transaction (US2, US6); the
+retention-job pattern and `JobRunner` (US5, US6, PR #24).
 
-  Target: tests/integration/audit/test_verify_and_retention.py. Deps: T050. ~2h
-- [ ] T174 [US7] Implement audit query use cases for the parent scope and the child-view scope (IP redacted), and the routers `/children/{id}/policy-history` and `/child-view/policy-history`, to pass T171 and T172. Target: src/ogk/modules/audit/application/ and src/ogk/modules/audit/presentation/. Deps: T172, T045, T094. ~3h
-  Note 2026-12-09 (group (e) follow-ups): the child-view part already exists (T333, audit/application/policy_history.py); T174 adds the parent scope and route. Also own the parent policy-history assertion taken out of the T098 Q6 journey: after a foreign household's publish attempt on this child (404), the parent's `/children/{id}/policy-history` lists exactly the 3 records of this child (created, 2, 3), with `source_ip` set. Q6 now counts the rows in `policy_audit_records` instead. The T098 M-S and Q7 journeys also read the parent route; that must be resolved before T326 (reported 2026-12-09).
-  Note 2026-12-09 (group (f) follow-ups): also own the parent policy-history assertions taken out of the T098 M-S and Q7 journeys, which now read `policy_audit_records`: M-S, the child's only entry is `POLICY_CREATED` by the parent (`actor_user_id` the parent, `source_ip` set); Q7, the history lists exactly one `OVERRIDE_CREATED` and one `OVERRIDE_REMOVED`, and every entry of the overridden device has `source_ip` set, actor `PARENT`, and at least one has both `previous_value` and `new_value`.
-- [ ] T175 [US7] Implement the `retention_security` job for security events older than 365 days, deleted inside the trigger's retention window. Must pass T173. Target: src/ogk/modules/audit/application/retention.py. Deps: T173, T041. ~1h
-- [ ] T225 [P] [US7] (moved from User Story 12 on 2026-12-10: retention of data US1 already writes, not new admin scope) Write the admin audit retention test: `admin_audit_records` older than 365 days are deleted, newer ones kept, the remaining chain still verifies (FR-078, G-2). Target: tests/privacy/test_retention_admin_audit.py. Deps: T050. ~1h
-- [ ] T232 [US7] (moved from User Story 12 on 2026-12-10) Extend `retention_security` to admin audit records older than 365 days, to pass T225. Target: src/ogk/modules/audit/application/retention.py. Deps: T225, T175. ~1h
-- [ ] T176 [US7] Implement the `ogk audit verify` CLI command, which recomputes every household chain, to pass T173. Target: src/ogk/cli.py. Deps: T173, T045. ~2h
-- [ ] T278 [US7] Add the parent's read route for household audit records (FR-073a; added 2026-12-03 from US1 convergence finding F10). First define the parent-scoped, paginated route in openapi.yaml and the Contract Pack. Then write RED tests: the parent sees their own household's records with `source_ip`, and values exactly as stored (`"[changed]"`, `version`, `must_change_password`); another parent never sees them (isolation: the response is identical to a household with no records); child-view and admin are refused. Then implement the query use case and router. Target: tests/api/audit/test_household_audit_history.py, src/ogk/modules/audit/. Deps: T264, T174. ~3h
+**Rules for every group**: RED before GREEN; every implementation task has a preceding test
+task whose functions carry `@pytest.mark.red(story="US7", task="Tnnn")` naming the GREEN task,
+and the marker is removed when that task is green. **A red marker goes only on functions that
+fail before their GREEN task**; invariants that already hold (for example "the child view
+returns only its own child's records") go in **unmarked regression functions in the same file**,
+because red markers are strict xfail and an unexpected pass fails the gate. Only US7 is
+`in_progress` in tests/traceability/manifest.yml (set by T390); no real sleeps (virtual
+clock); synthetic data only (`@example.test`). Every group ends with the **full**
+`scripts/check_gates.py`, one commit, and **its own evidence file**
+`docs/evidence/us7-<group>-gates.txt` (plus `us7-<group>-red.txt` for the RED run; never
+overwritten, no local paths). Seeds 1 – 3 run once at the end of the story (T403).
+
+**Stop point**: **STOP** before the deployment group (h). Also STOP if any task turns out to
+need a migration or a contract change beyond v1.6.0.
+
+**Goal**: the parent and the child read the same policy history of the child, source address
+included (`SYSTEM` records none); a parent's revoke and removal are security events; security
+events are deleted after one year; no job ever deletes a policy audit record; no secret reaches
+a security event.
+
+**Independent test**: quickstart Q12 and section 13, with the API only; spec scenarios
+US7.1 – US7.10 (T171).
+
+### Group (a): acceptance journeys, regression of reused parts, story in progress
+
+- [X] T390 [US7] (regression, no new code; first task of the story) Set US7 `in_progress` in tests/traceability/manifest.yml (requirements unchanged: FR-073 – FR-077, FR-076a, FR-122 – FR-125, SC-030 – SC-032). Re-tag the reused tests with the US7 requirements they also prove and confirm they pass unchanged: tests/integration/audit/test_audit_verify_cli.py and the trigger tests of policy and household audit (FR-074, US7.6); tests/integration/audit/test_policy_audit.py (atomic record, FR-073, US7.5); the existing security-event writer tests for `LOGIN_FAILED`, `ACCOUNT_LOCKED`, `DEVICE_REFRESH_REUSE`, `LATE_COMMAND_RESULT` (FR-076, FR-124 in part); the child-view isolation tests of T332 (FR-123 in part). Record the mapping in the matrix. Target: tests/traceability/manifest.yml, the re-tagged test files (markers only). Deps: —. ~1h
+- [X] T171 [P] [US7] (RED) Write the journey-level acceptance tests for Q12 covering US7.1 – US7.10, each function marked `red(story="US7", task=…)` with the **last** GREEN task it needs: parent history of child policy and overrides incl. a revoked and a removed device, device filter, newest first in pages (US7.1), `SYSTEM` records without actor id and address (US7.2), 404 / 403 / 401 (US7.3; each with a positive control, the owner's request on the same route returning 200, in the same function, H4), parent and child pages identical incl. `source_ip` (US7.4, SC-030), and the parent assertions owed by T098 (Q6: exactly 3 records after a foreign household's 404; M-S: the only entry `POLICY_CREATED` by the parent with `source_ip`; Q7: one `OVERRIDE_CREATED`, one `OVERRIDE_REMOVED`, every entry of the device with `source_ip` and actor `PARENT`) → T174; revoke and removal security events (US7.7) → T395; retention after one year and no policy audit record deleted by any job (US7.9, US7.10) → T175. Unmarked regression functions: the audit record is saved with the change (US7.5) and modification or deletion is refused with `ogk audit verify` clean (US7.6); security events never appear in any child-view response (US7.8). Target: tests/acceptance/test_q12_audit.py. Deps: T390. ~3h
+
+**Gate (a)**: the acceptance tests are collected; marked functions strict-xfail, regression functions pass. Evidence: docs/evidence/us7-a-red.txt, docs/evidence/us7-a-gates.txt.
+
+### Group (b): one history, two readers (FR-122, FR-123, SC-030)
+
+- [X] T172 [P] [US7] (RED, marked for T174) Write the contract tests for `GET /children/{child_id}/policy-history` (Contract Pack v1.6.0 `listPolicyHistory`): 200 bodies valid against `PolicyAuditPage`; every record of the child policy and of every override of the child's devices, newest first; `limit` 1 – 100 and `cursor` pages without gaps or repeats; `device_id` narrows to that device's records, accepted for an ACTIVE, REVOKED or REMOVED device of the child and for a purged device that this child's records name; another child's device, another household's child, a deleted child → 404; an admin session → 403; a child-view token → 401; a bad cursor → 400 (H4: every marked function that expects 404 — or 401, 403, 400 — also makes a positive control on the same route in the same function, the owner's request returning 200, so it fails until the route exists; the error body is not relied on); `source_ip` set on every parent record and null on the 0005 backfill's `SYSTEM` record; no `origin` field in any record; the parent's unfiltered pages and the child view's pages are equal field by field (SC-030). Target: tests/api/audit/test_history_visibility.py. Deps: T390. ~3h
+- [X] T391 [P] [US7] (RED, marked for T174; approved test changes) Change the US3 child-view expectations to the v1.6.0 rule: tests/api/policies/test_child_view_policy_minimal.py (docstring line 7 and the assertion at line 140: the request IP on parent records, null only on the `SYSTEM` record) and tests/acceptance/test_q05_q07_policies.py:568 (the same rule). Only these assertions and their docstrings change; mark the changed functions for T174. Target: the two files. Deps: T390. ~0.5h
+- [X] T392 [P] [US7] (RED, marked for T393) Write the integration tests for `devices.public.child_has_device(uow, parent_id, child_id, device_id)`: true for a device of that child in each status (ACTIVE, REVOKED, REMOVED); false for another child's device, another household's device and an unknown id. Target: tests/integration/devices/test_child_has_device.py. Deps: T390. ~0.5h
+- [X] T393 [US7] (GREEN) Add `child_has_device` to `devices.public` (any status). Remove T392's markers. Target: src/ogk/modules/devices/public.py, src/ogk/modules/devices/infrastructure/directory.py. Deps: T392. ~0.5h
+- [X] T400 [P] [US7] (RED, marked for T401; approved test change; moved into group (b) by the analysis, H1) Change the US3 smoke's offline test to the v1.6.0 rule, so gate (b) never sees the old expectation: the check reads "the child's policy history lists the changes, every parent change with a source address and every `SYSTEM` record without one". Target: tests/sim_agent/test_vps_smoke_us3.py. Deps: T390. ~0.5h
+- [X] T174 [US7] (GREEN) Replace `ChildPolicyHistory` with `PolicyHistory.page(parent_id, child_id, device_id=None, before_seq, limit)` (R-81): one store query with the optional device filter, `source_ip` decrypted with `POLICY_IP_AAD` (data-model.md, `policy_audit_records.source_ip_enc`; null for `SYSTEM`, R-82); one `to_record(entry, viewer)` mapper used by both routes (the child viewer nulls `actor_user_id` of `ADMIN` actors only; `OVERRIDE_REMOVED` keeps `new_value` null); the parent route module with the child-ownership check (`households.public`) and the device check (`devices.public.child_has_device`, or the device named in this child's records after a purge); register it in `bootstrap.py`; update the child-view route's docstring and drop its `source_ip: None`. Add `source_ip` to `PolicyHistoryEntry` in src/ogk/modules/audit/domain/records.py and rewrite its docstring (line 252, "never the source address (G-4)") to the v1.6.0 rule (U1). Rewrite the G-4 wording (L2): store.py:115 ("The encrypted address is never read here"), policy_history.py:1–14 (module docstring), child_view.py:5 (module docstring) and :60 (the `source_ip: None` comment). Remove T172's and T391's markers and T171's markers for the history journeys. Target: src/ogk/modules/audit/domain/records.py, src/ogk/modules/audit/application/policy_history.py, src/ogk/modules/audit/infrastructure/store.py, src/ogk/modules/audit/presentation/child_view.py, src/ogk/modules/audit/presentation/policy_history.py, src/ogk/modules/audit/public.py, src/ogk/bootstrap.py. Deps: T172, T391, T393. ~4h
+- [X] T401 [US7] (GREEN, with T174 in group (b)) Update scripts/vps_smoke_us3.py (lines 20 and 244: the new check), docs/deployment/vps.md:609 (the US3 smoke description) and specs/001-backend-management-system/quickstart.md:212 (US3 VPS section, L1), so neither gate (b) nor the next VPS smoke sees the old expectation. Remove T400's markers. Target: scripts/vps_smoke_us3.py, docs/deployment/vps.md, specs/001-backend-management-system/quickstart.md. Deps: T400, T174. ~0.5h
+
+**Gate (b)**: contract, US3 (incl. the US3 smoke's offline test) and isolation tests green; the authorization matrix lists `listPolicyHistory` (PARENT only). Evidence: docs/evidence/us7-b-red.txt, docs/evidence/us7-b-gates.txt.
+
+### Group (c): security events for a parent's revoke and removal (FR-124)
+
+- [X] T394 [P] [US7] (RED, marked for T395) Write the integration tests: a revoke writes exactly one `DEVICE_REVOKED` and a removal one `DEVICE_REMOVED` security event (data-model.md, `security_events.type`, `security_events.user_id` the parent, `security_events.device_id`, `security_events.source_ip_enc` the request IP, `security_events.reason_code` `PARENT`) in the same transaction as the status change and its household record; a revoke that rolls back writes none. Unmarked regression functions: a refresh-token reuse still writes only its `DEVICE_REFRESH_REUSE` event; revoking or removing writes no policy audit record. Target: tests/integration/devices/test_revoke_security_events.py. Deps: T390. ~1.5h
+- [X] T395 [US7] (GREEN) In `change_device`, record the security event through `ctx.audit.record_security_event` for the revoke and the removal (R-83), per data-model.md `security_events.type` (`DEVICE_REVOKED`, `DEVICE_REMOVED`), `security_events.user_id` (the parent), `security_events.device_id`, `security_events.source_ip_enc` (the request IP) and `security_events.reason_code` (`PARENT`); no schema change. Remove T394's markers and T171's marker for US7.7. Target: src/ogk/modules/devices/application/manage_devices.py. Deps: T394. ~1h
+
+**Gate (c)**: integration tests green; existing US2 and US6 revoke and remove tests unchanged. Evidence: docs/evidence/us7-c-red.txt, docs/evidence/us7-c-gates.txt.
+
+### Group (d): security-event retention and the policy-audit guard (FR-125, SC-031)
+
+- [X] T173 [P] [US7] (RED, marked for T175) Write the retention tests (R-84): with rows seeded relative to the real time, `retention_security` deletes security events at 366 days and keeps those at 364 (data-model.md, `security_events.occurred_at`); with the app clock set a day ahead of SQLite's time no chunk aborts on the trigger and nothing inside the trigger's window is deleted; 2 500 old rows are deleted in chunks of 1 000 and a token cancelled after the first chunk stops before the second; one log entry per run with actor `SYSTEM`, origin `job:retention_security`, run time and count, no id, type or address. Unmarked regression function (H3): `admin_audit_records` older than 365 days stay untouched by every registered job (deferred, R-84). Only the functions that need T175 are marked. Target: tests/integration/audit/test_security_retention.py. Deps: T390. ~2h
+- [X] T396 [P] [US7] (RED, one function marked for T175) Write the guard test (R-85): build the container, seed aged rows of every kind (activity older than 90 days, terminal commands older than 90 days, a removed device past its 90 days, expired credentials and codes, security events older than a year) together with policy audit records of two households, run every registered job once and assert the policy-audit count unchanged and `ogk audit verify` clean (unmarked regression); assert the registered job names equal `cleanup_auth`, `purge_removed_devices`, `retention_activity`, `expire_commands`, `retention_operational`, `retention_security` (marked for T175); assert that no job module (the module of each registered job) and no `application/` module outside `src/ogk/modules/audit/` names `policy_audit_records` (unmarked; the scope excludes schema pins and migrations by construction, H2). Target: tests/integration/audit/test_no_job_deletes_policy_audit.py. Deps: T390. ~2h
+- [X] T175 [US7] (GREEN) Implement `RetainSecurityEvents` (`JOB_NAME = "retention_security"`, every 24 h, chunks of 1 000, token before each chunk, the double cutoff of R-84) and the store method `delete_security_events_before(cutoff, chunk)` on data-model.md `security_events.occurred_at` (both cutoffs); register the job in `bootstrap.py`. Remove T173's markers, T396's marked function and T171's markers for US7.9 and US7.10. Target: src/ogk/modules/audit/application/security_retention.py, src/ogk/modules/audit/infrastructure/store.py, src/ogk/modules/audit/public.py, src/ogk/bootstrap.py. Deps: T173, T396. ~2h
+- [X] T176 [US7] `ogk audit verify`: delivered by T297 (US2) and the US3 policy-chain work; tests/integration/audit/test_audit_verify_cli.py. Done by reference, no new code. Target: src/ogk/cli.py (unchanged). Deps: —. ~0h
+
+**Gate (d)**: retention and guard tests green; `ogk maintenance run retention_security` works. Evidence: docs/evidence/us7-d-red.txt, docs/evidence/us7-d-gates.txt.
+
+### Group (e): no secrets in security events (SC-032, lock-in)
+
+- [X] T397 [P] [US7] (lock-in) Write the sentinel test (R-86): drive every security-event writer with sentinel values (a wrong password, an unknown `sentinel-…@example.test` e-mail, a forged refresh token, sentinel session cookie and CSRF token, a reused refresh token, a late command result, a revoke and a removal); read every `security_events` row with `source_ip` decrypted and the captured log records; assert no sentinel appears and the unknown-e-mail failure has `user_id` null and a reason code only. Reuses the pattern of tests/unit/platform/test_log_privacy.py. Passes at once (no red evidence). Target: tests/privacy/test_security_event_sentinels.py. Deps: T395. ~2h
+
+**Gate (e)**: lock-in test green. Evidence: docs/evidence/us7-e-gates.txt.
+
+### Group (f): documentation, approved edits, traceability and story done
+
+- [X] T398 [P] [US7] Apply the approved "IP redacted" edits (plan.md, "Approved changes to existing artifacts"): data-model.md:731 and the §5 "Policy versions and policy audit" row (viewers: parent and child, both with the address); research.md:1150–1152 and the §9 G-4 row (superseded by Contract Pack v1.6.0, spec FR-123); plan.md:120 (interpretation superseded) and plan.md:533 (matrix: "✔ self (with IP)"); README.md (the parent's history route). Target: the listed files. Deps: T174. ~1h
+- [X] T399 [P] [US7] Update PRIVACY.md: the two `policy_audit_records` rows (the child view shows the parent's source address; who can see it: the parent and the child; `SYSTEM` records have none); the `security_events` row (`DEVICE_REVOKED` and `DEVICE_REMOVED` written for a parent's revoke and removal; deleted automatically after 1 year by `retention_security`; no read route in v1; never shown to the child); and a new `admin_audit_records` row: purpose "accountability of administrator actions"; who can see it "administrators only; no read route in v1"; retention "365 days; automatic deletion is added with the administration features (User Story 12); no record reaches 365 days before December 2027" — it must not claim that automatic deletion exists. Target: PRIVACY.md. Deps: T175, T395. ~1h
+- [X] T402 [P] [US7] Add the two items from the 2026-12-13 maintenance to docs/deployment/vps.md: (1) SSH hardening: `/etc/ssh/sshd_config.d/01-ogk-hardening.conf` with `PermitRootLogin no` (the name sorts before `50-cloud-init.conf`, so its value wins); check with `sudo sshd -T | grep -i permitrootlogin` and from a second session before closing the first; (2) release retention: keep only the current and the previous release in /opt/ogk/releases, delete older ones by explicit name (never a glob), after checking which release `current` points to. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: —. ~0.5h
+- [X] T403 [US7] Check that no US7 red marker remains (T171's were removed by T174, T395 and T175), refresh the matrix rows FR-073 – FR-077, FR-076a, FR-122 – FR-125, SC-030 – SC-032 (and FR-078's deferred admin part) with the final test files; run seeds 1, 2 and 3 (the milestone-mode gates) and mark US7 `done` in tests/traceability/manifest.yml once all are green. Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us7-f-gates.txt. Deps: T171 – T175, T390 – T402. ~1.5h
+
+**Gate (f)**: US7 `done`; zero red markers for US7. Evidence: docs/evidence/us7-f-gates.txt.
+
+### Group (g): US7 smoke script
+
+- [X] T404 [P] [US7] (RED, marked for T405) Write the offline tests of the smoke script against the in-process app (as for US6): the flow passes; a wrong outcome is a FAIL; the report has no e-mail address, shows the host as `<host>` and prints counts only; host and admin e-mail are required HTTPS arguments. Target: tests/sim_agent/test_vps_smoke_us7.py. Deps: T403. ~1.5h
+- [X] T405 [US7] (GREEN) Write `scripts/vps_smoke_us7.py` (US6 pattern; password through `getpass`; `@example.test` only; PASS/FAIL without content): a synthetic parent, child, device and override; the parent's and the child's histories are equal with the request address on parent changes; the device filter; another child's device → 404; a revoke; a closing reminder to count `DEVICE_REVOKED` security events on the VPS with a read-only query (numbers only) and to record `MemoryCurrent` / `MemoryPeak` and the database size. Remove T404's markers. Target: scripts/vps_smoke_us7.py. Deps: T404. ~2h
+
+**Gate (g)**: script and its offline tests green (full gates). Evidence: docs/evidence/us7-g-red.txt, docs/evidence/us7-g-gates.txt.
+
+### Group (h): deployment of the US7 release — **STOP before this group** (the project owner runs every VPS command)
+
+- [ ] T406 [US7] Update the VPS to the US7 release per docs/deployment/vps.md (backup, install, switch, restart; **no migration**: `alembic current` stays 0008; no nginx change; rollback = restore the pre-update backup, never `alembic downgrade`): readiness, `ogk audit verify` (both chains, 0 breaks), `retention_security` logs its first run, the US2 – US6 smokes (US3 with T401's check), `MemoryCurrent` / `MemoryPeak` below `MemoryHigh`, database size and `df -h`, 0 ERROR lines. Evidence: docs/evidence/vps-us7.txt (no host, no local paths). Deps: T405, **STOP**. ~1.5h
+- [ ] T407 [US7] Run `scripts/vps_smoke_us7.py` on the VPS and the read-only `DEVICE_REVOKED` count; append to docs/evidence/vps-us7.txt. Then tell the Tray UI and Dashboard teams about Contract Pack v1.6.0 (decided 2026-12-13: after deploy). Deps: T406. ~1h
+
+**Gate (h)**: smokes passed on the VPS; evidence recorded.
+
+### Out of v1 scope (kept, not started)
+
+- [ ] T278 [US7] **Out of v1 scope (2026-12-13).** The parent's read route for household audit records (FR-073a): the contract has no parent route for it (spec US7 group E). Kept for a later version. Target: —. Deps: a contract change. ~3h
+- T225, T232: moved back to Phase 14 (User Story 12), see there.
 
 ---
 
@@ -1301,7 +1390,10 @@ figures.
 ## Phase 14: User Story 12: System administration (Priority: P3) — deferred (out of v1 scope)
 
 > **Deferred 2026-12-10** (spec Clarifications, scope: parent features only). T225 and T232
-> (365-day admin audit retention) moved to User Story 7 the same day. No other task in this
+> (365-day admin audit retention) moved to User Story 7 the same day and **back here on
+> 2026-12-13** (research R-84): the admin table is one hash chain, so its retention comes with
+> the admin chain verifier, which must define how a chain with retention-deleted head records
+> is verified. No other task in this
 > phase is started in v1; the tasks are kept for a later version, not deleted. The manifest
 > marks US12 `deferred` (FR-084, FR-087, FR-088, SC-014), which the traceability gate accepts
 > without tests. FR-085 (no household access) and FR-086 (health) are already delivered and
@@ -1339,6 +1431,8 @@ days; and no admin access to household data.
   6. Delete the user.
 
   On startup, resume any purge left in `PURGING`.
+- [ ] T225 [P] [US12] **Deferred (out of v1 scope; back from US7 on 2026-12-13).** Write the admin audit retention test: `admin_audit_records` older than 365 days are deleted, newer ones kept, and the admin chain verifier accepts the remaining chain by the rule it defines for retention-deleted head records (FR-078, G-2). Target: tests/privacy/test_retention_admin_audit.py. Deps: T050, the admin chain verifier. ~1h
+- [ ] T232 [US12] **Deferred (out of v1 scope; back from US7 on 2026-12-13).** Extend `retention_security` to admin audit records older than 365 days, to pass T225. Target: src/ogk/modules/audit/application/security_retention.py. Deps: T225, T175. ~1h
 - [ ] T229 [US12] **Deferred (out of v1 scope).** Implement classification admin CRUD calling the `DatasetChangeListener` port, an admin audit record, and the `/admin/domain-classifications*` routes. Must pass T221. Target: src/ogk/modules/classification/application/admin.py. Deps: T221, T137, T045. ~3h
 - [ ] T230 [US12] **Deferred (out of v1 scope).** Implement exemption admin CRUD with the exemption-revision bump, an admin audit record, and the `/admin/exempted-resources*` routes. Must pass T221. Target: src/ogk/modules/policies/application/exemptions.py. Deps: T221, T137, T045. ~2h
 - [ ] T231 [US12] **Deferred (out of v1 scope).** Implement the admin audit and security-event listing use cases and routes, to pass T221 and T224. Target: src/ogk/modules/audit/presentation/admin.py. Deps: T221, T174. ~2h
@@ -1346,13 +1440,13 @@ days; and no admin access to household data.
   - exactly one `DATASET_CHANGED` record per affected household and none for unaffected households;
   - the record is atomic with the dataset change and the revision bump;
   - it carries the admin actor, the trusted IP, the change details, and the affected revisions;
-  - the child view shows it with the IP redacted and the admin anonymized;
+  - the child view shows it with the IP, as the parent sees it, and the admin anonymized (Contract Pack v1.6.0);
   - the admin audit record is unchanged.
 
   Target: tests/integration/audit/test_dataset_change_audit.py. Deps: T229, T230. ~2h
 - [ ] T234 [US12] **Deferred (out of v1 scope).** (P-1) Implement the `DATASET_CHANGED` household audit, to pass T233:
   - affected-household resolution in the policies `DatasetChangeListener` adapter and the exemption path, writing one record per affected household in the same transaction;
-  - the child-view audit serializer (from T174) returns `actor_user_id: null` for `ADMIN` actors, alongside the existing IP redaction (C2).
+  - the shared audit mapper (from T174) returns `actor_user_id: null` for `ADMIN` actors in the child view (C2); the IP is shown to both readers (Contract Pack v1.6.0).
 
   The action value is already allowed by the 0001 schema (T044). Target: src/ogk/modules/policies/application/dataset_change_audit.py and src/ogk/modules/audit/application/. Deps: T233, T174. ~4h
 
@@ -1546,7 +1640,7 @@ developer's effort.
 | US4 | T128–T139 | 29 | 384 | 11.0 | — (regenerated 2026-12-10: T128–T139 and T334–T350 without T337 and T338, 27 tasks, about 76 h; see the note below) |
 | US5 | T140–T153 | 36 | 420 | 12.0 | — (regenerated 2026-12-11: T140–T153 without T147 and T351–T368, 31 tasks, about 66 h; see the note below) |
 | US6 | T154–T170 | 41 | 461 | 13.2 | **M3** (regenerated 2026-12-13: T154–T170 and T369–T389 with T373 unused, 37 tasks, about 85 h; see the note below) |
-| US7 | T171–T176 | 12 | 473 | 13.5 | — |
+| US7 | T171–T176 | 12 | 473 | 13.5 | — (regenerated 2026-12-13: T171 – T175 and T390 – T407, 23 tasks, about 31 h; T176 done by T297; T225 and T232 back to US12; T278 out of v1 scope) |
 | US8 | T177–T196 | 48 | 521 | 14.9 | **M4** |
 | US9 | T197–T200 | 11 | 532 | 15.2 | — |
 | US10 | T201–T211 | 21 | 553 | 15.8 | — |
@@ -1715,14 +1809,18 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-070 | T216 | T214 |
 | FR-071 | T216 | T214 |
 | FR-072 | T217 | T215 |
-| FR-073 | T045, T110, T113 (T234, the administrator part, deferred) | T027, T104, T106 (T233 deferred) |
+| FR-073 | T045, T110, T113 (T234, the administrator part, deferred) | T027, T104, T106 (T233 deferred); US7 final tests: `acceptance/test_q12_audit.py`, `integration/audit/test_policy_audit.py` |
 | FR-073a | T261, T264, T272 | T263, T272 |
-| FR-074 | T044, T297, T307 | T027, T173, T297, T304 |
-| FR-075 | T333, T174, T234 | T332, T172, T233 |
-| FR-076 | T045, T069 | T062, T171 |
-| FR-076a | T175 | T173 |
-| FR-077 | T033, T045 | T062, T246 |
-| FR-078 | T167, T190, T209, T232, T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py` |
+| FR-074 | T044, T297, T307 | T027, T297, T304, T171, T390; US7 final tests: `acceptance/test_q12_audit.py` (US7.6), `integration/audit/test_audit_verify_cli.py`, `integration/audit/test_no_job_deletes_policy_audit.py` |
+| FR-075 | T333, T174, T234 (admin part deferred) | T332, T172, T391, T171, T233 (deferred); US7 final tests: `api/audit/test_history_visibility.py`, `api/policies/test_child_view_policy_minimal.py`, `acceptance/test_q05_q07_policies.py`, `acceptance/test_q12_audit.py` |
+| FR-076 | T045, T069, T395 | T062, T171, T394; US7 final tests: `integration/devices/test_revoke_security_events.py`, `security/test_device_tokens.py`, `acceptance/test_q01_q02_accounts.py`, `privacy/test_security_event_sentinels.py` |
+| FR-076a | T175 | T173, T396; US7 final tests: `integration/audit/test_no_job_deletes_policy_audit.py`, `acceptance/test_q12_audit.py` (US7.10) |
+| FR-122 | T174, T393 | T172, T392, T171; US7 final tests: `api/audit/test_history_visibility.py`, `integration/devices/test_child_has_device.py`, `acceptance/test_q12_audit.py` |
+| FR-123 | T174 | T172, T391, T171; US7 final tests: `api/audit/test_history_visibility.py`, `api/policies/test_child_view_policy_minimal.py`, `acceptance/test_q05_q07_policies.py`, `acceptance/test_q12_audit.py` |
+| FR-124 | T395 (and the US1, US2, US6 writers) | T394, T171, T397; US7 final tests: `integration/devices/test_revoke_security_events.py`, `security/test_device_tokens.py`, `api/device/test_command_ack_result.py`, `privacy/test_security_event_sentinels.py`, `acceptance/test_q12_audit.py` |
+| FR-125 | T175 | T173, T396, T171; US7 final tests: `integration/audit/test_security_retention.py`, `integration/audit/test_no_job_deletes_policy_audit.py`, `acceptance/test_q12_audit.py` |
+| FR-077 | T033, T045 | T062, T246, T397; US7 final tests: `privacy/test_security_event_sentinels.py` |
+| FR-078 | T167, T190, T209, T232 (admin part, deferred with US12), T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py`; US7: security events after 1 year are FR-125 (`integration/audit/test_security_retention.py`); the administrator audit part stays deferred to US12 with the admin chain verifier (R-84), regression `test_administrator_audit_records_stay_untouched_by_every_job` |
 | FR-079 | T188, T189 | T178 |
 | FR-080 | T188, T193 | T178, T184 |
 | FR-081 | T188, T192, T193 | T184, T195 |
@@ -1800,6 +1898,9 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-007 | T104, T312, T171 |
 | SC-008 | T180 |
 | SC-008a | T173 |
+| SC-030 | T174 / T172, T171 (`api/audit/test_history_visibility.py`, `acceptance/test_q12_audit.py`) |
+| SC-031 | T175 / T173, T396, T171 (`integration/audit/test_security_retention.py`, `integration/audit/test_no_job_deletes_policy_audit.py`) |
+| SC-032 | T395 / T397 (`privacy/test_security_event_sentinels.py`, `acceptance/test_q12_audit.py`) |
 | SC-009 | T181, T183 |
 | SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
 | SC-011 | T201, T204 |
@@ -1827,9 +1928,9 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 |---|---|
 | US1 – US12 | Phases 3 – 14 (acceptance tasks T056, T078, T098, T128, T140, T154, T171, T177, T197, T201, T212, T219) |
 | G-1 (disable, enable, purge) | T226 – T228 / T219, T220, T222, T223 |
-| G-2 (admin audit 365 d) | T232 / T225 |
+| G-2 (admin audit 365 d) | T232 / T225 (deferred with US12, 2026-12-13) |
 | G-3 (90 d operational retention; independent tombstones) | T167, T190, T209, T359, T361, T147 / T160, T180, T358, T360 |
-| G-4 (child-view IP redaction) | T333, T174 / T332, T172 |
+| G-4 (child-view IP redaction; **superseded** by Contract Pack v1.6.0: the child sees the IP) | T333, T174 / T332, T172, T391 |
 | G-5 (heartbeat usage as screen-time source) | T115, T191, T216 / T105, T181, T214 |
 | G-6 (409 for an inactive device; request stays pending) | T207 / T203 |
 | R-02 single instance | T042 / T022 |

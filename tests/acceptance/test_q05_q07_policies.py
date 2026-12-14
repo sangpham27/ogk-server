@@ -565,7 +565,7 @@ def test_child_view_reads_its_own_policy_and_history(
     assert policy.json()["content"] == DEFAULT_CONTENT
     page = bclient.get(f"{API}/child-view/policy-history", headers=child)
     assert page.status_code == 200, page.text
-    assert [e["source_ip"] for e in page.json()["items"]] == [None]
+    assert [e["source_ip"] for e in page.json()["items"]] == ["testclient"]  # as the parent
     neighbour_policy = child_policy(bclient, neighbour).json()["policy_id"]
     assert all(e["policy_id"] != neighbour_policy for e in page.json()["items"])
 

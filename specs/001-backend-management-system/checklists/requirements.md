@@ -129,3 +129,19 @@
   - SC-004 was deliberately relaxed from "every command within 5 s" to "p95 ≤ 5 s over 20 trials
     per type" (author's decision, 2026-12-13).
   - 16/16 items pass; no [NEEDS CLARIFICATION] markers remain.
+- Iteration 12 (2026-12-13, US7 rewrite):
+  - The author's draft offered two options for the child view (with or without the source
+    address). The author decided: the child sees it, as the parent does (brief F4 + NT5).
+    Recorded in "Clarifications — Session 2026-12-13 (US7)"; the 2026-11-29 answer, US3.23 and
+    FR-075 were rewritten. Contract Pack v1.6.0 (child view only: the descriptions of
+    `childViewPolicyHistory` and `PolicyAuditRecord.source_ip`; no schema change) applies it.
+  - The contract's route shape is used for the parent's history (`listPolicyHistory`, per child
+    with a device filter); its record has no origin field, so US7.2 says the origin is stored
+    but not returned. The parent's household-audit read route is out of scope (not in the
+    contract).
+  - Done vs new corrected against the code: the security event store and most event types
+    already exist (US1, US2, US6). New: the parent route, the child's source address, a
+    security event for a parent's device revocation, and the 1-year retention job.
+  - Added FR-122 to FR-125 and SC-030 to SC-032; US7 has 10 scenarios; the traceability rows
+    and the manifest (US7 stays pending) were updated.
+  - 16/16 items pass; no [NEEDS CLARIFICATION] markers remain.

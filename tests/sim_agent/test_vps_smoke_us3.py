@@ -46,7 +46,8 @@ def test_the_smoke_flow_passes_against_the_app(
         "policy.updated arrives; the signed fetch verifies with the pinned key and applies",
         "the same fetch with If-None-Match is 304",
         "the device view shows today's usage and the applied revision",
-        "the child's policy history lists the changes, every source address empty",
+        "the child's policy history lists the changes, every parent change with a source address"
+        " and every SYSTEM record without one",
         "the socket closes with 4403",
         "the old access token is 403 DEVICE_REVOKED",
     ):

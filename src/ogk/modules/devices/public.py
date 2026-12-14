@@ -5,7 +5,8 @@ answers, inside the caller's unit of work and scoped to a household: a device's 
 command sequence and last applied revision, and a child's ACTIVE devices.
 ``RecordHeartbeatState`` (T115) validates a heartbeat and records its status and usage inside the
 device gateway's unit of work (T116). ``allocate_command_seq`` (T372) gives commands the device's
-next sequence number inside the issuing transaction.
+next sequence number inside the issuing transaction. ``child_has_device`` (T393) tells the audit
+module's policy-history filter whether a device, in any status, is the child's.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from ogk.modules.devices.infrastructure.directory import (
     DeviceEntry,
     SqlDeviceDirectory,
     allocate_command_seq,
+    child_has_device,
 )
 from ogk.platform.db.uow import UnitOfWork
 
@@ -35,6 +37,7 @@ __all__ = [
     "SqlDeviceDirectory",
     "UsageReport",
     "allocate_command_seq",
+    "child_has_device",
 ]
 
 

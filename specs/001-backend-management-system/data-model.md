@@ -712,7 +712,12 @@ IX `(child_id, occurred_at)`. Retention: for the lifetime of the parent account 
     `added`, `removed`, `changed`) and `revisions` (that child's device id → new effective
     revision), never the entries. The child view reads it by `child_id` like every other
     record.
-    The origin is stored and verified (`ogk audit verify`), not returned by the API.
+    The origin is stored and verified (`ogk audit verify`), not returned by the API (no
+    `origin` field, decided 2026-12-13).
+- **Readers (User Story 7, R-81, R-82)**: the parent (`listPolicyHistory`, per child, optional
+  device filter incl. revoked, removed and purged devices) and the child view read the same
+  query and mapping, newest first by `seq`; both see `source_ip` (Contract Pack v1.6.0), null
+  for `SYSTEM`. No job deletes these rows (R-85).
 
   A child time-zone change is a household record, not a policy record.
 - **Values**: full canonical-JSON snapshots of the policy content. An override removal stores
@@ -728,7 +733,7 @@ Excluded from activity deletion requests.
   needs the user row to still exist.
 - **Hashing and keys**: `record_hash` covers plaintext values (R-14). Ciphertexts keep their
   original key id permanently (R-36).
-- **Child view** (P-1, G-4): `source_ip` is redacted, and for `ADMIN` actors `actor_user_id` is returned as null.
+- **Child view** (P-1; FR-123, Contract Pack v1.6.0, superseding G-4): the same records, order and content as the parent's, `source_ip` included (null for `SYSTEM`); for `ADMIN` actors `actor_user_id` is returned as null.
 
 #### `household_audit_records` (append-only; trigger-protected; hash-chained per household)
 
@@ -789,6 +794,13 @@ Retention: 365 days (G-2).
 
 Retention: 365 days (FR-076a). The `BEFORE UPDATE` trigger allows only setting `user_id` and
 `device_id` to NULL.
+
+User Story 7 (R-83 – R-86): no schema change (`type` has no CHECK). New writers: a parent's
+revoke and removal record `DEVICE_REVOKED` / `DEVICE_REMOVED` (`user_id` the parent,
+`device_id`, client IP, `reason_code` `PARENT`) in the same transaction as the change. The job
+`retention_security` (every 24 h, 1 000 rows per transaction) deletes rows with `occurred_at`
+older than both `now − 365 d` and the trigger's window. No read route in v1; never in the
+child view; no password, token, cookie or unknown e-mail in any column (SC-032).
 
 ### 3.10 Privacy
 
@@ -870,10 +882,10 @@ stateDiagram-v2
 | Event sync records | `event_ts` + 90 days | `retention_activity` | System only |
 | Deletion tombstones | Until `range_end` + 90 days (independent of request metadata) | `retention_activity` | System only |
 | Deletion journal (file, outside the DB) | 30 days | `retention_operational` | Operator only (ids and ranges, no content) |
-| Policy versions and policy audit | Life of parent account | Policy versions go with a deleted child's policy (User Story 8); otherwise none in v1: account purge is deferred with User Story 12 | Parent; the child (source IP redacted, G-4) |
+| Policy versions and policy audit | Life of parent account | Policy versions go with a deleted child's policy (User Story 8); otherwise none in v1: account purge is deferred with User Story 12 | Parent and the child, both with the source address (FR-123, Contract Pack v1.6.0); none for `SYSTEM` records |
 | Household audit (account, child-profile, and device changes) | Life of parent account | None in v1: account purge is deferred with User Story 12 | Parent |
-| Admin audit | 365 days | `retention_security` | Admin |
-| Security events | 365 days | `retention_security` | Admin (operational); parent sees own sign-in events (optional) |
+| Admin audit | 365 days (automatic deletion deferred with User Story 12 and its admin chain verifier, which must define verification after head records are deleted; no record reaches 365 days before December 2027) | — in v1 | Administrators only; no read route in v1 |
+| Security events | 365 days | `retention_security` (User Story 7, R-84) | No read route in v1 (administrator listing deferred with User Story 12); never the child |
 | Remote commands | 90 days after terminal | `retention_operational` | Parent |
 | Child requests | Pending: expire after 30 days. Resolved or expired: deleted 90 days later | `retention_operational` and the expiry job | Parent, the child |
 | Deletion requests and instructions | All instructions terminal + 90 days | `retention_operational` | Parent |
@@ -898,6 +910,7 @@ are unchanged.
 | `0006_seed_classification` | Data migration, no schema change (R-50): dataset v1 from a frozen copy of `data/classification/v1/domains.json` (≥ 200 rows, ≥ 20 per classified category), `system_revisions.classification` 0 → 1, and in the same transaction the propagation of R-51: every ACTIVE device with a state row raised by one, one `SYSTEM` `DATASET_CHANGED` record per affected child policy (origin `migration:0006_seed_classification`), chained with the frozen R-40 hash formula. Idempotent (guarded by the revision). Rehearsed on a copy of the VPS backup (R-56) | US4 |
 | `0007_activity_events` | activity_events, event_sync_records (activity only since 2026-12-11; the privacy tables moved to `0009_privacy`) | US5 |
 | `0008_commands` | remote_commands; rebuilds `household_audit_records` to add the action `COMMAND_ISSUED` (rows, order and hash chain kept; both triggers re-created). `child_requests` and `remote_commands.child_request_id` move to User Story 10's migration (R-69) | US6 |
+| — | User Story 7 needs no migration (R-83): the security-event types are not constrained, and the history reads use the existing `(parent_id, seq)` index | US7 |
 | `0009_privacy` | data_deletion_requests, deletion_tombstones (`child_id` without FK), device_deletion_instructions (planned, T147; moved from 0007 on 2026-12-11) | US8 |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.

@@ -28,6 +28,7 @@ from tests._support.accounts import (
 )
 
 pytestmark = pytest.mark.req(
+    "FR-076",
     "FR-001",
     "FR-002",
     "FR-003",

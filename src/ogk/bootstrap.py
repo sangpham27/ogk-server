@@ -29,8 +29,10 @@ from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
 from ogk.modules.activity.infrastructure.repositories import SqlEventStore
 from ogk.modules.activity.presentation.routers import build_event_router
 from ogk.modules.activity.public import ActivityDeviceEraser
+from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
-from ogk.modules.audit.public import AuditRecorder, ChildPolicyHistory
+from ogk.modules.audit.presentation.policy_history import build_policy_history_router
+from ogk.modules.audit.public import AuditRecorder, PolicyHistory, SecurityRetention
 from ogk.modules.classification.application.use_cases import (
     ClassificationContext,
     ClassificationServices,
@@ -93,7 +95,7 @@ from ogk.modules.devices.presentation.routers import (
     build_device_router,
     build_enrollment_router,
 )
-from ogk.modules.devices.public import SqlDeviceDirectory, allocate_command_seq
+from ogk.modules.devices.public import SqlDeviceDirectory, allocate_command_seq, child_has_device
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.ports import (
     ChildPolicyInitializer,
@@ -146,6 +148,7 @@ from ogk.platform.security.tokens import TokenGenerator
 from ogk.platform.transport import STAGING_DOCS_PATHS, STAGING_HEALTH_PATHS
 from ogk.platform.web.auth_guards import PrincipalResolvers
 from ogk.platform.web.pagination import CursorCodec
+from ogk.shared.domain.value_objects import ParentScope
 
 # Port Protocol -> bound implementation. Filled in as modules gain ports (R-33).
 PORT_BINDINGS: dict[type[Any], object] = {
@@ -198,7 +201,8 @@ class BusinessServices:
     devices: DevicesServices
     policies: PoliciesServices
     classification: ClassificationServices
-    policy_history: ChildPolicyHistory
+    policy_history: PolicyHistory
+    security_retention: SecurityRetention
     gateway: GatewayServices
     activity: ActivityServices
     commands: CommandsServices
@@ -344,7 +348,15 @@ def build_business_services(
                 suffixes=BundledSuffixList(),
             )
         ),
-        policy_history=ChildPolicyHistory(uow, cipher),
+        policy_history=PolicyHistory(
+            uow,
+            cipher,
+            child_belongs=lambda u, parent_id, child_id: SqlChildDirectory(cipher).belongs_to(
+                u, ParentScope(parent_id), child_id
+            ),
+            device_belongs=child_has_device,
+        ),
+        security_retention=SecurityRetention(uow, clock, cipher),
         gateway=GatewayServices(
             GatewayContext(
                 uow=uow,
@@ -454,6 +466,13 @@ def register_business_jobs(container: Container) -> None:
         command_retention.JOB_NAME, command_retention.INTERVAL_SECONDS, retention_operational
     )
 
+    def retention_security(token: CancelToken) -> None:
+        _business(container).security_retention.run(token)  # security events only (R-84)
+
+    container.jobs.register(
+        security_retention.JOB_NAME, security_retention.INTERVAL_SECONDS, retention_security
+    )
+
 
 def register_business_resolvers(container: Container) -> None:
     """Login handlers (principal resolvers) are registered here by identity and devices."""
@@ -487,6 +506,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_device_command_router(business.commands))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
+    api.include_router(build_policy_history_router(business.policy_history, business.cursors))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

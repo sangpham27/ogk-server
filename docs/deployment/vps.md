@@ -606,7 +606,8 @@ and opens the WebSocket with the header token (`hello`); the parent publishes ve
 socket receives `policy.updated`; the signed fetch verifies with the key pinned at enrollment
 and is applied; the same fetch with `If-None-Match` is 304; a heartbeat with usage shows in the
 device view; an override set and removed raises the revision each time; the child view shows the
-policy and its history with every source address empty; the parent revokes the device, the
+policy and its history, every parent change with its source address (as the parent sees it,
+Contract Pack v1.6.0) and every `SYSTEM` record without one; the parent revokes the device, the
 socket closes with `4403` and a REST call is 403 `DEVICE_REVOKED`; the agent wipes its state.
 
 ### User Story 4 smoke test
@@ -1005,6 +1006,42 @@ Agents pin the server's public key (SPKI). The new certificate has a new key, so
 exist, ship them a backup pin for the new key **before** changing the name (SECURITY.md, Key
 management). Until then nothing is affected: the simulated agent pins only the policy-signing
 key, not the TLS key.
+
+## Maintenance: SSH hardening and old releases (2026-12-13)
+
+The project owner runs these commands; nothing here is automated.
+
+### Refuse root logins over SSH
+
+The drop-in's name sorts before the image's `50-cloud-init.conf`, and for `sshd` the first value
+read wins, so this setting is the one that applies:
+
+```sh
+printf 'PermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/01-ogk-hardening.conf
+sudo chmod 644 /etc/ssh/sshd_config.d/01-ogk-hardening.conf
+sudo sshd -t                                   # the whole configuration parses: no output
+sudo systemctl reload ssh
+sudo sshd -T | grep -i permitrootlogin          # expect: permitrootlogin no
+```
+
+**Keep the current session open.** From a second terminal, log in again as the operator account
+and run `sudo -v`; only when that works, close the first session. If it fails, delete the drop-in
+from the still-open session and reload `ssh`.
+
+### Keep two releases
+
+Keep only the release `current` points to and the one before it in `/opt/ogk/releases`, so a
+rollback stays one `ln -sfn` away and the disk budget holds.
+
+```sh
+readlink -f /opt/ogk/current                    # the release in use: never delete this one
+ls -lt /opt/ogk/releases                        # newest first: the first two stay
+sudo rm -rf -- /opt/ogk/releases/<old-rev>      # one explicit name per command, never a glob
+ls /opt/ogk/releases                            # two directories remain
+df -h /                                         # the disk use after the cleanup
+```
+
+Check each `<old-rev>` against the `readlink` output before deleting it.
 
 ## Not covered
 

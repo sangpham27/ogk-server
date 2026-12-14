@@ -140,6 +140,9 @@ Change = tuple[Device, str, Mapping[str, Any], Mapping[str, Any]]
 """The changed device, the audit action, and the audited previous and new values."""
 
 
+PARENT_REASON = "PARENT"  # security_events.reason_code of a parent's revoke and removal
+
+
 def change_device(
     ctx: DevicesContext,
     scope: ParentScope,
@@ -152,7 +155,9 @@ def change_device(
     """One write transaction on one of the parent's devices, audited as done by the parent.
 
     ``deactivates``: every credential is revoked in the transaction, and the ports are called
-    after commit.
+    after commit. A revoke or a removal is also a security event (FR-124, T395, research R-83):
+    ``DEVICE_REVOKED`` or ``DEVICE_REMOVED``, the parent, the device, the request's address and
+    reason code ``PARENT``, written in the same transaction (it rolls back with the change).
     """
 
     def write(uow: UnitOfWork) -> DeviceDetails:
@@ -178,6 +183,15 @@ def change_device(
             previous_value=before,
             new_value=after,
         )
+        if deactivates:
+            ctx.audit.record_security_event(
+                uow,
+                event_type=action,
+                user_id=audit.actor_user_id,
+                device_id=device.id,
+                source_ip=audit.source_ip,
+                reason_code=PARENT_REASON,
+            )
         view = devices.view(scope.parent_id, device_id)
         assert view is not None
         return details(ctx, uow, view, now)

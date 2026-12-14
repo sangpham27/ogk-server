@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.5.0
+# OpenGuard Kids Contract Pack v1.6.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -37,6 +37,19 @@ A contract change requires deliberately publishing a new pack version. The drift
 this.
 
 ## Revision notes
+
+- **v1.6.0 (2026-12-13)**: **Child view: behaviour change, child-view responses only** (no schema
+  change; parent routes, the agent protocol, vectors, examples and the signed policy document
+  unchanged; `schema` stays `ogk.policy/1`, deviation D-1 of the constitution stays). For
+  `GET /child-view/policy-history` (`childViewPolicyHistory`, User Story 7):
+  - `PolicyAuditRecord.source_ip` is now filled as in the parent's history: the source address of
+    the request that made the change, `null` for `SYSTEM` records. Before v1.6.0 it was always
+    `null` in child-view responses ("source IP redacted — G-4"). Brief F4 (mandatory) and NT5:
+    the child has the right to view the same log as the parent.
+  - The child's history holds the same records, in the same order, with the same content as the
+    parent's `listPolicyHistory` for that child; an administrator actor's id stays anonymized.
+  - Child-view clients must expect a non-null `source_ip` and show it (the schema already allowed
+    a string).
 
 - **v1.5.0 (2026-12-13)**: **Dashboard: additive, parent routes only** (agent protocol, vectors,
   examples and the signed policy document unchanged; `schema` stays `ogk.policy/1`, deviation

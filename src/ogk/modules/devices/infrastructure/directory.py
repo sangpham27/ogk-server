@@ -69,6 +69,21 @@ class SqlDeviceDirectory:
         )
 
 
+def child_has_device(
+    uow: UnitOfWork, parent_id: uuid.UUID, child_id: uuid.UUID, device_id: uuid.UUID
+) -> bool:
+    """True if the household's device is enrolled for that child, in any status (T393; the
+    parent's policy-history filter, research R-81). Another child's or household's: False."""
+    found = uow.session.scalar(
+        select(DeviceRow.id).where(
+            DeviceRow.id == device_id,
+            DeviceRow.parent_id == parent_id,
+            DeviceRow.child_id == child_id,
+        )
+    )
+    return found is not None
+
+
 def allocate_command_seq(uow: UnitOfWork, parent_id: uuid.UUID, device_id: uuid.UUID) -> int | None:
     """The device's next command sequence number, taken inside the caller's write transaction
     (research R-69). None, and nothing changed, unless the device is the household's and ACTIVE:
