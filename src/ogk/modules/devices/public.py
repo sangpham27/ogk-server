@@ -27,6 +27,7 @@ from ogk.modules.devices.infrastructure.directory import (
     child_devices,
     child_has_device,
 )
+from ogk.modules.devices.infrastructure.usage import delete_child_usage
 from ogk.platform.db.uow import UnitOfWork
 
 __all__ = [
@@ -40,6 +41,7 @@ __all__ = [
     "allocate_command_seq",
     "child_devices",
     "child_has_device",
+    "delete_child_usage",
 ]
 
 

@@ -53,3 +53,13 @@ class DeletionRepository(Protocol):
     def record_journal_seq(self, deletion_id: uuid.UUID, seq: int) -> None:
         """Store the request's journal sequence and raise the database's applied sequence."""
         ...
+
+    def in_progress(self, limit: int) -> list[DeletionRequest]:
+        """``IN_PROGRESS`` requests, oldest first."""
+        ...
+
+    def tombstone_of(self, deletion_id: uuid.UUID) -> Tombstone | None: ...
+
+    def complete(self, deletion_id: uuid.UUID, now: dt.datetime) -> bool:
+        """``IN_PROGRESS → COMPLETED`` if still in progress (a conditional update)."""
+        ...

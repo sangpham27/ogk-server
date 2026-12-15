@@ -206,7 +206,6 @@ def test_us8_1_usage_tombstones_and_requests_follow_their_retention(
 
 
 # ----------------------------------------------------------------------------- B. requests
-@pytest.mark.red(story="US8", task="T412")
 def test_us8_2_events_and_past_usage_go_at_once_and_today_stays_while_today(
     business_app: Any, bclient: TestClient, home: Household, fake_clock: FakeClock,
     db: sqlite3.Connection,

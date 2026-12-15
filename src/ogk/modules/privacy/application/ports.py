@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from ogk.modules.privacy.domain.journal import JournalContents, JournalEntry, NewJournalEntry
+from ogk.platform.db.uow import UnitOfWork
 
 
 class InstructionNotifier(Protocol):
@@ -30,12 +31,42 @@ class NoInstructionNotifier:
 
 
 class DeletionKick(Protocol):
-    def __call__(self) -> None: ...
+    """Asks the ``privacy_deletions`` job to run soon (T412)."""
+
+    def __call__(self) -> None:
+        """Best effort, in the background, only while the scheduler runs; never blocks."""
+        ...
+
+    def run_now(self) -> bool:
+        """Run the job in the caller's thread (False when another run holds the lease)."""
+        ...
 
 
-def no_kick() -> None:
-    """The job runs on its own schedule (until it is registered, T412)."""
-    return
+class NoKick:
+    """Kicks nothing: the job runs on its own schedule (before the jobs are registered)."""
+
+    def __call__(self) -> None:
+        return None
+
+    def run_now(self) -> bool:
+        return False
+
+
+class ActivityDataEraser(Protocol):
+    """The ``activity`` module's part of a deletion (R-89): ``privacy`` (layer 6) cannot import
+    ``activity`` (layer 7), so it owns this port and ``bootstrap`` binds activity's adapter."""
+
+    def delete_events(
+        self,
+        uow: UnitOfWork,
+        child_id: uuid.UUID,
+        start: dt.datetime | None,
+        end: dt.datetime,
+        limit: int,
+    ) -> int:
+        """Delete at most ``limit`` of the child's events with ``start <= ts <= end`` (no start:
+        from the beginning); their sync records are kept with ``activity_event_id`` NULL."""
+        ...
 
 
 class DeletionJournalPort(Protocol):

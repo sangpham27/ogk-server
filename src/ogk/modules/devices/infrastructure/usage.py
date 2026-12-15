@@ -11,11 +11,12 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from ogk.modules.devices.infrastructure.models import DeviceDailyUsageRow, DeviceStatusRow
+from ogk.platform.db.uow import UnitOfWork
 
 
 class SqlDeviceUsageRepository:
@@ -82,3 +83,22 @@ class SqlDeviceUsageRepository:
             )
         )
         return None if value is None else int(value)
+
+
+def delete_child_usage(
+    uow: UnitOfWork,
+    child_id: uuid.UUID,
+    first: dt.date | None,
+    last: dt.date,
+    limit: int,
+) -> int:
+    """Delete at most ``limit`` of the child's daily usage rows with ``first <= local_date <=
+    last`` (no ``first``: from the beginning), for a privacy deletion (T412, research R-89)."""
+    rows = select(DeviceDailyUsageRow.device_id, DeviceDailyUsageRow.local_date).where(
+        DeviceDailyUsageRow.child_id == child_id, DeviceDailyUsageRow.local_date <= last
+    )
+    if first is not None:
+        rows = rows.where(DeviceDailyUsageRow.local_date >= first)
+    key = tuple_(DeviceDailyUsageRow.device_id, DeviceDailyUsageRow.local_date)
+    result = uow.session.execute(delete(DeviceDailyUsageRow).where(key.in_(rows.limit(limit))))
+    return int(result.rowcount)  # type: ignore[attr-defined]

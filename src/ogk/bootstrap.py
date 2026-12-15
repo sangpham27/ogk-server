@@ -28,7 +28,7 @@ from ogk.modules.activity.domain.events import EventValidator
 from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
 from ogk.modules.activity.infrastructure.repositories import SqlEventStore
 from ogk.modules.activity.presentation.routers import build_event_router
-from ogk.modules.activity.public import ActivityDeviceEraser
+from ogk.modules.activity.public import ActivityDeviceEraser, ActivityPrivacyEraser
 from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.presentation.policy_history import build_policy_history_router
@@ -100,6 +100,7 @@ from ogk.modules.devices.public import (
     allocate_command_seq,
     child_devices,
     child_has_device,
+    delete_child_usage,
 )
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.ports import (
@@ -138,16 +139,19 @@ from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZon
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
 from ogk.modules.policies.presentation.device_policy import build_device_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
+from ogk.modules.privacy.application import server_deletion as privacy_deletions
 from ogk.modules.privacy.application.context import PrivacyContext
 from ogk.modules.privacy.application.ports import (
+    ActivityDataEraser,
     DeletionJournalPort,
     DeletionKick,
     InstructionNotifier,
     NoInstructionNotifier,
-    no_kick,
+    NoKick,
 )
 from ogk.modules.privacy.application.services import PrivacyServices
 from ogk.modules.privacy.infrastructure.journal import DeletionJournal
+from ogk.modules.privacy.infrastructure.kick import JobKick
 from ogk.modules.privacy.infrastructure.repositories import SqlDeletionRepository
 from ogk.modules.privacy.presentation.parent import build_privacy_router
 from ogk.modules.privacy.public import InstructionReferences
@@ -193,8 +197,11 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeletionJournalPort: DeletionJournal,
     # The device gateway posts deletion.instruction (T193); nothing is pushed until then.
     InstructionNotifier: NoInstructionNotifier(),
-    # The privacy_deletions job is kicked after each request (T412); until then it is not.
-    DeletionKick: no_kick,
+    # The privacy_deletions job is kicked after each request (T412). A class: it needs the
+    # container's JobRunner, so register_business_jobs constructs it.
+    DeletionKick: JobKick,
+    # activity deletes a child's events in a deleted range for privacy (T412, research R-89).
+    ActivityDataEraser: ActivityPrivacyEraser(),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -337,7 +344,9 @@ def build_business_services(
                 settings.data_dir
             ),
             notifier=cast(InstructionNotifier, PORT_BINDINGS[InstructionNotifier]),
-            kick=cast(DeletionKick, PORT_BINDINGS[DeletionKick]),
+            kick=NoKick(),  # replaced by the bound JobKick once the jobs are registered
+            activity_eraser=cast(ActivityDataEraser, PORT_BINDINGS[ActivityDataEraser]),
+            delete_usage=delete_child_usage,
         )
     )
     if settings.consent_text_version is None:  # validated settings always have it here
@@ -507,6 +516,18 @@ def register_business_jobs(container: Container) -> None:
 
     container.jobs.register(
         command_retention.JOB_NAME, command_retention.INTERVAL_SECONDS, retention_operational
+    )
+
+    privacy = _business(container).privacy
+
+    def run_privacy_deletions(token: CancelToken) -> None:
+        privacy.server_deletion.run(token)
+
+    container.jobs.register(
+        privacy_deletions.JOB_NAME, privacy_deletions.INTERVAL_SECONDS, run_privacy_deletions
+    )
+    privacy.ctx.kick = cast(type[JobKick], PORT_BINDINGS[DeletionKick])(
+        container.jobs, privacy_deletions.JOB_NAME
     )
 
     def retention_security(token: CancelToken) -> None:

@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session
 
 from ogk.modules.privacy.application.repositories import IdempotencyKeyTaken
 from ogk.modules.privacy.domain.deletion import (
+    COMPLETED,
+    IN_PROGRESS,
     DeletionRequest,
     DeletionScope,
     DeviceDeletionInstruction,
@@ -179,3 +181,29 @@ class SqlDeletionRepository:
             .where(DeletionJournalStateRow.id == 1)
             .values(applied_seq=func.max(DeletionJournalStateRow.applied_seq, seq))
         )
+
+    def in_progress(self, limit: int) -> list[DeletionRequest]:
+        rows = self._session.scalars(
+            select(DeletionRequestRow)
+            .where(DeletionRequestRow.server_status == IN_PROGRESS)
+            .order_by(DeletionRequestRow.created_at, DeletionRequestRow.id)
+            .limit(limit)
+        ).all()
+        return [to_request(r) for r in rows]
+
+    def tombstone_of(self, deletion_id: uuid.UUID) -> Tombstone | None:
+        row = self._session.scalars(
+            select(TombstoneRow).where(TombstoneRow.deletion_request_id == deletion_id)
+        ).first()
+        return None if row is None else to_tombstone(row)
+
+    def complete(self, deletion_id: uuid.UUID, now: dt.datetime) -> bool:
+        result = self._session.execute(
+            update(DeletionRequestRow)
+            .where(
+                DeletionRequestRow.id == deletion_id,
+                DeletionRequestRow.server_status == IN_PROGRESS,
+            )
+            .values(server_status=COMPLETED, server_completed_at=now)
+        )
+        return int(result.rowcount) == 1  # type: ignore[attr-defined]

@@ -5,6 +5,7 @@ Mutable on purpose: tests replace a collaborator on the one instance the service
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from ogk.modules.audit.public import AuditRecorder
 from ogk.modules.households.public import ChildDirectory
 from ogk.modules.privacy.application.ports import (
+    ActivityDataEraser,
     DeletionJournalPort,
     DeletionKick,
     InstructionNotifier,
@@ -34,3 +36,5 @@ class PrivacyContext:
     journal: DeletionJournalPort
     notifier: InstructionNotifier
     kick: DeletionKick
+    activity_eraser: ActivityDataEraser
+    delete_usage: Callable[[UnitOfWork, uuid.UUID, dt.date | None, dt.date, int], int]
