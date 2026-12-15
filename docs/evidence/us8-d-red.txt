@@ -1,0 +1,25 @@
+# User Story 8, group (d): RED run of T182 (the deletion journal tests).\nThe journal module does not exist yet: every function is strict xfail (marked for T187);\nthe mode test is skipped on Windows.
+# 2026-12-15. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/integration/privacy/test_deletion_journal.py
+=========================== short test summary info ===========================
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_the_journal_lives_in_the_data_directory - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_a_line_holds_exactly_the_documented_fields_in_canonical_json - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_an_all_data_or_child_line_keeps_its_null_bounds - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_reading_returns_what_was_written - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_seq_strictly_increases_across_restarts - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_append_returns_only_after_fsync_of_the_file_and_of_a_new_directory - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_a_torn_last_line_is_ignored_reported_and_overwritten - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_a_malformed_complete_line_refuses_the_read[not json] - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_a_malformed_complete_line_refuses_the_read[{"seq": 2}] - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_a_malformed_complete_line_refuses_the_read[[]] - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_a_sequence_that_does_not_increase_refuses_the_read - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_pruning_keeps_30_days_and_records_pruned_through - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_pruning_nothing_leaves_the_file_as_it_is - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_pruning_rewrites_atomically - RED test for US8 until T187
+XFAIL at setup of tests/integration/privacy/test_deletion_journal.py::test_a_failed_rewrite_keeps_the_old_file - RED test for US8 until T187
+SKIPPED [1] tests\integration\privacy\test_deletion_journal.py:280: no POSIX modes on Windows
+1 skipped, 15 xfailed in 0.26s
+
+## The same run with --runxfail: the underlying errors (count, message)
+  15 E       ImportError: cannot import name 'journal' from 'ogk.modules.privacy.infrastructure' <path>
