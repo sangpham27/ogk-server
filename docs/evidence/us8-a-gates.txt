@@ -1,0 +1,5 @@
+# User Story 8, group (a): T408 (US8 in_progress; reused tests re-tagged, markers only) and T177. 2026-12-15.
+# Branch feat/us8-privacy, Python 3.12, from the repository root, in the foreground.
+# Seeds 1 - 3 run once at the end of the story (T427). Local paths removed; test progress dots omitted.
+
+## scripts/check_gates.py (full)

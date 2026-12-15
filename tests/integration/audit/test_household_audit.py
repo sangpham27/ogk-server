@@ -270,6 +270,7 @@ def test_household_records_form_a_hash_chain_per_household(
 
 
 # --------------------------------------------------------------------- CHILD_DELETED and guards
+@pytest.mark.req("FR-131")  # US8 re-tag (T408)
 def test_a_child_deletion_record_keeps_identifiers_only(
     business_app: Any, bclient: TestClient, parent: Session
 ) -> None:

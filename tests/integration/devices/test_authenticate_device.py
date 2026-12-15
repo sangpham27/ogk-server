@@ -119,6 +119,7 @@ def test_expiry_is_reported_before_revocation(
     assert caught.value.code == "TOKEN_EXPIRED"
 
 
+@pytest.mark.req("FR-079a")  # US8 re-tag (T408)
 def test_a_device_pending_deletion_is_served_only_where_allowed(
     business_app: Any, enrolled: dict[str, Any], db: sqlite3.Connection
 ) -> None:
