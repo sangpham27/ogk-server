@@ -63,3 +63,10 @@ class DeletionRepository(Protocol):
     def complete(self, deletion_id: uuid.UUID, now: dt.datetime) -> bool:
         """``IN_PROGRESS → COMPLETED`` if still in progress (a conditional update)."""
         ...
+
+    def open_day_ends(self, limit: int) -> list[tuple[Tombstone, uuid.UUID | None]]:
+        """Tombstones whose deletion day is not yet cleared, with the request's household
+        (None once the request is gone)."""
+        ...
+
+    def clear_day_end(self, tombstone_id: uuid.UUID, now: dt.datetime) -> bool: ...

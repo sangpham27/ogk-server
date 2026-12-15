@@ -10,7 +10,10 @@ uploads of the same events run one after the other):
 2. every ``event_id`` already recorded for the device is ``DUPLICATE``, whatever its body;
 3. every other event is validated (``EventValidator``) against the device, its child and the
    policies it may name;
-4. accepted events are stored and their ``event_id``s recorded with the discarded ones.
+4. an event that would be accepted but whose ``ts`` lies in a deleted range of its child
+   (privacy tombstones, read once per batch) is ``DISCARDED`` ``DELETED_RANGE`` (US8, T413;
+   research R-90), after the duplicate and retention checks;
+5. accepted events are stored and their ``event_id``s recorded with the discarded ones.
 
 The result is built only after the commit (FR-054). Events touch nothing else: no usage, quota,
 policy or revision is read for writing, and nothing is pushed (FR-113).
@@ -18,6 +21,7 @@ policy or revision is read for writing, and nothing is pushed (FR-113).
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -105,12 +109,13 @@ class IngestEventBatch:
                 ),
             )
             now = ctx.clock.now()
+            deleted = ctx.deleted_ranges(uow, device.child_id)  # once per batch
             verdicts = [
                 (
                     event_id,
                     Verdict(Outcome.DUPLICATE)
                     if event_id in known
-                    else ctx.validator.check(raw, facts, now),
+                    else _unless_deleted(ctx.validator.check(raw, facts, now), deleted),
                 )
                 for event_id, raw in items
             ]
@@ -122,3 +127,15 @@ class IngestEventBatch:
             batch_id=batch_id,
             results=tuple(EventResult(e, v.outcome, v.reason) for e, v in verdicts),
         )
+
+
+def _unless_deleted(
+    verdict: Verdict, deleted: Sequence[tuple[dt.datetime | None, dt.datetime]]
+) -> Verdict:
+    """An accepted event inside a deleted range is discarded, never stored (FR-082)."""
+    if verdict.outcome is not Outcome.ACCEPTED or verdict.event is None or not deleted:
+        return verdict
+    ts = verdict.event.ts
+    if any((start is None or start <= ts) and ts <= end for start, end in deleted):
+        return Verdict(Outcome.DISCARDED, Reason.DELETED_RANGE, ts=ts)
+    return verdict

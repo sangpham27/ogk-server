@@ -10,6 +10,8 @@ FR-095; R-25, R-45; agent-sync-protocol §6).
   max-merged per ``(device, local_date)`` (the contract: "the server keeps the maximum value
   seen"; an agent restart reporting less never erases usage). Dates are the child's local dates;
   entries outside child-local today - 7 .. today + 1 are dropped silently and the rest is stored.
+  Dates a privacy deletion covers are dropped the same way, except the deletion day while it is
+  still today in the child's time zone (US8, T191; research R-90).
   Heartbeats are telemetry, not audited changes: no audit record, no client address needed.
 """
 
@@ -98,6 +100,14 @@ class RecordHeartbeatState:
                 kept.append((entry.local_date, entry.used_sec))
             else:
                 dropped.append(entry.local_date)
+        # Dates a privacy deletion covers are dropped silently too, except the deletion day
+        # while it is still today in the child's time zone (US8, R-90, FR-127).
+        deleted = ctx.usage_tombstones.discarded_dates(
+            uow, child_id, [d for d, _ in kept], zone.zone, now
+        )
+        if deleted:
+            dropped += [d for d, _ in kept if d in deleted]
+            kept = [(d, s) for d, s in kept if d not in deleted]
         usage = ctx.usage(uow)
         usage.report_status(
             device_id,

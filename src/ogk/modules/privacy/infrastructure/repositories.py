@@ -207,3 +207,23 @@ class SqlDeletionRepository:
             .values(server_status=COMPLETED, server_completed_at=now)
         )
         return int(result.rowcount) == 1  # type: ignore[attr-defined]
+
+    def open_day_ends(self, limit: int) -> list[tuple[Tombstone, uuid.UUID | None]]:
+        rows = self._session.execute(
+            select(TombstoneRow, DeletionRequestRow.parent_id)
+            .outerjoin(
+                DeletionRequestRow, DeletionRequestRow.id == TombstoneRow.deletion_request_id
+            )
+            .where(TombstoneRow.end_day_cleared_at.is_(None))
+            .order_by(TombstoneRow.end_local_date, TombstoneRow.id)
+            .limit(limit)
+        ).all()
+        return [(to_tombstone(row), parent_id) for row, parent_id in rows]
+
+    def clear_day_end(self, tombstone_id: uuid.UUID, now: dt.datetime) -> bool:
+        result = self._session.execute(
+            update(TombstoneRow)
+            .where(TombstoneRow.id == tombstone_id, TombstoneRow.end_day_cleared_at.is_(None))
+            .values(end_day_cleared_at=now)
+        )
+        return int(result.rowcount) == 1  # type: ignore[attr-defined]

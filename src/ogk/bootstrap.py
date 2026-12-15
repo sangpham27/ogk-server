@@ -77,6 +77,7 @@ from ogk.modules.devices.application.ports import (
     DeviceReferenceChecker,
     GrantedTimeReader,
     NoLifecycleListener,
+    UsageTombstones,
 )
 from ogk.modules.devices.application.services import DevicesServices
 from ogk.modules.devices.domain.credentials import ACCESS_TTL
@@ -154,7 +155,11 @@ from ogk.modules.privacy.infrastructure.journal import DeletionJournal
 from ogk.modules.privacy.infrastructure.kick import JobKick
 from ogk.modules.privacy.infrastructure.repositories import SqlDeletionRepository
 from ogk.modules.privacy.presentation.parent import build_privacy_router
-from ogk.modules.privacy.public import InstructionReferences
+from ogk.modules.privacy.public import (
+    InstructionReferences,
+    TombstoneUsageFilter,
+    deleted_ranges,
+)
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
 from ogk.platform.db.engine import create_db_engine
@@ -202,6 +207,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeletionKick: JobKick,
     # activity deletes a child's events in a deleted range for privacy (T412, research R-89).
     ActivityDataEraser: ActivityPrivacyEraser(),
+    # privacy tells heartbeats which local dates a deletion covers (T191, research R-90).
+    UsageTombstones: TombstoneUsageFilter(),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -378,6 +385,7 @@ def build_business_services(
             deactivation=cast(type[CloseOpenCommands], PORT_BINDINGS[DeviceDeactivationStep])(
                 clock
             ),
+            usage_tombstones=cast(UsageTombstones, PORT_BINDINGS[UsageTombstones]),
         )
     )
     return BusinessServices(
@@ -431,6 +439,7 @@ def build_business_services(
                 membership=PolicyMembership(),
                 validator=EventValidator(SubjectNameRules(BundledSuffixList())),
                 events=lambda u: SqlEventStore(u.session, cipher, indexer),
+                deleted_ranges=deleted_ranges,
             )
         ),
         commands=commands,

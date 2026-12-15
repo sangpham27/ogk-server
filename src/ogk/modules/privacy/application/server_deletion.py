@@ -6,9 +6,9 @@ Every 60 s through the ``JobRunner`` lease, and kicked after each request: for e
 (through ``ActivityDataEraser``; their sync records stay), then the usage rows of the range's
 past child-local dates (through ``devices.public``), at most 1 000 rows per transaction with
 the cancel token checked before each chunk; then the request is ``COMPLETED``. The deletion
-day's usage stays while that day is still today in the child's time zone (R-90; its day-end
-step comes with T191). A stopped run leaves the request ``IN_PROGRESS``: the next run, or the
-start-up replay, finishes it.
+day's usage stays while that day is still today in the child's time zone; once it has ended,
+the day-end step deletes it and sets ``end_day_cleared_at`` (R-90, T191). A stopped run leaves
+the request ``IN_PROGRESS``: the next run, or the start-up replay, finishes it.
 
 A run that changed anything writes one structured log entry (actor ``SYSTEM``, origin
 ``job:privacy_deletions``, run time, counts), never an identifier, address or content.
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
@@ -73,6 +74,8 @@ class ExecuteServerDeletions:
                 completed += done
                 events += deleted_events
                 usage += deleted_usage
+        if not token.cancelled:
+            usage += self._day_ends(token)
         outcome = ServerDeletionRun(run_at, completed, events, usage)
         if outcome.changed:
             log.info(
@@ -125,6 +128,40 @@ class ExecuteServerDeletions:
             return None
         zone = self.ctx.children.time_zone_of(uow, ParentScope(request.parent_id), request.child_id)
         return tombstone, UTC if zone is None else zone.zone
+
+    def _day_ends(self, token: CancelToken) -> int:
+        """R-90: once a deletion day has ended in the child's time zone, its usage goes and the
+        tombstone records it; from then on every report for that date is discarded."""
+        ctx = self.ctx
+        deleted = 0
+        open_ends = ctx.uow.run(lambda uow: ctx.deletions(uow).open_day_ends(BATCH), write=False)
+        for tombstone, parent_id in open_ends:
+            if token.cancelled:
+                break
+            deleted += self._day_end(tombstone, parent_id, token)
+        return deleted
+
+    def _day_end(
+        self, tombstone: Tombstone, parent_id: uuid.UUID | None, token: CancelToken
+    ) -> int:
+        ctx = self.ctx
+        zone = ctx.uow.run(lambda uow: self._zone(uow, parent_id, tombstone), write=False)
+        now = ctx.clock.now()
+        if not tombstone.day_end_due(zone, now):
+            return 0
+        day = tombstone.end_local_date
+        deleted = self._chunks(
+            lambda uow: ctx.delete_usage(uow, tombstone.child_id, day, day, CHUNK), token
+        )
+        if not token.cancelled:
+            ctx.uow.run(lambda uow: ctx.deletions(uow).clear_day_end(tombstone.id, now))
+        return deleted
+
+    def _zone(self, uow: UnitOfWork, parent_id: uuid.UUID | None, tombstone: Tombstone) -> ZoneInfo:
+        if parent_id is None:
+            return UTC
+        zone = self.ctx.children.time_zone_of(uow, ParentScope(parent_id), tombstone.child_id)
+        return UTC if zone is None else zone.zone
 
     def _chunks(self, delete: Callable[[UnitOfWork], int], token: CancelToken) -> int:
         total = 0

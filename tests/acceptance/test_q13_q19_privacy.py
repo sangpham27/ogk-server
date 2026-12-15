@@ -128,6 +128,22 @@ def confirm(client: TestClient, agent: Agent, instruction_id: str, clock: FakeCl
     )
 
 
+def refresh(client: TestClient, agent: Agent) -> None:
+    """The agent refreshes its tokens (after the clock moved past the access token's life)."""
+    state = agent.state
+    response = client.post(
+        f"{API}/device/tokens/refresh",
+        json={
+            "device_id": agent.device_id,
+            "refresh_token": state.refresh_token,
+            "device_fingerprint": state.fingerprint,
+        },
+    )
+    assert response.status_code == 200, response.text
+    state.access_token = agent.access_token = response.json()["access_token"]
+    state.refresh_token = response.json()["refresh_token"]
+
+
 def instructions_of(response: Any) -> list[dict[str, Any]]:
     assert response.status_code == 200, response.text
     found: list[dict[str, Any]] = response.json()["deletion_instructions"]
@@ -313,7 +329,6 @@ def test_us8_5_an_online_and_an_offline_agent_both_confirm(
 
 
 # ----------------------------------------------------------------------------- D. no return
-@pytest.mark.red(story="US8", task="T191")
 def test_us8_7_8_late_events_and_usage_never_come_back(
     business_app: Any, bclient: TestClient, home: Household, fake_clock: FakeClock,
     db: sqlite3.Connection,
@@ -338,6 +353,7 @@ def test_us8_7_8_late_events_and_usage_never_come_back(
     fake_clock.set(next_local_midnight(fake_clock) + dt.timedelta(minutes=5))
     run(business_app, "privacy_deletions")
     assert today not in usage_dates(db, agent.device_id)
+    refresh(bclient, agent)  # its access token expired overnight
     backfill = [{"local_date": today, "used_sec": 1800}]
     assert heartbeat(bclient, agent, fake_clock, backfill=backfill).status_code == 200
     assert today not in usage_dates(db, agent.device_id)

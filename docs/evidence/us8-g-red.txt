@@ -1,0 +1,29 @@
+# User Story 8, group (g): RED run of T181 (no-restoration tests) and the T177 journey US8.7/US8.8.\nEvent functions are marked for T413, usage functions for T191; the duplicate/retention\npriority and the deletion-day acceptance already hold and run unmarked.
+# 2026-12-15. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/privacy/test_no_restoration.py tests/acceptance/test_q13_q19_privacy.py::test_us8_7_8_late_events_and_usage_never_come_back
+=========================== short test summary info ===========================
+XFAIL tests/privacy/test_no_restoration.py::test_an_event_inside_a_deleted_range_is_discarded_and_not_stored - RED test for US8 until T413
+XFAIL tests/privacy/test_no_restoration.py::test_an_event_before_a_ranges_start_is_still_accepted - RED test for US8 until T413
+XFAIL tests/privacy/test_no_restoration.py::test_usage_for_a_covered_past_date_is_discarded - RED test for US8 until T191
+XFAIL tests/privacy/test_no_restoration.py::test_when_the_deletion_day_ends_its_usage_goes_and_never_returns - RED test for US8 until T191
+XFAIL tests/privacy/test_no_restoration.py::test_the_deletion_day_follows_the_childs_time_zone[Pacific/Kiritimati] - RED test for US8 until T191
+XFAIL tests/privacy/test_no_restoration.py::test_the_deletion_day_follows_the_childs_time_zone[America/Los_Angeles] - RED test for US8 until T191
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_7_8_late_events_and_usage_never_come_back - RED test for US8 until T191
+2 passed, 7 xfailed in 3.04s
+
+## The same run with --runxfail: the underlying errors (count, message)
+   7 E
+   7 E         Use -v to get more diff
+   4 E         Left contains 1 more item:
+   3 E       AssertionError: assert {'2026-11-28'...6-11-29': 300} == {'2026-11-29': 300}
+   3 E         Omitting 1 identical items, use -vv to show
+   3 E         {'2026-11-28': 600}
+   1 E       AssertionError: assert [('ACCEPTED',...EPTED', None)] == [('DISCARDED'...EPTED', None)]
+   1 E         At index 0 diff: ('ACCEPTED', None) != ('DISCARDED', 'DELETED_RANGE')
+   1 E       AssertionError: assert [('ACCEPTED',...EPTED', None)] == [('ACCEPTED',...EPTED', None)]
+   1 E         At index 1 diff: ('ACCEPTED', None) != ('DISCARDED', 'DELETED_RANGE')
+   1 E       AssertionError: assert {'2026-11-29': 900} == {}
+   1 E         {'2026-11-29': 900}
+   1 E       AssertionError: assert ('ACCEPTED', None) == ('DISCARDED', 'DELETED_RANGE')
+   1 E         At index 0 diff: 'ACCEPTED' != 'DISCARDED'

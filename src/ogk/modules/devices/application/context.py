@@ -15,6 +15,8 @@ from ogk.modules.devices.application.ports import (
     GrantedTimeReader,
     NoDeactivationStep,
     NoGrantedTime,
+    NoUsageTombstones,
+    UsageTombstones,
 )
 from ogk.modules.devices.domain.repositories import (
     CredentialRepository,
@@ -64,3 +66,5 @@ class DevicesContext:
     """Runs inside a revoke, removal or reuse revocation, before commit (US6, T380, R-76)."""
     granted_time: GrantedTimeReader = field(default_factory=NoGrantedTime)
     """Executed extra-time grants of the child's local day, for the read model (T382, R-74)."""
+    usage_tombstones: UsageTombstones = field(default_factory=NoUsageTombstones)
+    """Local dates a privacy deletion covers; heartbeats discard them (US8, T191, R-90)."""

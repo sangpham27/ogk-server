@@ -29,6 +29,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ogk.modules.devices.application.ports import NoUsageTombstones
 from ogk.platform.clock import FakeClock
 from ogk.platform.config import Settings
 from tests._support.db import migrate
@@ -144,6 +145,10 @@ def test_a_dataset_release_reaches_both_agents_from_the_worst_case_backoff(
     # The release before the dataset: both agents hold a document and just sent a heartbeat.
     gateway = business_app.state.container.business.gateway
     object.__setattr__(gateway.ctx, "commands", NoCommandsYet())  # the database is at 0005
+    # The release before US8 had no deletion tombstones: its heartbeats discard no date (US8
+    # group (g), pre-update stub approved 2026-12-15; the app after the upgrade reads them).
+    devices = business_app.state.container.business.devices
+    object.__setattr__(devices.ctx, "usage_tombstones", NoUsageTombstones())
     with TestClient(business_app, base_url="https://testserver") as old:
         service.client = old
         home: Household = new_household(business_app, old, admin, "restart@example.test")

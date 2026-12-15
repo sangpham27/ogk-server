@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import datetime as dt
+import uuid
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ogk.modules.activity.application.repositories import EventStore
@@ -21,3 +23,7 @@ class ActivityContext:
     membership: PolicyMembership
     validator: EventValidator
     events: Callable[[UnitOfWork], EventStore]
+    deleted_ranges: Callable[
+        [UnitOfWork, uuid.UUID], Sequence[tuple[dt.datetime | None, dt.datetime]]
+    ] = lambda uow, child_id: ()  # noqa: ARG005 - privacy binds its reader (T413)
+    """The child's deleted ranges (privacy tombstones), read once per batch (US8, R-90)."""
