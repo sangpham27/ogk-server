@@ -273,7 +273,6 @@ def deletion_requested_record(path: Path, cipher: FieldCipher) -> None:
 
 
 # ----------------------------------------------------------------------------- tables
-@pytest.mark.red(story="US8", task="T147")
 def test_the_upgrade_creates_the_privacy_tables_as_documented(at_0009: Path) -> None:
     assert revision(at_0009) == "0009"
     assert columns_of(at_0009, REQUESTS) == REQUEST_COLUMNS
@@ -313,7 +312,6 @@ def test_the_upgrade_creates_the_privacy_tables_as_documented(at_0009: Path) -> 
     assert counts(at_0009) == [0, 0, 0]
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_valid_rows_of_every_shape_are_accepted(at_0009: Path) -> None:
     ranged = insert_request(
         at_0009,
@@ -335,7 +333,6 @@ def test_valid_rows_of_every_shape_are_accepted(at_0009: Path) -> None:
         insert_instruction(at_0009, status=status, **extra)
 
 
-@pytest.mark.red(story="US8", task="T147")
 @pytest.mark.parametrize(
     ("table", "overrides"),
     [
@@ -363,7 +360,6 @@ def test_the_checks_refuse_what_the_model_forbids(
         write(at_0009, **overrides)
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_there_is_exactly_one_journal_state_row(at_0009: Path) -> None:
     with connect(at_0009) as db, pytest.raises(sqlite3.IntegrityError):
         db.execute(f"INSERT INTO {JOURNAL} (id, applied_seq) VALUES (2, 0)")  # noqa: S608
@@ -371,7 +367,6 @@ def test_there_is_exactly_one_journal_state_row(at_0009: Path) -> None:
         db.execute(f"INSERT INTO {JOURNAL} (id, applied_seq) VALUES (1, 0)")  # noqa: S608
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_deleting_a_request_cascades_to_instructions_and_frees_the_tombstone(
     at_0009: Path,
 ) -> None:
@@ -389,7 +384,6 @@ def test_deleting_a_request_cascades_to_instructions_and_frees_the_tombstone(
 
 
 # ----------------------------------------------------------------------------- household audit
-@pytest.mark.red(story="US8", task="T147")
 def test_the_rebuild_handles_foreign_keys_as_0008_and_leaves_a_clean_database(
     at_0008: Path,
 ) -> None:
@@ -404,7 +398,6 @@ def test_the_rebuild_handles_foreign_keys_as_0008_and_leaves_a_clean_database(
     clean_database(at_0008)
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger(
     at_0008: Path, settings: Settings
 ) -> None:
@@ -430,7 +423,6 @@ def test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger(
         db.execute(f"DELETE FROM {HOUSEHOLD}")  # noqa: S608
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_activity_deletion_requested_is_accepted_only_after_the_upgrade(
     at_0008: Path, cipher: FieldCipher, settings: Settings
 ) -> None:
@@ -441,7 +433,6 @@ def test_activity_deletion_requested_is_accepted_only_after_the_upgrade(
     assert verify_all_chains(settings, at_0008) == [True, True]
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_the_policy_audit_table_is_untouched(at_0008: Path) -> None:
     before = (table_sql(at_0008, POLICY_AUDIT), schema_objects(at_0008, POLICY_AUDIT))
     with connect(at_0008) as db:
@@ -453,7 +444,6 @@ def test_the_policy_audit_table_is_untouched(at_0008: Path) -> None:
 
 
 # ---------------------------------------------------------------- idempotence, downgrade
-@pytest.mark.red(story="US8", task="T147")
 def test_a_second_upgrade_is_a_no_op(at_0009: Path) -> None:
     with connect(at_0009) as db:
         before = db.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
@@ -465,7 +455,6 @@ def test_a_second_upgrade_is_a_no_op(at_0009: Path) -> None:
     assert after == before
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_the_downgrade_restores_0008_with_every_row_and_chain(
     at_0008: Path, cipher: FieldCipher, settings: Settings
 ) -> None:
@@ -491,7 +480,6 @@ def test_the_downgrade_restores_0008_with_every_row_and_chain(
     assert counts(at_0008) == [0, 0, 0]
 
 
-@pytest.mark.red(story="US8", task="T147")
 @pytest.mark.parametrize("kind", ["request", "instruction", "tombstone", "audit"])
 def test_the_downgrade_refuses_while_privacy_data_exists(
     at_0009: Path, cipher: FieldCipher, kind: str
@@ -513,7 +501,6 @@ def test_the_downgrade_refuses_while_privacy_data_exists(
     assert counts(at_0009) == before
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_the_migration_imports_only_the_column_types_from_the_application() -> None:
     tree = ast.parse(MIGRATION.read_text(encoding="utf-8"))
     imported = {

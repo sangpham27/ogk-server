@@ -133,6 +133,7 @@ from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZon
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
 from ogk.modules.policies.presentation.device_policy import build_device_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
+from ogk.modules.privacy.public import InstructionReferences
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
 from ogk.platform.db.engine import create_db_engine
@@ -157,8 +158,9 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceConnectionTerminator: SocketTerminator,
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
-    # Commands, privacy and child requests bind theirs (T236); the purge waits for them.
-    DeviceReferenceChecker: (),
+    # privacy: the purge waits while a deletion instruction names the device (T147, R-91);
+    # child requests bind theirs with User Story 10.
+    DeviceReferenceChecker: (InstructionReferences(),),
     # activity deletes a due device's events and sync records with it (T361, research R-68);
     # commands deletes its commands (T167, research R-78).
     DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),

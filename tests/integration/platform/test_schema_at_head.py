@@ -391,3 +391,67 @@ def test_remote_commands_constraints_exist_at_head(db: sqlite3.Connection) -> No
         assert "'COMMAND_ISSUED'" in checks
     finally:
         del EXPECTED["remote_commands"]
+
+
+# 0009 (T147; data-model.md §3.10 and §3.6; research R-88).
+PRIVACY: dict[str, dict[str, Any]] = {
+    "data_deletion_requests": {
+        "checks": {
+            "ck_data_deletion_requests_scope",
+            "ck_data_deletion_requests_child_has_no_range",
+            "ck_data_deletion_requests_range",
+            "ck_data_deletion_requests_server_status",
+            "ck_data_deletion_requests_server_completed_at",
+        },
+        "unique": [{"parent_id", "idempotency_key"}],
+        "fks": {("requested_by_user_id", "users", "SET NULL")},
+        "triggers": set(),
+        "not_null": {"id", "parent_id", "child_id", "scope", "server_status", "created_at"},
+    },
+    "device_deletion_instructions": {
+        "checks": {
+            "ck_device_deletion_instructions_status",
+            "ck_device_deletion_instructions_confirmed_at",
+            "ck_device_deletion_instructions_closed_at",
+        },
+        "unique": [{"deletion_request_id", "device_id"}],
+        "fks": {
+            ("deletion_request_id", "data_deletion_requests", "CASCADE"),
+            ("device_id", "devices", "CASCADE"),
+        },
+        "triggers": set(),
+        "not_null": {"id", "deletion_request_id", "device_id", "status"},
+    },
+    "deletion_tombstones": {
+        "checks": set(),
+        "unique": [{"deletion_request_id"}],
+        "fks": {("deletion_request_id", "data_deletion_requests", "SET NULL")},
+        "triggers": set(),
+        "not_null": {"id", "child_id", "range_end", "end_local_date", "created_at"},
+    },
+    "deletion_journal_state": {
+        "checks": {
+            "ck_deletion_journal_state_single_row",
+            "ck_deletion_journal_state_applied_seq",
+        },
+        "unique": [],
+        "fks": set(),
+        "triggers": set(),
+        "not_null": {"id", "applied_seq"},
+    },
+}
+
+
+@pytest.mark.req("FR-079", "FR-082", "FR-126", "FR-129")
+@pytest.mark.parametrize("table", sorted(PRIVACY))
+def test_privacy_constraints_exist_at_head(db: sqlite3.Connection, table: str) -> None:
+    EXPECTED[table] = PRIVACY[table]
+    try:
+        test_table_constraints_and_triggers_exist(db, table)
+    finally:
+        del EXPECTED[table]
+    checks = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='household_audit_records'"
+    ).fetchone()[0]
+    assert "'ACTIVITY_DELETION_REQUESTED'" in checks
+    assert db.execute("SELECT id, applied_seq FROM deletion_journal_state").fetchall() == [(1, 0)]

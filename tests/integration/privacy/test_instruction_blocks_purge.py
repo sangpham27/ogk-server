@@ -58,7 +58,6 @@ def an_instruction(
     return request_id
 
 
-@pytest.mark.red(story="US8", task="T147")
 def test_an_instruction_holds_the_purge_until_its_request_is_gone(
     business_app: Any,
     bclient: TestClient,
@@ -76,6 +75,11 @@ def test_an_instruction_holds_the_purge_until_its_request_is_gone(
     run_purge(services)
     assert ids(db) == [device]  # the instruction still names the device
 
-    db.execute("DELETE FROM data_deletion_requests WHERE id = ?", (request_id,))  # cascades
+    # As retention deletes it (the app's connections cascade; this test connection has
+    # foreign keys off, so the instructions are deleted first).
+    db.execute(
+        "DELETE FROM device_deletion_instructions WHERE deletion_request_id = ?", (request_id,)
+    )
+    db.execute("DELETE FROM data_deletion_requests WHERE id = ?", (request_id,))
     run_purge(services)
     assert ids(db) == []
