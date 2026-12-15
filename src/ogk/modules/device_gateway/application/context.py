@@ -11,6 +11,7 @@ from typing import Protocol
 from ogk.modules.commands.public import Command, DeviceCommandQueue
 from ogk.modules.devices.public import DeviceDirectory, RecordHeartbeatState
 from ogk.modules.policies.public import DevicePolicyFacts
+from ogk.modules.privacy.public import Confirmation, DeviceInstructions
 from ogk.platform.clock import Clock
 from ogk.platform.db.uow import UnitOfWorkFactory
 
@@ -45,3 +46,6 @@ class GatewayContext:
     acknowledge: Callable[[uuid.UUID, uuid.UUID], Command]
     report_result: Callable[[uuid.UUID, uuid.UUID, str, str | None], Command]
     mark_delivered: Callable[[uuid.UUID, uuid.UUID], None]
+    # privacy (US8, T193, R-91): open deletion instructions and the agent's confirmations.
+    instructions: DeviceInstructions
+    confirm_instruction: Callable[[uuid.UUID, uuid.UUID], Confirmation]

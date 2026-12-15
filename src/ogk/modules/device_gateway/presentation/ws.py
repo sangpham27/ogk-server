@@ -16,7 +16,9 @@ Messages: ``heartbeat`` runs the REST heartbeat's use case and is answered ``hea
 ``auth.refresh`` moves the expiry (``auth.ok``) or closes ``4401``. ``command.ack`` and
 ``command.result`` run commands' use cases (US6) and are answered ``command.ack.ok`` /
 ``command.result.ok`` (another device's or an unknown command: ``error NOT_FOUND``).
-``deletion.confirm`` answers ``error NOT_FOUND`` until User Story 8 creates instructions. Unknown
+``deletion.confirm`` (US8, R-91) confirms the device's instruction and is answered
+``deletion.confirm.ok {instruction_id, status}`` (Contract Pack v1.7.0; another device's or an
+unknown instruction: ``error NOT_FOUND``). Unknown
 types get ``error UNKNOWN_TYPE``, invalid payloads ``error INVALID_MESSAGE``; payload values are
 never echoed.
 
@@ -24,6 +26,10 @@ Commands (US6, research R-71): right after ``hello``, the device's unacknowledge
 are posted in ``seq`` order, at most 6 in flight; the next ones follow each ack, result and
 heartbeat (before the heartbeat's ack). A command is posted once per connection, and becomes
 ``DELIVERED`` when its frame was written.
+
+Deletion instructions (US8, R-91): after the commands of each top-up, every open instruction not
+yet posted on the connection is posted as ``deletion.instruction`` (while two outbox places stay
+free); it becomes ``DELIVERED`` when its frame was written.
 
 Use cases run in the thread pool; the connection, its outbox and the registry stay on the loop.
 """
@@ -46,7 +52,7 @@ from starlette.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
 from ogk.modules.commands.public import delivery_payload
-from ogk.modules.device_gateway.adapters import written_callback
+from ogk.modules.device_gateway.adapters import instruction_posts, written_callback
 from ogk.modules.device_gateway.application.context import AuthenticatedDevice
 from ogk.modules.device_gateway.application.heartbeat import HeartbeatDevice
 from ogk.modules.device_gateway.application.services import GatewayServices
@@ -82,7 +88,6 @@ RATE_WINDOW_SEC = 10.0
 RATE_ALLOWED = 20
 RATE_CLOSE_AFTER = 40
 ENVELOPE_KEYS = frozenset({"type", "id", "ts", "payload"})
-NOT_YET = frozenset({"deletion.confirm"})  # US8
 
 
 class AuthRefresh(BaseModel):
@@ -105,6 +110,12 @@ class CommandResultMessage(BaseModel):
         Literal["EXPIRED_ON_DEVICE", "SUPERSEDED_ON_DEVICE", "ENFORCEMENT_ERROR", "NOT_APPLICABLE"]
         | None
     ) = None
+
+
+class DeletionConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instruction_id: uuid.UUID
+    deleted_at: AwareDatetime  # validated, never stored (R-91)
 
 
 class _Violation(Exception):
@@ -305,8 +316,8 @@ class DeviceSocket:
             await self._command_ack(device, connection, payload, reply_to)
         elif kind == "command.result":
             await self._command_result(device, connection, payload, reply_to)
-        elif kind in NOT_YET:
-            self._error(connection, "NOT_FOUND", "Unknown for this device.", reply_to)
+        elif kind == "deletion.confirm":
+            await self._deletion_confirm(device, connection, payload, reply_to)
         else:
             self._error(connection, "UNKNOWN_TYPE", "Unknown message type.", reply_to)
 
@@ -366,7 +377,46 @@ class DeviceSocket:
                 delivery_payload(command),
                 written_callback(mark, device.device_id, command.id),
             ):
-                return  # the window is full (or the connection is closing)
+                break  # the window is full (or the connection is closing)
+        await self._top_up_instructions(device, connection)
+
+    async def _top_up_instructions(
+        self, device: AuthenticatedDevice, connection: Connection
+    ) -> None:
+        """Post the open deletion instructions not yet posted on this connection (US8, R-91)."""
+        instructions = self._services.ctx.instructions
+        messages = await anyio.to_thread.run_sync(instructions.open, device.device_id)
+        for instruction_id, payload, written in instruction_posts(
+            instructions, device.device_id, messages
+        ):
+            text = self._registry.envelope("deletion.instruction", payload)
+            if not connection.post_instruction(instruction_id, text, written=written):
+                continue  # posted already, or no room: the next top-up offers it again
+
+    async def _deletion_confirm(
+        self,
+        device: AuthenticatedDevice,
+        connection: Connection,
+        payload: dict[str, Any],
+        reply_to: str,
+    ) -> None:
+        try:
+            instruction_id = DeletionConfirm.model_validate(payload).instruction_id
+        except ValidationError:
+            self._error(connection, "INVALID_MESSAGE", "The message is invalid.", reply_to)
+            return
+        try:
+            done = await anyio.to_thread.run_sync(
+                self._services.ctx.confirm_instruction, device.device_id, instruction_id
+            )
+        except NotFound:
+            self._error(connection, "NOT_FOUND", "Unknown for this device.", reply_to)
+            return
+        self._reply(
+            connection,
+            "deletion.confirm.ok",
+            {"instruction_id": str(done.instruction_id), "status": done.status},
+        )
 
     async def _command_ack(
         self,

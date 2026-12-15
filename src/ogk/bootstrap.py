@@ -64,12 +64,14 @@ from ogk.modules.device_gateway.public import (
     CLOCK_SKEW,
     CommandPushNotifier,
     ConnectionRegistry,
+    InstructionPushNotifier,
     PolicyPushNotifier,
     SocketTerminator,
 )
 from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
+    DeactivationSteps,
     DeviceConnectionTerminator,
     DeviceDataEraser,
     DeviceDeactivationStep,
@@ -147,15 +149,16 @@ from ogk.modules.privacy.application.ports import (
     DeletionJournalPort,
     DeletionKick,
     InstructionNotifier,
-    NoInstructionNotifier,
     NoKick,
 )
 from ogk.modules.privacy.application.services import PrivacyServices
 from ogk.modules.privacy.infrastructure.journal import DeletionJournal
 from ogk.modules.privacy.infrastructure.kick import JobKick
 from ogk.modules.privacy.infrastructure.repositories import SqlDeletionRepository
+from ogk.modules.privacy.presentation.device import build_device_privacy_router
 from ogk.modules.privacy.presentation.parent import build_privacy_router
 from ogk.modules.privacy.public import (
+    CloseOpenInstructions,
     InstructionReferences,
     TombstoneUsageFilter,
     deleted_ranges,
@@ -192,7 +195,7 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
     # commands closes a deactivated device's open commands inside the revoke's transaction
     # (T166, research R-76). A class: it needs the container's clock.
-    DeviceDeactivationStep: CloseOpenCommands,
+    DeviceDeactivationStep: (CloseOpenCommands, CloseOpenInstructions),
     # commands reports a device's executed extra-time grants of the day (T382, research R-74).
     GrantedTimeReader: CommandGrantedTime(),
     # The device gateway pushes command.deliver and command.cancelled (T165). A class: it needs
@@ -200,8 +203,9 @@ PORT_BINDINGS: dict[type[Any], object] = {
     CommandNotifier: CommandPushNotifier,
     # privacy's journal file under OGK_DATA_DIR (T187, R-93). A class: it needs the settings.
     DeletionJournalPort: DeletionJournal,
-    # The device gateway posts deletion.instruction (T193); nothing is pushed until then.
-    InstructionNotifier: NoInstructionNotifier(),
+    # The device gateway posts deletion.instruction after a deletion commits (T193, R-91). A
+    # class: it needs the registry, and is bound to privacy's DeviceInstructions afterwards.
+    InstructionNotifier: InstructionPushNotifier,
     # The privacy_deletions job is kicked after each request (T412). A class: it needs the
     # container's JobRunner, so register_business_jobs constructs it.
     DeletionKick: JobKick,
@@ -338,6 +342,9 @@ def build_business_services(
         )
     )
     command_notifier.bind(commands.mark_delivered.execute)
+    instruction_notifier = cast(type[InstructionPushNotifier], PORT_BINDINGS[InstructionNotifier])(
+        registry
+    )
     privacy = PrivacyServices(
         PrivacyContext(
             uow=uow,
@@ -350,12 +357,13 @@ def build_business_services(
             journal=cast(type[DeletionJournal], PORT_BINDINGS[DeletionJournalPort])(
                 settings.data_dir
             ),
-            notifier=cast(InstructionNotifier, PORT_BINDINGS[InstructionNotifier]),
+            notifier=instruction_notifier,
             kick=NoKick(),  # replaced by the bound JobKick once the jobs are registered
             activity_eraser=cast(ActivityDataEraser, PORT_BINDINGS[ActivityDataEraser]),
             delete_usage=delete_child_usage,
         )
     )
+    instruction_notifier.bind(privacy.instructions)
     if settings.consent_text_version is None:  # validated settings always have it here
         raise RuntimeError("OGK_CONSENT_TEXT_VERSION is required for business services")
     devices = DevicesServices(
@@ -382,8 +390,14 @@ def build_business_services(
             data_erasers=cast(tuple[DeviceDataEraser, ...], PORT_BINDINGS[DeviceDataEraser]),
             policy_facts=policies.facts,
             granted_time=cast(GrantedTimeReader, PORT_BINDINGS[GrantedTimeReader]),
-            deactivation=cast(type[CloseOpenCommands], PORT_BINDINGS[DeviceDeactivationStep])(
-                clock
+            deactivation=DeactivationSteps(
+                [
+                    step(clock)
+                    for step in cast(
+                        tuple[type[CloseOpenCommands] | type[CloseOpenInstructions], ...],
+                        PORT_BINDINGS[DeviceDeactivationStep],
+                    )
+                ]
             ),
             usage_tombstones=cast(UsageTombstones, PORT_BINDINGS[UsageTombstones]),
         )
@@ -428,6 +442,8 @@ def build_business_services(
                 acknowledge=commands.acknowledge.execute,
                 report_result=commands.report_result.execute,
                 mark_delivered=commands.mark_delivered.execute,
+                instructions=privacy.instructions,
+                confirm_instruction=privacy.confirm_instruction.execute,
             ),
             registry,
         ),
@@ -578,6 +594,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_command_router(business.commands, business.cursors))
     api.include_router(build_device_command_router(business.commands))
     api.include_router(build_privacy_router(business.privacy, business.cursors))
+    api.include_router(build_device_privacy_router(business.privacy))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
     api.include_router(build_policy_history_router(business.policy_history, business.cursors))

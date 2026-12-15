@@ -38,9 +38,9 @@ this.
 
 ## Revision notes
 
-- **v1.7.0 (2026-12-14)**: **Dashboard: additive, parent routes only** (no schema change; the agent
-  protocol's messages and fields, vectors, examples and the signed policy document unchanged;
-  `schema` stays `ogk.policy/1`, deviation D-1 of the constitution stays). For User Story 8:
+- **v1.7.0 (2026-12-14)**: **Dashboard and deletions: additive** (one new schema,
+  `DeletionConfirmation`, see below; the agent protocol's other messages and fields, vectors,
+  examples and the signed policy document unchanged; `schema` stays `ogk.policy/1`, deviation D-1 of the constitution stays). For User Story 8:
   - `POST /children/{child_id}/activity-deletions` (`requestActivityDeletion`): 503
     `CLIENT_ADDRESS_UNAVAILABLE` is now declared, as on the other household-audited parent routes.
     The request is audited with the client IP (household audit action
@@ -58,6 +58,13 @@ this.
     date containing a deletion's `range_end` is accepted only while that date is still today in the
     child's time zone; when it ends, the server deletes it and discards every later report for it,
     backfill included. Agents keep sending usage as before (they never see a usage outcome).
+  - **Agent-visible** (decided 2026-12-15): the reply to a deletion confirmation now has a body.
+    `deviceConfirmDeletion` (`POST /device/deletion-instructions/{instruction_id}/confirmations`)
+    answers `200` with the new schema `DeletionConfirmation {instruction_id, status}`, and the
+    WebSocket `deletion.confirm.ok` carries the same payload (websocket-protocol §5.5). `status` is
+    `CONFIRMED`, or `UNCONFIRMABLE` when the instruction was already closed (nothing changes then);
+    a repeated confirmation gets the same reply. Agents may ignore the body: confirming stays
+    idempotent and an unknown or another device's instruction is still `NOT_FOUND`.
   - Not changed: after a child deletion the parent follows its deletion request by the id from the
     `202` (`GET /activity-deletions/{deletion_id}`); a household-level list of deletion requests is a
     possible later change.

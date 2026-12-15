@@ -141,6 +141,28 @@ def transition(
             return dataclasses.replace(instruction, status=UNCONFIRMABLE, closed_at=now)
 
 
+@dataclass(frozen=True, slots=True)
+class InstructionMessage:
+    """What an agent receives for an open instruction (the contract's ``DeletionInstruction``):
+    the range is the tombstone's, so "all data" has no start (R-91)."""
+
+    instruction_id: uuid.UUID
+    deletion_request_id: uuid.UUID
+    child_id: uuid.UUID
+    scope: str
+    range_start: dt.datetime | None
+    range_end: dt.datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Confirmation:
+    """The reply to a confirmation (Contract Pack v1.7.0 ``DeletionConfirmation``):
+    ``CONFIRMED``, or ``UNCONFIRMABLE`` for an instruction that was already closed."""
+
+    instruction_id: uuid.UUID
+    status: str
+
+
 # ----------------------------------------------------------------------------- range
 class InvalidRange(ValueError):
     """A range the contract forbids; ``field`` is the request field to name (no value kept)."""

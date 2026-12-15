@@ -10,6 +10,7 @@ from typing import Protocol
 from ogk.modules.privacy.domain.deletion import (
     DeletionRequest,
     DeviceDeletionInstruction,
+    InstructionMessage,
     Tombstone,
 )
 
@@ -70,3 +71,28 @@ class DeletionRepository(Protocol):
         ...
 
     def clear_day_end(self, tombstone_id: uuid.UUID, now: dt.datetime) -> bool: ...
+
+    # ------------------------------------------------------------------ instructions (R-91)
+    def open_messages(self, device_id: uuid.UUID) -> list[InstructionMessage]:
+        """The device's open instructions (``PENDING``, ``DELIVERED``), oldest request first."""
+        ...
+
+    def mark_delivered(
+        self, device_id: uuid.UUID, instruction_ids: Sequence[uuid.UUID], now: dt.datetime
+    ) -> int:
+        """``PENDING → DELIVERED`` for those still pending (a conditional update)."""
+        ...
+
+    def device_instruction(
+        self, device_id: uuid.UUID, instruction_id: uuid.UUID
+    ) -> DeviceDeletionInstruction | None:
+        """The instruction if it names this device; None for another device's or an unknown."""
+        ...
+
+    def confirm(self, instruction_id: uuid.UUID, now: dt.datetime) -> bool:
+        """Open → ``CONFIRMED`` (``confirmed_at`` and ``closed_at`` = now), conditionally."""
+        ...
+
+    def close_open(self, device_id: uuid.UUID, now: dt.datetime) -> int:
+        """Every open instruction of the device → ``UNCONFIRMABLE`` (``closed_at`` = now)."""
+        ...

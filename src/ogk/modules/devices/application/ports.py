@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -94,6 +94,19 @@ class NoDeactivationStep:
         origin: str,  # noqa: ARG002 - nothing to close
     ) -> None:
         return None
+
+
+class DeactivationSteps:
+    """Several modules' ``DeviceDeactivationStep``s, run in order inside the same transaction:
+    commands closes open commands (T166), privacy closes open deletion instructions (US8, T192).
+    The first failure rolls the whole deactivation back."""
+
+    def __init__(self, steps: Sequence[DeviceDeactivationStep]) -> None:
+        self._steps = tuple(steps)
+
+    def on_deactivation(self, uow: UnitOfWork, device_id: uuid.UUID, origin: str) -> None:
+        for step in self._steps:
+            step.on_deactivation(uow, device_id, origin)
 
 
 class UsageTombstones(Protocol):

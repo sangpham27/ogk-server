@@ -18,10 +18,15 @@ from sqlalchemy.orm import Session
 from ogk.modules.privacy.application.repositories import IdempotencyKeyTaken
 from ogk.modules.privacy.domain.deletion import (
     COMPLETED,
+    CONFIRMED,
+    DELIVERED,
     IN_PROGRESS,
+    PENDING,
+    UNCONFIRMABLE,
     DeletionRequest,
     DeletionScope,
     DeviceDeletionInstruction,
+    InstructionMessage,
     Tombstone,
 )
 from ogk.modules.privacy.infrastructure.models import (
@@ -61,6 +66,9 @@ _TOMBSTONE_FIELDS = (
     "created_at",
     "end_day_cleared_at",
 )
+
+
+OPEN_STATUSES = (PENDING, DELIVERED)
 
 
 def to_request(row: DeletionRequestRow) -> DeletionRequest:
@@ -227,3 +235,76 @@ class SqlDeletionRepository:
             .values(end_day_cleared_at=now)
         )
         return int(result.rowcount) == 1  # type: ignore[attr-defined]
+
+    # ------------------------------------------------------------------ instructions (R-91)
+    def open_messages(self, device_id: uuid.UUID) -> list[InstructionMessage]:
+        rows = self._session.execute(
+            select(
+                DeletionInstructionRow.id,
+                DeletionRequestRow.id,
+                DeletionRequestRow.child_id,
+                DeletionRequestRow.scope,
+                TombstoneRow.range_start,
+                TombstoneRow.range_end,
+            )
+            .join(
+                DeletionRequestRow,
+                DeletionRequestRow.id == DeletionInstructionRow.deletion_request_id,
+            )
+            .join(TombstoneRow, TombstoneRow.deletion_request_id == DeletionRequestRow.id)
+            .where(
+                DeletionInstructionRow.device_id == device_id,
+                DeletionInstructionRow.status.in_(OPEN_STATUSES),
+            )
+            .order_by(DeletionRequestRow.created_at, DeletionInstructionRow.id)
+        ).all()
+        return [InstructionMessage(*row) for row in rows]
+
+    def mark_delivered(
+        self, device_id: uuid.UUID, instruction_ids: Sequence[uuid.UUID], now: dt.datetime
+    ) -> int:
+        if not instruction_ids:
+            return 0
+        result = self._session.execute(
+            update(DeletionInstructionRow)
+            .where(
+                DeletionInstructionRow.device_id == device_id,
+                DeletionInstructionRow.id.in_(list(instruction_ids)),
+                DeletionInstructionRow.status == PENDING,
+            )
+            .values(status=DELIVERED, delivered_at=now)
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+    def device_instruction(
+        self, device_id: uuid.UUID, instruction_id: uuid.UUID
+    ) -> DeviceDeletionInstruction | None:
+        row = self._session.scalar(
+            select(DeletionInstructionRow).where(
+                DeletionInstructionRow.id == instruction_id,
+                DeletionInstructionRow.device_id == device_id,
+            )
+        )
+        return None if row is None else to_instruction(row)
+
+    def confirm(self, instruction_id: uuid.UUID, now: dt.datetime) -> bool:
+        result = self._session.execute(
+            update(DeletionInstructionRow)
+            .where(
+                DeletionInstructionRow.id == instruction_id,
+                DeletionInstructionRow.status.in_(OPEN_STATUSES),
+            )
+            .values(status=CONFIRMED, confirmed_at=now, closed_at=now)
+        )
+        return int(result.rowcount) == 1  # type: ignore[attr-defined]
+
+    def close_open(self, device_id: uuid.UUID, now: dt.datetime) -> int:
+        result = self._session.execute(
+            update(DeletionInstructionRow)
+            .where(
+                DeletionInstructionRow.device_id == device_id,
+                DeletionInstructionRow.status.in_(OPEN_STATUSES),
+            )
+            .values(status=UNCONFIRMABLE, closed_at=now)
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]

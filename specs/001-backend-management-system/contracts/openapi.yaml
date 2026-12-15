@@ -1001,7 +1001,7 @@ paths:
         required: true
         content: { application/json: { schema: { type: object, additionalProperties: false, required: [deleted_at], properties: { deleted_at: { $ref: '#/components/schemas/Timestamp' } } } } }
       responses:
-        '200': { description: Confirmed (or already confirmed) }
+        '200': { description: 'Confirmed, or already closed (Contract Pack v1.7.0: the body is the instruction''s status; a repeat returns the same reply)', content: { application/json: { schema: { $ref: '#/components/schemas/DeletionConfirmation' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /device/child-view-tokens:
     post:
@@ -1742,6 +1742,14 @@ components:
           description: ACTIVITY = delete cached data in the range. CHILD = the child was deleted (FR-079a); also stop enforcing policy and recording events. Agents treat any value they do not recognize as CHILD (fail-safe).
         range_start: { type: [string, 'null'], format: date-time }
         range_end: { $ref: '#/components/schemas/Timestamp' }
+    DeletionConfirmation:
+      type: object
+      additionalProperties: false
+      required: [instruction_id, status]
+      description: The reply to a device's deletion confirmation, over REST (deviceConfirmDeletion) and WebSocket (deletion.confirm.ok payload). CONFIRMED, or UNCONFIRMABLE when the instruction was already closed (device revoked or removed); nothing changes then. Repeats return the same reply (Contract Pack v1.7.0).
+      properties:
+        instruction_id: { $ref: '#/components/schemas/Uuid' }
+        status: { type: string, enum: [CONFIRMED, UNCONFIRMABLE] }
     ActivityEvent:
       type: object
       additionalProperties: false

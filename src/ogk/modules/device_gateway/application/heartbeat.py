@@ -15,7 +15,10 @@ FR-095; R-44, R-45; agent-sync-protocol §6).
    once its own frame was written.
 
 Heartbeats are telemetry: nothing is audited, so no client address is needed (R-14 applies to
-audited writes only). Deletion instructions join with User Story 8.
+audited writes only).
+
+5. Over REST only, too: the device's open deletion instructions, the ``PENDING`` ones marked
+   ``DELIVERED`` in the same transaction; listed until confirmed or closed (US8, T193, R-91).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from dataclasses import dataclass
 from ogk.modules.commands.public import Command
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.devices.public import HeartbeatState
+from ogk.modules.privacy.public import InstructionMessage
 from ogk.platform.db.uow import UnitOfWork
 from ogk.shared.domain.errors import NotFound, PermissionDenied
 
@@ -50,6 +54,7 @@ class HeartbeatOutcome:
     latest_effective_revision: int
     next_heartbeat_sec: int = HEARTBEAT_INTERVAL_SEC
     commands: tuple[Command, ...] = ()
+    instructions: tuple[InstructionMessage, ...] = ()
 
 
 class ProcessHeartbeat:
@@ -81,14 +86,17 @@ class ProcessHeartbeat:
             latest = ctx.policy_facts.revision_for_sync(
                 uow, device_id=device.device_id, child_id=device.child_id
             )
-            commands = (
-                tuple(ctx.commands.deliver_in(uow, device.device_id)) if deliver_commands else ()
-            )
+            commands: tuple[Command, ...] = ()
+            instructions: tuple[InstructionMessage, ...] = ()
+            if deliver_commands:
+                commands = tuple(ctx.commands.deliver_in(uow, device.device_id))
+                instructions = tuple(ctx.instructions.deliver_in(uow, device.device_id))
             return HeartbeatOutcome(
                 server_time=ctx.clock.now(),
                 sync_required=latest > state.applied_effective_revision,
                 latest_effective_revision=latest,
                 commands=commands,
+                instructions=instructions,
             )
 
         return ctx.uow.run(write)

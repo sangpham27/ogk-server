@@ -120,7 +120,9 @@ reply is `command.ack.ok {command_id, status}`.
 
 Payload: `{"instruction_id": "<uuid>", "deleted_at": "<ts>"}`. The agent sends this only after it
 has deleted its local cache for the instructed range. It moves the instruction to `CONFIRMED`, and
-repeats are no-ops. The reply is `deletion.confirm.ok`.
+repeats are no-ops. The reply is `deletion.confirm.ok {instruction_id, status}` (the openapi
+`DeletionConfirmation`, Contract Pack v1.7.0): `CONFIRMED`, or `UNCONFIRMABLE` when the instruction
+was already closed; a repeat gets the same reply.
 
 ## 6. Server → Agent Messages
 

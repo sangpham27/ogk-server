@@ -1,8 +1,9 @@
 """Ports of the ``privacy`` module (research R-33, R-89, R-91).
 
 ``InstructionNotifier`` is called after a deletion's transaction commits: the device gateway
-binds it (T193) to post ``deletion.instruction`` to a connected agent. Until then nothing is
-pushed; the agent still receives every open instruction in its heartbeat. ``DeletionKick`` asks
+binds it (T193) to post ``deletion.instruction`` to a connected agent; an agent that misses the
+push still receives every open instruction after ``hello``, after each WebSocket heartbeat, or in
+its REST heartbeat. ``DeletionKick`` asks
 the ``privacy_deletions`` job to run soon (bound with the job, T412).
 """
 
@@ -24,7 +25,7 @@ class InstructionNotifier(Protocol):
 
 
 class NoInstructionNotifier:
-    """Pushes nothing (until the gateway binds its notifier, T193)."""
+    """Pushes nothing (compositions without sockets, and tests that simulate a lost push)."""
 
     def post(self, device_ids: Sequence[uuid.UUID]) -> None:  # noqa: ARG002 - pushes nothing
         return None

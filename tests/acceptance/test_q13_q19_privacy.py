@@ -284,7 +284,6 @@ def test_us8_4_the_same_key_returns_the_same_request(
 
 
 # ----------------------------------------------------------------------------- C. instructions
-@pytest.mark.red(story="US8", task="T193")
 def test_us8_5_6_instructions_are_delivered_until_confirmed_or_unconfirmable(
     bclient: TestClient, home: Household, fake_clock: FakeClock
 ) -> None:
