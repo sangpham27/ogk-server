@@ -80,8 +80,8 @@ paths:
       description: |
         Ready only when the database is reachable, migrations are at head, the keys are loaded and, at every
         start, the deletion journal has been re-applied to the database (FR-082; Contract Pack v1.7.0, wording
-        only). Until then the answer is 503, so a database restored from a backup taken before a deletion is
-        never served.
+        only). The service never reports ready until the replay is done: no connection is accepted, or readiness
+        answers 503, so a database restored from a backup taken before a deletion is never served.
       x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
       responses:
         '200': { description: Ready, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }

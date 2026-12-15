@@ -436,9 +436,10 @@ value it wins, except the approved change below (v1.7.0).
   per-child watermark). Events with a timestamp in a deleted range are `DISCARDED`
   `DELETED_RANGE`; usage of past days in it is discarded. After a child deletion the devices are
   in deletion-only mode and every later upload for the child is refused (US8.7, US8.8, US8.11).
-- Q: How does a backup restore not bring deleted data back? → A: An append-only deletion journal
+- Q: How does a backup restore not bring deleted data back? → A: An append-only deletion journal (pruned only of entries older than 30 days)
   outside the database file (identifiers, ranges and timestamps only) is re-applied idempotently
-  at **every** start, before readiness; readiness is 503 until it is done. Any restore path is
+  at **every** start, before readiness; the service never reports ready until it is done (no
+  connection is accepted, or readiness answers 503). Any restore path is
   covered, including the vps.md rollback that copies a backup file into place; that procedure
   changes with this story. The journal must cover the oldest restorable backup (journal retention
   at least the backup retention plus a margin), or the start refuses, with a clear error, a
@@ -1442,7 +1443,7 @@ checked against the code on 2026-12-14)
 | Usage dates outside today − 7 … today + 1 ignored; usage only ever raised (maximum) | US3 | `devices/application/record_heartbeat.py`, `devices/infrastructure/usage.py` |
 | Device purge 90 days after revocation or removal deletes the device's daily usage, events and sync records; it **waits** while commands or other references remain | US5, US6 | `devices/application/purge.py` |
 | Terminal commands deleted 90 days after they end | US6 | `commands/application/retention.py` (`retention_operational`) |
-| Device status `DELETION_PENDING` and 403 `DEVICE_DELETION_PENDING` on every device route except refresh, heartbeat and deletion instructions | US2, US3 | `devices/domain/lifecycle.py`, `devices/application/authenticate.py`, `policies/application/signed_policy.py` |
+| Device status `DELETION_PENDING` and 403 `DEVICE_DELETION_PENDING` on every device route except token refresh (serving its heartbeats and deletion instructions is new, T267) | US2, US3 | `devices/domain/lifecycle.py`, `devices/application/authenticate.py`, `policies/application/signed_policy.py` |
 | `children.deleted_at` column (no code uses it yet) | US1 | `households/infrastructure/models.py` |
 | Household audit action `CHILD_DELETED` (identifiers only, enforced); child-profile fields recorded only as `"[changed]"` | US1, US2 | `audit/application/recorder.py`, `audit/domain/records.py` |
 | Household audit chain (US1, US2) and policy audit chain (US3), append-only; no job deletes policy audit (US7); `ogk audit verify` | US1–US3, US7 | migrations 0001–0008, `src/ogk/cli.py` |
@@ -1526,8 +1527,9 @@ reappears and every device ends confirmed or revoked.
    reappears (FR-082, FR-127).
 9. **Given** a database restored from a backup taken before a deletion,
    **When** the service starts, **Then** every later deletion is re-applied
-   from the deletion journal before the service reports ready (readiness is
-   503 until then), so deleted data is never served; a database older than
+   from the deletion journal, and the service never reports ready until the
+   replay is done (no connection is accepted, or readiness answers 503), so
+   deleted data is never served; a database older than
    the journal covers is never served either (FR-082, FR-129).
 
 **E. Deleting a child**
@@ -2331,7 +2333,8 @@ each heading for traceability.
 - **FR-129**: Every deletion (FR-079, FR-079a) MUST be appended, durably and before the request is
   answered, to a deletion journal kept outside the database file and holding identifiers, ranges
   and timestamps only. At every start, before reporting ready, the system MUST re-apply the journal
-  idempotently; readiness MUST answer 503 until it is done (FR-082). The journal MUST cover the
+  idempotently; the service MUST never report ready until the replay is done: no connection is
+  accepted, or readiness answers 503 (FR-082). The journal MUST cover the
   oldest backup that can be restored, or the start MUST refuse, with a clear error, a database
   older than the journal covers.
 - **FR-130**: A `SYSTEM` job MUST revoke each device of a deleted child that has not confirmed
@@ -2634,7 +2637,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   start, up to an end; an "all" request ends at the request time). Events and usage of past days
   in it are discarded when they arrive late; it outlives the request and the child, and is deleted
   once its end is more than 90 days ago.
-- **Deletion Journal**: An append-only record of every deletion, outside the database file,
+- **Deletion Journal**: An append-only record of every deletion (only entries older than 30 days are pruned), outside the database file,
   holding identifiers, ranges and timestamps only; re-applied at every start before readiness, so
   a restored backup never serves deleted data; it covers the oldest restorable backup.
 

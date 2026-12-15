@@ -47,8 +47,9 @@ this.
     `ACTIVITY_DELETION_REQUESTED`, identifiers and the range only) and refused without one; nothing
     is deleted.
   - `GET /health/ready` (wording only): readiness also waits until the deletion journal has been
-    re-applied at start, so a database restored from an older backup is never served (503 until
-    then).
+    re-applied at start, so a database restored from an older backup is never served (the service
+    never reports ready until the replay is done: no connection is accepted, or readiness answers
+    503).
   - `agent-sync-protocol.md` §6 (wording only): the heartbeat example's deletion instruction now
     shows the required `deletion_request_id` and `scope`, as in the `DeletionInstruction` schema.
   - `deleteChild` summary (wording only): it now cites scenario US8.10 (the US8 scenarios were

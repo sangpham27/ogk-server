@@ -758,7 +758,7 @@ Account, child-profile, and device changes (FR-073a, FR-022a, R-14).
 | id | UUID | ✔ | PK |
 | parent_id | UUID | ✔ | FK users CASCADE (purge only; trigger requires `status='PURGING'`) |
 | seq | INT | ✔ | UQ `(parent_id, seq)` (chain order) |
-| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED','ENROLLMENT_CODE_ISSUED','DEVICE_ENROLLED','DEVICE_RENAMED','DEVICE_REVOKED','DEVICE_REMOVED','COMMAND_ISSUED','ACTIVITY_DELETION_REQUESTED')` (device actions from 0003, FR-022a; `COMMAND_ISSUED` from 0008; `ACTIVITY_DELETION_REQUESTED` from 0009, FR-126: actor the parent, the client IP, target the child, `new_value {deletion_request_id, range_start, range_end}`) |
+| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED','ENROLLMENT_CODE_ISSUED','DEVICE_ENROLLED','DEVICE_RENAMED','DEVICE_REVOKED','DEVICE_REMOVED','COMMAND_ISSUED','ACTIVITY_DELETION_REQUESTED')` (device actions from 0003, FR-022a; `COMMAND_ISSUED` from 0008; `ACTIVITY_DELETION_REQUESTED` from 0009, FR-126: actor the parent, the client IP, target the child, `new_value {deletion_request_id, range_start, range_end}`; a deletion re-applied by the start-up replay is recorded once as actor `SYSTEM`, origin `startup:replay`, no address, R-93) |
 | target_type | TEXT | ✔ | CK `IN ('PARENT_ACCOUNT','CHILD','DEVICE','ENROLLMENT_CODE')` |
 | target_id | UUID | ✔ | no FK (survives child deletion) |
 | actor_type | TEXT | ✔ | CK `IN ('PARENT','DEVICE','SYSTEM')`; rows written before 0003 become `PARENT`; no default from 0004: every writer states it |

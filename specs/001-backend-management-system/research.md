@@ -963,7 +963,8 @@ responses would mean storing plaintext secrets.
   At every start, before any job starts and before the app accepts connections, the service
   re-applies the journal idempotently: it re-creates missing requests, tombstones and
   instructions, re-applies child erasures, completes every server deletion, and records the new
-  sequence; readiness answers 503 until this is done.
+  sequence; the service never reports ready until this is done (no connection is accepted, or
+  readiness answers 503).
 - **Why this is sufficient**:
   - Deleted events cannot come back from agents, because agents deleted their caches and keep
     local tombstones.
@@ -2648,6 +2649,12 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
     first, proven by a test), child requests when User Story 10 exists. Kept: policy audit
     records (FR-076a), household records, security events (FR-125), event sync records (no
     content, 90-day retention), `device_policy_state` until the device is purged.
+  - **WebSocket for a `DELETION_PENDING` device** (decided 2026-12-15, analysis M2; no contract
+    change, agent-sync §102): the device may open the WebSocket; it is served only `hello`,
+    `heartbeat`, `deletion.instruction`, `deletion.confirm` and token refresh (REST); never
+    `policy.updated` or `command.deliver`; any other message is refused with the protocol's
+    existing error. Its REST heartbeat is served too (usage ignored). Both allowances are new
+    (T267): today `require_device` and the socket authentication refuse such a device.
   - **Devices**: deletion-only mode as built (`devices/application/authenticate.py`); the
     gateway delivers no command to a `DELETION_PENDING` device. Revoked on confirmation (R-91)
     or by the new job **`revoke_deleted_child_devices`** (hourly, lease, `SYSTEM`, origin
@@ -2696,14 +2703,19 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
        the existing schema-head refusal: the service stops and systemd shows the error);
     3. for every entry whose request is missing: re-create the request, tombstone and
        instructions (child's ACTIVE devices → `PENDING`); for `CHILD`, re-apply the erasure and
-       `DELETION_PENDING`; no audit record is written (the journal is the record; one `SYSTEM`
-       log entry with counts, origin `startup:replay`);
+       `DELETION_PENDING`; for each deletion **actually re-applied** one household record
+       (`ACTIVITY_DELETION_REQUESTED` or `CHILD_DELETED`, actor `SYSTEM`, origin
+       `startup:replay`, identifiers and range only, no address; decided 2026-12-15, analysis
+       M3), and **none** when the database already contains the deletion, so a normal restart
+       adds no record; one `SYSTEM` log entry with counts;
     4. complete every `IN_PROGRESS` server deletion and the due day-end steps (bounded: the
        restored database is at most a week old);
     5. journal every request without `journal_seq` (reconciliation);
     6. set `H` to the last sequence, then mark the privacy state ready.
-    `/health/ready` answers 503 unless both the schema check and this flag hold (during the
-    lifespan the app accepts no connection at all; nginx answers 502, as seen on 2026-12-14).
+    The service never reports ready until the replay is done: during the lifespan it accepts
+    no connection at all (nginx answers 502, as seen on 2026-12-14), and `/health/ready` answers
+    503 unless both the schema check and this flag hold (the flag stays as a guard; decided
+    2026-12-15, analysis H3).
   - **Coverage choice**: both mechanisms. Retention 30 days against 7 days of backups (a 23-day
     margin) means a normal restore never hits the refusal; the `H < P` refusal is the hard
     guarantee for an older copy kept elsewhere.

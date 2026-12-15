@@ -129,7 +129,7 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q17a | US7/US12 Dataset change history — **deferred (out of v1 scope)** | Admin reclassifies a domain blocked by one household's category rule | Exactly one `DATASET_CHANGED` record in that household's history (admin + IP for parent and child; admin id null for the child); none for an unaffected household |
 | Q17 | US12 Admin boundaries (FR-085, delivered; stays in v1) | Admin tries `GET /children`, `POST /devices/{id}/commands`, reports | 403 `ROLE_NOT_PERMITTED` on every household route |
 | Q18 | US12 Disable & purge — **deferred (out of v1 scope)** | Admin disables parent → parent login; sim agent heartbeat; admin purges active account; admin purges disabled account | Login refused, device still served; purge of active → 409 `ACCOUNT_NOT_DISABLED`; purge of disabled → 202, WS `4403`, zero household rows remain (SC-014), security events unlinked |
-| Q19 | US8 No restoration | Upload events + usage → copy the database file (backup) → deletion request → stop → copy the backup back → start → sim agent replays old events and usage backfill; then prune the journal past the backup and start again | Readiness 503 (the app does not accept connections) until the journal is re-applied; deleted events and usage absent; replays → `DUPLICATE` / `DISCARDED`; the too-old database refuses to start with a clear error (FR-129, SC-033) |
+| Q19 | US8 No restoration | Upload events + usage → copy the database file (backup) → deletion request → stop → copy the backup back → start → sim agent replays old events and usage backfill; then prune the journal past the backup and start again | The service never reports ready until the journal is re-applied (no connection is accepted, or readiness answers 503); one `SYSTEM` household record per re-applied deletion, none on a normal restart; deleted events and usage absent; replays → `DUPLICATE` / `DISCARDED`; the too-old database refuses to start with a clear error (FR-129, SC-033) |
 | Q20 | US4/US6 Offline exemptions | Sim agent `offline_long` profile: quota exhausted + LOCK + 7 days offline + corrupted cache | Exempted resources reachable in every state; baseline exemptions used when cache invalid |
 | Q21 | NFR-016 Idempotency | Repeat `POST /devices/{id}/commands`, `/children`, `/activity-deletions`, `/child-view/requests` with same `Idempotency-Key` across a server restart; reuse key with different body; lose a refresh response and retry within 60 s | One effect each, replay → 200 `Idempotent-Replayed: true`; different body → 422 `IDEMPOTENCY_KEY_REUSED`; refresh retry → fresh pair, no family revocation |
 
@@ -166,7 +166,8 @@ To restore, stop the service, put the backup in place of the database file (remo
 `-shm` files), run `alembic upgrade head` if the backup is older than the release, and start. At
 every start, before it accepts connections, the service re-applies the deletion journal: missing
 requests, tombstones and instructions are re-created, child erasures re-applied, server deletions
-completed; readiness answers 503 until then. A database older than the journal covers (its applied
+completed; the service never reports ready until then (no connection is accepted, or readiness
+answers 503). A database older than the journal covers (its applied
 sequence below the journal's `pruned_through`) refuses to start; restore a newer backup.
 
 ```bash
