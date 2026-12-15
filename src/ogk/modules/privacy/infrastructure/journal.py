@@ -20,9 +20,24 @@ import os
 import threading
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from ogk.modules.privacy.domain.journal import (
+    JournalContents,
+    JournalEntry,
+    MalformedJournal,
+    NewJournalEntry,
+)
+
+__all__ = [
+    "DeletionJournal",
+    "JournalContents",
+    "JournalEntry",
+    "MalformedJournal",
+    "NewJournalEntry",
+    "fsync_directory",
+]
 
 DIRECTORY = "journal"
 FILE = "deletions.jsonl"
@@ -38,43 +53,6 @@ FIELDS = (
     "created_at",
 )
 SCOPES = ("ACTIVITY", "CHILD")
-
-
-class MalformedJournal(Exception):
-    """A complete line that is not a valid entry; the message names the line, never its text."""
-
-
-@dataclass(frozen=True, slots=True)
-class NewJournalEntry:
-    scope: str
-    deletion_request_id: uuid.UUID
-    parent_id: uuid.UUID
-    child_id: uuid.UUID
-    range_start: dt.datetime | None
-    range_end: dt.datetime | None
-    end_local_date: dt.date
-    created_at: dt.datetime
-
-
-@dataclass(frozen=True, slots=True)
-class JournalEntry:
-    seq: int
-    scope: str
-    deletion_request_id: uuid.UUID
-    parent_id: uuid.UUID
-    child_id: uuid.UUID
-    range_start: dt.datetime | None
-    range_end: dt.datetime | None
-    end_local_date: dt.date
-    created_at: dt.datetime
-
-
-@dataclass(frozen=True, slots=True)
-class JournalContents:
-    entries: tuple[JournalEntry, ...]
-    pruned_through: int
-    last_seq: int
-    torn: bool
 
 
 def fsync_directory(path: Path) -> None:

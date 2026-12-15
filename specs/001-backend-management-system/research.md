@@ -2526,7 +2526,9 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
   1. Parent session and CSRF; the client IP is resolved first (503
      `CLIENT_ADDRESS_UNAVAILABLE` before any write); the body: both bounds omitted = all data
      (the tombstone ends at the request time), `range_end` alone = from the beginning,
-     `range_start < range_end ≤ now` (422 `VALIDATION_FAILED` otherwise, field paths only);
+     `range_start < range_end ≤ now` (422 `VALIDATION_FAILED` otherwise, field paths only); a
+     `range_end` at most 5 minutes after the server clock (a parent clock running ahead) is
+     stored as now, further ahead is 422 (decided 2026-12-15); `range_start` alone ends now;
      `Idempotency-Key` as R-31 (same key and body → `200` with the same request).
   2. **One `BEGIN IMMEDIATE` transaction**: the child is this parent's and not deleted (404);
      insert the request (`scope ACTIVITY`, `IN_PROGRESS`), its tombstone (`end_local_date` = the

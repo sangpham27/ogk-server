@@ -50,6 +50,7 @@ EXAMPLE_BODIES: dict[str, dict[str, Any]] = {
     "renameDevice": {"name": "Matrix", "version": 1},
     "publishChildPolicy": {"expected_version": 1, "content": {}},
     "publishDevicePolicy": {"expected_version": 0, "content": {}},
+    "requestActivityDeletion": {},  # US8: all data
 }
 
 

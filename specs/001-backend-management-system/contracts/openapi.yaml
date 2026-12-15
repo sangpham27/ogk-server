@@ -842,6 +842,7 @@ paths:
         The request is audited with the client IP as an `ACTIVITY_DELETION_REQUESTED` household audit entry holding
         identifiers and the range only (FR-073a); without a resolvable client IP it is refused with 503 and nothing
         is deleted (Contract Pack v1.7.0).
+        A range_end at most 5 minutes after the server's clock is treated as now (clock skew); later is 422.
       security: [ { sessionCookie: [], csrfToken: [] } ]
       parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
       requestBody:
@@ -1629,7 +1630,7 @@ components:
       properties:
         range_start: { $ref: '#/components/schemas/Timestamp' }
         range_end: { $ref: '#/components/schemas/Timestamp' }
-      description: Omit both to delete all activity data of the child; range_start < range_end ≤ now.
+      description: 'Omit both to delete all activity data of the child; range_end alone deletes from the beginning; range_start alone deletes up to now. range_start < range_end ≤ now: a range_end up to 5 minutes ahead of the server clock (a parent clock running ahead) is stored as now; further ahead is 422 VALIDATION_FAILED naming the field.'
     DeletionRequest:
       type: object
       required: [id, child_id, server_status, devices, created_at]

@@ -1,0 +1,55 @@
+"""Repository of the ``privacy`` module, implemented by its infrastructure."""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+from collections.abc import Sequence
+from typing import Protocol
+
+from ogk.modules.privacy.domain.deletion import (
+    DeletionRequest,
+    DeviceDeletionInstruction,
+    Tombstone,
+)
+
+
+class IdempotencyKeyTaken(Exception):
+    """Another request of the household committed a deletion with the same key first."""
+
+
+class DeletionRepository(Protocol):
+    def add(
+        self,
+        request: DeletionRequest,
+        tombstone: Tombstone,
+        instructions: Sequence[DeviceDeletionInstruction],
+        *,
+        idempotency_key: str | None,
+        request_hash: bytes | None,
+    ) -> None: ...
+
+    def by_idempotency_key(
+        self, parent_id: uuid.UUID, key: str
+    ) -> tuple[DeletionRequest, bytes | None] | None: ...
+
+    def get(self, parent_id: uuid.UUID, deletion_id: uuid.UUID) -> DeletionRequest | None: ...
+
+    def instructions(self, deletion_id: uuid.UUID) -> list[DeviceDeletionInstruction]:
+        """The request's instructions in device order."""
+        ...
+
+    def page(
+        self,
+        parent_id: uuid.UUID,
+        child_id: uuid.UUID,
+        *,
+        after: tuple[dt.datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> tuple[list[DeletionRequest], bool]:
+        """Newest first."""
+        ...
+
+    def record_journal_seq(self, deletion_id: uuid.UUID, seq: int) -> None:
+        """Store the request's journal sequence and raise the database's applied sequence."""
+        ...

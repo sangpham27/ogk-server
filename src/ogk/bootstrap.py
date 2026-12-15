@@ -95,7 +95,12 @@ from ogk.modules.devices.presentation.routers import (
     build_device_router,
     build_enrollment_router,
 )
-from ogk.modules.devices.public import SqlDeviceDirectory, allocate_command_seq, child_has_device
+from ogk.modules.devices.public import (
+    SqlDeviceDirectory,
+    allocate_command_seq,
+    child_devices,
+    child_has_device,
+)
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.ports import (
     ChildPolicyInitializer,
@@ -133,6 +138,18 @@ from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZon
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
 from ogk.modules.policies.presentation.device_policy import build_device_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
+from ogk.modules.privacy.application.context import PrivacyContext
+from ogk.modules.privacy.application.ports import (
+    DeletionJournalPort,
+    DeletionKick,
+    InstructionNotifier,
+    NoInstructionNotifier,
+    no_kick,
+)
+from ogk.modules.privacy.application.services import PrivacyServices
+from ogk.modules.privacy.infrastructure.journal import DeletionJournal
+from ogk.modules.privacy.infrastructure.repositories import SqlDeletionRepository
+from ogk.modules.privacy.presentation.parent import build_privacy_router
 from ogk.modules.privacy.public import InstructionReferences
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
@@ -172,6 +189,12 @@ PORT_BINDINGS: dict[type[Any], object] = {
     # The device gateway pushes command.deliver and command.cancelled (T165). A class: it needs
     # the container's ConnectionRegistry, like the terminator.
     CommandNotifier: CommandPushNotifier,
+    # privacy's journal file under OGK_DATA_DIR (T187, R-93). A class: it needs the settings.
+    DeletionJournalPort: DeletionJournal,
+    # The device gateway posts deletion.instruction (T193); nothing is pushed until then.
+    InstructionNotifier: NoInstructionNotifier(),
+    # The privacy_deletions job is kicked after each request (T412); until then it is not.
+    DeletionKick: no_kick,
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -208,6 +231,7 @@ class BusinessServices:
     gateway: GatewayServices
     activity: ActivityServices
     commands: CommandsServices
+    privacy: PrivacyServices
 
 
 @dataclass
@@ -300,6 +324,22 @@ def build_business_services(
         )
     )
     command_notifier.bind(commands.mark_delivered.execute)
+    privacy = PrivacyServices(
+        PrivacyContext(
+            uow=uow,
+            clock=clock,
+            ids=ids,
+            audit=audit,
+            children=SqlChildDirectory(cipher),
+            child_devices=child_devices,
+            deletions=lambda u: SqlDeletionRepository(u.session),
+            journal=cast(type[DeletionJournal], PORT_BINDINGS[DeletionJournalPort])(
+                settings.data_dir
+            ),
+            notifier=cast(InstructionNotifier, PORT_BINDINGS[InstructionNotifier]),
+            kick=cast(DeletionKick, PORT_BINDINGS[DeletionKick]),
+        )
+    )
     if settings.consent_text_version is None:  # validated settings always have it here
         raise RuntimeError("OGK_CONSENT_TEXT_VERSION is required for business services")
     devices = DevicesServices(
@@ -385,6 +425,7 @@ def build_business_services(
             )
         ),
         commands=commands,
+        privacy=privacy,
     )
 
 
@@ -506,6 +547,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_event_router(business.activity))
     api.include_router(build_command_router(business.commands, business.cursors))
     api.include_router(build_device_command_router(business.commands))
+    api.include_router(build_privacy_router(business.privacy, business.cursors))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
     api.include_router(build_policy_history_router(business.policy_history, business.cursors))

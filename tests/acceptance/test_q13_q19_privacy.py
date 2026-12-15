@@ -228,7 +228,6 @@ def test_us8_2_events_and_past_usage_go_at_once_and_today_stays_while_today(
     assert final["server_status"] == "COMPLETED"
 
 
-@pytest.mark.red(story="US8", task="T189")
 def test_us8_3_other_households_admins_and_requests_without_an_address_are_refused(  # noqa: PLR0917
     business_app: Any, bclient: TestClient, home: Household, neighbour: Household, admin: Any,
     db: sqlite3.Connection,
@@ -254,7 +253,6 @@ def test_us8_3_other_households_admins_and_requests_without_an_address_are_refus
     assert record["source_ip_enc"] is not None
 
 
-@pytest.mark.red(story="US8", task="T189")
 def test_us8_4_the_same_key_returns_the_same_request(
     bclient: TestClient, home: Household, db: sqlite3.Connection
 ) -> None:
@@ -305,8 +303,10 @@ def test_us8_5_an_online_and_an_offline_agent_both_confirm(
         agent.sync_policy()
     with online.socket() as sock:
         body = accepted(bclient, home)
-        for _ in range(5):
-            sock.pump()
+        # Each heartbeat gets its reply, handling any deletion.instruction posted before it,
+        # so the journey never waits on a frame that is not coming.
+        for _ in range(3):
+            sock.heartbeat()
     offline.heartbeat()  # reconnects: the REST heartbeat lists the instruction
 
     final = statuses(read_deletion(bclient, home, body["id"]).json())

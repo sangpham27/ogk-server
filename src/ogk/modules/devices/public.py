@@ -24,6 +24,7 @@ from ogk.modules.devices.infrastructure.directory import (
     DeviceEntry,
     SqlDeviceDirectory,
     allocate_command_seq,
+    child_devices,
     child_has_device,
 )
 from ogk.platform.db.uow import UnitOfWork
@@ -37,6 +38,7 @@ __all__ = [
     "SqlDeviceDirectory",
     "UsageReport",
     "allocate_command_seq",
+    "child_devices",
     "child_has_device",
 ]
 

@@ -1,0 +1,181 @@
+"""SQL repository for the deletion tables (data-model.md §3.10 and §3.6; research R-89, R-93).
+
+Every query is scoped to the household (``parent_id``) or to one request the caller has already
+checked. The idempotency key is unique per household; a concurrent duplicate is reported as
+``IdempotencyKeyTaken`` so the use case can answer with the stored request.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+from collections.abc import Sequence
+
+from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ogk.modules.privacy.application.repositories import IdempotencyKeyTaken
+from ogk.modules.privacy.domain.deletion import (
+    DeletionRequest,
+    DeletionScope,
+    DeviceDeletionInstruction,
+    Tombstone,
+)
+from ogk.modules.privacy.infrastructure.models import (
+    DeletionInstructionRow,
+    DeletionJournalStateRow,
+    DeletionRequestRow,
+    TombstoneRow,
+)
+
+_REQUEST_FIELDS = (
+    "id",
+    "parent_id",
+    "child_id",
+    "range_start",
+    "range_end",
+    "server_status",
+    "created_at",
+    "server_completed_at",
+    "journal_seq",
+)
+_INSTRUCTION_FIELDS = (
+    "id",
+    "deletion_request_id",
+    "device_id",
+    "status",
+    "delivered_at",
+    "confirmed_at",
+    "closed_at",
+)
+_TOMBSTONE_FIELDS = (
+    "id",
+    "deletion_request_id",
+    "child_id",
+    "range_start",
+    "range_end",
+    "end_local_date",
+    "created_at",
+    "end_day_cleared_at",
+)
+
+
+def to_request(row: DeletionRequestRow) -> DeletionRequest:
+    return DeletionRequest(
+        scope=DeletionScope(row.scope), **{name: getattr(row, name) for name in _REQUEST_FIELDS}
+    )
+
+
+def to_instruction(row: DeletionInstructionRow) -> DeviceDeletionInstruction:
+    return DeviceDeletionInstruction(**{name: getattr(row, name) for name in _INSTRUCTION_FIELDS})
+
+
+def to_tombstone(row: TombstoneRow) -> Tombstone:
+    return Tombstone(**{name: getattr(row, name) for name in _TOMBSTONE_FIELDS})
+
+
+class SqlDeletionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(
+        self,
+        request: DeletionRequest,
+        tombstone: Tombstone,
+        instructions: Sequence[DeviceDeletionInstruction],
+        *,
+        idempotency_key: str | None,
+        request_hash: bytes | None,
+    ) -> None:
+        self._session.add(
+            DeletionRequestRow(
+                **{name: getattr(request, name) for name in _REQUEST_FIELDS},
+                scope=request.scope.value,
+                requested_by_user_id=request.parent_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+            )
+        )
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            if idempotency_key is not None and "idempotency_key" in str(exc.orig):
+                raise IdempotencyKeyTaken() from None
+            raise
+        self._session.add(
+            TombstoneRow(**{name: getattr(tombstone, name) for name in _TOMBSTONE_FIELDS})
+        )
+        self._session.add_all(
+            DeletionInstructionRow(**{name: getattr(i, name) for name in _INSTRUCTION_FIELDS})
+            for i in instructions
+        )
+        self._session.flush()
+
+    def by_idempotency_key(
+        self, parent_id: uuid.UUID, key: str
+    ) -> tuple[DeletionRequest, bytes | None] | None:
+        row = self._session.scalars(
+            select(DeletionRequestRow).where(
+                DeletionRequestRow.parent_id == parent_id,
+                DeletionRequestRow.idempotency_key == key,
+            )
+        ).first()
+        return None if row is None else (to_request(row), row.request_hash)
+
+    def get(self, parent_id: uuid.UUID, deletion_id: uuid.UUID) -> DeletionRequest | None:
+        row = self._session.scalars(
+            select(DeletionRequestRow).where(
+                DeletionRequestRow.id == deletion_id, DeletionRequestRow.parent_id == parent_id
+            )
+        ).first()
+        return None if row is None else to_request(row)
+
+    def instructions(self, deletion_id: uuid.UUID) -> list[DeviceDeletionInstruction]:
+        rows = self._session.scalars(
+            select(DeletionInstructionRow)
+            .where(DeletionInstructionRow.deletion_request_id == deletion_id)
+            .order_by(DeletionInstructionRow.device_id)
+        ).all()
+        return [to_instruction(r) for r in rows]
+
+    def page(
+        self,
+        parent_id: uuid.UUID,
+        child_id: uuid.UUID,
+        *,
+        after: tuple[dt.datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> tuple[list[DeletionRequest], bool]:
+        query = select(DeletionRequestRow).where(
+            DeletionRequestRow.parent_id == parent_id, DeletionRequestRow.child_id == child_id
+        )
+        if after is not None:
+            created_at, last_id = after
+            query = query.where(
+                or_(
+                    DeletionRequestRow.created_at < created_at,
+                    and_(
+                        DeletionRequestRow.created_at == created_at,
+                        DeletionRequestRow.id < last_id,
+                    ),
+                )
+            )
+        rows = self._session.scalars(
+            query.order_by(
+                DeletionRequestRow.created_at.desc(), DeletionRequestRow.id.desc()
+            ).limit(limit + 1)
+        ).all()
+        return [to_request(r) for r in rows[:limit]], len(rows) > limit
+
+    def record_journal_seq(self, deletion_id: uuid.UUID, seq: int) -> None:
+        self._session.execute(
+            update(DeletionRequestRow)
+            .where(DeletionRequestRow.id == deletion_id)
+            .values(journal_seq=seq)
+        )
+        self._session.execute(
+            update(DeletionJournalStateRow)
+            .where(DeletionJournalStateRow.id == 1)
+            .values(applied_seq=func.max(DeletionJournalStateRow.applied_seq, seq))
+        )

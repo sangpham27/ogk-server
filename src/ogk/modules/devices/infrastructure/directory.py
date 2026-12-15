@@ -84,6 +84,19 @@ def child_has_device(
     return found is not None
 
 
+def child_devices(
+    uow: UnitOfWork, parent_id: uuid.UUID, child_id: uuid.UUID
+) -> list[tuple[uuid.UUID, str]]:
+    """Every device of the household's child still on record, with its status, in id order
+    (US8; research R-89): a deletion instructs each one (ACTIVE) or closes it at once."""
+    rows = uow.session.execute(
+        select(DeviceRow.id, DeviceRow.status)
+        .where(DeviceRow.parent_id == parent_id, DeviceRow.child_id == child_id)
+        .order_by(DeviceRow.id)
+    ).all()
+    return [(device_id, status) for device_id, status in rows]
+
+
 def allocate_command_seq(uow: UnitOfWork, parent_id: uuid.UUID, device_id: uuid.UUID) -> int | None:
     """The device's next command sequence number, taken inside the caller's write transaction
     (research R-69). None, and nothing changed, unless the device is the household's and ACTIVE:
