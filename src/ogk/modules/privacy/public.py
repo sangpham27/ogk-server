@@ -1,12 +1,22 @@
 """Public interface of the ``privacy`` module.
 
-Other modules may import only this module (research R-05, R-33).
+Other modules may import only this module (research R-05, R-33). ``replay_journal`` runs the
+start-up journal replay (R-93) on a composed container; the lifespan calls it through
+``bootstrap.run_startup_replay``.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 from ogk.modules.privacy.application.confirm import DeviceInstructions
+from ogk.modules.privacy.application.replay import (
+    JournalCoverageRefused,
+    JournalStatus,
+    ReplayReport,
+)
 from ogk.modules.privacy.domain.deletion import Confirmation, InstructionMessage
+from ogk.modules.privacy.domain.journal import MalformedJournal
 from ogk.modules.privacy.infrastructure.device_deactivation import CloseOpenInstructions
 from ogk.modules.privacy.infrastructure.reference_checker import InstructionReferences
 from ogk.modules.privacy.infrastructure.usage_tombstones import (
@@ -20,6 +30,17 @@ __all__ = [
     "DeviceInstructions",
     "InstructionMessage",
     "InstructionReferences",
+    "JournalCoverageRefused",
+    "JournalStatus",
+    "MalformedJournal",
+    "ReplayReport",
     "TombstoneUsageFilter",
     "deleted_ranges",
+    "replay_journal",
 ]
+
+
+def replay_journal(container: Any) -> ReplayReport:
+    """Run the start-up journal replay on ``container`` (its ``business.privacy``)."""
+    report: ReplayReport = container.business.privacy.replay.execute()
+    return report

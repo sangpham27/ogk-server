@@ -165,8 +165,11 @@ from ogk.modules.privacy.presentation.parent import build_privacy_router
 from ogk.modules.privacy.public import (
     CloseOpenInstructions,
     InstructionReferences,
+    JournalCoverageRefused,
+    MalformedJournal,
     TombstoneUsageFilter,
     deleted_ranges,
+    replay_journal,
 )
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
@@ -269,6 +272,9 @@ class Container:
     jobs: JobRunner
     business: BusinessServices | None
     principal_resolvers: PrincipalResolvers = field(default_factory=PrincipalResolvers)
+    # Set by the lifespan once the start-up steps (the deletion journal replay, R-93) are done;
+    # readiness answers 503 until then (analysis H3).
+    startup_complete: bool = False
 
 
 def build_business_services(
@@ -507,6 +513,19 @@ def build_container(
         register_business_resolvers(container)
         register_business_jobs(container)
     return container
+
+
+def run_startup_replay(container: Container) -> None:
+    """The deletion journal replay (R-93), before jobs, the gateway or any request. A malformed
+    journal or a database older than the journal covers refuses the start."""
+    if getattr(container.business, "privacy", None) is None:  # no business services composed
+        return
+    try:
+        replay_journal(container)
+    except MalformedJournal as exc:
+        raise StartupRefused(f"the deletion journal is malformed: {exc}") from None
+    except JournalCoverageRefused as exc:
+        raise StartupRefused(str(exc)) from None
 
 
 def register_platform_jobs(container: Container) -> None:

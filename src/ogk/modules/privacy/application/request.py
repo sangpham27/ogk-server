@@ -171,8 +171,8 @@ class RequestActivityDeletion:
                 previous_value=None,
                 new_value={
                     "deletion_request_id": str(request.id),
-                    "range_start": _stamp(request.range_start),
-                    "range_end": _stamp(request.range_end),
+                    "range_start": stamp(request.range_start),
+                    "range_end": stamp(request.range_end),
                 },
             )
             pending = [i.device_id for i in instructions if i.is_open]
@@ -201,7 +201,7 @@ def journal(
     return dataclasses.replace(request, journal_seq=entry.seq)
 
 
-def _stamp(value: dt.datetime | None) -> str | None:
+def stamp(value: dt.datetime | None) -> str | None:
     """The contract's timestamp format (milliseconds, ``Z``), as the request shows the range."""
     if value is None:
         return None

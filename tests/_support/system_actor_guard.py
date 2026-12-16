@@ -9,7 +9,7 @@ test. Raw SQL a test runs to set up a database is not an ORM insert and is not c
 Changes no request triggered are let through (US8, decided 2026-12-16): with ``allow_jobs`` a
 scheduled job run (``JobRunner.run_once``) may write ``SYSTEM`` records while it runs, on its own
 thread only, so a request served meanwhile stays guarded. ``allow_during(owner, name)`` adds
-another such entry point (the start-up journal replay, T194).
+another such entry point (the start-up journal replay, ``ReplayJournal.execute``, T194).
 """
 
 from __future__ import annotations

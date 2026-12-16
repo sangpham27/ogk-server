@@ -1,7 +1,9 @@
 """SYSTEM is never request-triggered (tasks T305; constitution 1.1.0 XII, R-39; FR-100).
 
 - Static: in ``src/``, only a scheduled-job module (one that defines a module-level ``JOB_NAME``)
-  may call ``AuditContext.system(...)``. Migrations live outside ``src/`` and may too.
+  or a start-up step (a module-level ``STARTUP_STEP``: the deletion journal replay only, R-93;
+  decided 2026-12-16) may call ``AuditContext.system(...)``. Migrations live outside ``src/`` and
+  may too.
 - At run time: the root conftest installs ``SystemActorGuard`` for the API, security, acceptance
   and simulated-agent suites, so any request whose transaction writes a household or policy audit
   row with actor ``SYSTEM`` fails. The guard is shown to work here on a test double that routes a
@@ -29,6 +31,8 @@ from tests.api.devices.conftest import Household, device_status, enroll_new, ref
 pytestmark = [pytest.mark.req("FR-100")]
 
 ROOT = Path(__file__).resolve().parents[2]
+MARKERS = {"JOB_NAME", "STARTUP_STEP"}
+STARTUP_STEPS = {"src/ogk/modules/privacy/application/replay.py"}  # the journal replay only
 RUN_AT = dt.datetime(2026, 12, 7, 3, 0, tzinfo=dt.UTC)
 
 
@@ -38,7 +42,7 @@ def system_calls(source: str, where: str) -> list[str]:
     tree = ast.parse(source)
     is_job = any(
         isinstance(node, ast.Assign)
-        and any(isinstance(t, ast.Name) and t.id == "JOB_NAME" for t in node.targets)
+        and any(isinstance(t, ast.Name) and t.id in MARKERS for t in node.targets)
         for node in tree.body
     )
     if is_job:
@@ -69,11 +73,26 @@ def test_only_scheduled_jobs_build_a_system_context() -> None:
         ('ctx = AuditContext.system("job:x", now)\n', ["x.py:1"]),
         ('def f():\n    return AuditContext.system(origin="o", run_at=t)\n', ["x.py:2"]),
         ('JOB_NAME = "retention"\nctx = AuditContext.system("job:retention", now)\n', []),
+        ('STARTUP_STEP = "replay"\nctx = AuditContext.system("startup:replay", now)\n', []),
         ("ctx = request.audit_context(user, 'PARENT')\n", []),
     ],
 )
 def test_the_scan_finds_calls_outside_job_modules(source: str, found: list[str]) -> None:
     assert system_calls(source, "x.py") == found
+
+
+@pytest.mark.unit
+def test_the_only_start_up_step_is_the_journal_replay() -> None:
+    found = set()
+    for path in (ROOT / "src").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        if any(
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "STARTUP_STEP" for t in node.targets)
+            for node in tree.body
+        ):
+            found.add(path.relative_to(ROOT).as_posix())
+    assert found == STARTUP_STEPS
 
 
 # ----------------------------------------------------------------------------- at run time

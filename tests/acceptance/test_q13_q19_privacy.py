@@ -11,7 +11,6 @@ Each journey is red until the **last** GREEN task it needs (tasks.md, Phase 10, 
 - the server deletion of the request (US8.2) → T412;
 - REST delivery, confirmation and ``UNCONFIRMABLE`` (US8.5, US8.6) → T193;
 - late events and usage, the deletion day (US8.7, US8.8) → T191;
-- restore from a backup taken before a deletion (US8.9) → T194;
 - retention of usage and privacy records (US8.1) → T419;
 - an online (WebSocket) and an offline simulated agent both confirm (US8.5) → T195;
 - the privacy notice (US8.15) → T196.
@@ -356,7 +355,6 @@ def test_us8_7_8_late_events_and_usage_never_come_back(
     assert today not in usage_dates(db, agent.device_id)
 
 
-@pytest.mark.red(story="US8", task="T194")
 def test_us8_9_a_restore_from_before_a_deletion_never_serves_the_deleted_data(
     business_app: Any, bclient: TestClient, home: Household, fake_clock: FakeClock,
     db: sqlite3.Connection,

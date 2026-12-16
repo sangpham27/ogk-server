@@ -347,3 +347,39 @@ class SqlDeletionRepository:
             )
         )
         return bool(found)
+
+    def exists(self, deletion_id: uuid.UUID) -> bool:
+        return self._session.get(DeletionRequestRow, deletion_id) is not None
+
+    def applied_seq(self) -> int:
+        value = self._session.scalar(
+            select(DeletionJournalStateRow.applied_seq).where(DeletionJournalStateRow.id == 1)
+        )
+        return int(value or 0)
+
+    def raise_applied_seq(self, seq: int) -> None:
+        self._session.execute(
+            update(DeletionJournalStateRow)
+            .where(DeletionJournalStateRow.id == 1)
+            .values(applied_seq=func.max(DeletionJournalStateRow.applied_seq, seq))
+        )
+
+    def in_progress_count(self) -> int:
+        return int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(DeletionRequestRow)
+                .where(DeletionRequestRow.server_status == IN_PROGRESS)
+            )
+            or 0
+        )
+
+    def unjournaled(self, limit: int) -> list[tuple[DeletionRequest, dt.date]]:
+        rows = self._session.execute(
+            select(DeletionRequestRow, TombstoneRow.end_local_date)
+            .outerjoin(TombstoneRow, TombstoneRow.deletion_request_id == DeletionRequestRow.id)
+            .where(DeletionRequestRow.journal_seq.is_(None))
+            .order_by(DeletionRequestRow.created_at, DeletionRequestRow.id)
+            .limit(limit)
+        ).all()
+        return [(to_request(row), end or row.created_at.date()) for row, end in rows]

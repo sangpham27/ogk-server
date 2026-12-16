@@ -1,0 +1,27 @@
+# User Story 8, group (k): RED run of T183 (restore replay before serving, one SYSTEM record per re-applied deletion,\nidempotent second start, too-old refusal, crash gap, readiness flag, journal-status CLI) and the\nT177 journey US8.9. Marked for T194; the normal restart (nothing to replay) runs unmarked.
+# 2026-12-15. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/privacy/test_backup_restore_replay.py tests/integration/privacy/test_journal_status_cli.py tests/acceptance/test_q13_q19_privacy.py::test_us8_9_a_restore_from_before_a_deletion_never_serves_the_deleted_data
+=========================== short test summary info ===========================
+XFAIL tests/privacy/test_backup_restore_replay.py::test_a_restore_replays_every_deletion_before_serving - RED test for US8 until T194
+XFAIL tests/privacy/test_backup_restore_replay.py::test_a_backup_older_than_the_journal_covers_refuses_the_start - RED test for US8 until T194
+XFAIL tests/privacy/test_backup_restore_replay.py::test_a_request_committed_without_its_journal_line_is_journaled_at_start - RED test for US8 until T194
+XFAIL tests/privacy/test_backup_restore_replay.py::test_readiness_is_503_while_the_replay_flag_is_unset - RED test for US8 until T194
+XFAIL tests/integration/privacy/test_journal_status_cli.py::test_the_status_prints_counts_only - RED test for US8 until T194
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_9_a_restore_from_before_a_deletion_never_serves_the_deleted_data - RED test for US8 until T194
+1 passed, 6 xfailed in 4.14s
+
+## The same run with --runxfail: the underlying errors (count, message)
+   1 E           AssertionError: assert 1 == 0
+   1 E            +  where 1 = events_of(<sqlite3.Connection object at 0x0000011B3EA489A0>, 'bdb51a02-3adf-47d7-8c86-3bd5ef0852a9')
+   1 E            +    where 'bdb51a02-3adf-47d7-8c86-3bd5ef0852a9' = Household(session=Session(user_id=UUID('ded31cc7-9b21-4534-985d-92d53397d4a8'), token='x4uptoRw
+   1 E            +      where Household(session=Session(user_id=UUID('ded31cc7-9b21-4534-985d-92d53397d4a8'), token='x4uptoRwiCqRD-dl4016dY4ZKo3VjLIDbeI0PAyRKHc', c
+   1 E           Failed: the application must not serve
+   1 E           assert None == 1
+   1 E           AssertionError: assert 200 == 503
+   1 E            +  where 200 = <Response [200 OK]>.status_code
+   1 E            +    where <Response [200 OK]> = get('/api/v1/health/ready')
+   1 E            +      where get = <starlette.testclient.TestClient object at 0x0000011B3F2BA000>.get
+   1 E               argparse.ArgumentError: argument command: invalid choice: 'privacy' (choose from serve, keys, admin, audit, maintenance)
+   1 E       SystemExit: 2
+   1 E       ImportError: cannot import name 'replay_journal' from 'ogk.modules.privacy.public' <path>

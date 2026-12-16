@@ -46,13 +46,20 @@ def live() -> HealthStatus:
 
 @router.get(
     "/ready",
-    summary="Readiness probe (database reachable, migrations at head, keys loaded)",
+    summary=(
+        "Readiness probe (DB reachable, migrations at head, keys loaded,"
+        " deletion journal re-applied)"
+    ),
     response_model=HealthStatus,
     responses={503: {"model": HealthStatus, "description": "Not ready"}},
 )
 def ready(request: Request) -> JSONResponse:
     container = getattr(request.app.state, "container", None)
-    ok = container is not None and database_ready(
-        container.engine, required_revision(container.settings)
+    # The start-up steps (the deletion journal replay, R-93) must be done too: a guard, since
+    # the lifespan accepts no connection before them anyway (analysis H3).
+    ok = (
+        container is not None
+        and getattr(container, "startup_complete", False)
+        and database_ready(container.engine, required_revision(container.settings))
     )
     return JSONResponse({"status": "ok" if ok else "unavailable"}, status_code=200 if ok else 503)
