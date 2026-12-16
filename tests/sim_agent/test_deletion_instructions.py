@@ -85,7 +85,7 @@ def with_history(agent: SimulatedAgent, clock: FakeClock) -> dt.date:
     agent.usage.add(120)
     for minutes in (50, 20):
         agent.record_event(
-            "APP_STARTED", "game.exe", ts=stamp(clock.now() - dt.timedelta(minutes=minutes))
+            "app_start", "game.exe", ts=stamp(clock.now() - dt.timedelta(minutes=minutes))
         )
     return today
 
@@ -139,12 +139,12 @@ def test_an_activity_instruction_over_rest_deletes_the_cached_range_and_confirms
     # An event of the deleted range is never queued again; a new one is.
     assert (
         agent.record_event(
-            "APP_STARTED", "game.exe", ts=stamp(fake_clock.now() - dt.timedelta(minutes=5))
+            "app_start", "game.exe", ts=stamp(fake_clock.now() - dt.timedelta(minutes=5))
         )
         == ""
     )
     fake_clock.advance(seconds=60)
-    assert agent.record_event("APP_STARTED", "game.exe") != ""
+    assert agent.record_event("app_start", "game.exe") != ""
     assert len(agent.state.event_queue) == 1
 
 
@@ -196,7 +196,7 @@ def test_a_child_instruction_over_rest_stops_the_agent_then_the_device_is_wiped(
     assert agent.enforced_policy() is None
     assert agent.state.event_queue == []
     assert agent.usage.history() == {}
-    assert agent.record_event("APP_STARTED", "game.exe") == ""
+    assert agent.record_event("app_start", "game.exe") == ""
     with pytest.raises(AgentRevoked):
         agent.heartbeat()  # the confirmation revoked the device
     assert agent.state.device_id is None
