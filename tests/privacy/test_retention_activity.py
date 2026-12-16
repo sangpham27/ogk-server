@@ -31,7 +31,7 @@ from tests.acceptance.test_q13_q19_privacy import seed_usage, usage_dates
 from tests.api.devices.conftest import Household
 from tests.integration.activity.conftest import Device, entries, ingest, new_device, stamp
 
-pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-078")]
+pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-078", "SC-008")]
 
 JOB = "retention_activity"
 SUBJECT = "zqretainedsubject.exe"

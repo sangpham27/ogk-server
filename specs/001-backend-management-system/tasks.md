@@ -1392,10 +1392,10 @@ only; spec scenarios US8.1 – US8.15 (T177).
 
 ### Group (o): documentation, traceability and story done
 
-- [ ] T417 [P] [US8] Update docs/deployment/vps.md (R-94, decisions of 2026-12-15): **prominently, in both "Updating to a new release" and the rollback procedure**: rollback to the US7 release only while the journal is empty (check `wc -l` of the journal; otherwise roll forward); the backup section: the journal `/var/lib/ogk/journal/deletions.jsonl` is not in the backups, never deleted or replaced, mode `600` owner `ogk`; **any off-box copy of a backup must include the newest journal copy**; **a restore always uses the newest journal available, never an older one**; restore = stop, copy the backup over the database (no `-wal`/`-shm`), migrate if older, start (the replay is automatic; readiness 503 meanwhile, nginx 502); `ogk privacy journal-status` and the new lease rows in the post-update checks; the US8 deploy order keeps the rollback window **before** any smoke that creates a deletion. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: T194. ~1.5h
-- [ ] T420 [P] [US8] Refresh the documents that still describe the old design: README.md (the backup and restore runbook: no `ogk backup` command; the journal), specs/001-backend-management-system/quickstart.md §8 and §14 only if the implementation differs, and the US8 rows of SECURITY.md if any. Target: README.md, SECURITY.md, specs/001-backend-management-system/quickstart.md. Deps: T194. ~1h
-- [ ] T427 [US8] Run seeds 1, 2 and 3 of the milestone-mode gates, one per command, and record them in docs/evidence/us8-o-gates.txt. Deps: T420. ~1h
-- [ ] T421 [US8] Check that no US8 red marker remains, refresh the matrix rows FR-078 – FR-083, FR-079a, FR-126 – FR-132, SC-033 – SC-036 (and SC-008, SC-009) with the final test files, then mark US8 `done` in tests/traceability/manifest.yml once the full gates and seeds 1, 2 and 3 are green (one seed per command, foreground; T427). Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us8-o-gates.txt. Deps: T147 – T196, T266, T267, T290, T408 – T420, T427. ~1.5h
+- [X] T417 [P] [US8] Update docs/deployment/vps.md (R-94, decisions of 2026-12-15): **prominently, in both "Updating to a new release" and the rollback procedure**: rollback to the US7 release only while the journal is empty (check `wc -l` of the journal; otherwise roll forward); the backup section: the journal `/var/lib/ogk/journal/deletions.jsonl` is not in the backups, never deleted or replaced, mode `600` owner `ogk`; **any off-box copy of a backup must include the newest journal copy**; **a restore always uses the newest journal available, never an older one**; restore = stop, copy the backup over the database (no `-wal`/`-shm`), migrate if older, start (the replay is automatic; readiness 503 meanwhile, nginx 502); `ogk privacy journal-status` and the new lease rows in the post-update checks; the US8 deploy order keeps the rollback window **before** any smoke that creates a deletion. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: T194. ~1.5h
+- [X] T420 [P] [US8] Refresh the documents that still describe the old design: README.md (the backup and restore runbook: no `ogk backup` command; the journal), specs/001-backend-management-system/quickstart.md §8 and §14 only if the implementation differs, and the US8 rows of SECURITY.md if any. Target: README.md, SECURITY.md, specs/001-backend-management-system/quickstart.md. Deps: T194. ~1h
+- [X] T427 [US8] Run seeds 1, 2 and 3 of the milestone-mode gates, one per command, and record them in docs/evidence/us8-o-gates.txt. Deps: T420. ~1h
+- [X] T421 [US8] Check that no US8 red marker remains, refresh the matrix rows FR-078 – FR-083, FR-079a, FR-126 – FR-132, SC-033 – SC-036 (and SC-008, SC-009) with the final test files, then mark US8 `done` in tests/traceability/manifest.yml once the full gates and seeds 1, 2 and 3 are green (one seed per command, foreground; T427). Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us8-o-gates.txt. Deps: T147 – T196, T266, T267, T290, T408 – T420, T427. ~1.5h
 
 **Gate (o)**: US8 `done`; zero red markers for US8. Evidence: docs/evidence/us8-o-gates.txt.
 
@@ -1930,19 +1930,19 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-125 | T175 | T173, T396, T171; US7 final tests: `integration/audit/test_security_retention.py`, `integration/audit/test_no_job_deletes_policy_audit.py`, `acceptance/test_q12_audit.py` |
 | FR-077 | T033, T045 | T062, T246, T397; US7 final tests: `privacy/test_security_event_sentinels.py` |
 | FR-078 | T167, T190, T209, T232 (admin part, deferred with US12), T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py`; US7: security events after 1 year are FR-125 (`integration/audit/test_security_retention.py`); the administrator audit part stays deferred to US12 with the admin chain verifier (R-84), regression `test_administrator_audit_records_stay_untouched_by_every_job`; US8 (2026-12-15): T190 (daily usage), T419 (`retention_privacy`) / T180 (`privacy/test_retention_privacy.py`, `privacy/test_retention_activity.py`) |
-| FR-079 | T188, T189 | T178, T177 |
-| FR-079a | T267, T418 | T266, T415, T177 |
-| FR-080 | T188, T193, T412 | T178, T184, T411 |
-| FR-081 | T188, T192, T193 | T184, T414, T416 |
-| FR-082 | T147, T150, T413, T191, T194 | T181, T183 |
-| FR-083 | T196 | T185 |
-| FR-126 | T188, T147 | T178, T409 |
-| FR-127 | T186, T191 | T179, T181 |
-| FR-128 | T188, T192, T193 | T178, T184, T414 |
-| FR-129 | T187, T194 | T182, T183 |
-| FR-130 | T267, T418 | T266, T415 |
-| FR-131 | T267, T418 | T266, T415 |
-| FR-132 | T196 | T185 |
+| FR-079 | T188, T189 | T178, T177; US8 final tests: `acceptance/test_q13_q19_privacy.py`, `api/privacy/test_activity_deletions.py`, `integration/privacy/test_privacy_deletions_job.py`, `integration/platform/test_migration_0009.py`, `unit/privacy/test_privacy_domain.py` |
+| FR-079a | T267, T418 | T266, T415, T177; US8 final tests: `acceptance/test_us8_child_deletion.py`, `integration/privacy/test_child_deletion.py`, `integration/privacy/test_child_deletion_codes.py`, `integration/privacy/test_child_jobs.py`, `integration/devices/test_authenticate_device.py`, `sim_agent/test_deletion_instructions.py` |
+| FR-080 | T188, T193, T412 | T178, T184, T411; US8 final tests: `api/privacy/test_activity_deletions.py`, `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `integration/privacy/test_privacy_deletions_job.py`, `sim_agent/test_deletion_instructions.py` |
+| FR-081 | T188, T192, T193 | T184, T414, T416; US8 final tests: `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `acceptance/test_q13_q19_privacy.py` |
+| FR-082 | T147, T150, T413, T191, T194 | T181, T183; US8 final tests: `privacy/test_no_restoration.py`, `unit/privacy/test_privacy_domain.py`, `acceptance/test_q13_q19_privacy.py` |
+| FR-083 | T196 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
+| FR-126 | T188, T147 | T178, T409; US8 final tests: `api/privacy/test_activity_deletions.py`, `integration/platform/test_migration_0009.py` |
+| FR-127 | T186, T191 | T179, T181; US8 final tests: `privacy/test_no_restoration.py`, `unit/privacy/test_privacy_domain.py`, `acceptance/test_q13_q19_privacy.py` |
+| FR-128 | T188, T192, T193 | T178, T184, T414; US8 final tests: `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `integration/privacy/test_instruction_blocks_purge.py`, `integration/privacy/test_privacy_deletions_job.py` |
+| FR-129 | T187, T194 | T182, T183; US8 final tests: `integration/privacy/test_deletion_journal.py`, `privacy/test_backup_restore_replay.py`, `integration/privacy/test_journal_status_cli.py`, `privacy/test_retention_privacy.py` |
+| FR-130 | T267, T418 | T266, T415; US8 final tests: `integration/privacy/test_child_deletion.py`, `acceptance/test_us8_child_deletion.py`, `api/devices/test_device_list_and_purge.py` |
+| FR-131 | T267, T418 | T266, T415; US8 final tests: `integration/privacy/test_child_deletion.py`, `acceptance/test_us8_child_deletion.py`, `integration/audit/test_household_audit.py` |
+| FR-132 | T196 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
 | FR-084 (deferred with US12, out of v1; provisioning delivered by T069) | T069, T229, T230 | T058, T221 |
 | FR-085 | T039 (T231 deferred) | T055 (T224 deferred) |
 | FR-086 | T049 | T046 |
@@ -2013,16 +2013,16 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-005 | T144, T362 (superseded for events by SC-024); final tests: `integration/activity/test_idempotency.py`, `sim_agent/test_event_sync.py` |
 | SC-006 | T215 |
 | SC-007 | T104, T312, T171 |
-| SC-008 | T180 |
+| SC-008 | T180; US8 final tests: `privacy/test_retention_activity.py` (tag added in US8), `privacy/test_retention_privacy.py` |
 | SC-008a | T173 |
 | SC-030 | T174 / T172, T171 (`api/audit/test_history_visibility.py`, `acceptance/test_q12_audit.py`) |
 | SC-031 | T175 / T173, T396, T171 (`integration/audit/test_security_retention.py`, `integration/audit/test_no_job_deletes_policy_audit.py`) |
 | SC-032 | T395 / T397 (`privacy/test_security_event_sentinels.py`, `acceptance/test_q12_audit.py`) |
-| SC-009 | T181, T183 |
-| SC-033 | T194, T191, T413 / T183, T181 |
-| SC-034 | T193 / T184, T414, T423 |
-| SC-035 | T267 / T266 |
-| SC-036 | T196 / T185 |
+| SC-009 | T181, T183; US8 final tests: `privacy/test_no_restoration.py` (tag added in US8), `privacy/test_backup_restore_replay.py` |
+| SC-033 | T194, T191, T413 / T183, T181; US8 final tests: `privacy/test_backup_restore_replay.py`, `integration/privacy/test_deletion_journal.py`, `acceptance/test_q13_q19_privacy.py` |
+| SC-034 | T193 / T184, T414, T423; US8 final tests: `acceptance/test_q13_q19_privacy.py`, `sim_agent/test_deletion_instructions.py`; the VPS part with T423 |
+| SC-035 | T267 / T266; US8 final tests: `integration/privacy/test_child_deletion.py` |
+| SC-036 | T196 / T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
 | SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
 | SC-011 | T201, T204 |
 | SC-012 | T132, T139, T241; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |

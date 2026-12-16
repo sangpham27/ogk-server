@@ -2795,7 +2795,8 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
 
 ### R-96 PRIVACY.md completeness test (spec FR-083, FR-132, SC-036)
 
-- **Decision**: `tests/privacy/test_privacy_notice_complete.py` collects every `(table, column)`
+- **Decision**: `tests/privacy/test_privacy_md_covers_schema.py` (the name tasks.md T185 uses)
+  collects every `(table, column)`
   from the application's SQLAlchemy metadata (all modules imported through `bootstrap`; the
   existing `tests/integration/platform/test_schema_at_head.py` already proves that the migrated
   schema equals that metadata) and parses the PRIVACY.md data table (first cell

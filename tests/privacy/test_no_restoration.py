@@ -28,7 +28,7 @@ from tests.api.devices.conftest import Household
 from tests.api.privacy.conftest import request_deletion
 from tests.integration.activity.conftest import Device, entries, ingest, new_device, outcomes
 
-pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-082", "FR-127")]
+pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-082", "FR-127", "SC-009")]
 
 BERLIN = ZoneInfo("Europe/Berlin")  # the child's zone (tests._support.accounts.create_child)
 

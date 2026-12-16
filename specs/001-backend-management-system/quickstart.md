@@ -372,7 +372,7 @@ Design: research R-88 – R-97; data-model §3.10; Contract Pack v1.7.0.
    deletion day's usage and later reports for it are discarded.
 5. Child deletion: 30 days later `revoke_deleted_child_devices` revokes an unconfirmed device
    (`SYSTEM`, origin); `purge_deleted_children` removes the row only after the device purge.
-6. Privacy notice: `tests/privacy/test_privacy_notice_complete.py` passes (SC-036).
+6. Privacy notice: `tests/privacy/test_privacy_md_covers_schema.py` passes (SC-036).
 
 **On the VPS** (each step needs explicit approval; the project owner runs every command):
 
