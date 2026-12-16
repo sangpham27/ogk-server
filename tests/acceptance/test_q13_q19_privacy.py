@@ -304,7 +304,6 @@ def test_us8_5_6_instructions_are_delivered_until_confirmed_or_unconfirmable(
     assert final == {kept.device_id: "CONFIRMED", gone.device_id: "UNCONFIRMABLE"}
 
 
-@pytest.mark.red(story="US8", task="T195")
 def test_us8_5_an_online_and_an_offline_agent_both_confirm(
     bclient: TestClient, home: Household, fake_clock: FakeClock, tmp_path: Path
 ) -> None:

@@ -1385,8 +1385,8 @@ only; spec scenarios US8.1 – US8.15 (T177).
 
 ### Group (n): simulated agent
 
-- [ ] T416 [P] [US8] (RED, marked for T195) Write the simulated-agent tests: an `ACTIVITY` instruction deletes cached events and usage in the range, keeps a local tombstone, keeps today's counter, confirms over WebSocket or REST; a `CHILD` instruction stops enforcement and recording, deletes the policy cache, then confirms; an unknown scope (`"FUTURE"`) is treated as `CHILD` and not rejected; an agent offline past 30 days reconnects, gets `DEVICE_REVOKED` or `4403` and wipes its state. Target: tests/sim_agent/test_deletion_instructions.py. Deps: T418. ~2h
-- [ ] T195 [US8] (GREEN) Extend the simulated agent (agent-sync §8). Remove T416's markers. Target: tests/agent_sim/client.py, tests/agent_sim/state.py. Deps: T416. ~2h
+- [X] T416 [P] [US8] (RED, marked for T195) Write the simulated-agent tests: an `ACTIVITY` instruction deletes cached events and usage in the range, keeps a local tombstone, keeps today's counter, confirms over WebSocket or REST; a `CHILD` instruction stops enforcement and recording, deletes the policy cache, then confirms; an unknown scope (`"FUTURE"`) is treated as `CHILD` and not rejected; an agent offline past 30 days reconnects, gets `DEVICE_REVOKED` or `4403` and wipes its state. Target: tests/sim_agent/test_deletion_instructions.py. Deps: T418. ~2h
+- [X] T195 [US8] (GREEN) Extend the simulated agent (agent-sync §8). Remove T416's markers. Target: tests/agent_sim/client.py, tests/agent_sim/state.py. Deps: T416. ~2h
 
 **Gate (n)**: simulator tests green. Evidence: docs/evidence/us8-n-red.txt, docs/evidence/us8-n-gates.txt.
 

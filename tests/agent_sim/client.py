@@ -457,7 +457,55 @@ class SimulatedAgent:
         rest = RestCommands(self)
         for listed in body.get("commands", []):  # seq order
             self.process_command(listed, rest)
+        for instruction in body.get("deletion_instructions", []):  # §8, US8
+            self.process_deletion(instruction, self.rest_deletions())
         return outcome
+
+    # --------------------------------------------------------------- deletions (§8, T195)
+    def rest_deletions(self) -> RestDeletions:
+        return RestDeletions(self)
+
+    def process_deletion(self, instruction: dict[str, Any], channel: DeletionChannel) -> str:
+        """Carry out a deletion instruction once, then confirm it (every time: a repeat is
+        harmless). ``ACTIVITY`` deletes the cached range; any other scope, also one this agent
+        does not know, is handled as ``CHILD`` (fail-safe). Returns the server's status."""
+        instruction_id = str(instruction["instruction_id"])
+        if instruction_id not in self.state.deleted_instruction_ids:
+            start, end = instruction.get("range_start"), str(instruction["range_end"])
+            if instruction.get("scope") == "ACTIVITY":
+                self._delete_range(start, end)
+            else:
+                self._stop_for_deleted_child(end)
+            self.state.deleted_instruction_ids.append(instruction_id)
+            self._save()  # deleted before it is confirmed (§8 step 5)
+        return channel.confirm(instruction_id)
+
+    def _delete_range(self, start: str | None, end: str) -> None:
+        self.state.add_tombstone(start, end)  # drops the queued events in the range
+        if self.usage is not None:
+            first = None if start is None else self.usage.local_date(_instant(start))
+            last = self.usage.local_date(_instant(end))
+            self.usage.forget(first, last, keep=self.usage.today())
+        self.state.usage_history = [
+            u for u in self.state.usage_history if not self.state.is_tombstoned(u)
+        ]
+        self.state.request_drafts = [
+            d for d in self.state.request_drafts if not self.state.is_tombstoned(d)
+        ]
+
+    def _stop_for_deleted_child(self, end: str) -> None:
+        """§8 step 4: stop enforcing and recording, delete the policy cache and every cache of
+        the child, before confirming."""
+        self.state.enforcing = False
+        self.state.recording = False
+        self.state.policy_cache = None
+        self.state.policy_etag = None
+        self.state.add_tombstone(None, end)
+        self.state.event_queue = []
+        self.state.usage_history = []
+        self.state.request_drafts = []
+        if self.usage is not None:
+            self.usage.clear()
 
     # --------------------------------------------------------------- commands (T168)
     def observe_server_time(self, value: str) -> None:
@@ -550,7 +598,10 @@ class SimulatedAgent:
     def record_event(
         self, kind: str, subject: str = "", *, duration_sec: int = 0, ts: str | None = None
     ) -> str:
-        """Queue one event; its ``event_id`` is fixed now and kept through every retry."""
+        """Queue one event; its ``event_id`` is fixed now and kept through every retry. Nothing
+        is queued (``""``) after a ``CHILD`` instruction or for a deleted range (§8)."""
+        if not self.state.recording:
+            return ""
         cache = self.state.policy_cache or {}
         event = {
             "ts": ts or self.events.now().astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -561,6 +612,8 @@ class SimulatedAgent:
             "duration_sec": duration_sec,
             "policy_id": cache.get("source", {}).get("policy_id"),
         }
+        if self.state.is_tombstoned(event):
+            return ""
         event_id = self.state.queue_event(event)
         self._save()
         self.events.queued()
@@ -697,17 +750,23 @@ class SimulatedAgent:
         return self.backoff.next()
 
     def enforced_policy(self) -> dict[str, Any] | None:
-        """What the agent enforces now: the last valid policy, online or not (§5 rule 5)."""
-        return self.state.policy_cache
+        """What the agent enforces now: the last valid policy, online or not (§5 rule 5);
+        nothing after a ``CHILD`` instruction (§8)."""
+        return self.state.policy_cache if self.state.enforcing else None
 
     def decide_host(self, host: str, state: LockState) -> Decision:
         """Enforcement of a host (T139): the last valid policy whatever the network or the
-        credentials, else the installer baseline. Exemptions stay reachable in every state."""
+        credentials, else the installer baseline. Exemptions stay reachable in every state.
+        After a ``CHILD`` instruction nothing is enforced (§8)."""
+        if not self.state.enforcing:
+            return Decision(allowed=True, kind="NOT_ENFORCED")
         return decide_host(self.enforced_policy() or baseline_document(), host, state)
 
     def decide_application(
         self, state: LockState, *, exe_name: str, sha256: str | None = None
     ) -> Decision:
+        if not self.state.enforcing:
+            return Decision(allowed=True, kind="NOT_ENFORCED")
         document = self.enforced_policy() or baseline_document()
         return decide_application(document, state, exe_name=exe_name, sha256=sha256)
 
@@ -763,6 +822,29 @@ class RestCommands:
     def result(self, command_id: str, result: dict[str, Any]) -> None:
         path = f"/device/commands/{command_id}/results"
         self._agent.device_request("POST", path, json_body=result)
+
+
+class DeletionChannel(Protocol):
+    """Where a deletion confirmation goes: REST or the open WebSocket (§8 step 5)."""
+
+    def confirm(self, instruction_id: str) -> str: ...
+
+
+class RestDeletions:
+    """``POST /device/deletion-instructions/{id}/confirmations``."""
+
+    def __init__(self, agent: SimulatedAgent) -> None:
+        self._agent = agent
+
+    def confirm(self, instruction_id: str) -> str:
+        response = self._agent.device_request(
+            "POST",
+            f"/device/deletion-instructions/{instruction_id}/confirmations",
+            json_body={"deleted_at": _stamp(self._agent.server_now())},
+        )
+        if response.status_code != 200:
+            raise AgentError(response)
+        return str(response.json()["status"])
 
 
 def _refusal_code(exc: BaseException) -> str | None:
@@ -880,6 +962,27 @@ class AgentSocket:
     def run_queued(self) -> list[str]:
         return self._agent.run_queued(self)
 
+    # ------------------------------------------------------------------ deletions (§5.5, §6.6)
+    def confirm(self, instruction_id: str) -> str:
+        deleted_at = _stamp(self._agent.server_now())
+        sent = self._send(
+            "deletion.confirm", {"instruction_id": instruction_id, "deleted_at": deleted_at}
+        )
+
+        def wanted(message: dict[str, Any]) -> bool:
+            payload = message["payload"]
+            if message["type"] == "error":
+                return bool(payload.get("in_reply_to") == sent)
+            return bool(
+                message["type"] == "deletion.confirm.ok"
+                and payload.get("instruction_id") == instruction_id
+            )
+
+        reply = self._await(wanted)
+        if reply["type"] == "error":
+            raise RuntimeError(f"deletion.confirm refused: {reply['payload']['code']}")
+        return str(reply["payload"]["status"])
+
     def pump(self) -> str:
         """Handle the next server message."""
         return self.handle(self._receive())
@@ -887,13 +990,13 @@ class AgentSocket:
     def handle(self, message: dict[str, Any]) -> str:
         kind, payload = message["type"], message["payload"]
         if kind == "policy.updated":
-            if int(payload["effective_revision"]) <= self._agent.state.applied_revision:
-                return "policy-ignored"  # a duplicate or a lower revision (§6.3)
-            return f"policy-{self._agent.sync_policy()}"
+            return self._policy_updated(payload)
         if kind == "command.deliver":
             return self._agent.process_command(payload, self)
         if kind == "command.cancelled":
             return self._agent.drop_command(str(payload["command_id"]))
+        if kind == "deletion.instruction":
+            return f"deletion-{self._agent.process_deletion(payload, self)}"
         if kind == "auth.expiring":
             self._agent.refresh()
             token = self._agent.state.access_token
@@ -902,3 +1005,8 @@ class AgentSocket:
                 raise RuntimeError(f"auth.refresh refused: {ok['type']}")
             return "token-refreshed"
         return f"ignored-{kind}"
+
+    def _policy_updated(self, payload: dict[str, Any]) -> str:
+        if int(payload["effective_revision"]) <= self._agent.state.applied_revision:
+            return "policy-ignored"  # a duplicate or a lower revision (§6.3)
+        return f"policy-{self._agent.sync_policy()}"
