@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import datetime as dt
 import sqlite3
+import threading
 import uuid
 from pathlib import Path
 from typing import Any
@@ -120,3 +121,47 @@ def test_refresh_reuse_is_revoked_without_a_system_record(
         assert refresh(bclient, device).status_code == 401
     assert guard.refused == []
     assert device_status(db, device.device_id) == "REVOKED"
+
+
+@pytest.mark.integration
+def test_a_scheduled_job_run_may_write_system_records_and_a_request_still_may_not(
+    business_app: Any, bclient: TestClient, home: Household, db: sqlite3.Connection
+) -> None:
+    """US8 (2026-12-16): a scheduled job run is not request-triggered, so with ``allow_jobs`` it
+    passes; the same write outside a job run, or by a request served meanwhile, still fails."""
+    parent_id = home.session.user_id
+    system = AuditContext.system("job:guard_probe", RUN_AT)
+    jobs = business_app.state.container.jobs
+    jobs.register(
+        "guard_probe", 3600, lambda _token: household_write(business_app, system, parent_id)
+    )
+    before = db.execute("SELECT count(*) FROM household_audit_records").fetchone()[0]
+    with SystemActorGuard(allow_jobs=True) as guard:
+        assert jobs.run_once("guard_probe")  # inside the job run: allowed
+        with pytest.raises(SystemActorWrite):
+            household_write(business_app, system, parent_id)  # outside it: refused
+    assert guard.refused == ["household_audit_records: CHILD_UPDATED"]
+    assert db.execute("SELECT count(*) FROM household_audit_records").fetchone()[0] == before + 1
+    assert jobs.run_once.__name__ == "run_once"  # restored on exit
+
+
+@pytest.mark.integration
+def test_a_request_during_an_allowed_block_on_another_thread_is_still_guarded(
+    business_app: Any, home: Household
+) -> None:
+    """The allowance is per thread: a request served on another thread stays guarded."""
+    parent_id = home.session.user_id
+    system = AuditContext.system("job:guard_probe", RUN_AT)
+    errors: list[BaseException] = []
+
+    def other_thread() -> None:
+        try:
+            household_write(business_app, system, parent_id)
+        except SystemActorWrite as exc:
+            errors.append(exc)
+
+    with SystemActorGuard(allow_jobs=True) as guard, guard.not_request_triggered():
+        worker = threading.Thread(target=other_thread)
+        worker.start()
+        worker.join()
+    assert len(errors) == 1

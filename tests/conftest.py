@@ -50,7 +50,8 @@ def _no_system_actor_in_requests(request: pytest.FixtureRequest) -> Iterator[Non
     """Constitution XII (1.1.0): SYSTEM is never request-triggered (tasks T305)."""
     parts = Path(str(request.node.path)).resolve().relative_to(ROOT).parts
     if len(parts) > 1 and parts[0] == "tests" and parts[1] in REQUEST_SUITES:
-        with SystemActorGuard():
+        # A scheduled job run is not request-triggered: it may write SYSTEM records (US8).
+        with SystemActorGuard(allow_jobs=True):
             yield
     else:
         yield

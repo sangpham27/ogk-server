@@ -89,6 +89,15 @@ class DeletionRepository(Protocol):
         """The instruction if it names this device; None for another device's or an unknown."""
         ...
 
+    def stale_child_devices(self, before: dt.datetime, limit: int) -> list[uuid.UUID]:
+        """Devices with an open ``CHILD`` instruction whose request was created before
+        ``before`` (the 30-day revocation, R-92)."""
+        ...
+
+    def child_request_completed(self, child_id: uuid.UUID) -> bool:
+        """The child's ``CHILD`` request exists and is ``COMPLETED``."""
+        ...
+
     def scope_of(self, instruction_id: uuid.UUID) -> str | None:
         """The scope of the instruction's request (``ACTIVITY`` or ``CHILD``)."""
         ...

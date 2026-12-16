@@ -145,6 +145,7 @@ from ogk.modules.policies.presentation.child_view import build_child_view_policy
 from ogk.modules.policies.presentation.device_policy import build_device_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
 from ogk.modules.policies.public import delete_child_policies
+from ogk.modules.privacy.application import child_purge, child_revocation
 from ogk.modules.privacy.application import server_deletion as privacy_deletions
 from ogk.modules.privacy.application.context import PrivacyContext
 from ogk.modules.privacy.application.ports import (
@@ -567,6 +568,19 @@ def register_business_jobs(container: Container) -> None:
 
     container.jobs.register(
         privacy_deletions.JOB_NAME, privacy_deletions.INTERVAL_SECONDS, run_privacy_deletions
+    )
+
+    def revoke_deleted_child_devices(token: CancelToken) -> None:
+        privacy.revoke_deleted_child_devices.run(token)  # 30 days after a child deletion
+
+    def purge_deleted_children(token: CancelToken) -> None:
+        privacy.purge_deleted_children.run(token)  # once no device row of the child remains
+
+    container.jobs.register(
+        child_revocation.JOB_NAME, child_revocation.INTERVAL_SECONDS, revoke_deleted_child_devices
+    )
+    container.jobs.register(
+        child_purge.JOB_NAME, child_purge.INTERVAL_SECONDS, purge_deleted_children
     )
     privacy.ctx.kick = cast(type[JobKick], PORT_BINDINGS[DeletionKick])(
         container.jobs, privacy_deletions.JOB_NAME

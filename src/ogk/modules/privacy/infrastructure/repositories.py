@@ -318,3 +318,32 @@ class SqlDeletionRepository:
             )
             .where(DeletionInstructionRow.id == instruction_id)
         )
+
+    def stale_child_devices(self, before: dt.datetime, limit: int) -> list[uuid.UUID]:
+        rows = self._session.scalars(
+            select(DeletionInstructionRow.device_id)
+            .join(
+                DeletionRequestRow,
+                DeletionRequestRow.id == DeletionInstructionRow.deletion_request_id,
+            )
+            .where(
+                DeletionRequestRow.scope == DeletionScope.CHILD.value,
+                DeletionRequestRow.created_at < before,
+                DeletionInstructionRow.status.in_(OPEN_STATUSES),
+            )
+            .order_by(DeletionRequestRow.created_at, DeletionInstructionRow.device_id)
+            .limit(limit)
+        )
+        return list(rows)
+
+    def child_request_completed(self, child_id: uuid.UUID) -> bool:
+        found = self._session.scalar(
+            select(func.count())
+            .select_from(DeletionRequestRow)
+            .where(
+                DeletionRequestRow.child_id == child_id,
+                DeletionRequestRow.scope == DeletionScope.CHILD.value,
+                DeletionRequestRow.server_status == COMPLETED,
+            )
+        )
+        return bool(found)

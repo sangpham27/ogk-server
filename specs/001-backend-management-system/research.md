@@ -2676,7 +2676,7 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
     origin, security event `DEVICE_REVOKED` reason `CHILD_DELETED`, open instructions
     `UNCONFIRMABLE`, `4403` after commit), one log entry with counts.
   - **Purge**: the new job **`purge_deleted_children`** (hourly) deletes a deleted child's row
-    once no device row of the child remains (revoked devices are purged by
+    once its `CHILD` request is `COMPLETED` and no device row of the child remains (revoked devices are purged by
     `purge_removed_devices` 90 days after revocation, R-68), so the erased row lives at most
     about 120 days.
   - **No child data in audit** (verified 2026-12-14): household records hold child fields only

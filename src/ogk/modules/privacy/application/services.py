@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ogk.modules.privacy.application.child_purge import PurgeDeletedChildren
+from ogk.modules.privacy.application.child_revocation import RevokeDeletedChildDevices
 from ogk.modules.privacy.application.confirm import ConfirmInstruction, DeviceInstructions
 from ogk.modules.privacy.application.context import PrivacyContext
 from ogk.modules.privacy.application.delete_child import DeleteChild
@@ -22,6 +24,8 @@ class PrivacyServices:
     instructions: DeviceInstructions = field(init=False)
     confirm_instruction: ConfirmInstruction = field(init=False)
     delete_child: DeleteChild = field(init=False)
+    revoke_deleted_child_devices: RevokeDeletedChildDevices = field(init=False)
+    purge_deleted_children: PurgeDeletedChildren = field(init=False)
 
     def __post_init__(self) -> None:
         self.request_activity_deletion = RequestActivityDeletion(self.ctx)
@@ -31,3 +35,5 @@ class PrivacyServices:
         self.instructions = DeviceInstructions(self.ctx)
         self.confirm_instruction = ConfirmInstruction(self.ctx)
         self.delete_child = DeleteChild(self.ctx)
+        self.revoke_deleted_child_devices = RevokeDeletedChildDevices(self.ctx)
+        self.purge_deleted_children = PurgeDeletedChildren(self.ctx)

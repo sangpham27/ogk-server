@@ -1,0 +1,17 @@
+# User Story 8, group (j): RED run of T415 (revoke_deleted_child_devices after 30 days, purge_deleted_children once no\ndevice row remains) and the T177 journey US8.10 - US8.13. All marked for T418.
+# 2026-12-15. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/integration/privacy/test_child_jobs.py tests/acceptance/test_q13_q19_privacy.py::test_us8_10_13_a_deleted_child_disappears_and_its_devices_end_revoked
+=========================== short test summary info ===========================
+XFAIL tests/integration/privacy/test_child_jobs.py::test_a_pending_device_is_revoked_after_30_days_and_not_before - RED test for US8 until T418
+XFAIL tests/integration/privacy/test_child_jobs.py::test_a_confirmed_device_is_left_alone - RED test for US8 until T418
+XFAIL tests/integration/privacy/test_child_jobs.py::test_the_job_closes_the_socket_4403 - RED test for US8 until T418
+XFAIL tests/integration/privacy/test_child_jobs.py::test_the_child_row_goes_once_no_device_row_remains - RED test for US8 until T418
+XFAIL tests/integration/privacy/test_child_jobs.py::test_a_child_whose_server_deletion_is_unfinished_is_kept - RED test for US8 until T418
+XFAIL tests/integration/privacy/test_child_jobs.py::test_the_purge_run_writes_one_log_entry_with_counts_only - RED test for US8 until T418
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_10_13_a_deleted_child_disappears_and_its_devices_end_revoked - RED test for US8 until T418
+7 xfailed in 2.42s
+
+## The same run with --runxfail: the underlying errors (count, message)
+   5 E       KeyError: 'revoke_deleted_child_devices'
+   2 E       KeyError: 'purge_deleted_children'

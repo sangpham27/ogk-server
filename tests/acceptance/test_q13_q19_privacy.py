@@ -11,7 +11,6 @@ Each journey is red until the **last** GREEN task it needs (tasks.md, Phase 10, 
 - the server deletion of the request (US8.2) → T412;
 - REST delivery, confirmation and ``UNCONFIRMABLE`` (US8.5, US8.6) → T193;
 - late events and usage, the deletion day (US8.7, US8.8) → T191;
-- child deletion, deletion-only mode, revocation and purge (US8.10 - US8.13) → T418;
 - restore from a backup taken before a deletion (US8.9) → T194;
 - retention of usage and privacy records (US8.1) → T419;
 - an online (WebSocket) and an offline simulated agent both confirm (US8.5) → T195;
@@ -380,7 +379,6 @@ def test_us8_9_a_restore_from_before_a_deletion_never_serves_the_deleted_data(
 
 
 # ----------------------------------------------------------------------------- E. a child
-@pytest.mark.red(story="US8", task="T418")
 def test_us8_10_13_a_deleted_child_disappears_and_its_devices_end_revoked(  # noqa: PLR0917
     business_app: Any, bclient: TestClient, home: Household, neighbour: Household,
     fake_clock: FakeClock, db: sqlite3.Connection,
@@ -402,7 +400,8 @@ def test_us8_10_13_a_deleted_child_disappears_and_its_devices_end_revoked(  # no
     beat = heartbeat(bclient, confirming, fake_clock, used_sec=60)
     listed = instructions_of(beat)
     assert {i["scope"] for i in listed} == {"ACTIVITY", "CHILD"}
-    for instruction in listed:  # the earlier activity instruction stays confirmable
+    # The earlier activity instruction stays confirmable; the CHILD one, confirmed last, revokes.
+    for instruction in sorted(listed, key=lambda i: i["scope"] == "CHILD"):
         assert confirm(bclient, confirming, instruction["instruction_id"], fake_clock).status_code \
             == 200  # fmt: skip
     assert statuses(read_deletion(bclient, home, earlier["id"]).json())[confirming.device_id] == (
@@ -418,8 +417,9 @@ def test_us8_10_13_a_deleted_child_disappears_and_its_devices_end_revoked(  # no
     assert status.fetchone()[0] == "REVOKED"
     assert events_of(db, home.child_id) == 0
     assert usage_dates(db, confirming.device_id) == set()
-    revoked = audit_entries(db, "DEVICE_REVOKED")
-    assert {r["actor_type"] for r in revoked} == {"SYSTEM"}
+    revoked = {r["target_id"]: r["actor_type"] for r in audit_entries(db, "DEVICE_REVOKED")}
+    # The confirmation was the device's request (DEVICE); the 30-day job is SYSTEM (R-91, R-92).
+    assert revoked == {confirming.device_id: "DEVICE", silent.device_id: "SYSTEM"}
     assert len(audit_entries(db, "CHILD_DELETED")) == 1
     row = db.execute(
         "SELECT age_band, time_zone FROM children WHERE id = ?", (home.child_id,)

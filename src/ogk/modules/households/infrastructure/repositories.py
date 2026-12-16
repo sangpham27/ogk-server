@@ -14,7 +14,7 @@ import datetime as dt
 import uuid
 from typing import Any
 
-from sqlalchemy import Select, and_, or_, select, update
+from sqlalchemy import Select, and_, delete, or_, select, update
 from sqlalchemy.orm import Session as OrmSession
 
 from ogk.modules.households.domain.child import AgeBand, Child
@@ -143,5 +143,21 @@ class SqlChildRepository:
                 updated_at=now,
                 deleted_at=now,
             )
+        )
+        return int(result.rowcount) == 1  # type: ignore[attr-defined]
+
+    def deleted_children(self, limit: int) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        rows = self._db.execute(
+            select(ChildRow.id, ChildRow.parent_id)
+            .where(ChildRow.deleted_at.is_not(None))
+            .order_by(ChildRow.deleted_at, ChildRow.id)
+            .limit(limit)
+        ).all()
+        return [(child_id, parent_id) for child_id, parent_id in rows]
+
+    def purge_deleted(self, child_id: uuid.UUID) -> bool:
+        """Only a deleted child (``deleted_at`` set) is ever deleted here."""
+        result = self._db.execute(
+            delete(ChildRow).where(ChildRow.id == child_id, ChildRow.deleted_at.is_not(None))
         )
         return int(result.rowcount) == 1  # type: ignore[attr-defined]
