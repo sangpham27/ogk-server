@@ -11,8 +11,7 @@ Each journey is red until the **last** GREEN task it needs (tasks.md, Phase 10, 
 - the server deletion of the request (US8.2) → T412;
 - REST delivery, confirmation and ``UNCONFIRMABLE`` (US8.5, US8.6) → T193;
 - late events and usage, the deletion day (US8.7, US8.8) → T191;
-- an online (WebSocket) and an offline simulated agent both confirm (US8.5) → T195;
-- the privacy notice (US8.15) → T196.
+- an online (WebSocket) and an offline simulated agent both confirm (US8.5) → T195.
 
 Unmarked journeys already hold and stay as regressions: a deleted child's device is refused event
 uploads with 403 ``DEVICE_DELETION_PENDING`` (status seeded), and an event older than 90 days is
@@ -441,7 +440,6 @@ def test_us8_14_the_parent_follows_a_child_deletion_by_its_id(
 
 
 # ----------------------------------------------------------------------------- G. notice
-@pytest.mark.red(story="US8", task="T196")
 def test_us8_15_the_privacy_notice_lists_the_deletion_records() -> None:
     text = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
     for needle in (
