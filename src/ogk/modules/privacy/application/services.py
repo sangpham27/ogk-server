@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from ogk.modules.privacy.application.confirm import ConfirmInstruction, DeviceInstructions
 from ogk.modules.privacy.application.context import PrivacyContext
+from ogk.modules.privacy.application.delete_child import DeleteChild
 from ogk.modules.privacy.application.read import ListDeletions, ReadDeletion
 from ogk.modules.privacy.application.request import RequestActivityDeletion
 from ogk.modules.privacy.application.server_deletion import ExecuteServerDeletions
@@ -20,6 +21,7 @@ class PrivacyServices:
     server_deletion: ExecuteServerDeletions = field(init=False)
     instructions: DeviceInstructions = field(init=False)
     confirm_instruction: ConfirmInstruction = field(init=False)
+    delete_child: DeleteChild = field(init=False)
 
     def __post_init__(self) -> None:
         self.request_activity_deletion = RequestActivityDeletion(self.ctx)
@@ -28,3 +30,4 @@ class PrivacyServices:
         self.server_deletion = ExecuteServerDeletions(self.ctx)
         self.instructions = DeviceInstructions(self.ctx)
         self.confirm_instruction = ConfirmInstruction(self.ctx)
+        self.delete_child = DeleteChild(self.ctx)

@@ -86,6 +86,11 @@ class Device:
             self, status=self.status.revoke(), revoked_at=now, version=self.version + 1
         )
 
+    def revoke_deleted(self, now: dt.datetime) -> Device:
+        return dataclasses.replace(
+            self, status=self.status.revoke_deleted(), revoked_at=now, version=self.version + 1
+        )
+
     def remove(self, now: dt.datetime) -> Device:
         return dataclasses.replace(
             self, status=self.status.remove(), removed_at=now, version=self.version + 1

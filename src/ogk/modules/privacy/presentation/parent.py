@@ -68,6 +68,15 @@ def deletion_view(found: DeletionView) -> DeletionRequest:
 def build_privacy_router(services: PrivacyServices, cursors: CursorCodec) -> APIRouter:
     router = APIRouter(tags=["privacy"])
 
+    @router.delete("/children/{child_id}", status_code=202)
+    def delete_child(
+        child_id: uuid.UUID, principal: ParentSession, context: Context
+    ) -> DeletionRequest:
+        """FR-079a, R-92: the client address first (503), then one transaction; a repeat 404."""
+        audit = context.audit_context(principal.user_id, "PARENT")
+        request = services.delete_child.execute(ParentScope(principal.user_id), audit, child_id)
+        return deletion_view(read_view(services.ctx, request))
+
     @router.post("/children/{child_id}/activity-deletions", status_code=202)
     def request_activity_deletion(
         child_id: uuid.UUID,

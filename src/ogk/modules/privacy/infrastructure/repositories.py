@@ -308,3 +308,13 @@ class SqlDeletionRepository:
             .values(status=UNCONFIRMABLE, closed_at=now)
         )
         return int(result.rowcount)  # type: ignore[attr-defined]
+
+    def scope_of(self, instruction_id: uuid.UUID) -> str | None:
+        return self._session.scalar(
+            select(DeletionRequestRow.scope)
+            .join(
+                DeletionInstructionRow,
+                DeletionInstructionRow.deletion_request_id == DeletionRequestRow.id,
+            )
+            .where(DeletionInstructionRow.id == instruction_id)
+        )

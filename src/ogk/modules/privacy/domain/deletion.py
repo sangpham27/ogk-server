@@ -161,6 +161,8 @@ class Confirmation:
 
     instruction_id: uuid.UUID
     status: str
+    revoked: bool = False
+    """This confirmation (of a ``CHILD`` instruction) revoked the device (R-91)."""
 
 
 # ----------------------------------------------------------------------------- range

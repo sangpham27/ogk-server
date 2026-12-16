@@ -7,8 +7,11 @@ Every 60 s through the ``JobRunner`` lease, and kicked after each request: for e
 past child-local dates (through ``devices.public``), at most 1 000 rows per transaction with
 the cancel token checked before each chunk; then the request is ``COMPLETED``. The deletion
 day's usage stays while that day is still today in the child's time zone; once it has ended,
-the day-end step deletes it and sets ``end_day_cleared_at`` (R-90, T191). A stopped run leaves
-the request ``IN_PROGRESS``: the next run, or the start-up replay, finishes it.
+the day-end step deletes it and sets ``end_day_cleared_at`` (R-90, T191). For a ``CHILD``
+request (R-92) all usage goes, today's included, then the remaining commands, the child policy,
+every device override and the devices' derived policy state; after it completes the WAL is
+checkpointed, so no earlier page holding the child's profile stays on disk (SC-035). A stopped
+run leaves the request ``IN_PROGRESS``: the next run, or the start-up replay, finishes it.
 
 A run that changed anything writes one structured log entry (actor ``SYSTEM``, origin
 ``job:privacy_deletions``, run time, counts), never an identifier, address or content.
@@ -24,7 +27,7 @@ from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 from ogk.modules.privacy.application.context import PrivacyContext
-from ogk.modules.privacy.domain.deletion import DeletionRequest, Tombstone
+from ogk.modules.privacy.domain.deletion import DeletionRequest, DeletionScope, Tombstone
 from ogk.platform.db.uow import UnitOfWork
 from ogk.platform.jobs import CancelToken
 from ogk.shared.domain.value_objects import ParentScope
@@ -109,18 +112,40 @@ class ExecuteServerDeletions:
         )
         start = tombstone.range_start
         first = None if start is None else start.astimezone(zone).date()
-        today = ctx.clock.now().astimezone(zone).date()
-        last = min(tombstone.end_local_date, today - dt.timedelta(days=1))
+        if request.scope is DeletionScope.CHILD:
+            last = dt.date.max  # a deleted child keeps no usage at all, today's included
+        else:
+            today = ctx.clock.now().astimezone(zone).date()
+            last = min(tombstone.end_local_date, today - dt.timedelta(days=1))
         usage = 0
         if first is None or first <= last:
             usage = self._chunks(
                 lambda uow: ctx.delete_usage(uow, request.child_id, first, last, CHUNK), token
             )
+        if request.scope is DeletionScope.CHILD and not token.cancelled:
+            self._child_data(request, token)
         if token.cancelled:
             return 0, events, usage
         now = ctx.clock.now()
         done = ctx.uow.run(lambda uow: ctx.deletions(uow).complete(request.id, now))
+        if done and request.scope is DeletionScope.CHILD:
+            ctx.checkpoint()  # no earlier page of the child's row stays in the WAL (SC-035)
         return int(done), events, usage
+
+    def _child_data(self, request: DeletionRequest, token: CancelToken) -> None:
+        """R-92: the remaining commands in chunks, then the child policy, every device override
+        and the devices' derived policy state in one transaction."""
+        ctx = self.ctx
+        device_ids = [
+            device_id
+            for device_id, _ in ctx.uow.run(
+                lambda uow: ctx.child_devices(uow, request.parent_id, request.child_id),
+                write=False,
+            )
+        ]
+        self._chunks(lambda uow: ctx.commands_eraser.delete_some(uow, device_ids, CHUNK), token)
+        if not token.cancelled:
+            ctx.uow.run(lambda uow: ctx.delete_policies(uow, request.child_id, device_ids))
 
     def _read(self, uow: UnitOfWork, request: DeletionRequest) -> tuple[Tombstone, ZoneInfo] | None:
         tombstone = self.ctx.deletions(uow).tombstone_of(request.id)

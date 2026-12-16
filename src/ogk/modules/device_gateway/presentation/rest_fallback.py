@@ -20,11 +20,12 @@ from ogk.modules.device_gateway.adapters import instruction_payload
 from ogk.modules.device_gateway.application.heartbeat import HeartbeatDevice
 from ogk.modules.device_gateway.application.services import GatewayServices
 from ogk.modules.devices.public import HeartbeatState, UsageReport
-from ogk.platform.web.auth_guards import DevicePrincipal, require_device
+from ogk.platform.web.auth_guards import DevicePrincipal, require_device_or_deletion_pending
 from ogk.platform.web.responses import ResponseBody, Timestamp
 from ogk.platform.web.timestamps import api_timestamp
 
-DeviceBearer = Annotated[DevicePrincipal, Depends(require_device)]
+# The heartbeat serves a deleted child's device in deletion-only mode too (US8, R-92).
+DeviceBearer = Annotated[DevicePrincipal, Depends(require_device_or_deletion_pending)]
 ReportedState = Literal["ACTIVE", "LOCKED", "QUOTA_LOCKED", "SCHEDULE_LOCKED", "IDLE"]
 
 

@@ -15,10 +15,13 @@ from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from ogk.modules.privacy.application.services import PrivacyServices
-from ogk.platform.web.auth_guards import DevicePrincipal, require_device
+from ogk.platform.web.auth_guards import DevicePrincipal, require_device_or_deletion_pending
+from ogk.platform.web.request_context import RequestContext, get_request_context
 from ogk.platform.web.responses import ResponseBody
 
-DeviceBearer = Annotated[DevicePrincipal, Depends(require_device)]
+# A deleted child's device confirms its instruction too (deletion-only mode, FR-079a).
+DeviceBearer = Annotated[DevicePrincipal, Depends(require_device_or_deletion_pending)]
+Context = Annotated[RequestContext, Depends(get_request_context)]
 
 
 class DeletionConfirmationCreate(BaseModel):
@@ -39,8 +42,11 @@ def build_device_privacy_router(services: PrivacyServices) -> APIRouter:
         instruction_id: uuid.UUID,
         body: DeletionConfirmationCreate,  # noqa: ARG001 - validated, not stored (R-91)
         principal: DeviceBearer,
+        context: Context,
     ) -> DeletionConfirmation:
-        done = services.confirm_instruction.execute(principal.device_id, instruction_id)
+        done = services.confirm_instruction.execute(
+            principal.device_id, instruction_id, source_ip=context.client_ip
+        )
         return DeletionConfirmation.model_validate(
             {"instruction_id": done.instruction_id, "status": done.status}
         )

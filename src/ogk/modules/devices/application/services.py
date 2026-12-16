@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ogk.modules.devices.application.authenticate import AuthenticateDevice
+from ogk.modules.devices.application.child_deletion import RevokeDeletedChildDevice
 from ogk.modules.devices.application.child_view import (
     AuthenticateChildView,
     ChildViewQueries,
@@ -51,6 +52,7 @@ class DevicesServices:
     child_view: ChildViewQueries = field(init=False)
     purge: PurgeRemovedDevices = field(init=False)
     record_heartbeat: RecordHeartbeatState = field(init=False)
+    revoke_deleted_child_device: RevokeDeletedChildDevice = field(init=False)
 
     def __post_init__(self) -> None:
         self.issue_code = IssueEnrollmentCode(self.ctx)
@@ -61,6 +63,7 @@ class DevicesServices:
         self.authenticate = AuthenticateDevice(self.ctx)
         self.queries = DeviceQueries(self.ctx)
         self.record_heartbeat = RecordHeartbeatState(self.ctx)
+        self.revoke_deleted_child_device = RevokeDeletedChildDevice(self.ctx)
         self.rename = RenameDevice(self.ctx)
         self.revoke = RevokeDevice(self.ctx)
         self.remove = RemoveDevice(self.ctx)

@@ -71,6 +71,7 @@ from ogk.modules.device_gateway.registry import (
 from ogk.platform.clock import Clock
 from ogk.platform.web.timestamps import api_timestamp
 from ogk.shared.domain.errors import (
+    ClientAddressUnavailable,
     DomainError,
     InvalidValue,
     NotFound,
@@ -312,6 +313,9 @@ class DeviceSocket:
             await self._heartbeat(device, connection, payload, reply_to)
         elif kind == "auth.refresh":
             await self._refresh(device, connection, payload, reply_to)
+        elif kind in {"command.ack", "command.result"} and device.deletion_pending:
+            # Deletion-only mode (US8, R-92): its commands were deleted with the child.
+            self._error(connection, "NOT_FOUND", "Unknown for this device.", reply_to)
         elif kind == "command.ack":
             await self._command_ack(device, connection, payload, reply_to)
         elif kind == "command.result":
@@ -362,7 +366,11 @@ class DeviceSocket:
     # ------------------------------------------------------------------ commands (US6)
     async def _top_up(self, device: AuthenticatedDevice, connection: Connection) -> None:
         """Post the unacknowledged commands not yet posted on this connection, within the
-        window. Settled ones (acknowledged, done, expired) leave the window."""
+        window. Settled ones (acknowledged, done, expired) leave the window. A deleted child's
+        device gets its deletion instructions only (US8, R-92)."""
+        if device.deletion_pending:
+            await self._top_up_instructions(device, connection)
+            return
         commands = await anyio.to_thread.run_sync(
             self._services.open_commands.execute, device.device_id
         )
@@ -405,18 +413,32 @@ class DeviceSocket:
         except ValidationError:
             self._error(connection, "INVALID_MESSAGE", "The message is invalid.", reply_to)
             return
+        # The handshake's client address, resolved by the middleware exactly like a REST request's
+        # (X-Forwarded-For only from a trusted proxy); audited with a CHILD revocation.
+        source_ip = getattr(self._ws.state, "client_ip", None)
         try:
             done = await anyio.to_thread.run_sync(
-                self._services.ctx.confirm_instruction, device.device_id, instruction_id
+                self._services.ctx.confirm_instruction, device.device_id, instruction_id, source_ip
             )
         except NotFound:
             self._error(connection, "NOT_FOUND", "Unknown for this device.", reply_to)
             return
-        self._reply(
-            connection,
-            "deletion.confirm.ok",
-            {"instruction_id": str(done.instruction_id), "status": done.status},
-        )
+        except ClientAddressUnavailable:  # nothing changed; the agent retries
+            self._error(connection, "INTERNAL", "Try again later.", reply_to)
+            return
+        payload_ok = {"instruction_id": str(done.instruction_id), "status": done.status}
+        text = self._registry.envelope("deletion.confirm.ok", payload_ok)
+        if not done.revoked:
+            connection.post(text)
+            return
+        # A CHILD confirmation revoked the device (US8, R-91, R-92): answer, then close 4403.
+        registry, device_id = self._registry, device.device_id
+
+        async def revoked() -> None:
+            registry.terminate(device_id)
+
+        if not connection.post(text, written=revoked):
+            registry.terminate(device_id)
 
     async def _command_ack(
         self,

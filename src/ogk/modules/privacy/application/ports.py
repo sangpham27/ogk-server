@@ -78,3 +78,17 @@ class DeletionJournalPort(Protocol):
     def read(self) -> JournalContents: ...
 
     def prune(self, cutoff: dt.datetime) -> int: ...
+
+
+class CommandsEraser(Protocol):
+    """The ``commands`` module's part of a child deletion (R-92): ``privacy`` and ``commands``
+    are independent modules of one layer, so ``privacy`` owns this port and ``bootstrap`` binds
+    commands' adapter."""
+
+    def delete_open(self, uow: UnitOfWork, device_ids: Sequence[uuid.UUID]) -> int:
+        """Delete the devices' open commands (inside the child deletion's transaction)."""
+        ...
+
+    def delete_some(self, uow: UnitOfWork, device_ids: Sequence[uuid.UUID], limit: int) -> int:
+        """Delete at most ``limit`` of the devices' remaining commands (the job, in chunks)."""
+        ...

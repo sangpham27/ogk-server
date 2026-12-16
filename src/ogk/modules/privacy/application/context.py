@@ -7,13 +7,15 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ogk.modules.audit.public import AuditRecorder
+from ogk.modules.devices.public import RevokeDeletedChildDevice
 from ogk.modules.households.public import ChildDirectory
 from ogk.modules.privacy.application.ports import (
     ActivityDataEraser,
+    CommandsEraser,
     DeletionJournalPort,
     DeletionKick,
     InstructionNotifier,
@@ -38,3 +40,12 @@ class PrivacyContext:
     kick: DeletionKick
     activity_eraser: ActivityDataEraser
     delete_usage: Callable[[UnitOfWork, uuid.UUID, dt.date | None, dt.date, int], int]
+    # Child deletion (US8, T267, R-92): the devices' and the other modules' parts.
+    begin_child_deletion: Callable[
+        [UnitOfWork, uuid.UUID, uuid.UUID, dt.datetime], list[tuple[uuid.UUID, str]]
+    ]
+    commands_eraser: CommandsEraser
+    delete_policies: Callable[[UnitOfWork, uuid.UUID, Sequence[uuid.UUID]], int]
+    revoke_device: RevokeDeletedChildDevice
+    checkpoint: Callable[[], object] = lambda: None
+    """Truncate the WAL after a child's data is gone (SC-035); bound to the engine in bootstrap."""

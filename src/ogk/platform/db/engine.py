@@ -39,6 +39,9 @@ def create_db_engine(path: Path, *, busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_
             "synchronous=FULL",
             f"busy_timeout={int(busy_timeout_ms)}",
             "temp_store=MEMORY",
+            # Freed space is overwritten with zeros, so an erased or deleted value leaves no
+            # copy in the file (US8, SC-035: a deleted child's profile).
+            "secure_delete=ON",
         ):
             cur.execute(f"PRAGMA {pragma}")
         cur.close()
@@ -49,6 +52,15 @@ def create_db_engine(path: Path, *, busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_
         conn.exec_driver_sql("BEGIN IMMEDIATE" if immediate else "BEGIN")
 
     return engine
+
+
+def checkpoint_wal(engine: Engine) -> bool:
+    """``PRAGMA wal_checkpoint(TRUNCATE)``: copy the WAL into the database and empty it, so no
+    earlier page version stays on disk (US8, SC-035). False when a reader kept it from
+    finishing; the next checkpoint then completes it. Never raises for a busy database."""
+    with engine.connect() as conn:
+        busy = conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)").first()
+    return busy is not None and busy[0] == 0
 
 
 def verify_foreign_keys_enabled(engine: Engine) -> None:

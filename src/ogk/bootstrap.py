@@ -55,6 +55,7 @@ from ogk.modules.commands.public import (
     CommandGrantedTime,
     CommandNotifier,
     CommandsDeviceEraser,
+    CommandsPrivacyEraser,
 )
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
@@ -101,6 +102,7 @@ from ogk.modules.devices.presentation.routers import (
 from ogk.modules.devices.public import (
     SqlDeviceDirectory,
     allocate_command_seq,
+    begin_child_deletion,
     child_devices,
     child_has_device,
     delete_child_usage,
@@ -142,10 +144,12 @@ from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZon
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
 from ogk.modules.policies.presentation.device_policy import build_device_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
+from ogk.modules.policies.public import delete_child_policies
 from ogk.modules.privacy.application import server_deletion as privacy_deletions
 from ogk.modules.privacy.application.context import PrivacyContext
 from ogk.modules.privacy.application.ports import (
     ActivityDataEraser,
+    CommandsEraser,
     DeletionJournalPort,
     DeletionKick,
     InstructionNotifier,
@@ -165,7 +169,7 @@ from ogk.modules.privacy.public import (
 )
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
-from ogk.platform.db.engine import create_db_engine
+from ogk.platform.db.engine import checkpoint_wal, create_db_engine
 from ogk.platform.db.uow import UnitOfWorkFactory
 from ogk.platform.ids import IdGenerator, Uuid4Generator
 from ogk.platform.instance import StartupRefused
@@ -213,6 +217,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     ActivityDataEraser: ActivityPrivacyEraser(),
     # privacy tells heartbeats which local dates a deletion covers (T191, research R-90).
     UsageTombstones: TombstoneUsageFilter(),
+    # commands deletes a deleted child's devices' commands for privacy (T267, research R-92).
+    CommandsEraser: CommandsPrivacyEraser(),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -342,28 +348,6 @@ def build_business_services(
         )
     )
     command_notifier.bind(commands.mark_delivered.execute)
-    instruction_notifier = cast(type[InstructionPushNotifier], PORT_BINDINGS[InstructionNotifier])(
-        registry
-    )
-    privacy = PrivacyServices(
-        PrivacyContext(
-            uow=uow,
-            clock=clock,
-            ids=ids,
-            audit=audit,
-            children=SqlChildDirectory(cipher),
-            child_devices=child_devices,
-            deletions=lambda u: SqlDeletionRepository(u.session),
-            journal=cast(type[DeletionJournal], PORT_BINDINGS[DeletionJournalPort])(
-                settings.data_dir
-            ),
-            notifier=instruction_notifier,
-            kick=NoKick(),  # replaced by the bound JobKick once the jobs are registered
-            activity_eraser=cast(ActivityDataEraser, PORT_BINDINGS[ActivityDataEraser]),
-            delete_usage=delete_child_usage,
-        )
-    )
-    instruction_notifier.bind(privacy.instructions)
     if settings.consent_text_version is None:  # validated settings always have it here
         raise RuntimeError("OGK_CONSENT_TEXT_VERSION is required for business services")
     devices = DevicesServices(
@@ -402,6 +386,33 @@ def build_business_services(
             usage_tombstones=cast(UsageTombstones, PORT_BINDINGS[UsageTombstones]),
         )
     )
+    instruction_notifier = cast(type[InstructionPushNotifier], PORT_BINDINGS[InstructionNotifier])(
+        registry
+    )
+    privacy = PrivacyServices(
+        PrivacyContext(
+            uow=uow,
+            clock=clock,
+            ids=ids,
+            audit=audit,
+            children=SqlChildDirectory(cipher),
+            child_devices=child_devices,
+            deletions=lambda u: SqlDeletionRepository(u.session),
+            journal=cast(type[DeletionJournal], PORT_BINDINGS[DeletionJournalPort])(
+                settings.data_dir
+            ),
+            notifier=instruction_notifier,
+            kick=NoKick(),  # replaced by the bound JobKick once the jobs are registered
+            activity_eraser=cast(ActivityDataEraser, PORT_BINDINGS[ActivityDataEraser]),
+            delete_usage=delete_child_usage,
+            begin_child_deletion=begin_child_deletion,
+            commands_eraser=cast(CommandsEraser, PORT_BINDINGS[CommandsEraser]),
+            delete_policies=delete_child_policies,
+            revoke_device=devices.revoke_deleted_child_device,
+            checkpoint=lambda: checkpoint_wal(uow.engine),
+        )
+    )
+    instruction_notifier.bind(privacy.instructions)
     return BusinessServices(
         cipher=cipher,
         indexer=indexer,
@@ -437,13 +448,19 @@ def build_business_services(
                 directory=SqlDeviceDirectory(),
                 record=devices.record_heartbeat,
                 policy_facts=policies.facts,
-                authenticate=devices.authenticate.execute,
+                authenticate=lambda token: devices.authenticate.execute(
+                    token, allow_deletion_pending=True
+                ),
                 commands=commands.queue,
                 acknowledge=commands.acknowledge.execute,
                 report_result=commands.report_result.execute,
                 mark_delivered=commands.mark_delivered.execute,
                 instructions=privacy.instructions,
-                confirm_instruction=privacy.confirm_instruction.execute,
+                confirm_instruction=lambda device_id, instruction_id, source_ip: (
+                    privacy.confirm_instruction.execute(
+                        device_id, instruction_id, source_ip=source_ip, close_socket=False
+                    )
+                ),
             ),
             registry,
         ),

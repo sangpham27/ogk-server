@@ -1,7 +1,8 @@
 """``DeviceDirectory``: what other modules may know about a device (tasks T093; R-33, D1).
 
 Read inside the caller's unit of work and always scoped to a household: another household's
-device is reported missing. A device being deleted (``DELETION_PENDING``) is missing too.
+device is reported missing. A device being deleted (``DELETION_PENDING``) is missing too, except
+to the gateway's deletion-only mode (``include_deletion_pending``, US8, R-92).
 ``command_seq`` is the last command sequence number used for the device (the next is one more);
 its first reader is User Story 6, through ``allocate_command_seq``.
 """
@@ -30,17 +31,21 @@ class DeviceEntry:
 
 class SqlDeviceDirectory:
     def device(
-        self, uow: UnitOfWork, parent_id: uuid.UUID, device_id: uuid.UUID
+        self,
+        uow: UnitOfWork,
+        parent_id: uuid.UUID,
+        device_id: uuid.UUID,
+        *,
+        include_deletion_pending: bool = False,
     ) -> DeviceEntry | None:
-        row = uow.session.execute(
+        query = (
             select(DeviceRow, DeviceStatusRow.applied_effective_revision)
             .outerjoin(DeviceStatusRow, DeviceStatusRow.device_id == DeviceRow.id)
-            .where(
-                DeviceRow.id == device_id,
-                DeviceRow.parent_id == parent_id,
-                DeviceRow.status != DeviceStatus.DELETION_PENDING.value,
-            )
-        ).first()
+            .where(DeviceRow.id == device_id, DeviceRow.parent_id == parent_id)
+        )
+        if not include_deletion_pending:
+            query = query.where(DeviceRow.status != DeviceStatus.DELETION_PENDING.value)
+        row = uow.session.execute(query).first()
         if row is None:
             return None
         device, applied = row

@@ -36,6 +36,11 @@ class LatestRevision:
         ctx = self._ctx
 
         def write(uow: UnitOfWork) -> int:
+            if device.deletion_pending:  # no policy is offered; its own revision is echoed
+                entry = ctx.directory.device(
+                    uow, device.parent_id, device.device_id, include_deletion_pending=True
+                )
+                return (entry.applied_effective_revision if entry else None) or 0
             return ctx.policy_facts.revision_for_sync(
                 uow, device_id=device.device_id, child_id=device.child_id
             )

@@ -1,7 +1,11 @@
 """Scoped SQL repository for child profiles (R-28; tasks T073).
 
 Every query carries the household predicate of its ``OwnerScope``: ``parent_id`` for a parent, the
-child's own id for a device or child-view identity. There is no unscoped lookup.
+child's own id for a device or child-view identity. There is no unscoped lookup, and a deleted
+child is never found.
+
+``erase`` (US8, T267; research R-92) deletes a child in place: ``deleted_at`` and fixed
+placeholders (an empty encrypted name, ``AGE_6_11``, ``UTC``) the same for every deleted child.
 """
 
 from __future__ import annotations
@@ -25,10 +29,16 @@ from ogk.shared.domain.value_objects import (
 )
 
 DISPLAY_NAME_AAD = "children.display_name"
+# The placeholders of a deleted child (R-92): the same for every one, so they reveal nothing.
+ERASED_NAME = ""
+ERASED_AGE_BAND = AgeBand.AGE_6_11
+ERASED_TIME_ZONE = "UTC"
 
 
 def scoped(query: Select[Any], scope: OwnerScope) -> Select[Any]:
-    """Add the household predicate of ``scope`` to a query on ``children``."""
+    """Add the household predicate of ``scope`` to a query on ``children``. A deleted child
+    (``deleted_at`` set, US8, R-92) is never found: every route about it is 404."""
+    query = query.where(ChildRow.deleted_at.is_(None))
     if isinstance(scope, ParentScope):
         return query.where(ChildRow.parent_id == scope.parent_id)
     if isinstance(scope, ChildViewScope | DeviceScope):
@@ -111,6 +121,27 @@ class SqlChildRepository:
                 time_zone=child.time_zone.name,
                 version=child.version,
                 updated_at=child.updated_at,
+            )
+        )
+        return int(result.rowcount) == 1  # type: ignore[attr-defined]
+
+    def erase(self, scope: ParentScope, child_id: uuid.UUID, now: dt.datetime) -> bool:
+        """Mark the child deleted and erase its profile; False if it is not this household's
+        or is deleted already."""
+        result = self._db.execute(
+            update(ChildRow)
+            .where(
+                ChildRow.id == child_id,
+                ChildRow.parent_id == scope.parent_id,
+                ChildRow.deleted_at.is_(None),
+            )
+            .values(
+                display_name_enc=self._cipher.encrypt(ERASED_NAME, aad=DISPLAY_NAME_AAD),
+                age_band=ERASED_AGE_BAND.value,
+                time_zone=ERASED_TIME_ZONE,
+                version=ChildRow.version + 1,
+                updated_at=now,
+                deleted_at=now,
             )
         )
         return int(result.rowcount) == 1  # type: ignore[attr-defined]

@@ -11,7 +11,6 @@ Each journey is red until the **last** GREEN task it needs (tasks.md, Phase 10, 
 - the server deletion of the request (US8.2) → T412;
 - REST delivery, confirmation and ``UNCONFIRMABLE`` (US8.5, US8.6) → T193;
 - late events and usage, the deletion day (US8.7, US8.8) → T191;
-- reading a child deletion by its id (US8.14) → T267;
 - child deletion, deletion-only mode, revocation and purge (US8.10 - US8.13) → T418;
 - restore from a backup taken before a deletion (US8.9) → T194;
 - retention of usage and privacy records (US8.1) → T419;
@@ -428,7 +427,6 @@ def test_us8_10_13_a_deleted_child_disappears_and_its_devices_end_revoked(  # no
     assert tuple(row) == ("AGE_6_11", "UTC")
 
 
-@pytest.mark.red(story="US8", task="T267")
 def test_us8_14_the_parent_follows_a_child_deletion_by_its_id(
     bclient: TestClient, home: Household
 ) -> None:

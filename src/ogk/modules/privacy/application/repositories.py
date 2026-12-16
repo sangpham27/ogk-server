@@ -89,6 +89,10 @@ class DeletionRepository(Protocol):
         """The instruction if it names this device; None for another device's or an unknown."""
         ...
 
+    def scope_of(self, instruction_id: uuid.UUID) -> str | None:
+        """The scope of the instruction's request (``ACTIVITY`` or ``CHILD``)."""
+        ...
+
     def confirm(self, instruction_id: uuid.UUID, now: dt.datetime) -> bool:
         """Open → ``CONFIRMED`` (``confirmed_at`` and ``closed_at`` = now), conditionally."""
         ...

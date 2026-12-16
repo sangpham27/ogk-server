@@ -28,6 +28,7 @@ class DevicePrincipal:
     parent_id: uuid.UUID
     child_id: uuid.UUID
     expires_at: dt.datetime  # the access token's first invalid instant (WebSocket expiry, R-21)
+    deletion_pending: bool = False  # the child was deleted: deletion-only mode (US8, R-92)
 
 
 class AuthenticateDevice:
@@ -70,4 +71,5 @@ class AuthenticateDevice:
             holder.parent_id,
             holder.child_id,
             holder.credential.expires_at,
+            deletion_pending=status is DeviceStatus.DELETION_PENDING,
         )

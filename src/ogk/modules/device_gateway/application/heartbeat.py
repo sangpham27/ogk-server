@@ -19,6 +19,9 @@ audited writes only).
 
 5. Over REST only, too: the device's open deletion instructions, the ``PENDING`` ones marked
    ``DELIVERED`` in the same transaction; listed until confirmed or closed (US8, T193, R-91).
+
+6. A ``DELETION_PENDING`` device (its child was deleted; US8, T267, R-92) is in deletion-only
+   mode: nothing is recorded, ``sync_required`` is false and only its instructions are listed.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from ogk.platform.db.uow import UnitOfWork
 from ogk.shared.domain.errors import NotFound, PermissionDenied
 
 ACTIVE = "ACTIVE"
+DELETION_PENDING = "DELETION_PENDING"
 HEARTBEAT_INTERVAL_SEC = 60  # Constitution IX; contract next_heartbeat_sec const 60
 
 
@@ -68,9 +72,13 @@ class ProcessHeartbeat:
         ctx.record.validate(state)
 
         def write(uow: UnitOfWork) -> HeartbeatOutcome:
-            entry = ctx.directory.device(uow, device.parent_id, device.device_id)
+            entry = ctx.directory.device(
+                uow, device.parent_id, device.device_id, include_deletion_pending=True
+            )
             if entry is None or entry.child_id != device.child_id:
                 raise NotFound()
+            if entry.status == DELETION_PENDING:
+                return self._deletion_only(uow, device, state, deliver_commands)
             if entry.status != ACTIVE:
                 raise PermissionDenied(
                     code="DEVICE_REVOKED",
@@ -100,3 +108,23 @@ class ProcessHeartbeat:
             )
 
         return ctx.uow.run(write)
+
+    def _deletion_only(
+        self,
+        uow: UnitOfWork,
+        device: HeartbeatDevice,
+        state: HeartbeatState,
+        deliver_instructions: bool,
+    ) -> HeartbeatOutcome:
+        """A deleted child's device (US8, FR-079a, R-92): nothing is recorded, no policy is
+        offered (its revision is echoed back), no command; only its open instructions."""
+        ctx = self._ctx
+        instructions: tuple[InstructionMessage, ...] = ()
+        if deliver_instructions:
+            instructions = tuple(ctx.instructions.deliver_in(uow, device.device_id))
+        return HeartbeatOutcome(
+            server_time=ctx.clock.now(),
+            sync_required=False,
+            latest_effective_revision=state.applied_effective_revision,
+            instructions=instructions,
+        )

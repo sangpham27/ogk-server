@@ -2608,10 +2608,16 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
     (`confirmed_at` and `closed_at` = server time; the agent's `deleted_at` is validated, not
     stored); a repeat, or a closed instruction, answers OK with nothing changed.
   - **`CHILD` confirmation**: in the same transaction the device becomes `REVOKED` (credentials
-    revoked; household `DEVICE_REVOKED` with actor `SYSTEM` and origin `deletion-confirmed`, the
-    server's consequence of the confirmation, so the existing origin and address CHECKs hold
-    without a change; security event `DEVICE_REVOKED` reason `CHILD_DELETED` with the request's
-    address when known), and its other open instructions become
+    revoked; household `DEVICE_REVOKED` with actor `DEVICE` and the request's client address,
+    no origin, like any change a device's request causes; security event `DEVICE_REVOKED`
+    reason `CHILD_DELETED` with the same address). Corrected during T267 (2026-12-16): the
+    earlier `SYSTEM` actor with origin `deletion-confirmed` broke constitution XII (SYSTEM is
+    never request-triggered, R-39); no new exception to that rule, and the existing origin and
+    address CHECKs hold unchanged. The address is resolved exactly like a REST request's, from
+    the WebSocket handshake too (`X-Forwarded-For` only from a trusted proxy). Without an
+    address the confirmation is refused before anything changes (REST `503
+    CLIENT_ADDRESS_UNAVAILABLE`, WebSocket `error INTERNAL`); the agent retries, and the 30-day
+    job remains the backstop. Its other open instructions become
     `UNCONFIRMABLE`; after commit the socket is closed with `4403` once
     `deletion.confirm.ok` was written, and the revocation is published to the registry.
   - **Revoke or removal** (parent, refresh reuse, the 30-day job): `privacy` binds an
@@ -2646,14 +2652,19 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
   3. After commit: journal line, `deletion.instruction` (`scope CHILD`) to connected devices,
      kick `privacy_deletions`, `202` with the request.
   - **Server data** (`privacy_deletions`, chunks): all events, all usage (today's included),
-    the remaining commands, the child policy and every device override (versions go with their
-    policy; the `policy_versions_no_delete` trigger allows it because the policy row is gone
-    first, proven by a test), child requests when User Story 10 exists. Kept: policy audit
-    records (FR-076a), household records, security events (FR-125), event sync records (no
-    content, 90-day retention), `device_policy_state` until the device is purged.
+    the remaining commands, the devices' `device_policy_state` rows, the child policy and every
+    device override (versions go with their policy; the `policy_versions_no_delete` trigger
+    allows it because the policy row is gone first, proven by a test), child requests when User
+    Story 10 exists. Kept: policy audit records (FR-076a), household records, security events
+    (FR-125), event sync records (no content, 90-day retention). `device_policy_state` is
+    deleted here, not kept until purge (corrected during T267, 2026-12-15): its key to `policies`
+    has no cascade, so the policies cannot go while it stays, and its compiled document is the
+    child's policy. After a `CHILD` request completes, the WAL is checkpointed (`TRUNCATE`) and
+    the database runs with `secure_delete=ON`, so no freed page keeps the erased profile (SC-035).
   - **WebSocket for a `DELETION_PENDING` device** (decided 2026-12-15, analysis M2; no contract
     change, agent-sync §102): the device may open the WebSocket; it is served only `hello`,
-    `heartbeat`, `deletion.instruction`, `deletion.confirm` and token refresh (REST); never
+    `heartbeat`, `deletion.instruction`, `deletion.confirm` and token refresh (REST, and
+    `auth.refresh` over the socket, allowed in deletion-only mode, decided 2026-12-16); never
     `policy.updated` or `command.deliver`; any other message is refused with the protocol's
     existing error. Its REST heartbeat is served too (usage ignored). Both allowances are new
     (T267): today `require_device` and the socket authentication refuse such a device.

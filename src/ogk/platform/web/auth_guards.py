@@ -49,6 +49,8 @@ class DevicePrincipal:
     device_id: uuid.UUID
     child_id: uuid.UUID
     parent_id: uuid.UUID
+    deletion_pending: bool = False
+    """The child was deleted (US8, FR-079a): only routes that allow deletion-only mode see it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +65,9 @@ class SessionResolver(Protocol):
 
 
 class DeviceResolver(Protocol):
-    def resolve(self, credential: str) -> DevicePrincipal | None: ...
+    def resolve(
+        self, credential: str, *, allow_deletion_pending: bool = False
+    ) -> DevicePrincipal | None: ...
 
 
 class ChildViewResolver(Protocol):
@@ -122,6 +126,19 @@ def require_device(request: Request) -> DevicePrincipal:
     resolver = _resolvers(request).device
     token = _bearer(request)
     principal = resolver.resolve(token) if (resolver and token) else None
+    if principal is None:
+        raise unauthenticated()
+    return principal
+
+
+def require_device_or_deletion_pending(request: Request) -> DevicePrincipal:
+    """A device route a deleted child's device may still call (US8, FR-079a, R-92): the
+    heartbeat and the deletion confirmation. ``principal.deletion_pending`` tells which."""
+    resolver = _resolvers(request).device
+    token = _bearer(request)
+    principal = (
+        resolver.resolve(token, allow_deletion_pending=True) if (resolver and token) else None
+    )
     if principal is None:
         raise unauthenticated()
     return principal

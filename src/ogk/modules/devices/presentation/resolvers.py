@@ -15,10 +15,17 @@ class DeviceBearerResolver:
     def __init__(self, services: DevicesServices) -> None:
         self._services = services
 
-    def resolve(self, credential: str) -> DevicePrincipal | None:
-        found = self._services.authenticate.execute(credential)
+    def resolve(
+        self, credential: str, *, allow_deletion_pending: bool = False
+    ) -> DevicePrincipal | None:
+        found = self._services.authenticate.execute(
+            credential, allow_deletion_pending=allow_deletion_pending
+        )
         return DevicePrincipal(
-            device_id=found.device_id, child_id=found.child_id, parent_id=found.parent_id
+            device_id=found.device_id,
+            child_id=found.child_id,
+            parent_id=found.parent_id,
+            deletion_pending=found.deletion_pending,
         )
 
 
