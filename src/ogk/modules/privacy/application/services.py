@@ -12,6 +12,7 @@ from ogk.modules.privacy.application.delete_child import DeleteChild
 from ogk.modules.privacy.application.read import ListDeletions, ReadDeletion
 from ogk.modules.privacy.application.replay import ReplayJournal
 from ogk.modules.privacy.application.request import RequestActivityDeletion
+from ogk.modules.privacy.application.retention import RetainPrivacyRecords
 from ogk.modules.privacy.application.server_deletion import ExecuteServerDeletions
 
 
@@ -28,6 +29,7 @@ class PrivacyServices:
     replay: ReplayJournal = field(init=False)
     revoke_deleted_child_devices: RevokeDeletedChildDevices = field(init=False)
     purge_deleted_children: PurgeDeletedChildren = field(init=False)
+    retention: RetainPrivacyRecords = field(init=False)
 
     def __post_init__(self) -> None:
         self.request_activity_deletion = RequestActivityDeletion(self.ctx)
@@ -40,3 +42,4 @@ class PrivacyServices:
         self.delete_child = DeleteChild(self.ctx)
         self.revoke_deleted_child_devices = RevokeDeletedChildDevices(self.ctx)
         self.purge_deleted_children = PurgeDeletedChildren(self.ctx)
+        self.retention = RetainPrivacyRecords(self.ctx)

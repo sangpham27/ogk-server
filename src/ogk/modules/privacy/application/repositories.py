@@ -94,8 +94,18 @@ class DeletionRepository(Protocol):
         ``before`` (the 30-day revocation, R-92)."""
         ...
 
-    def child_request_completed(self, child_id: uuid.UUID) -> bool:
-        """The child's ``CHILD`` request exists and is ``COMPLETED``."""
+    def child_deletion_finished(self, child_id: uuid.UUID) -> bool:
+        """No ``CHILD`` request of the child is unfinished: it is ``COMPLETED``, or already gone
+        with ``retention_privacy`` (R-92, R-95). Asked only for a deleted child."""
+        ...
+
+    def delete_tombstones_before(self, cutoff: dt.datetime, limit: int) -> int:
+        """At most ``limit`` tombstones with ``range_end < cutoff`` (R-95)."""
+        ...
+
+    def delete_retired_requests(self, cutoff: dt.datetime, limit: int) -> int:
+        """At most ``limit`` requests ``COMPLETED`` before ``cutoff`` with every instruction
+        closed before it (the instructions cascade; R-95)."""
         ...
 
     def exists(self, deletion_id: uuid.UUID) -> bool:

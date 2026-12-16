@@ -146,6 +146,7 @@ from ogk.modules.policies.presentation.device_policy import build_device_policy_
 from ogk.modules.policies.presentation.routers import build_policy_router
 from ogk.modules.policies.public import delete_child_policies
 from ogk.modules.privacy.application import child_purge, child_revocation
+from ogk.modules.privacy.application import retention as privacy_retention
 from ogk.modules.privacy.application import server_deletion as privacy_deletions
 from ogk.modules.privacy.application.context import PrivacyContext
 from ogk.modules.privacy.application.ports import (
@@ -600,6 +601,13 @@ def register_business_jobs(container: Container) -> None:
     )
     container.jobs.register(
         child_purge.JOB_NAME, child_purge.INTERVAL_SECONDS, purge_deleted_children
+    )
+
+    def retention_privacy(token: CancelToken) -> None:
+        privacy.retention.run(token)  # tombstones, requests, journal lines (R-95)
+
+    container.jobs.register(
+        privacy_retention.JOB_NAME, privacy_retention.INTERVAL_SECONDS, retention_privacy
     )
     privacy.ctx.kick = cast(type[JobKick], PORT_BINDINGS[DeletionKick])(
         container.jobs, privacy_deletions.JOB_NAME

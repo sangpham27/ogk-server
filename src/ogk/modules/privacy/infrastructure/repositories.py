@@ -11,7 +11,7 @@ import datetime as dt
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -336,17 +336,42 @@ class SqlDeletionRepository:
         )
         return list(rows)
 
-    def child_request_completed(self, child_id: uuid.UUID) -> bool:
-        found = self._session.scalar(
+    def child_deletion_finished(self, child_id: uuid.UUID) -> bool:
+        unfinished = self._session.scalar(
             select(func.count())
             .select_from(DeletionRequestRow)
             .where(
                 DeletionRequestRow.child_id == child_id,
                 DeletionRequestRow.scope == DeletionScope.CHILD.value,
-                DeletionRequestRow.server_status == COMPLETED,
+                DeletionRequestRow.server_status != COMPLETED,
             )
         )
-        return bool(found)
+        return not unfinished
+
+    def delete_tombstones_before(self, cutoff: dt.datetime, limit: int) -> int:
+        ids = select(TombstoneRow.id).where(TombstoneRow.range_end < cutoff).limit(limit)
+        result = self._session.execute(delete(TombstoneRow).where(TombstoneRow.id.in_(ids)))
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+    def delete_retired_requests(self, cutoff: dt.datetime, limit: int) -> int:
+        instructions = DeletionInstructionRow
+        still_open_or_recent = select(instructions.id).where(
+            instructions.deletion_request_id == DeletionRequestRow.id,
+            or_(instructions.closed_at.is_(None), instructions.closed_at >= cutoff),
+        )
+        ids = (
+            select(DeletionRequestRow.id)
+            .where(
+                DeletionRequestRow.server_status == COMPLETED,
+                DeletionRequestRow.server_completed_at < cutoff,
+                ~still_open_or_recent.exists(),
+            )
+            .limit(limit)
+        )
+        result = self._session.execute(
+            delete(DeletionRequestRow).where(DeletionRequestRow.id.in_(ids))
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
 
     def exists(self, deletion_id: uuid.UUID) -> bool:
         return self._session.get(DeletionRequestRow, deletion_id) is not None

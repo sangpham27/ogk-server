@@ -11,7 +11,6 @@ Each journey is red until the **last** GREEN task it needs (tasks.md, Phase 10, 
 - the server deletion of the request (US8.2) → T412;
 - REST delivery, confirmation and ``UNCONFIRMABLE`` (US8.5, US8.6) → T193;
 - late events and usage, the deletion day (US8.7, US8.8) → T191;
-- retention of usage and privacy records (US8.1) → T419;
 - an online (WebSocket) and an offline simulated agent both confirm (US8.5) → T195;
 - the privacy notice (US8.15) → T196.
 
@@ -196,7 +195,6 @@ def new_sim_agent(client: TestClient, path: Path, clock: FakeClock) -> Simulated
 
 
 # ----------------------------------------------------------------------------- A. retention
-@pytest.mark.red(story="US8", task="T419")
 def test_us8_1_usage_tombstones_and_requests_follow_their_retention(
     business_app: Any, bclient: TestClient, home: Household, fake_clock: FakeClock,
     db: sqlite3.Connection,
@@ -210,11 +208,15 @@ def test_us8_1_usage_tombstones_and_requests_follow_their_retention(
     assert confirm(bclient, agent, instruction["instruction_id"], fake_clock).status_code == 200
     run(business_app, "privacy_deletions")
 
-    fake_clock.advance(days=91)
+    # 92 days: today's usage row goes once every time zone's day ended more than 90 days ago
+    # (R-95: ``local_date < today_utc - 91 days``). The parent's session has expired by then, so
+    # the request is looked up in the database.
+    fake_clock.advance(days=92)
     run(business_app, "retention_activity")
     run(business_app, "retention_privacy")
     assert usage_dates(db, agent.device_id) == set()
-    assert read_deletion(bclient, home, done["id"]).status_code == 404
+    query = "SELECT count(*) FROM data_deletion_requests WHERE id = ?"
+    assert db.execute(query, (done["id"],)).fetchone()[0] == 0
     assert db.execute("SELECT count(*) FROM deletion_tombstones").fetchone()[0] == 0
 
 

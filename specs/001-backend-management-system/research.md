@@ -2676,7 +2676,8 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
     origin, security event `DEVICE_REVOKED` reason `CHILD_DELETED`, open instructions
     `UNCONFIRMABLE`, `4403` after commit), one log entry with counts.
   - **Purge**: the new job **`purge_deleted_children`** (hourly) deletes a deleted child's row
-    once its `CHILD` request is `COMPLETED` and no device row of the child remains (revoked devices are purged by
+    once its `CHILD` request is `COMPLETED` (or already gone with `retention_privacy`, R-95; added
+    2026-12-16) and no device row of the child remains (revoked devices are purged by
     `purge_removed_devices` 90 days after revocation, R-68), so the erased row lives at most
     about 120 days.
   - **No child data in audit** (verified 2026-12-14): household records hold child fields only
@@ -2775,7 +2776,12 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
     requests** (instructions cascade) 90 days after the request is `COMPLETED` and every
     instruction is closed (`max(closed_at)`), and prunes the journal (R-93). It is a job of its
     own because `retention_operational` belongs to `commands`, which is in the same layer as
-    `privacy` and may not touch its tables (`.importlinter`, R-33).
+    `privacy` and may not touch its tables (`.importlinter`, R-33). One log entry per run (every
+    run, like `retention_activity`), 1 000 rows per transaction. Implemented 2026-12-16: a
+    `CHILD` request can go (day ~120 at the latest) before its child's revoked device row
+    (revocation + 90 days), so `purge_deleted_children` treats a request already gone as
+    completed (it asks "no unfinished `CHILD` request"; asked only for a deleted child, which
+    always had one).
   - The US7 guard (R-85) enumerates registered jobs: its pinned job list gains
     `privacy_deletions`, `revoke_deleted_child_devices`, `purge_deleted_children` and
     `retention_privacy` (approved

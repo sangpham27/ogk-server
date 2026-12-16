@@ -2,8 +2,9 @@
 FR-079a; research R-92). Hourly, under its lease.
 
 A deleted child's row is deleted once its ``CHILD`` request is ``COMPLETED`` (its server data is
-gone) and no device row of the child remains (revoked devices go with ``purge_removed_devices``,
-90 days after revocation, R-68), so a revoked device keeps answering 403 ``DEVICE_REVOKED`` until
+gone; a request already gone with ``retention_privacy`` counts as completed, R-95) and no device
+row of the child remains (revoked devices go with ``purge_removed_devices``, 90 days after
+revocation, R-68), so a revoked device keeps answering 403 ``DEVICE_REVOKED`` until
 then. The request and the tombstone have no foreign key to the child and stay (their own
 retention). Nothing is audited: the deletion was audited as ``CHILD_DELETED``.
 
@@ -50,7 +51,7 @@ class PurgeDeletedChildren:
     def _purge(self, uow: UnitOfWork, *, child_id: uuid.UUID, parent_id: uuid.UUID) -> bool:
         """Checked again inside the write transaction."""
         ctx = self.ctx
-        if not ctx.deletions(uow).child_request_completed(child_id):
+        if not ctx.deletions(uow).child_deletion_finished(child_id):
             return False
         if ctx.child_devices(uow, parent_id, child_id):
             return False

@@ -85,6 +85,19 @@ class SqlDeviceUsageRepository:
         return None if value is None else int(value)
 
 
+def delete_usage_before(uow: UnitOfWork, before: dt.date, limit: int) -> int:
+    """Delete at most ``limit`` daily usage rows with ``local_date < before``, for
+    ``retention_activity`` (T190; FR-078; research R-95). Returns how many were deleted."""
+    rows = (
+        select(DeviceDailyUsageRow.device_id, DeviceDailyUsageRow.local_date)
+        .where(DeviceDailyUsageRow.local_date < before)
+        .limit(limit)
+    )
+    key = tuple_(DeviceDailyUsageRow.device_id, DeviceDailyUsageRow.local_date)
+    result = uow.session.execute(delete(DeviceDailyUsageRow).where(key.in_(rows)))
+    return int(result.rowcount)  # type: ignore[attr-defined]
+
+
 def delete_child_usage(
     uow: UnitOfWork,
     child_id: uuid.UUID,
