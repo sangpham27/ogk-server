@@ -31,6 +31,8 @@ stories:
     status: done
     requirements: [FR-078, FR-079, FR-079a, FR-080, FR-081, FR-082, FR-083, FR-126, FR-127, FR-128, FR-129, FR-130, FR-131, FR-132, SC-033, SC-034, SC-035, SC-036]
   US9:
+    # Delivered by reference 2026-12-17 (spec US9 "Status"; tasks T197-T200). Stays pending on
+    # purpose: FR-028's child part (/child-view/screen-time) is the open gap, out of v1 scope.
     status: pending
     requirements: [FR-028, FR-045, FR-046, FR-047]
   US10:

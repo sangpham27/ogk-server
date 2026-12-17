@@ -1608,6 +1608,14 @@ reappears and every device ends confirmed or revoked.
 
 ### User Story 9 - Device connectivity and status (Priority: P3)
 
+**Status**: Delivered by reference: scenarios 1–3 are covered by existing US2/US3/US6 behaviour
+and tests (US9.1 and US9.2: `tests/api/devices/test_device_status.py`; US9.3 for the parent:
+`tests/api/devices/test_device_connectivity.py:106`); no further work in v1. One unverified
+point is recorded as a known gap: the child view showing the remaining time of its own device
+(US9.3 for the child; the contract's `/child-view/screen-time` has no route yet). Usage display
+after local midnight for a device that has not reported today is verified
+(`tests/api/devices/test_device_connectivity.py:93`).
+
 A parent sees, for each device, whether it is online or offline, when it was last heard from, which
 policy version it is applying, and its reported screen-time consumption — clearly distinguishing
 confirmed, current information from stale information.

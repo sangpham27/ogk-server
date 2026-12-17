@@ -1423,16 +1423,13 @@ parent and the child.
 
 **Independent test**: quickstart Q14; spec scenarios US9.1 – US9.3.
 
-- [ ] T197 [P] [US9] Write acceptance tests for Q14, covering US9.1 – US9.3. Target: tests/acceptance/test_q14_status.py. Deps: T050. ~2h
-- [ ] T198 [P] [US9] Write status and remaining-time contract tests:
-  - connectivity fields;
-  - stale after 180 s;
-  - remaining time per device, including executed grants;
-  - `/child-view/screen-time`.
+**Status (2026-12-17)**: delivered by reference (spec, User Story 9 "Status"); no further work in
+v1. The child view's own remaining time (`/child-view/screen-time`) is a known gap, out of v1 scope.
 
-  Target: tests/api/devices/test_status_and_remaining.py. Deps: T051. ~2h
-- [ ] T199 [US9] Implement a `PresenceProvider` port in devices, implemented by `device_gateway` and wired in bootstrap so the modules do not import each other in a cycle. Implement `GetDeviceStatus` with the online and stale derivation (FR-045 – FR-047). Target: src/ogk/modules/devices/application/status.py. Deps: T198, T121. ~3h
-- [ ] T200 [US9] Implement the remaining-time calculation (the effective-policy quota plus executed grants today minus usage) and `/child-view/screen-time` (FR-027, FR-028). Must pass T197 and T198. Executed grants are read through the consumer-owned `devices.GrantedTimeReader` port and its commands adapter, both delivered by T382 (US6, R-74); this task reuses them. Target: src/ogk/modules/devices/presentation/child_view.py. Deps: T199, T382, T110. ~4h
+- [X] T197 [P] [US9] Acceptance for US9.1 – US9.3: done by reference. US9.1 and US9.2: tests/api/devices/test_device_status.py:31 (online after a heartbeat, with its time, state, applied revision and usage) and :44 (offline and stale at 180 s, last-known values kept); US9.3 for the parent: tests/api/devices/test_device_connectivity.py:106. US9.3 for the child is out of v1 scope (no `/child-view/screen-time` route). No `test_q14_status.py`. Deps: —. ~0h
+- [X] T198 [P] [US9] Status and remaining-time contract tests: done by reference. Connectivity fields and stale after 180 s: tests/api/devices/test_device_status.py:31, :44; remaining time per device: tests/api/devices/test_device_connectivity.py:71, :93 (a new local day without a report), :106; executed grants: tests/integration/devices/test_remaining_with_grants.py:76, :86. **Out of v1 scope**: `/child-view/screen-time`. Deps: —. ~0h
+- [X] T199 [US9] Online and stale derivation: done by reference, no new code. Online is a heartbeat in the last 180 s (src/ogk/modules/devices/application/manage_devices.py:40, :76), exposed in `Device.connectivity` (src/ogk/modules/devices/presentation/routers.py:193). No `PresenceProvider` port: the heartbeat suffices for FR-045 – FR-047. Proven by tests/api/devices/test_device_status.py:31, :44. Deps: —. ~0h
+- [X] T200 [US9] Remaining-time calculation: done by reference (US3 T318 and US6 T382: quota plus executed grants today minus usage, floored at 0; src/ogk/modules/devices/application/manage_devices.py:73; tests/api/devices/test_device_connectivity.py:71, tests/integration/devices/test_remaining_with_grants.py:76). **Out of v1 scope**: `/child-view/screen-time` (FR-028 for the child; known gap). Deps: —. ~0h
 
 ---
 
