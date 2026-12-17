@@ -1,0 +1,14 @@
+# User Story 10, group (j): RED run of T448 (offline tests of the US10 smoke). 2026-12-18.
+# Branch feat/us10-requests, Python 3.12, repository root, foreground. scripts/vps_smoke_us10.py
+# does not exist yet: every function is strict xfail (marked for T449). Local paths removed.
+
+## python -m pytest -p no:randomly -q -rx tests/sim_agent/test_vps_smoke_us10.py
+xxxxxx                                                                   [100%]
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_vps_smoke_us10.py::test_the_smoke_flow_passes_against_the_app - RED test for US10 until T449
+XFAIL tests/sim_agent/test_vps_smoke_us10.py::test_a_wrong_outcome_is_a_fail - RED test for US10 until T449
+XFAIL tests/sim_agent/test_vps_smoke_us10.py::test_the_earlier_smokes_pass_before_and_after_it - RED test for US10 until T449
+XFAIL tests/sim_agent/test_vps_smoke_us10.py::test_host_and_email_are_required_https_arguments[argv0] - RED test for US10 until T449
+XFAIL tests/sim_agent/test_vps_smoke_us10.py::test_host_and_email_are_required_https_arguments[argv1] - RED test for US10 until T449
+XFAIL tests/sim_agent/test_vps_smoke_us10.py::test_host_and_email_are_required_https_arguments[argv2] - RED test for US10 until T449
+6 xfailed in 1.35s

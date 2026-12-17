@@ -1,0 +1,67 @@
+# User Story 10, group (j): T449 scripts/vps_smoke_us10.py (R-104: two agents for one child; the
+# approved grant delivered over the WebSocket and executed; key replay 200; m. host stored as the
+# registrable domain and rejected with a note the child view shows; second approval 409
+# REQUEST_ALREADY_RESOLVED; revoked agent 409 TARGET_DEVICE_INACTIVE, still PENDING, then
+# rejected; the fourth pending request 409 TOO_MANY_PENDING_REQUESTS; p95 of the list, submit and
+# approve routes; devices revoked and removed; closing reminders). T448 green, including the US8
+# smoke passing before and after it in one application. 2026-12-18. Branch feat/us10-requests,
+# Python 3.12, repository root, foreground. First full run passed (one unused import was fixed
+# by lint before the run). Local paths removed.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+690 files already formatted
+== mypy
+Success: no issues found in 305 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 354 files, 1920 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+=========================== short test summary info ===========================
+SKIPPED [1] tests\integration\privacy\test_deletion_journal.py:270: no POSIX modes on Windows
+2769 passed, 1 skipped, 7 deselected in 521.73s (0:08:41)
+== traceability
+  note: US9: pending (4 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (has backend-side evidence)
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed
