@@ -31,7 +31,7 @@ from tests.acceptance.test_q15_requests import (
 from tests.api.child_requests.conftest import insert_request
 from tests.api.devices.conftest import Household
 
-pytestmark = [pytest.mark.integration, pytest.mark.req("FR-079a", "FR-137")]
+pytestmark = [pytest.mark.integration, pytest.mark.req("FR-079a", "FR-137", "SC-039")]
 
 JOB = "privacy_deletions"
 

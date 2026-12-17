@@ -28,7 +28,7 @@ from ogk.platform.jobs import CancelToken
 from ogk.platform.logging import JsonFormatter
 from tests.api.devices.conftest import EnrolledDevice, Household, enroll_new
 
-pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-078")]
+pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-078", "FR-137", "SC-039")]
 
 JOB = "retention_operational"
 ISO = "%Y-%m-%dT%H:%M:%S.%fZ"

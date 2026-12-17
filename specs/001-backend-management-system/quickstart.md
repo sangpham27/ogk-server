@@ -421,15 +421,20 @@ Design: research R-98 – R-104; data-model §3.8; Contract Pack v1.8.0.
 1. **Rehearsal** of 0010 on a copy of the latest backup (second `EnvironmentFile`, as for 0009):
    both chains and the household record count unchanged, triggers 2, `child_requests` absent → 0
    rows, `remote_commands.child_request_id` present and all NULL, the unique index present,
-   integrity ok, foreign keys 0, the second upgrade a no-op, duration. Stop on any other result.
+   integrity ok, foreign keys 0, the second upgrade a no-op, duration; then
+   `scripts/rehearse_0010.py` with the release's Python on the copy: it prints that
+   interpreter's `sqlite_version` and checks the column, the unique index, the CHECK and SET NULL
+   in a transaction it rolls back (docs/deployment/vps.md). Stop on any other result.
 2. **Update** (backup, install, migrate, switch, restart): readiness, `ogk audit verify`,
-   `ogk privacy journal-status` (unchanged), the `expire_child_requests` lease row. **Rollback** to
+   `ogk privacy journal-status` (unchanged), the `expire_child_requests` and `retention_operational`
+   lease rows. **Rollback** to
    the US8 release (`eccc8834e789`) is allowed at any time by restoring the pre-update backup and
    switching `current` back: the US8 release replays the deletion journal at start (R-104).
 3. **Smokes**: US2 – US8 and `scripts/vps_smoke_us10.py --base https://<host> --admin-email
    <admin>`: both request types, approve and reject with a note, the grant delivered over the
    WebSocket, a replay, a second approval 409, an inactive device 409 with the request still
-   pending, the pending cap 409. Record `MemoryCurrent`, `MemoryPeak` and the database size. The
-   30-day expiry and the 90-day retention are checked by their lease rows only.
+   pending, the pending cap 409, and the p95 of the list, submit and approve routes. Record
+   `MemoryCurrent`, `MemoryPeak` and the database size. The 30-day expiry and the 90-day
+   retention are checked by their lease rows only.
 
    Evidence: `docs/evidence/vps-us10.txt` (counts only; no host, no local paths).

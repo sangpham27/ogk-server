@@ -464,3 +464,39 @@ def test_the_migration_imports_only_the_column_types_from_the_application() -> N
         for alias in node.names
     } | {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     assert {name for name in imported if name.startswith("ogk")} == {"ogk.platform.db.types"}
+
+
+# ----------------------------------------------------------------------------- the VPS rehearsal
+def rehearsal() -> Any:
+    from scripts import rehearse_0010  # noqa: PLC0415 - absent until T444
+
+    return rehearse_0010
+
+
+def test_the_rehearsal_checks_pass_on_a_copy_at_0010_and_change_nothing(
+    at_0010: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """vps.md's 0010 rehearsal script (analysis M3): the column, the unique index, the CHECK and
+    SET NULL, checked in one transaction that is rolled back; counts and verdicts only."""
+    rows, requests = command_rows(at_0010), request_count(at_0010)
+    assert rehearsal().main([str(at_0010)]) == 0
+    out = capsys.readouterr().out
+    assert re.search(r"^sqlite_version \d+\.\d+\.\d+$", out, re.M)
+    for line in (
+        "foreign_keys 1",
+        "[PASS] a grant takes the request's link",
+        "[PASS] a second grant for the request is refused (unique index)",
+        "[PASS] a link on a LOCK is refused (CHECK)",
+        "[PASS] deleting the request sets the grant's link NULL",
+        "rolled back: requests 0 commands +0",
+        "integrity ok",
+        "foreign_key_check 0",
+    ):
+        assert line in out, line
+    assert not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-", out)  # no ids
+    assert (command_rows(at_0010), request_count(at_0010)) == (rows, requests)
+
+
+def test_the_rehearsal_fails_before_0010(at_0009: Path) -> None:
+    assert revision(at_0009) == "0009"  # positive control: the copy is readable
+    assert rehearsal().main([str(at_0009)]) != 0

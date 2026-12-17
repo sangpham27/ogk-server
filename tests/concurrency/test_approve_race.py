@@ -32,7 +32,7 @@ from tests.api.devices.conftest import Household, admin, home
 
 __all__ = ["admin", "home"]
 
-pytestmark = [pytest.mark.concurrency, pytest.mark.req("FR-065", "SC-011")]
+pytestmark = [pytest.mark.concurrency, pytest.mark.req("FR-065", "SC-011", "SC-037")]
 
 DAY_30 = dt.timedelta(days=30)
 

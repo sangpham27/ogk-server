@@ -137,6 +137,15 @@ secrets, deployment, verification, rollback, and the approved staging-only excep
   days (`revoke_deleted_child_devices`). Data sent again later for a deleted range is discarded.
   `retention_activity` also deletes daily usage after 90 days, and `retention_privacy` the
   deletion records ([PRIVACY.md](PRIVACY.md)).
+- **Child requests (User Story 10).** From the Tray UI, through a child-view token, a child asks
+  for more time or reports a blocked website (`POST /api/v1/child-view/requests`, at most 3
+  pending requests of a type per computer; a website is stored as its registrable domain) and
+  sees the outcome (`GET /api/v1/child-view/requests`). The parent lists a child's requests,
+  approves or rejects one with an optional note; approving more time issues one 15-minute
+  `GRANT_EXTRA_TIME` command to the requesting computer in the same transaction, approving a
+  website report changes no policy. A request not decided within 30 days expires
+  (`expire_child_requests`); resolved requests are deleted after 90 days
+  (`retention_operational`) and with a deleted child ([PRIVACY.md](PRIVACY.md)).
 - **Backups are point-in-time copies of the database file** (`deploy/vps/ogk-backup.sh`, 7 days
   kept; there is no `ogk backup` command). Every deletion is also written to a journal outside
   the database (`<OGK_DATA_DIR>/journal/deletions.jsonl`, not in the backups, never deleted or

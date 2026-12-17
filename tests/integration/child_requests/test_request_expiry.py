@@ -27,7 +27,7 @@ from tests.acceptance.test_q15_requests import agent_with_view, get_request
 from tests.api.child_requests.conftest import ISO, insert_request
 from tests.api.devices.conftest import Household
 
-pytestmark = [pytest.mark.integration, pytest.mark.req("FR-064a")]
+pytestmark = [pytest.mark.integration, pytest.mark.req("FR-064a", "FR-136")]
 
 JOB = "expire_child_requests"
 DAY_30 = dt.timedelta(days=30)

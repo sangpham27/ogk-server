@@ -1578,10 +1578,10 @@ spec scenarios US10.1 – US10.13 (T201).
 
 ### Group (k): documentation, traceability and story done
 
-- [ ] T444 [P] [US10] Update docs/deployment/vps.md (R-104): the 0010 rehearsal block (as 0009) that runs one short script with **the release's Python `sqlite3` module** (not the sqlite3 CLI) on the rehearsal copy only: it **prints `sqlite3.sqlite_version` from that interpreter** (expected around 3.45 on the VPS, 3.53 in development), sets `PRAGMA foreign_keys=ON`, takes a real parent, child and device id from the copy, and inside one transaction that is **rolled back** inserts a request and grants to check the new column, the unique index (a second link refused), the CHECK (a link on a non-grant refused) and SET NULL (deleting the request sets the link NULL); then `foreign_key_check` 0 and `integrity_check` ok (M3); the post-update checks (`expire_child_requests` lease row); and the US10 rollback rule: back to `eccc8834e789` at any time by restoring the pre-update backup and switching `current` (US8 replays the journal); switching back without the restore is not possible. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: T449. ~1h
-- [ ] T445 [P] [US10] Refresh documents only where the implementation differs from the plan: quickstart.md Q15 and §15, research R-98 – R-104, data-model.md §3.8; README.md feature list if it names requests. Target: specs/001-backend-management-system/quickstart.md, README.md. Deps: T449. ~0.5h
-- [ ] T446 [US10] Run seeds 1, 2 and 3 of the milestone-mode gates, one per command, foreground, and record them in docs/evidence/us10-k-gates.txt. Deps: T444, T445. ~1h
-- [ ] T447 [US10] Check that no US10 red marker remains, refresh the matrix rows FR-008, FR-011, FR-063 – FR-067, FR-064a, FR-133 – FR-137, SC-011, SC-037 – SC-039 with the final test files, then mark US10 `done` in tests/traceability/manifest.yml once the full gates and seeds 1 – 3 are green. Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us10-k-gates.txt. Deps: T201 – T211, T428 – T446. ~1h
+- [X] T444 [P] [US10] Update docs/deployment/vps.md (R-104): the 0010 rehearsal block (as 0009) that runs one short script with **the release's Python `sqlite3` module** (not the sqlite3 CLI) on the rehearsal copy only: it **prints `sqlite3.sqlite_version` from that interpreter** (expected around 3.45 on the VPS, 3.53 in development), sets `PRAGMA foreign_keys=ON`, takes a real parent, child and device id from the copy, and inside one transaction that is **rolled back** inserts a request and grants to check the new column, the unique index (a second link refused), the CHECK (a link on a non-grant refused) and SET NULL (deleting the request sets the link NULL); then `foreign_key_check` 0 and `integrity_check` ok (M3); the post-update checks (`expire_child_requests` lease row); and the US10 rollback rule: back to `eccc8834e789` at any time by restoring the pre-update backup and switching `current` (US8 replays the journal); switching back without the restore is not possible. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: T449. ~1h
+- [X] T445 [P] [US10] Refresh documents only where the implementation differs from the plan: quickstart.md Q15 and §15, research R-98 – R-104, data-model.md §3.8; README.md feature list if it names requests. Target: specs/001-backend-management-system/quickstart.md, README.md. Deps: T449. ~0.5h
+- [X] T446 [US10] Run seeds 1, 2 and 3 of the milestone-mode gates, one per command, foreground, and record them in docs/evidence/us10-k-gates.txt. Deps: T444, T445. ~1h
+- [X] T447 [US10] Check that no US10 red marker remains, refresh the matrix rows FR-008, FR-011, FR-063 – FR-067, FR-064a, FR-133 – FR-137, SC-011, SC-037 – SC-039 with the final test files, then mark US10 `done` in tests/traceability/manifest.yml once the full gates and seeds 1 – 3 are green. Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us10-k-gates.txt. Deps: T201 – T211, T428 – T446. ~1h
 
 **Gate (k)**: US10 `done`; zero red markers for US10. Evidence: docs/evidence/us10-k-gates.txt.
 
@@ -1975,10 +1975,10 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-006 | T069, T270 | T062, T269 |
 | FR-006a | T262, T270 | T269, T062 |
 | FR-007 | T039, T070 | T063, T057 |
-| FR-008 | T039, T070, T094, T208 | T055, T025, T205, T428 |
+| FR-008 | T039, T070, T094, T208 | T055, T025, T205, T428; US10 final tests: `acceptance/test_q15_requests.py`, `security/test_authz_matrix.py`, `security/test_child_view_boundaries.py`, `security/test_child_view_tokens.py` |
 | FR-009 | T073, T074, T090 | T064, T055 |
 | FR-010 | T069, T070, T071, T272; disable and re-enable with US12: T226 | T058, T063, T056, T271, T272; T220 |
-| FR-011 | T092, T091, T094, T333, T208 | T085, T205, T332, T428 |
+| FR-011 | T092, T091, T094, T333, T208 | T085, T205, T332, T428; US10 final tests: `acceptance/test_q15_requests.py`, `security/test_child_view_boundaries.py`, `security/test_child_view_tokens.py` |
 | FR-012 | T074, T075 | T059, T056 |
 | FR-013 | T072, T074 | T061, T059 |
 | FR-014 | T093, T094 | T080, T078, T288, T292 |
@@ -2034,12 +2034,12 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-060 | T163, T374, T165, T168 | T169, T156, T376, T383; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/device/test_command_ack_result.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `sim_agent/test_commands.py` |
 | FR-061 | T163, T165 | T159, T243; US6 final tests: `acceptance/test_q10_q11_commands.py` |
 | FR-062 | T162, T378 | T157, T159; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `api/device/test_command_ack_result.py`, `integration/commands/test_restart_and_expiry.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `unit/commands/test_command_domain.py`, `unit/device_gateway/test_registry_written_callback.py`, `ws/test_command_delivery.py` |
-| FR-063 | T207, T208 | T202, T434, T201 |
-| FR-064 | T431, T432, T207 | T429, T206, T201 |
-| FR-064a | T211, T437 | T210, T204, T201 |
-| FR-065 | T436, T437 | T435, T204, T203, T201 |
-| FR-066 | T437 | T203, T201 |
-| FR-067 | T208 | T434, T201 |
+| FR-063 | T207, T208 | T202, T434, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_submit.py`, `integration/platform/test_migration_0010.py`, `integration/platform/test_schema_at_head.py`, `sim_agent/test_agent_requests.py`, `sim_agent/test_vps_smoke_us10.py`, `unit/child_requests/test_request.py` |
+| FR-064 | T431, T432, T207 | T429, T206, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_submit.py`, `integration/platform/test_migration_0010.py`, `integration/platform/test_schema_at_head.py`, `unit/child_requests/test_request.py` |
+| FR-064a | T211, T437 | T210, T204, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_decisions.py`, `integration/child_requests/test_request_expiry.py`, `unit/child_requests/test_request.py` |
+| FR-065 | T436, T437 | T435, T204, T203, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_decisions.py`, `api/commands/test_issue_and_status.py`, `concurrency/test_approve_race.py`, `integration/commands/test_issue_in.py`, `integration/commands/test_restart_and_expiry.py`, `integration/platform/test_migration_0010.py`, `integration/platform/test_schema_at_head.py`, `sim_agent/test_agent_requests.py`, `sim_agent/test_vps_smoke_us10.py`, `unit/child_requests/test_request.py`, `unit/commands/test_command_domain.py` |
+| FR-066 | T437 | T203, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_decisions.py`, `api/child_requests/test_reads.py`, `integration/platform/test_migration_0010.py`, `sim_agent/test_vps_smoke_us10.py` |
+| FR-067 | T208 | T434, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_reads.py`, `sim_agent/test_agent_requests.py`, `sim_agent/test_vps_smoke_us10.py` |
 | FR-068 | T216, T217 | T214, T212 |
 | FR-069 | T217 | T213 |
 | FR-070 | T216 | T214 |
@@ -2070,11 +2070,11 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-130 | T267, T418 | T266, T415; US8 final tests: `integration/privacy/test_child_deletion.py`, `acceptance/test_us8_child_deletion.py`, `api/devices/test_device_list_and_purge.py` |
 | FR-131 | T267, T418 | T266, T415; US8 final tests: `integration/privacy/test_child_deletion.py`, `acceptance/test_us8_child_deletion.py`, `integration/audit/test_household_audit.py` |
 | FR-132 | T196, T441 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
-| FR-133 | T207 | T202, T201 |
-| FR-134 | T207 | T202, T201 |
-| FR-135 | T431, T437 | T429, T203, T201 |
-| FR-136 | T211 | T210, T201 |
-| FR-137 | T440 | T439, T201 |
+| FR-133 | T207 | T202, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_submit.py`, `unit/child_requests/test_request.py`, `unit/classification/test_registrable_domain.py` |
+| FR-134 | T207 | T202, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_decisions.py`, `api/child_requests/test_submit.py`, `integration/platform/test_migration_0010.py`, `unit/child_requests/test_request.py` |
+| FR-135 | T431, T437 | T429, T203, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_reads.py`, `integration/platform/test_migration_0010.py`, `integration/platform/test_schema_at_head.py` |
+| FR-136 | T211 | T210, T201; US10 final tests: `acceptance/test_q15_requests.py`, `integration/child_requests/test_request_expiry.py` |
+| FR-137 | T440 | T439, T201; US10 final tests: `acceptance/test_q15_requests.py`, `integration/child_requests/test_request_blocks_purge.py`, `integration/privacy/test_child_deletion_requests.py`, `privacy/test_retention_operational.py` |
 | FR-084 (deferred with US12, out of v1; provisioning delivered by T069) | T069, T229, T230 | T058, T221 |
 | FR-085 | T039 (T231 deferred) | T055 (T224 deferred) |
 | FR-086 | T049 | T046 |
@@ -2155,11 +2155,11 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-034 | T193 / T184, T414, T423; US8 final tests: `acceptance/test_q13_q19_privacy.py`, `sim_agent/test_deletion_instructions.py`; the VPS part with T423 |
 | SC-035 | T267 / T266; US8 final tests: `integration/privacy/test_child_deletion.py` |
 | SC-036 | T196 / T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
-| SC-037 | T437 / T203, T204, T201 |
-| SC-038 | T437, T208 / T203, T434, T201 |
-| SC-039 | T440 / T439, T201 |
+| SC-037 | T437 / T203, T204, T201; US10 final tests: `acceptance/test_q15_requests.py`, `concurrency/test_approve_race.py` |
+| SC-038 | T437, T208 / T203, T434, T201; US10 final tests: `acceptance/test_q15_requests.py`, `sim_agent/test_vps_smoke_us10.py` |
+| SC-039 | T440 / T439, T201; US10 final tests: `acceptance/test_q15_requests.py`, `integration/privacy/test_child_deletion_requests.py`, `privacy/test_retention_operational.py` |
 | SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
-| SC-011 | T201, T204, T449 |
+| SC-011 | T201, T204, T449; US10 final tests: `concurrency/test_approve_race.py`, `sim_agent/test_vps_smoke_us10.py`; the VPS part with T452 |
 | SC-012 | T132, T139, T241; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 | SC-013 | T054, T248 |
 | SC-014 (deferred with US12, out of v1) | T222 |
