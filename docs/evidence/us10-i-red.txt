@@ -1,0 +1,12 @@
+# User Story 10, group (i): RED run of T442 (the simulated agent's requests). 2026-12-18.
+# Branch feat/us10-requests, Python 3.12, repository root, foreground. submit_request and
+# my_requests do not exist yet: the three functions are strict xfail (marked for T443). Local
+# paths removed.
+
+## python -m pytest -p no:randomly -q -rx tests/sim_agent/test_agent_requests.py
+xxx                                                                      [100%]
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_agent_requests.py::test_the_agent_submits_and_lists_its_childs_requests - RED test for US10 until T443
+XFAIL tests/sim_agent/test_agent_requests.py::test_a_refused_submission_raises_with_its_code - RED test for US10 until T443
+XFAIL tests/sim_agent/test_agent_requests.py::test_an_approved_requests_grant_is_delivered_and_executed - RED test for US10 until T443
+3 xfailed in 1.27s

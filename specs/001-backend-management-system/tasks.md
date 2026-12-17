@@ -1564,8 +1564,8 @@ spec scenarios US10.1 – US10.13 (T201).
 
 ### Group (i): simulated agent
 
-- [ ] T442 [P] [US10] (RED, marked for T443) Write the simulator tests: `submit_request(type, domain=None, key=None)` and `my_requests()` through the child view; the grant of an approved request arrives as an ordinary `command.deliver` and is executed. Target: tests/sim_agent/test_agent_requests.py. Deps: T437. ~1h
-- [ ] T443 [US10] (GREEN) Add the two calls to the simulated agent. Remove T442's markers. Target: tests/agent_sim/client.py. Deps: T442. ~1h
+- [X] T442 [P] [US10] (RED, marked for T443) Write the simulator tests: `submit_request(type, domain=None, key=None)` and `my_requests()` through the child view; the grant of an approved request arrives as an ordinary `command.deliver` and is executed. Target: tests/sim_agent/test_agent_requests.py. Deps: T437. ~1h
+- [X] T443 [US10] (GREEN) Add the two calls to the simulated agent. Remove T442's markers. Target: tests/agent_sim/client.py. Deps: T442. ~1h
 
 **Gate (i)**: Evidence: docs/evidence/us10-i-red.txt, docs/evidence/us10-i-gates.txt.
 

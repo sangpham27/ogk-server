@@ -382,6 +382,36 @@ class SimulatedAgent:
         token: str = response.json()["token"]
         return token
 
+    # --------------------------------------------------------------- child requests (US10)
+    def submit_request(
+        self, kind: str, domain: str | None = None, key: str | None = None
+    ) -> dict[str, Any]:
+        """The Tray UI's request, through a child-view token (``childViewCreateRequest``): the
+        token decides the child and this device. A replay of ``key`` answers the stored request;
+        a refusal raises ``AgentError`` with its code."""
+        body: dict[str, Any] = {"type": kind}
+        if domain is not None:
+            body["domain"] = domain
+        response = self.http.request(
+            "POST",
+            "/child-view/requests",
+            token=self.child_view_token(),
+            json_body=body,
+            headers={"Idempotency-Key": key} if key is not None else None,
+        )
+        if response.status_code not in (200, 201):
+            raise AgentError(response)
+        request: dict[str, Any] = response.json()
+        return request
+
+    def my_requests(self) -> list[dict[str, Any]]:
+        """The child's requests from every device, newest first (``childViewListRequests``)."""
+        response = self.http.request("GET", "/child-view/requests", token=self.child_view_token())
+        if response.status_code != 200:
+            raise AgentError(response)
+        items: list[dict[str, Any]] = response.json()["items"]
+        return items
+
     # --------------------------------------------------------------- policy (§5, §6, §9)
     def verifier(self) -> PolicyVerifier:
         """The installer-embedded keys and the one pinned at enrollment."""
