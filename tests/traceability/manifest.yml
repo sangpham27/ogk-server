@@ -37,7 +37,7 @@ stories:
     requirements: [FR-028, FR-045, FR-046, FR-047]
   US10:
     status: pending
-    requirements: [FR-008, FR-011, FR-063, FR-064, FR-064a, FR-065, FR-066, FR-067]
+    requirements: [FR-008, FR-011, FR-063, FR-064, FR-064a, FR-065, FR-066, FR-067, FR-133, FR-134, FR-135, FR-136, FR-137, SC-037, SC-038, SC-039]
   US11:
     status: pending
     requirements: [FR-068, FR-069, FR-070, FR-071, FR-072]

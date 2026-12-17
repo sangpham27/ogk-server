@@ -170,3 +170,27 @@
     key entities (Deletion Request, Deletion Instruction, Deletion Watermark, Deletion Journal),
     the assumptions and the manifest (US8 stays pending) were updated.
   - 16/16 items pass; no [NEEDS CLARIFICATION] markers remain.
+- Iteration 14 (2026-12-17, US10 rewrite):
+  - The author's draft was checked against Contract Pack v1.7.0, the code, research P-2, TA-08,
+    R-26 and R-31, data-model §3.8 and PRIVACY.md first. The contract has no message field from
+    the child, so the draft's stop condition did not apply.
+  - The contract's values replace the draft's where they differ: at most 3 pending requests per
+    type per device (TA-08), not one pending extra-time request per device; no rate limit and no
+    429 (the author's choice: the pending cap and the `Idempotency-Key` bound abuse).
+  - Contract Pack v1.8.0 (child view and parent API only; the agent protocol is unchanged): the
+    reported host is normalised to its registrable domain; approve and reject declare 503
+    `CLIENT_ADDRESS_UNAVAILABLE` and 422 for the parent's note, which follows the character rules
+    of policy rule reasons; the pending-cap wording says "per device".
+  - The parent's optional note is kept and shown to the child; PRIVACY.md will list it with the
+    `child_requests` columns (enforced by the privacy-notice check, FR-132).
+  - Done vs new corrected against the code: the `child_requests` module is empty layers only;
+    `remote_commands.child_request_id` is in the contract but not yet in the database; no
+    household audit action exists for a decision (migration 0010 rebuilds the table, as 0008
+    and 0009 did); `retention_operational` exists and is extended. The child view is no longer
+    strictly read-only: submitting a request is its only write.
+  - US10.8 no longer mentions deletion-only devices: a deleted child's requests are deleted with
+    the child (US10.13), so they cannot be approved.
+  - FR-063, FR-065, FR-066 and FR-067 extended; added FR-133 to FR-137 and SC-037 to SC-039; US10
+    has 13 scenarios in groups A – D; the traceability rows (including FR-008, FR-009 and FR-011,
+    renumbered) and the manifest (US10 stays pending) were updated.
+  - 16/16 items pass; no [NEEDS CLARIFICATION] markers remain.
