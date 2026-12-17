@@ -1,0 +1,26 @@
+# User Story 10, group (c): RED run of T206 (child-request domain and note tests). 2026-12-17.
+# Branch feat/us10-requests, Python 3.12, repository root, foreground. Local paths removed.
+# The domain and rules modules do not exist yet: every function is strict xfail (marked for T432).
+
+## python -m pytest -p no:randomly -q -rx tests/unit/child_requests
+xxxxxxxxxxxxxxxxxx                                                       [100%]
+=========================== short test summary info ===========================
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_the_types_and_statuses_are_the_contracts - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_new_request_is_pending_and_a_domain_belongs_only_to_a_website_report - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_one_expiry_rule_live_while_younger_than_30_days[age0-True] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_one_expiry_rule_live_while_younger_than_30_days[age1-False] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_one_expiry_rule_live_while_younger_than_30_days[age2-False] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_decided_request_is_shown_as_it_is - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_parent_decides_a_live_request_once[APPROVED] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_parent_decides_a_live_request_once[REJECTED] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_an_overdue_or_expired_request_cannot_be_decided[age0] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_an_overdue_or_expired_request_cannot_be_decided[age1] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_only_a_parents_decision_is_accepted - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_note_is_optional_and_stored_nfc[None-None] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_note_is_optional_and_stored_nfc[ok-ok] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_note_is_optional_and_stored_nfc[note2-stored2] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_note_is_optional_and_stored_nfc[Cafe\u0301-Caf\xe9] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_note_outside_the_rule_reason_rules_is_refused[-LENGTH_1_TO_200] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_note_outside_the_rule_reason_rules_is_refused[note1-LENGTH_1_TO_200] - RED test for US10 until T432
+XFAIL at setup of tests/unit/child_requests/test_request.py::test_a_note_outside_the_rule_reason_rules_is_refused[\U0001f600-UNSUPPORTED_CHARACTER] - RED test for US10 until T432
+18 xfailed in 0.26s

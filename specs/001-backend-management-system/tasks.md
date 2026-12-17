@@ -1516,8 +1516,8 @@ spec scenarios US10.1 – US10.13 (T201).
 
 ### Group (c): child-request domain
 
-- [ ] T206 [P] [US10] (RED, marked for T432) Write the domain tests: the type and domain pairing (data-model.md `child_requests.type`, `child_requests.domain`); the statuses and the decision transition from `PENDING` only (`child_requests.status`, `child_requests.decided_at`); the one expiry rule (live while `created_at > now − 30 d`; `30 d − 1 s` pending, `30 d` and `30 d + 1 s` expired, `decided_at = created_at + 30 d`); the note rules (`child_requests.decision_note`: 1 – 200 characters after NFC, BMP only, by `policies.public.reason_issue`); the cap constant 3. Target: tests/unit/child_requests/test_request.py. Deps: T428. ~1h
-- [ ] T432 [US10] (GREEN) Implement the domain (`ChildRequest`, `RequestType`, `RequestStatus`, `effective_status(now)`, `decide(...)`, `PENDING_CAP = 3`, `EXPIRY = 30 d`) and export `reason_issue` from `policies.public`. Remove T206's markers. Target: src/ogk/modules/child_requests/domain/request.py, src/ogk/modules/policies/public.py. Deps: T206. ~1.5h
+- [X] T206 [P] [US10] (RED, marked for T432) Write the domain tests: the type and domain pairing (data-model.md `child_requests.type`, `child_requests.domain`); the statuses and the decision transition from `PENDING` only (`child_requests.status`, `child_requests.decided_at`); the one expiry rule (live while `created_at > now − 30 d`; `30 d − 1 s` pending, `30 d` and `30 d + 1 s` expired, `decided_at = created_at + 30 d`); the note rules (`child_requests.decision_note`: 1 – 200 characters after NFC, BMP only, by `policies.public.reason_issue`); the cap constant 3. Target: tests/unit/child_requests/test_request.py. Deps: T428. ~1h
+- [X] T432 [US10] (GREEN) Implement the domain (`ChildRequest`, `RequestType`, `RequestStatus`, `effective_status(now)`, `decide(...)`, `PENDING_CAP = 3`, `EXPIRY = 30 d`) and export `reason_issue` from `policies.public`. Remove T206's markers. Target: src/ogk/modules/child_requests/domain/request.py, src/ogk/modules/policies/public.py. Deps: T206. ~1.5h
 
 **Gate (c)**: Evidence: docs/evidence/us10-c-red.txt, docs/evidence/us10-c-gates.txt.
 
