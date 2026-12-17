@@ -1,0 +1,141 @@
+# User Story 8 on the VPS (tasks T425, T426), 2026-12-17.
+# Counts only: no addresses, no paths, no secrets, no e-mail; the host is shown as <host>.
+# Read-only database queries opened the database file directly in read-only mode as ogk.
+# Recorded from the project owner's run; the owner ran every VPS command.
+
+== Release
+  release: eccc8834e789 (merge of PR #27); previous release: 6fdc90dd9292 (US7)
+  built locally from a clean worktree of origin/main (vps.md step 4); the three files' sha256
+  were checked on the server before the install (3x OK); installed without switching `current`
+  migration 0009: rehearsed first on a copy of the backup (docs/evidence/vps-us8-rehearsal.txt)
+  no nginx change
+
+== Backup and baseline before the update
+  backup: ogk-20261217T112311Z.sqlite3, 2,912,256 bytes
+  household audit: households 30, records 468, breaks 0
+  policy audit:    households 29, records 82, breaks 0
+  household records 468, policy records 82, security events 449, household triggers 2
+  privacy tables: absent; integrity ok, foreign keys 0
+  deletion journal lines: 0 (no journal yet)
+  MemoryCurrent 104,349,696 B (~99.5 MiB), MemoryPeak 175,329,280 B (~167.2 MiB)
+  disk: df -h 24G total, 3.8G used (17 %)
+  database: 2,912,256 bytes
+
+== Update to the US8 release (T425)
+  stop, switch, alembic upgrade head: alembic current 0009 (head)
+  start 11:25:01 UTC
+  readiness through nginx: 502 twice while the app was starting (curl retried), then
+    {"status":"ok"} about 6 s after the start (as vps.md item 6 expects)
+  current: eccc8834e789
+  audit after the update:
+    household audit: households 30, records 468, breaks 0   (unchanged)
+    policy audit:    households 29, records 82, breaks 0    (unchanged)
+  ogk privacy journal-status: journal entries 0, pruned through 0, database applied sequence 0,
+    entries to replay 0
+  deletion journal lines: 0
+  the four new job lease rows (privacy_deletions, revoke_deleted_child_devices,
+    purge_deleted_children, retention_privacy): present, each released at 11:25:05 UTC
+    (each job runs once at start)
+  ERROR/CRITICAL lines in the service log since the start: 0
+
+== Smoke tests US2 - US7 on <host> after the update (from a local checkout of origin/main
+   eccc8834e789; none of them creates a deletion)
+  us2 smoke run eadf91e5: all checks passed (docs/evidence/vps-us2.txt)
+  us3 smoke run dec9b355: all checks passed (docs/evidence/vps-us3.txt)
+  us4 smoke run 6233f2bc: all checks passed (docs/evidence/vps-us4.txt)
+  us5 smoke run 98ac757b: all checks passed (docs/evidence/vps-us5.txt); sentinel cb65ed56909c;
+    one 500-event batch: 0.431 s
+  us6 smoke run 7972e614: all checks passed (docs/evidence/vps-us6.txt); 3 connections, 2 idle
+    waits of 30 s or more
+  SC-004 over the network (20 trials per type, limit 5 s):
+    LOCK             p95 0.241 s
+    UNLOCK           p95 0.213 s
+    GRANT_EXTRA_TIME p95 0.220 s
+  us7 smoke run f7ea9dfb: all checks passed (docs/evidence/vps-us7.txt)
+
+== Checkpoint: the rollback window (vps.md "Updating to a new release", US8 box)
+  household audit: households 36, records 591, breaks 0   (+6 households, +123 records)
+  policy audit:    households 35, records 95, breaks 0    (+6 households, +13 records)
+  deletion journal lines: 0; journal-status: journal entries 0
+  decision: no rollback; continue with the US8 smoke (from here on, roll forward only)
+
+== US8 smoke and the deletion journal (T426)
+  us8 smoke run f299be6b: all checks passed, 28 of 28 (output below)
+  deletion journal lines: 2 (one per deletion: the activity deletion and the child deletion)
+  modes: journal folder 700 owner ogk; journal file 600 owner ogk
+  ogk privacy journal-status: journal entries 2, pruned through 0, database applied sequence 2,
+    entries to replay 0
+  requests: ACTIVITY COMPLETED 1, CHILD COMPLETED 1
+  instructions: CONFIRMED 3 (agents 1 and 2 for the activity deletion, agent 3 for the child)
+  tombstones: 2, end day cleared 1 (the child deletion's at once; the activity deletion's when
+    the child's local day ends: checked the next day)
+  security events DEVICE_REVOKED with reason CHILD_DELETED: 1 (agent 3's confirmation)
+
+== Normal restart: nothing replayed, no record written (T426; FR-129)
+  restart at 2026-12-17 11:46:35 UTC
+  readiness through nginx: 502 twice while starting, then {"status":"ok"}
+  ogk privacy journal-status: journal entries 2, pruned through 0, database applied sequence 2,
+    entries to replay 0
+  read-only counts before and after the restart (alembic version, household and policy audit
+    records, security events, triggers, the privacy tables, deletion_journal_state, integrity,
+    foreign keys): identical ("restart: no change")
+  "journal replay" lines in the service log since the restart: 0 (the replay logs only when it
+    re-applied something)
+
+== After the smoke tests
+  service log since the smokes' start (counts only, never the lines):
+    ERROR/CRITICAL 0; us5 sentinel 0; "Smoke-" 0; "example.test" 0; session, bearer,
+    authorization, CSRF, password, token and pairing-code forms 0
+  household audit: households 37, records 607, breaks 0   (+1 household, +16 records since the
+    checkpoint: the US8 smoke)
+  policy audit:    households 36, records 97, breaks 0    (+1 household, +2 records)
+  MemoryCurrent 96,038,912 B (~91.6 MiB), MemoryPeak 147,447,808 B (~140.6 MiB)
+    (the peak counts from the restart at 11:46:35 only; the smokes ran before it; below
+    MemoryHigh 450M)
+  disk: df -h 24G total, 3.8G used (17 %)
+  database: 3,715,072 bytes (+802,816 bytes since the baseline)
+
+== Next day (h) and cleanup (i): pending
+  h) read-only checks at least 24 h after the restart: every job lease moved forward (hourly
+     jobs within the last hour; retention_privacy and retention_security about 24 h after the
+     restart); tombstones 2 with end day cleared 2; requests, instructions, CHILD_DELETED
+     security events and journal-status unchanged; one erased child row, no DELETION_PENDING
+     device; retention_privacy log entries >= 1, "journal replay" 0, ERROR 0; a backup written;
+     audit verify, memory and database size
+  i) release cleanup: keep eccc8834e789 (current) and 6fdc90dd9292; delete bbf3f375081e by
+     explicit name
+
+== US8 smoke output (scripts/vps_smoke_us8.py)
+us8 smoke  run f299be6b  started 2026-12-17T11:45:45Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates child A (201)  (201)
+  [PASS] parent creates child B (201)  (201)
+  [PASS] a pairing code for agent 1 (201)  (201)
+  [PASS] a pairing code for agent 2 (201)  (201)
+  [PASS] a pairing code for agent 3 (201)  (201)
+  [PASS] three agents enroll: two for child A, one for child B
+  [PASS] agent 1 opens the WebSocket (hello)
+  [PASS] both agents of child A upload their events (all ACCEPTED)  (4 outcome(s))
+  [PASS] the parent requests the activity deletion (202)  (202)
+  [PASS] the same Idempotency-Key returns the same request (200)  (200)
+  [PASS] agent 1 confirms over the WebSocket
+  [PASS] agent 2 confirms in its next REST heartbeat
+  [PASS] the request is COMPLETED and both instructions CONFIRMED  (COMPLETED, 2 instruction(s))
+  [PASS] the old events sent again are DUPLICATE  (2 outcome(s))
+  [PASS] a new event in the deleted range is DISCARDED DELETED_RANGE
+  [PASS] the parent deletes child B (202)  (202)
+  [PASS] child B is 404  (404 NOT_FOUND)
+  [PASS] agent 3's policy fetch is 403 DEVICE_DELETION_PENDING  (403 DEVICE_DELETION_PENDING)
+  [PASS] agent 3 confirms the CHILD instruction
+  [PASS] agent 3 is then refused DEVICE_REVOKED and wipes its state
+  [PASS] the parent revokes and removes child A's devices
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  on the VPS (project owner, read-only): the journal /var/lib/ogk/journal/deletions.jsonl grew by 2 lines and keeps mode 600 owner ogk; `sudo systemctl restart ogk`, then readiness and `ogk privacy journal-status` (entries to replay: 0); the next day, count the tombstones with end_day_cleared_at set (a number only); count security events by reason (DEVICE_REVOKED with CHILD_DELETED: +1 per run); record MemoryCurrent / MemoryPeak and the database size
+  agent state folder deleted: True
+us8 smoke: all checks passed
+
