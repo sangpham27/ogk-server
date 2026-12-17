@@ -145,3 +145,28 @@
   - Added FR-122 to FR-125 and SC-030 to SC-032; US7 has 10 scenarios; the traceability rows
     and the manifest (US7 stays pending) were updated.
   - 16/16 items pass; no [NEEDS CLARIFICATION] markers remain.
+- Iteration 13 (2026-12-14, US8 rewrite):
+  - The author's draft was checked against Contract Pack v1.6.0, the code, research R-26/R-32 and
+    data-model.md first. One contract gap: `requestActivityDeletion` declared no 503, and the
+    household audit had no action for the request. The author chose to audit it
+    (`ACTIVITY_DELETION_REQUESTED`, client IP, identifiers and range only): Contract Pack v1.7.0
+    (parent routes only) declares the 503. Wording fixes in the same version: the heartbeat
+    example in agent-sync-protocol §6 and the `/health/ready` description. A household-level list
+    of deletion requests is deferred (Assumptions).
+  - The contract's values replace the draft's where they differ: ranges as well as "all"
+    (tombstones act as the per-child watermark); idempotency by `Idempotency-Key`; a child
+    deletion covers earlier activity deletions; revoked or removed devices are `UNCONFIRMABLE`.
+  - The author kept the restore design: the deletion journal is re-applied at every start before
+    readiness (503 until then), and it must cover the oldest restorable backup or the start
+    refuses an older database. R-32 changes at plan time.
+  - Checked in the code: audit records hold no child-profile values (`"[changed]"` markers,
+    `CHILD_DELETED` identifiers only; policy content has no profile field). Daily usage has no
+    90-day retention yet although PRIVACY.md promises it: in scope (FR-078). No test compares
+    PRIVACY.md with the schema: added as FR-132.
+  - Done vs new corrected against the code (purge waits for commands; daily-usage retention is
+    new; `DELETION_PENDING`, `children.deleted_at`, `CHILD_DELETED` and `DELETED_RANGE` already
+    exist).
+  - Added FR-126 to FR-132 and SC-033 to SC-036; US8 has 15 scenarios; the traceability rows, the
+    key entities (Deletion Request, Deletion Instruction, Deletion Watermark, Deletion Journal),
+    the assumptions and the manifest (US8 stays pending) were updated.
+  - 16/16 items pass; no [NEEDS CLARIFICATION] markers remain.

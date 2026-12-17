@@ -43,6 +43,10 @@ JOBS = {
     "expire_commands",
     "retention_operational",
     "retention_security",
+    "privacy_deletions",  # US8 (approved: R-85 job list + the US8 jobs)
+    "revoke_deleted_child_devices",  # US8
+    "purge_deleted_children",  # US8
+    "retention_privacy",  # US8
 }
 SOURCE = Path(ogk.__file__).parent
 TABLE = "policy_audit_records"

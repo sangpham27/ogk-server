@@ -1,0 +1,61 @@
+# User Story 8, group (b): RED run of T409 (migration 0009 tests) and T410 (an instruction holds
+# the device purge). 2026-12-15. Branch feat/us8-privacy, Python 3.12, repository root, foreground.
+# 0009 does not exist yet: every function is strict xfail and the migration was never executed.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/integration/platform/test_migration_0009.py tests/integration/privacy/test_instruction_blocks_purge.py
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+collected 30 items
+
+tests\integration\platform\test_migration_0009.py xxxxxxxxxxxxxxxxxxxxxx [ 73%]
+xxxxxxx                                                                  [ 96%]
+tests\integration\privacy\test_instruction_blocks_purge.py x             [100%]
+
+=========================== short test summary info ===========================
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_upgrade_creates_the_privacy_tables_as_documented - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_valid_rows_of_every_shape_are_accepted - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[data_deletion_requests-overrides0] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[data_deletion_requests-overrides1] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[data_deletion_requests-overrides2] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[data_deletion_requests-overrides3] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[data_deletion_requests-overrides4] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[data_deletion_requests-overrides5] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[data_deletion_requests-overrides6] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[data_deletion_requests-overrides7] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[device_deletion_instructions-overrides8] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[device_deletion_instructions-overrides9] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[device_deletion_instructions-overrides10] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[device_deletion_instructions-overrides11] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[device_deletion_instructions-overrides12] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_checks_refuse_what_the_model_forbids[device_deletion_instructions-overrides13] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_there_is_exactly_one_journal_state_row - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_deleting_a_request_cascades_to_instructions_and_frees_the_tombstone - RED test for US8 until T147
+XFAIL tests/integration/platform/test_migration_0009.py::test_the_rebuild_handles_foreign_keys_as_0008_and_leaves_a_clean_database - RED test for US8 until T147
+XFAIL tests/integration/platform/test_migration_0009.py::test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger - RED test for US8 until T147
+XFAIL tests/integration/platform/test_migration_0009.py::test_activity_deletion_requested_is_accepted_only_after_the_upgrade - RED test for US8 until T147
+XFAIL tests/integration/platform/test_migration_0009.py::test_the_policy_audit_table_is_untouched - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_a_second_upgrade_is_a_no_op - RED test for US8 until T147
+XFAIL tests/integration/platform/test_migration_0009.py::test_the_downgrade_restores_0008_with_every_row_and_chain - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_downgrade_refuses_while_privacy_data_exists[request] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_downgrade_refuses_while_privacy_data_exists[instruction] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_downgrade_refuses_while_privacy_data_exists[tombstone] - RED test for US8 until T147
+XFAIL at setup of tests/integration/platform/test_migration_0009.py::test_the_downgrade_refuses_while_privacy_data_exists[audit] - RED test for US8 until T147
+XFAIL tests/integration/platform/test_migration_0009.py::test_the_migration_imports_only_the_column_types_from_the_application - RED test for US8 until T147
+XFAIL tests/integration/privacy/test_instruction_blocks_purge.py::test_an_instruction_holds_the_purge_until_its_request_is_gone - RED test for US8 until T147
+============================= 30 xfailed in 7.49s =============================
+
+## The same run with --runxfail: the underlying errors (count, message)
+  28 E                   alembic.script.revision.ResolutionError: No such revision or branch '0009'
+  28 E           alembic.util.exc.CommandError: Can't locate revision identified by '0009'
+   1 E       FileNotFoundError: [Errno 2] No such file or directory: 'migrations/versions/0009_privacy.py'
+   1 E       sqlite3.OperationalError: no such table: data_deletion_requests
+
+## scripts/check_gates.py (full) with these RED tests, before 0009 exists: last lines
+=========================== short test summary info ===========================
+2378 passed, 7 deselected, 41 xfailed in 401.42s (0:06:41)
+== traceability
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed

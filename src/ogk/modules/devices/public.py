@@ -7,6 +7,8 @@ command sequence and last applied revision, and a child's ACTIVE devices.
 device gateway's unit of work (T116). ``allocate_command_seq`` (T372) gives commands the device's
 next sequence number inside the issuing transaction. ``child_has_device`` (T393) tells the audit
 module's policy-history filter whether a device, in any status, is the child's.
+``begin_child_deletion`` and ``RevokeDeletedChildDevice`` are the devices part of a child
+deletion (US8, T267, R-92), run inside ``privacy``'s transactions.
 """
 
 from __future__ import annotations
@@ -14,18 +16,22 @@ from __future__ import annotations
 import uuid
 from typing import Protocol
 
+from ogk.modules.devices.application.child_deletion import RevokeDeletedChildDevice
 from ogk.modules.devices.application.record_heartbeat import (
     HeartbeatState,
     RecordedHeartbeat,
     RecordHeartbeatState,
     UsageReport,
 )
+from ogk.modules.devices.infrastructure.child_deletion import begin_child_deletion
 from ogk.modules.devices.infrastructure.directory import (
     DeviceEntry,
     SqlDeviceDirectory,
     allocate_command_seq,
+    child_devices,
     child_has_device,
 )
+from ogk.modules.devices.infrastructure.usage import delete_child_usage, delete_usage_before
 from ogk.platform.db.uow import UnitOfWork
 
 __all__ = [
@@ -34,16 +40,26 @@ __all__ = [
     "HeartbeatState",
     "RecordHeartbeatState",
     "RecordedHeartbeat",
+    "RevokeDeletedChildDevice",
     "SqlDeviceDirectory",
     "UsageReport",
     "allocate_command_seq",
+    "begin_child_deletion",
+    "child_devices",
     "child_has_device",
+    "delete_child_usage",
+    "delete_usage_before",
 ]
 
 
 class DeviceDirectory(Protocol):
     def device(
-        self, uow: UnitOfWork, parent_id: uuid.UUID, device_id: uuid.UUID
+        self,
+        uow: UnitOfWork,
+        parent_id: uuid.UUID,
+        device_id: uuid.UUID,
+        *,
+        include_deletion_pending: bool = False,
     ) -> DeviceEntry | None:
         """The household's device (another household's: None)."""
         ...

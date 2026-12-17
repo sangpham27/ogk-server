@@ -23,6 +23,9 @@ websocket-protocol.md §2, §7, §9, §10).
   (``command_ids``) and the ones not yet settled by an ack or result (``in_flight``, at most
   ``COMMAND_WINDOW``), so a command is posted once per connection and the outbox keeps room for
   replies.
+- **Deletion instructions (US8, R-91).** A connection remembers the instruction ids posted on it
+  (``instruction_ids``): each is posted once per connection, only while two outbox places stay
+  free (no window: instructions are few); the rest follow the next top-up.
 - **Token expiry.** ``sweep`` (every second, and from tests through the loop) sends
   ``auth.expiring`` once, 60 s before the access token expires, and closes with ``4401`` at
   expiry. ``extend`` moves the expiry after a valid ``auth.refresh``.
@@ -65,6 +68,7 @@ CLOCK_SKEW = dt.timedelta(minutes=2)
 DEFAULT_REVOKED_TTL = dt.timedelta(minutes=15) + CLOCK_SKEW  # composed from ACCESS_TTL
 SHUTDOWN_WAIT_SEC = 5.0
 COMMAND_WINDOW = 6  # commands posted at a time; 2 of the 8 outbox places stay free for replies
+REPLY_ROOM = 2  # deletion instructions are posted only while this many places stay free
 
 Written = Callable[[], Awaitable[None]]
 
@@ -88,6 +92,7 @@ class Connection:
         self._outbox: deque[OutboxEntry] = deque()
         self.command_ids: set[uuid.UUID] = set()
         self.in_flight: set[uuid.UUID] = set()
+        self.instruction_ids: set[uuid.UUID] = set()
         self.has_mail = asyncio.Event()
         self.closing = asyncio.Event()
         self.loop: asyncio.AbstractEventLoop | None = None  # set when registered
@@ -132,6 +137,18 @@ class Connection:
             return False
         self.command_ids.add(command_id)
         self.in_flight.add(command_id)
+        return True
+
+    def post_instruction(
+        self, instruction_id: uuid.UUID, text: str, *, written: Written | None = None
+    ) -> bool:
+        """Post a ``deletion.instruction`` once per connection (US8, R-91), only while two outbox
+        places stay free for replies; the rest follow a later top-up. False when not posted."""
+        if instruction_id in self.instruction_ids or self.queued >= OUTBOX_LIMIT - REPLY_ROOM:
+            return False
+        if not self.post(text, written=written):
+            return False
+        self.instruction_ids.add(instruction_id)
         return True
 
     def close(self, code: int | None) -> None:
@@ -227,6 +244,28 @@ class ConnectionRegistry:
             connection = self.open_connection(device_id)
             if connection is not None:
                 self.post_command(connection, command_id, payload, written)
+
+        self._on_loop(post)
+
+    def has_connection(self, device_id: uuid.UUID) -> bool:
+        """Any thread: whether the device may have an open socket (a hint; posts re-check)."""
+        return device_id in self._connections
+
+    def notify_instructions(
+        self,
+        device_id: uuid.UUID,
+        posts: list[tuple[uuid.UUID, dict[str, Any], Written | None]],
+    ) -> None:
+        """Post ``deletion.instruction`` frames to the device's connection, if any (R-91)."""
+
+        def post() -> None:
+            connection = self.open_connection(device_id)
+            if connection is None:
+                return
+            for instruction_id, payload, written in posts:
+                text = self.envelope("deletion.instruction", payload)
+                if not connection.post_instruction(instruction_id, text, written=written):
+                    return
 
         self._on_loop(post)
 

@@ -75,8 +75,13 @@ paths:
   /health/ready:
     get:
       tags: [health]
-      summary: Readiness probe (DB reachable, migrations at head, keys loaded)
+      summary: Readiness probe (DB reachable, migrations at head, keys loaded, deletion journal re-applied)
       operationId: healthReady
+      description: |
+        Ready only when the database is reachable, migrations are at head, the keys are loaded and, at every
+        start, the deletion journal has been re-applied to the database (FR-082; Contract Pack v1.7.0, wording
+        only). The service never reports ready until the replay is done: no connection is accepted, or readiness
+        answers 503, so a database restored from a backup taken before a deletion is never served.
       x-authorization: { access: public, principals: [], roles: [], ownership: none, csrf: false }
       responses:
         '200': { description: Ready, content: { application/json: { schema: { $ref: '#/components/schemas/HealthStatus' } } } }
@@ -424,7 +429,7 @@ paths:
         '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     delete:
       tags: [children]
-      summary: Delete a child and all of the child's data (FR-079a, US8.9)
+      summary: Delete a child and all of the child's data (FR-079a, US8.10)
       operationId: deleteChild
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       description: |
@@ -833,6 +838,11 @@ paths:
       operationId: requestActivityDeletion
       x-authorization: { access: authenticated, principals: [session], roles: [PARENT], ownership: household, csrf: true }
       x-idempotent: key
+      description: |
+        The request is audited with the client IP as an `ACTIVITY_DELETION_REQUESTED` household audit entry holding
+        identifiers and the range only (FR-073a); without a resolvable client IP it is refused with 503 and nothing
+        is deleted (Contract Pack v1.7.0).
+        A range_end at most 5 minutes after the server's clock is treated as now (clock skew); later is 422.
       security: [ { sessionCookie: [], csrfToken: [] } ]
       parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
       requestBody:
@@ -842,6 +852,7 @@ paths:
         '202': { description: Accepted; server deletion in progress, device instructions issued, content: { application/json: { schema: { $ref: '#/components/schemas/DeletionRequest' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }
     get:
       tags: [privacy]
       summary: List deletion requests for the child
@@ -990,7 +1001,7 @@ paths:
         required: true
         content: { application/json: { schema: { type: object, additionalProperties: false, required: [deleted_at], properties: { deleted_at: { $ref: '#/components/schemas/Timestamp' } } } } }
       responses:
-        '200': { description: Confirmed (or already confirmed) }
+        '200': { description: 'Confirmed, or already closed (Contract Pack v1.7.0: the body is the instruction''s status; a repeat returns the same reply)', content: { application/json: { schema: { $ref: '#/components/schemas/DeletionConfirmation' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /device/child-view-tokens:
     post:
@@ -1619,7 +1630,7 @@ components:
       properties:
         range_start: { $ref: '#/components/schemas/Timestamp' }
         range_end: { $ref: '#/components/schemas/Timestamp' }
-      description: Omit both to delete all activity data of the child; range_start < range_end ≤ now.
+      description: 'Omit both to delete all activity data of the child; range_end alone deletes from the beginning; range_start alone deletes up to now. range_start < range_end ≤ now: a range_end up to 5 minutes ahead of the server clock (a parent clock running ahead) is stored as now; further ahead is 422 VALIDATION_FAILED naming the field.'
     DeletionRequest:
       type: object
       required: [id, child_id, server_status, devices, created_at]
@@ -1731,6 +1742,14 @@ components:
           description: ACTIVITY = delete cached data in the range. CHILD = the child was deleted (FR-079a); also stop enforcing policy and recording events. Agents treat any value they do not recognize as CHILD (fail-safe).
         range_start: { type: [string, 'null'], format: date-time }
         range_end: { $ref: '#/components/schemas/Timestamp' }
+    DeletionConfirmation:
+      type: object
+      additionalProperties: false
+      required: [instruction_id, status]
+      description: The reply to a device's deletion confirmation, over REST (deviceConfirmDeletion) and WebSocket (deletion.confirm.ok payload). CONFIRMED, or UNCONFIRMABLE when the instruction was already closed (device revoked or removed); nothing changes then. Repeats return the same reply (Contract Pack v1.7.0).
+      properties:
+        instruction_id: { $ref: '#/components/schemas/Uuid' }
+        status: { type: string, enum: [CONFIRMED, UNCONFIRMABLE] }
     ActivityEvent:
       type: object
       additionalProperties: false

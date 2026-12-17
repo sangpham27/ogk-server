@@ -1,0 +1,75 @@
+# User Story 8, group (h): RED run of T184 (WebSocket) and T414 (REST) for deletion instructions, plus the T177 journeys\nUS8.5/US8.6. Confirmation and delivery functions are marked for T193, deactivation for T192;\nthe rollback invariant already holds and runs unmarked. Contract Pack v1.7.0 DeletionConfirmation.
+# 2026-12-15. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/ws/test_deletion_instructions.py tests/api/privacy/test_device_confirmations.py tests/acceptance/test_q13_q19_privacy.py::test_us8_5_6_instructions_are_delivered_until_confirmed_or_unconfirmable tests/acceptance/test_q13_q19_privacy.py::test_us8_5_an_online_and_an_offline_agent_both_confirm
+=========================== short test summary info ===========================
+XFAIL tests/ws/test_deletion_instructions.py::test_a_connected_agent_gets_the_instruction_right_after_the_request - RED test for US8 until T193
+XFAIL tests/ws/test_deletion_instructions.py::test_an_offline_device_gets_its_instruction_after_hello_until_confirmed - RED test for US8 until T193
+XFAIL tests/ws/test_deletion_instructions.py::test_a_heartbeat_tops_up_an_instruction_that_was_not_pushed - RED test for US8 until T193
+XFAIL tests/ws/test_deletion_instructions.py::test_a_confirmation_settles_the_instruction_with_the_servers_time - RED test for US8 until T193
+XFAIL tests/ws/test_deletion_instructions.py::test_another_devices_or_an_unknown_instruction_is_not_found - RED test for US8 until T193
+XFAIL tests/ws/test_deletion_instructions.py::test_an_invalid_confirmation_is_refused_without_echo - RED test for US8 until T193
+XFAIL tests/api/privacy/test_device_confirmations.py::test_the_heartbeat_lists_open_instructions_until_they_are_confirmed - RED test for US8 until T193
+XFAIL tests/api/privacy/test_device_confirmations.py::test_a_confirmation_answers_the_status_and_a_repeat_the_same - RED test for US8 until T193
+XFAIL tests/api/privacy/test_device_confirmations.py::test_another_devices_or_an_unknown_instruction_is_404 - RED test for US8 until T193
+XFAIL tests/api/privacy/test_device_confirmations.py::test_an_instruction_already_closed_answers_unconfirmable_and_stays_closed - RED test for US8 until T193
+XFAIL tests/api/privacy/test_device_confirmations.py::test_an_invalid_body_is_422_and_changes_nothing[missing] - RED test for US8 until T193
+XFAIL tests/api/privacy/test_device_confirmations.py::test_an_invalid_body_is_422_and_changes_nothing[invalid] - RED test for US8 until T193
+XFAIL tests/api/privacy/test_device_confirmations.py::test_an_invalid_body_is_422_and_changes_nothing[unknown-field] - RED test for US8 until T193
+XFAIL tests/api/privacy/test_device_confirmations.py::test_deactivating_a_device_closes_its_open_instructions[revoke] - RED test for US8 until T192
+XFAIL tests/api/privacy/test_device_confirmations.py::test_deactivating_a_device_closes_its_open_instructions[remove] - RED test for US8 until T192
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_5_6_instructions_are_delivered_until_confirmed_or_unconfirmable - RED test for US8 until T193
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_5_an_online_and_an_offline_agent_both_confirm - RED test for US8 until T195
+1 passed, 17 xfailed in 5.57s
+
+## The same run with --runxfail: the underlying errors (count, message)
+  12 E
+   5 E             Use -v to get more diff
+   4 E        +  where 404 = <Response [404 Not Found]>.status_code
+   4 E         Use -v to get more diff
+   3 E       assert 404 == 422
+   2 E       AssertionError: assert 'PENDING' == 'UNCONFIRMABLE'
+   2 E         - UNCONFIRMABLE
+   2 E         + PENDING
+   1 E           AssertionError: assert [] == ['deletion.instruction']
+   1 E             Right contains one more item: 'deletion.instruction'
+   1 E           AssertionError: assert [] == ['2cba3dd3-1d...39c1fb8cdb88']
+   1 E             Right contains one more item: '2cba3dd3-1d4d-4298-b8c6-39c1fb8cdb88'
+   1 E           AssertionError: assert [] == ['6a55de10-0c...9f017e68d89f']
+   1 E             Right contains one more item: '6a55de10-0ccb-4978-9476-9f017e68d89f'
+   1 E           AssertionError: assert [] == ['e5dcb401-0b...055cd6a30301']
+   1 E             Right contains one more item: 'e5dcb401-0b35-4f18-8e32-055cd6a30301'
+   1 E           AssertionError: assert {'code': 'NOT...998baffa90aa'} == {'instruction...: 'CONFIRMED'}
+   1 E             Left contains 3 more items:
+   1 E             {'code': 'NOT_FOUND',
+   1 E              'in_reply_to': '7c411c8b-63bd-4237-9f38-998baffa90aa',
+   1 E              'message': 'Unknown for this device.'}
+   1 E             Right contains 2 more items:
+   1 E             {'instruction_id': 'a12c76bf-11e7-4e2d-861e-ea5320eef5c5',
+   1 E              'status': 'CONFIRMED'}
+   1 E               AssertionError: assert ('error', 'NOT_FOUND') == ('error', 'INVALID_MESSAGE')
+   1 E                 At index 1 diff: 'NOT_FOUND' != 'INVALID_MESSAGE'
+   1 E                 Use -v to get more diff
+   1 E       ValueError: not enough values to unpack (expected 1, got 0)
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"e01f5de9-8700-4074-b383-1a50bddb8810"}}
+   1 E       assert 404 == 200
+   1 E       AssertionError: assert {'error': {'c...db354e0943d'}} == {'instruction...: 'CONFIRMED'}
+   1 E         Left contains 1 more item:
+   1 E         {'error': {'code': 'NOT_FOUND',
+   1 E                    'message': 'The resource was not found.',
+   1 E                    'request_id': 'd9491b81-4ef3-421c-9f4d-0db354e0943d'}}
+   1 E         Right contains 2 more items:
+   1 E         {'instruction_id': '9cfd9fe7-948a-4e81-aafb-14dc0adb24ee',
+   1 E          'status': 'CONFIRMED'}
+   1 E       AssertionError: assert (404, {'error...4c4245509d'}}) == (200, {'instr...CONFIRMABLE'})
+   1 E         At index 0 diff: 404 != 200
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"f21b7f18-d929-4f4c-b7c4-439587e3cbaa"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"5daa1b0c-a663-49f1-b19d-b100ea892944"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"882c3a52-61f3-4975-b2c0-9c296e864cd0"}}
+   1 E       AssertionError: assert [] == ['51c88bbe-db...4f4d0136d031']
+   1 E         Right contains one more item: '51c88bbe-dba2-433c-bdbc-4f4d0136d031'
+   1 E       AssertionError: assert {'PENDING'} == {'CONFIRMED'}
+   1 E         Extra items in the left set:
+   1 E         'PENDING'
+   1 E         Extra items in the right set:
+   1 E         'CONFIRMED'

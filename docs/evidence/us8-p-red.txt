@@ -1,0 +1,14 @@
+# User Story 8, group (p): US8 smoke script (T422; RED for T423)
+# 2026-12-16. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/sim_agent/test_vps_smoke_us8.py
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_vps_smoke_us8.py::test_the_smoke_flow_passes_against_the_app - RED test for US8 until T423
+XFAIL tests/sim_agent/test_vps_smoke_us8.py::test_a_wrong_outcome_is_a_fail - RED test for US8 until T423
+XFAIL tests/sim_agent/test_vps_smoke_us8.py::test_host_and_email_are_required_https_arguments[argv0] - RED test for US8 until T423
+XFAIL tests/sim_agent/test_vps_smoke_us8.py::test_host_and_email_are_required_https_arguments[argv1] - RED test for US8 until T423
+XFAIL tests/sim_agent/test_vps_smoke_us8.py::test_host_and_email_are_required_https_arguments[argv2] - RED test for US8 until T423
+5 xfailed in 1.78s
+
+## The same run with --runxfail: the underlying errors (count, message)
+   5 E       ImportError: cannot import name 'vps_smoke_us8' from 'scripts' <path>

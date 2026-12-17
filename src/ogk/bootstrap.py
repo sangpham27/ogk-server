@@ -28,7 +28,7 @@ from ogk.modules.activity.domain.events import EventValidator
 from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
 from ogk.modules.activity.infrastructure.repositories import SqlEventStore
 from ogk.modules.activity.presentation.routers import build_event_router
-from ogk.modules.activity.public import ActivityDeviceEraser
+from ogk.modules.activity.public import ActivityDeviceEraser, ActivityPrivacyEraser
 from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.presentation.policy_history import build_policy_history_router
@@ -55,6 +55,7 @@ from ogk.modules.commands.public import (
     CommandGrantedTime,
     CommandNotifier,
     CommandsDeviceEraser,
+    CommandsPrivacyEraser,
 )
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
@@ -64,12 +65,14 @@ from ogk.modules.device_gateway.public import (
     CLOCK_SKEW,
     CommandPushNotifier,
     ConnectionRegistry,
+    InstructionPushNotifier,
     PolicyPushNotifier,
     SocketTerminator,
 )
 from ogk.modules.devices.application import purge as device_purge
 from ogk.modules.devices.application.context import DevicesContext
 from ogk.modules.devices.application.ports import (
+    DeactivationSteps,
     DeviceConnectionTerminator,
     DeviceDataEraser,
     DeviceDeactivationStep,
@@ -77,6 +80,7 @@ from ogk.modules.devices.application.ports import (
     DeviceReferenceChecker,
     GrantedTimeReader,
     NoLifecycleListener,
+    UsageTombstones,
 )
 from ogk.modules.devices.application.services import DevicesServices
 from ogk.modules.devices.domain.credentials import ACCESS_TTL
@@ -95,7 +99,14 @@ from ogk.modules.devices.presentation.routers import (
     build_device_router,
     build_enrollment_router,
 )
-from ogk.modules.devices.public import SqlDeviceDirectory, allocate_command_seq, child_has_device
+from ogk.modules.devices.public import (
+    SqlDeviceDirectory,
+    allocate_command_seq,
+    begin_child_deletion,
+    child_devices,
+    child_has_device,
+    delete_child_usage,
+)
 from ogk.modules.households.application.context import HouseholdsContext
 from ogk.modules.households.application.ports import (
     ChildPolicyInitializer,
@@ -133,9 +144,37 @@ from ogk.modules.policies.infrastructure.time_zone_listener import PolicyTimeZon
 from ogk.modules.policies.presentation.child_view import build_child_view_policy_router
 from ogk.modules.policies.presentation.device_policy import build_device_policy_router
 from ogk.modules.policies.presentation.routers import build_policy_router
+from ogk.modules.policies.public import delete_child_policies
+from ogk.modules.privacy.application import child_purge, child_revocation
+from ogk.modules.privacy.application import retention as privacy_retention
+from ogk.modules.privacy.application import server_deletion as privacy_deletions
+from ogk.modules.privacy.application.context import PrivacyContext
+from ogk.modules.privacy.application.ports import (
+    ActivityDataEraser,
+    CommandsEraser,
+    DeletionJournalPort,
+    DeletionKick,
+    InstructionNotifier,
+    NoKick,
+)
+from ogk.modules.privacy.application.services import PrivacyServices
+from ogk.modules.privacy.infrastructure.journal import DeletionJournal
+from ogk.modules.privacy.infrastructure.kick import JobKick
+from ogk.modules.privacy.infrastructure.repositories import SqlDeletionRepository
+from ogk.modules.privacy.presentation.device import build_device_privacy_router
+from ogk.modules.privacy.presentation.parent import build_privacy_router
+from ogk.modules.privacy.public import (
+    CloseOpenInstructions,
+    InstructionReferences,
+    JournalCoverageRefused,
+    MalformedJournal,
+    TombstoneUsageFilter,
+    deleted_ranges,
+    replay_journal,
+)
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
-from ogk.platform.db.engine import create_db_engine
+from ogk.platform.db.engine import checkpoint_wal, create_db_engine
 from ogk.platform.db.uow import UnitOfWorkFactory
 from ogk.platform.ids import IdGenerator, Uuid4Generator
 from ogk.platform.instance import StartupRefused
@@ -157,19 +196,34 @@ PORT_BINDINGS: dict[type[Any], object] = {
     DeviceConnectionTerminator: SocketTerminator,
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
-    # Commands, privacy and child requests bind theirs (T236); the purge waits for them.
-    DeviceReferenceChecker: (),
+    # privacy: the purge waits while a deletion instruction names the device (T147, R-91);
+    # child requests bind theirs with User Story 10.
+    DeviceReferenceChecker: (InstructionReferences(),),
     # activity deletes a due device's events and sync records with it (T361, research R-68);
     # commands deletes its commands (T167, research R-78).
     DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
     # commands closes a deactivated device's open commands inside the revoke's transaction
     # (T166, research R-76). A class: it needs the container's clock.
-    DeviceDeactivationStep: CloseOpenCommands,
+    DeviceDeactivationStep: (CloseOpenCommands, CloseOpenInstructions),
     # commands reports a device's executed extra-time grants of the day (T382, research R-74).
     GrantedTimeReader: CommandGrantedTime(),
     # The device gateway pushes command.deliver and command.cancelled (T165). A class: it needs
     # the container's ConnectionRegistry, like the terminator.
     CommandNotifier: CommandPushNotifier,
+    # privacy's journal file under OGK_DATA_DIR (T187, R-93). A class: it needs the settings.
+    DeletionJournalPort: DeletionJournal,
+    # The device gateway posts deletion.instruction after a deletion commits (T193, R-91). A
+    # class: it needs the registry, and is bound to privacy's DeviceInstructions afterwards.
+    InstructionNotifier: InstructionPushNotifier,
+    # The privacy_deletions job is kicked after each request (T412). A class: it needs the
+    # container's JobRunner, so register_business_jobs constructs it.
+    DeletionKick: JobKick,
+    # activity deletes a child's events in a deleted range for privacy (T412, research R-89).
+    ActivityDataEraser: ActivityPrivacyEraser(),
+    # privacy tells heartbeats which local dates a deletion covers (T191, research R-90).
+    UsageTombstones: TombstoneUsageFilter(),
+    # commands deletes a deleted child's devices' commands for privacy (T267, research R-92).
+    CommandsEraser: CommandsPrivacyEraser(),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -206,6 +260,7 @@ class BusinessServices:
     gateway: GatewayServices
     activity: ActivityServices
     commands: CommandsServices
+    privacy: PrivacyServices
 
 
 @dataclass
@@ -218,6 +273,9 @@ class Container:
     jobs: JobRunner
     business: BusinessServices | None
     principal_resolvers: PrincipalResolvers = field(default_factory=PrincipalResolvers)
+    # Set by the lifespan once the start-up steps (the deletion journal replay, R-93) are done;
+    # readiness answers 503 until then (analysis H3).
+    startup_complete: bool = False
 
 
 def build_business_services(
@@ -324,11 +382,45 @@ def build_business_services(
             data_erasers=cast(tuple[DeviceDataEraser, ...], PORT_BINDINGS[DeviceDataEraser]),
             policy_facts=policies.facts,
             granted_time=cast(GrantedTimeReader, PORT_BINDINGS[GrantedTimeReader]),
-            deactivation=cast(type[CloseOpenCommands], PORT_BINDINGS[DeviceDeactivationStep])(
-                clock
+            deactivation=DeactivationSteps(
+                [
+                    step(clock)
+                    for step in cast(
+                        tuple[type[CloseOpenCommands] | type[CloseOpenInstructions], ...],
+                        PORT_BINDINGS[DeviceDeactivationStep],
+                    )
+                ]
             ),
+            usage_tombstones=cast(UsageTombstones, PORT_BINDINGS[UsageTombstones]),
         )
     )
+    instruction_notifier = cast(type[InstructionPushNotifier], PORT_BINDINGS[InstructionNotifier])(
+        registry
+    )
+    privacy = PrivacyServices(
+        PrivacyContext(
+            uow=uow,
+            clock=clock,
+            ids=ids,
+            audit=audit,
+            children=SqlChildDirectory(cipher),
+            child_devices=child_devices,
+            deletions=lambda u: SqlDeletionRepository(u.session),
+            journal=cast(type[DeletionJournal], PORT_BINDINGS[DeletionJournalPort])(
+                settings.data_dir
+            ),
+            notifier=instruction_notifier,
+            kick=NoKick(),  # replaced by the bound JobKick once the jobs are registered
+            activity_eraser=cast(ActivityDataEraser, PORT_BINDINGS[ActivityDataEraser]),
+            delete_usage=delete_child_usage,
+            begin_child_deletion=begin_child_deletion,
+            commands_eraser=cast(CommandsEraser, PORT_BINDINGS[CommandsEraser]),
+            delete_policies=delete_child_policies,
+            revoke_device=devices.revoke_deleted_child_device,
+            checkpoint=lambda: checkpoint_wal(uow.engine),
+        )
+    )
+    instruction_notifier.bind(privacy.instructions)
     return BusinessServices(
         cipher=cipher,
         indexer=indexer,
@@ -364,11 +456,19 @@ def build_business_services(
                 directory=SqlDeviceDirectory(),
                 record=devices.record_heartbeat,
                 policy_facts=policies.facts,
-                authenticate=devices.authenticate.execute,
+                authenticate=lambda token: devices.authenticate.execute(
+                    token, allow_deletion_pending=True
+                ),
                 commands=commands.queue,
                 acknowledge=commands.acknowledge.execute,
                 report_result=commands.report_result.execute,
                 mark_delivered=commands.mark_delivered.execute,
+                instructions=privacy.instructions,
+                confirm_instruction=lambda device_id, instruction_id, source_ip: (
+                    privacy.confirm_instruction.execute(
+                        device_id, instruction_id, source_ip=source_ip, close_socket=False
+                    )
+                ),
             ),
             registry,
         ),
@@ -380,9 +480,11 @@ def build_business_services(
                 membership=PolicyMembership(),
                 validator=EventValidator(SubjectNameRules(BundledSuffixList())),
                 events=lambda u: SqlEventStore(u.session, cipher, indexer),
+                deleted_ranges=deleted_ranges,
             )
         ),
         commands=commands,
+        privacy=privacy,
     )
 
 
@@ -412,6 +514,19 @@ def build_container(
         register_business_resolvers(container)
         register_business_jobs(container)
     return container
+
+
+def run_startup_replay(container: Container) -> None:
+    """The deletion journal replay (R-93), before jobs, the gateway or any request. A malformed
+    journal or a database older than the journal covers refuses the start."""
+    if getattr(container.business, "privacy", None) is None:  # no business services composed
+        return
+    try:
+        replay_journal(container)
+    except MalformedJournal as exc:
+        raise StartupRefused(f"the deletion journal is malformed: {exc}") from None
+    except JournalCoverageRefused as exc:
+        raise StartupRefused(str(exc)) from None
 
 
 def register_platform_jobs(container: Container) -> None:
@@ -466,6 +581,38 @@ def register_business_jobs(container: Container) -> None:
         command_retention.JOB_NAME, command_retention.INTERVAL_SECONDS, retention_operational
     )
 
+    privacy = _business(container).privacy
+
+    def run_privacy_deletions(token: CancelToken) -> None:
+        privacy.server_deletion.run(token)
+
+    container.jobs.register(
+        privacy_deletions.JOB_NAME, privacy_deletions.INTERVAL_SECONDS, run_privacy_deletions
+    )
+
+    def revoke_deleted_child_devices(token: CancelToken) -> None:
+        privacy.revoke_deleted_child_devices.run(token)  # 30 days after a child deletion
+
+    def purge_deleted_children(token: CancelToken) -> None:
+        privacy.purge_deleted_children.run(token)  # once no device row of the child remains
+
+    container.jobs.register(
+        child_revocation.JOB_NAME, child_revocation.INTERVAL_SECONDS, revoke_deleted_child_devices
+    )
+    container.jobs.register(
+        child_purge.JOB_NAME, child_purge.INTERVAL_SECONDS, purge_deleted_children
+    )
+
+    def retention_privacy(token: CancelToken) -> None:
+        privacy.retention.run(token)  # tombstones, requests, journal lines (R-95)
+
+    container.jobs.register(
+        privacy_retention.JOB_NAME, privacy_retention.INTERVAL_SECONDS, retention_privacy
+    )
+    privacy.ctx.kick = cast(type[JobKick], PORT_BINDINGS[DeletionKick])(
+        container.jobs, privacy_deletions.JOB_NAME
+    )
+
     def retention_security(token: CancelToken) -> None:
         _business(container).security_retention.run(token)  # security events only (R-84)
 
@@ -504,6 +651,8 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_event_router(business.activity))
     api.include_router(build_command_router(business.commands, business.cursors))
     api.include_router(build_device_command_router(business.commands))
+    api.include_router(build_privacy_router(business.privacy, business.cursors))
+    api.include_router(build_device_privacy_router(business.privacy))
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
     api.include_router(build_policy_history_router(business.policy_history, business.cursors))

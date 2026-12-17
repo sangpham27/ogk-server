@@ -226,7 +226,7 @@ The response:
   "sync_required": true,
   "latest_effective_revision": 43,
   "commands": [ { "command_id": "…", "seq": 17, "type": "GRANT_EXTRA_TIME", "grant_minutes": 15, "created_at": "…", "expires_at": "…" } ],
-  "deletion_instructions": [ { "instruction_id": "…", "child_id": "…", "range_start": null, "range_end": "…" } ],
+  "deletion_instructions": [ { "instruction_id": "…", "deletion_request_id": "…", "child_id": "…", "scope": "ACTIVITY", "range_start": null, "range_end": "…" } ],
   "next_heartbeat_sec": 60
 }
 ```
@@ -238,8 +238,11 @@ The response:
     value seen, so retries and reordering are safe.
   - `usage_backfill` covers ≤ 7 previous dates.
   - Dates outside [today − 7 d, today + 1 d] are ignored.
-  - Usage for dates covered by a deletion (other than the date containing the deletion's
-    `range_end`) is discarded and never stored again.
+  - Usage for dates covered by a deletion is discarded and never stored again. The date
+    containing the deletion's `range_end` is accepted only while it is still *today* in the
+    child's time zone (the running counter the quota needs); when that date ends, the server
+    deletes its usage and discards every later report for it, including backfill (Contract Pack
+    v1.7.0, wording only; the agent does nothing differently).
   - After a deletion instruction, the agent deletes its **usage history** for the range but keeps
     today's running counter, which it needs for quota enforcement.
 - **Heartbeat validation error** (Contract Pack v1.3.2, guidance only; v1.3.6 adds the rule

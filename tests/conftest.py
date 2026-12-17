@@ -26,6 +26,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ogk.modules.privacy.application.replay import ReplayJournal
 from ogk.platform.clock import FakeClock
 from ogk.platform.config import Settings, load_settings
 from ogk.platform.ids import SequentialIdGenerator
@@ -50,7 +51,11 @@ def _no_system_actor_in_requests(request: pytest.FixtureRequest) -> Iterator[Non
     """Constitution XII (1.1.0): SYSTEM is never request-triggered (tasks T305)."""
     parts = Path(str(request.node.path)).resolve().relative_to(ROOT).parts
     if len(parts) > 1 and parts[0] == "tests" and parts[1] in REQUEST_SUITES:
-        with SystemActorGuard():
+        # A scheduled job run and the start-up journal replay are not request-triggered: they
+        # may write SYSTEM records (US8, decided 2026-12-16).
+        guard = SystemActorGuard(allow_jobs=True)
+        guard.allow_during(ReplayJournal, "execute")
+        with guard:
             yield
     else:
         yield

@@ -17,7 +17,7 @@ Never test against real children's devices or unauthorized computers.
 | Policy tampering by the child | Ed25519 signatures (no signing secret on the device); anti-rollback `effective_revision` |
 | Surveillance creep | Strict 7-field activity schema; prohibited-field rejection; log redaction |
 | Audit tampering | Append-only tables protected by triggers; per-household hash chain (`ogk audit verify`) |
-| Data restoration after deletion | Independent tombstones; deletion journal replayed on backup restore |
+| Data restoration after deletion | Independent tombstones; a deletion journal outside the database, re-applied at every start before readiness, so a restored backup never serves deleted data; a database older than the journal covers is refused at start |
 
 ## Operational logging
 

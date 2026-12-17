@@ -35,8 +35,9 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Protocol
+from zoneinfo import ZoneInfo
 
 from ogk.platform.db.uow import UnitOfWork
 
@@ -93,6 +94,45 @@ class NoDeactivationStep:
         origin: str,  # noqa: ARG002 - nothing to close
     ) -> None:
         return None
+
+
+class DeactivationSteps:
+    """Several modules' ``DeviceDeactivationStep``s, run in order inside the same transaction:
+    commands closes open commands (T166), privacy closes open deletion instructions (US8, T192).
+    The first failure rolls the whole deactivation back."""
+
+    def __init__(self, steps: Sequence[DeviceDeactivationStep]) -> None:
+        self._steps = tuple(steps)
+
+    def on_deactivation(self, uow: UnitOfWork, device_id: uuid.UUID, origin: str) -> None:
+        for step in self._steps:
+            step.on_deactivation(uow, device_id, origin)
+
+
+class UsageTombstones(Protocol):
+    """Consumer-owned (US8, T191; research R-90): the reported local dates of a child that a
+    deletion covers. privacy binds it; heartbeats discard those dates silently."""
+
+    def discarded_dates(
+        self,
+        uow: UnitOfWork,
+        child_id: uuid.UUID,
+        dates: Iterable[dt.date],
+        time_zone: ZoneInfo,
+        now: dt.datetime,
+    ) -> set[dt.date]: ...
+
+
+class NoUsageTombstones:
+    def discarded_dates(
+        self,
+        uow: UnitOfWork,  # noqa: ARG002 - nothing deleted
+        child_id: uuid.UUID,  # noqa: ARG002 - nothing deleted
+        dates: Iterable[dt.date],  # noqa: ARG002 - nothing deleted
+        time_zone: ZoneInfo,  # noqa: ARG002 - nothing deleted
+        now: dt.datetime,  # noqa: ARG002 - nothing deleted
+    ) -> set[dt.date]:
+        return set()
 
 
 class NoGrantedTime:

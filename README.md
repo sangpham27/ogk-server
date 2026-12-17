@@ -129,7 +129,21 @@ secrets, deployment, verification, rollback, and the approved staging-only excep
   policy audit record. Security events (sign-in failures, lockouts, a parent's revoke and
   removal, refresh-token reuse, late command results) have no read route in v1;
   `retention_security` deletes them after a year ([PRIVACY.md](PRIVACY.md)).
-- **Backups are point-in-time.** Restore with `ogk backup restore`, which replays the deletion
-  journal before the server starts serving again. Deleted data is never served again.
+- **Deleting data (User Story 8).** A parent deletes a child's activity data (all, or a time
+  range) at `POST /api/v1/children/{child_id}/activity-deletions`, or the whole child at
+  `DELETE /api/v1/children/{child_id}` (both `202`). The server's copy goes at once
+  (`privacy_deletions`); each of the child's computers is told over the WebSocket or in its
+  heartbeat and confirms. A deleted child's computer is revoked when it confirms, or after 30
+  days (`revoke_deleted_child_devices`). Data sent again later for a deleted range is discarded.
+  `retention_activity` also deletes daily usage after 90 days, and `retention_privacy` the
+  deletion records ([PRIVACY.md](PRIVACY.md)).
+- **Backups are point-in-time copies of the database file** (`deploy/vps/ogk-backup.sh`, 7 days
+  kept; there is no `ogk backup` command). Every deletion is also written to a journal outside
+  the database (`<OGK_DATA_DIR>/journal/deletions.jsonl`, not in the backups, never deleted or
+  replaced), and every start re-applies it before the server reports ready, so a restored backup
+  never serves deleted data again. To restore: stop, copy the backup over the database file
+  (without `-wal`/`-shm`), migrate if it is older, start; `ogk privacy journal-status` shows the
+  journal's state (counts only). Runbook: [docs/deployment/vps.md](docs/deployment/vps.md),
+  step 10.
 
 The full runbook is added as operational tasks complete (tasks.md T252).

@@ -1227,83 +1227,192 @@ US7.1 – US7.10 (T171).
 
 ## Phase 10: User Story 8: Activity data retention and deletion (Priority: P2)
 
-**Goal**: 90-day retention; parent-requested deletion with independent tombstones covering events
-**and** usage; device instructions confirmed only by the agent; a durable deletion journal; and
-backup restore that replays deletions.
+**Regenerated 2026-12-15** by `/speckit-tasks` from the rewritten and clarified US8 (spec
+US8.1 – US8.15, FR-078 – FR-083, FR-079a, FR-126 – FR-132, SC-033 – SC-036; FR-127 as revised by
+the plan), plan.md "User Story 8 Design Update", research R-88 – R-97 (R-26 and R-32 revised),
+data-model.md §3.1, §3.6, §3.10 and §5, and Contract Pack v1.7.0. IDs T147, T177 – T196, T266,
+T267 and T290 are kept with updated content (the old scenario numbers US8.1 – US8.9 are
+replaced); new tasks are T408 – T427. No administrator task (User Story 12), no US10 task (child
+requests are deleted "if present": no table exists yet).
 
-**Independent test**: quickstart Q13 and Q19; spec scenarios US8.1 – US8.8.
+Decisions of 2026-12-15 (plan approval): rollback to the US7 release only while the journal is
+empty; child placeholders `AGE_6_11` / `UTC`; daily usage deleted after 91 UTC days (PRIVACY.md
+says 90 days and explains the one-day margin); the R-85 guard's job list gains the four new jobs
+(approved test change); vps.md: an off-box copy of a backup always includes the newest journal
+copy, and a restore always uses the newest journal available, never an older one.
 
-### Tests (RED)
+Reused without re-implementation (regression or re-tag only, T408): `DELETION_PENDING` and its
+403 (US2, US3); `children.deleted_at` (US1); the `CHILD_DELETED` identifiers-only guard and the
+`"[changed]"` rule (US1, US2); `DISCARDED` `DELETED_RANGE` (US5, declared); the heartbeat field
+`deletion_instructions` (US3, always empty until now); the WebSocket registry, outbox, *written*
+callback and redelivery after `hello` and each heartbeat (US3, US6); `Idempotency-Key` (US1);
+audit with the client IP and the 503 (US1); the retention pattern with a token per chunk and the
+bounded shutdown wait (US5 – US7); `JobRunner` and `job_leases`; the device ports
+`DeviceDeactivationStep`, `DeviceReferenceChecker`, `DeviceDataEraser` and the device purge
+(US5, US6); the 0008 audit-rebuild pattern; the simulated agent's local tombstones.
 
-- [ ] T177 [P] [US8] Write journey-level acceptance tests for Q13 and Q19, covering US8.1 – US8.8. Target: tests/acceptance/test_q13_q19_privacy.py. Deps: T050. ~3h
-- [ ] T178 [P] [US8] Write deletion contract tests:
-  - 202 with per-device statuses;
-  - list and get;
-  - an `Idempotency-Key` replay;
-  - range validation;
-  - another household gets 404;
-  - `/device/deletion-instructions/{id}/confirmations` works.
+**Rules for every group**: RED before GREEN; every implementation task has a preceding test
+task whose functions carry `@pytest.mark.red(story="US8", task="Tnnn")` naming the GREEN task,
+and the marker is removed when that task is green. **A red marker goes only on functions that
+fail before their GREEN task**; invariants that already hold (for example "a deleted child's
+device gets 403 `DEVICE_DELETION_PENDING` on an event upload", "a re-uploaded event is
+`DUPLICATE`") go in **unmarked regression functions in the same file**, because red markers are
+strict xfail and an unexpected pass fails the gate. **Every marked function that expects 404
+(or 401, 403, 409, 422) also makes a positive control on the same route in the same function**
+(the owner's request succeeding), so it fails until the route exists (US7 lesson, H4). Only US8
+is `in_progress` in tests/traceability/manifest.yml (set by T408); no real sleeps (virtual
+clock); synthetic data only (`@example.test`). Every group ends with the **full**
+`scripts/check_gates.py` (foreground), one commit, and **its own evidence file**
+`docs/evidence/us8-<group>-gates.txt` (plus `us8-<group>-red.txt` for the RED run; never
+overwritten, no local paths). Seeds 1 – 3 run once at the end of the story (T427), one seed per
+command.
 
-  Target: tests/api/privacy/test_activity_deletions.py. Deps: T051. ~2h
-- [ ] T179 [P] [US8] Write privacy domain tests:
-  - the instruction state machine;
-  - `UNCONFIRMABLE` for revoked and removed devices;
-  - the usage-date tombstone rule (dates intersecting the range, and the exception for the date containing `range_end`).
+**Stop points** (wait for the project owner):
+- **STOP 1** before migration 0009 is run for the first time anywhere (tests included): after
+  T147 has written it and before its first execution. Report the migration summary, the
+  household-audit rebuild steps and the downgrade refusal.
+- **STOP (trigger)**: if deleting a child's policy is refused by `policy_versions_no_delete`
+  (migrations/versions/0005_policies.py:133), stop and report before any change to the trigger
+  (T267).
+- **STOP 2** before the VPS rehearsal and deployment group (q).
+- Also STOP if any task needs a contract change beyond v1.7.0.
 
-  Target: tests/unit/privacy/test_privacy_domain.py. Deps: T002. ~2h
-- [ ] T180 [P] [US8] Write retention tests (FR-078, SC-008):
-  - events and usage at 89 and 91 days;
-  - sync records;
-  - a tombstone is kept after its request metadata is deleted, and removed only at `range_end + 90 d`;
-  - request metadata is deleted 90 days after becoming terminal.
+**Goal**: usage and privacy records follow their retention; a parent deletes a child's activity
+data or the child, server data goes at once, every device is told and confirms (or is closed
+`UNCONFIRMABLE` or revoked), deleted data never returns through late sync or a backup restore,
+and PRIVACY.md is complete and checked.
 
-  Target: tests/privacy/test_retention_activity.py. Deps: T050. ~2h
-- [ ] T181 [P] [US8] Write no-restoration tests (FR-082, SC-009):
-  - re-submitted events return `DUPLICATE`;
-  - new events in the deleted range return `DISCARDED`;
-  - usage backfill for deleted dates is discarded;
-  - the counter for today is still accepted.
+**Independent test**: quickstart Q13, Q19 and section 14, with the API and the simulated agent
+only; spec scenarios US8.1 – US8.15 (T177).
 
-  Target: tests/privacy/test_no_restoration.py. Deps: T050. ~2h
-- [ ] T182 [P] [US8] Write deletion journal tests: the line is fsynced before the 202, contains ids and ranges only, and entries are pruned after 30 days. Target: tests/privacy/test_deletion_journal.py. Deps: T050. ~1h
-- [ ] T183 [P] [US8] Write backup and restore replay tests: take a backup, make a deletion, restore, confirm the server refuses to serve until the replay finishes, confirm the deleted data is absent, and confirm a repeated replay is idempotent. Target: tests/privacy/test_backup_restore_replay.py. Deps: T050. ~3h
-- [ ] T184 [P] [US8] Write WebSocket tests for `deletion.instruction` and `deletion.confirm`, including an offline device that receives the instruction on reconnect. Target: tests/ws/test_deletion_instructions.py. Deps: T050. ~2h
-- [ ] T185 [P] [US8] Write a PRIVACY.md coverage test: every schema table and column is documented with its purpose, retention, and viewers (FR-083). Target: tests/privacy/test_privacy_md_covers_schema.py. Deps: T050. ~1h
+### Group (a): acceptance journeys, regression of reused parts, story in progress
 
-### Implementation (GREEN)
+- [X] T408 [US8] (regression, no new code; first task of the story) Set US8 `in_progress` in tests/traceability/manifest.yml (requirements unchanged: FR-078 – FR-083, FR-079a, FR-126 – FR-132, SC-033 – SC-036). Re-tag the reused tests with the US8 requirements they also prove and confirm they pass unchanged: tests/integration/devices/test_authenticate_device.py (`DEVICE_DELETION_PENDING`, FR-079a in part); tests/privacy/test_retention_activity.py (event part of FR-078); tests/integration/devices/test_purge_safety.py and tests/api/devices/test_device_list_and_purge.py (purge waits on references, FR-131 in part); the `CHILD_DELETED` identifiers-only guard tests in tests/unit/audit (FR-131 in part). Record the mapping in the matrix. Replace the old scenario numbers (US8.1 – US8.9) wherever a test, docstring or document still uses them (search `US8\.`; the Contract Pack already cites US8.10). Target: tests/traceability/manifest.yml, the re-tagged test files (markers only). Deps: —. ~1h
+- [X] T177 [P] [US8] (RED) Write the journey-level acceptance tests for Q13 and Q19 covering US8.1 – US8.15, each function marked `red(story="US8", task=…)` with the **last** GREEN task it needs: retention of usage and privacy records (US8.1) → T419; 404 / 403 / 503 and idempotent replay (US8.3, US8.4) → T189; the request's server deletion (US8.2) → T412 (it needs the job); REST delivery, confirmation and `UNCONFIRMABLE` (US8.5, US8.6) → T193; an online (WebSocket) and an offline simulated agent both confirm (US8.5) → T195 (it needs the simulator); late events and usage (US8.7, US8.8) → T191; restore and too-old database (US8.9) → T194; child deletion, deletion-only mode, revocation on confirmation and after 30 days, purge, earlier instructions still confirmable, audit kept without child data (US8.10 – US8.13) → T418; following a child deletion by request id (US8.14) → T267; PRIVACY.md (US8.15) → T196. Every marked 404/403 function has its positive control (rules above). Unmarked regression functions: a deleted-child device's event upload is 403 `DEVICE_DELETION_PENDING` (seeded status); an event older than 90 days is `DISCARDED RETENTION_EXPIRED`. Target: tests/acceptance/test_q13_q19_privacy.py. Deps: T408. ~4h
 
-- [ ] T147 [US8] (moved from User Story 5, 2026-12-11) Write migration `0009_privacy` with the privacy tables formerly planned in 0007. **Fields** (data-model.md §3.10 for `data_deletion_requests` and `device_deletion_instructions`, §3.6 for `deletion_tombstones`): `data_deletion_requests.parent_id`, `data_deletion_requests.child_id`, `data_deletion_requests.range_start`, `data_deletion_requests.range_end`, `data_deletion_requests.requested_by_user_id`, `data_deletion_requests.idempotency_key`, `data_deletion_requests.request_hash`, `data_deletion_requests.server_status`, `data_deletion_requests.server_completed_at`, `data_deletion_requests.journal_seq`; `deletion_tombstones.deletion_request_id` (`ON DELETE SET NULL`), `deletion_tombstones.child_id`, `deletion_tombstones.range_start`, `deletion_tombstones.range_end`; `device_deletion_instructions.deletion_request_id`, `device_deletion_instructions.device_id`, `device_deletion_instructions.status`, `device_deletion_instructions.delivered_at`, `device_deletion_instructions.confirmed_at`. Then extend the schema-at-head test (T052), and implement the tombstone foundation: a Tombstone entity and a read-only `TombstoneReader` (event `ts`, child-local usage dates) exposed through `privacy/public.py`; event ingestion then answers `DISCARDED` `DELETED_RANGE` (R-59). Target: migrations/versions/0009_privacy.py, src/ogk/modules/privacy/infrastructure/tombstones.py, src/ogk/modules/privacy/public.py, src/ogk/modules/activity/application/. Deps: T161, T150. ~4h
-- [ ] T186 [US8] Implement the privacy domain to pass T179: `DataDeletionRequest`, the `DeviceDeletionInstruction` state machine, `RetentionPolicy`, and the usage-date rule. Target: src/ogk/modules/privacy/domain/. Deps: T179, T147. ~3h
-- [ ] T187 [US8] Implement the deletion journal writer (append and fsync, 30-day pruning; ADR-0016) to pass T182. Target: src/ogk/platform/journal.py. Deps: T182, T030. ~2h
-- [ ] T188 [US8] Implement privacy use cases to pass T178 and T181 (ADR-0014):
-  - `RequestActivityDeletion`: idempotent; transaction 1 writes the request, the tombstone, and the instructions, then the journal line, then `on_commit`;
-  - `ExecuteServerDeletion`: chunked, setting sync links to NULL;
-  - `ConfirmDeviceDeletion`, `PendingInstructions`, `MarkUnconfirmable`.
+**Gate (a)**: the acceptance tests are collected; marked functions strict-xfail, regression functions pass. Evidence: docs/evidence/us8-a-red.txt, docs/evidence/us8-a-gates.txt.
 
-  Target: src/ogk/modules/privacy/application/. Deps: T186, T187, T093. ~6h
-- [ ] T189 [US8] Implement privacy infrastructure and routers: `/children/{id}/activity-deletions`, `/activity-deletions/{id}`, and `/device/deletion-instructions/{id}/confirmations`. Target: src/ogk/modules/privacy/presentation/. Deps: T188, T094. ~3h
-- [ ] T190 [US8] Implement the retention jobs to pass T180: `retention_activity` (events, usage, sync records, tombstones) and deletion-metadata retention (90 days after terminal). Target: src/ogk/modules/privacy/application/retention.py. Deps: T180, T188, T041. ~2h
-- [ ] T191 [US8] Implement the privacy adapter for the consumer-owned `devices.UsageTombstonePolicy` port and call it from `RecordHeartbeatState`, so usage for tombstoned dates is discarded and deleted usage cannot return through backfill. Must pass T181. Target: src/ogk/modules/privacy/infrastructure/usage_tombstone_adapter.py and src/ogk/modules/devices/application/record_heartbeat.py. Deps: T186, T115. ~2h
-- [ ] T192 [US8] Implement the privacy adapter for `devices.DeviceLifecycleListener` that marks open instructions `UNCONFIRMABLE`, and bind it in bootstrap, to pass T179 and T184. Target: src/ogk/modules/privacy/infrastructure/device_lifecycle_adapter.py. Deps: T188, T093. ~1h
-- [ ] T193 [US8] Implement gateway deletion delivery to pass T184: deliver `deletion.instruction` through `on_commit`, on reconnect, and in heartbeats, and handle `deletion.confirm`. Target: src/ogk/modules/device_gateway/application/deletions.py. Deps: T188, T165. ~2h
-- [ ] T194 [US8] Implement backup `create`, `verify`, and `restore`, to pass T183. `restore` writes the `restore-pending` marker, migrates, runs `replay-deletions --since`, runs retention, and then clears the marker. Target: src/ogk/platform/backup.py, src/ogk/modules/privacy/application/replay.py, src/ogk/cli.py. Deps: T183, T188, T190, T042. ~5h
-- [ ] T195 [US8] Extend the simulated agent's deletion handling (delete the cache in range, keep a local tombstone, keep today's counter, confirm), then write and pass an offline-device deletion test. Target: tests/agent_sim/client.py and tests/sim_agent/test_deletion_offline_device.py. Deps: T193, T168. ~2h
-- [ ] T196 [US8] Complete the PRIVACY.md field inventory from data-model.md §5, including the today-counter trade-off and backups held at rest for up to 7 days, to pass T185. Target: PRIVACY.md. Deps: T185, T010. ~2h
-- [ ] T266 [US8] (RED) Write child-deletion tests (FR-079a, FR-073a, US8.9):
-  - `DELETE /children/{id}` returns 202; afterwards every route returns 404 for that child, as for another household's child;
-  - the deletion instruction carries `scope: CHILD`; a `DELETION_PENDING` device gets 403 `DEVICE_DELETION_PENDING` on policy fetch, event batches, command acknowledgements and results, and child-view tokens, while refresh, heartbeats (usage ignored), and instruction delivery still work;
-  - the simulated agent stops enforcing policy and stops recording events when it receives the `CHILD` instruction, then confirms;
-  - fail-safe: the simulated agent given an instruction with an unknown `scope` value (for example `"FUTURE"`) behaves exactly as for `CHILD` and does not reject the message;
-  - a simulated agent offline for more than 30 days gets 403 `DEVICE_REVOKED` (or close `4403`) on reconnection and wipes its local cache (events, usage, request drafts, policy cache, credentials);
-  - the display name is erased at once; a tombstone and one deletion instruction per device are written in the same transaction; the `CHILD_DELETED` audit record holds identifiers only;
-  - the child's policies, events, usage, requests, and commands are deleted;
-  - a `DELETION_PENDING` device may only receive and confirm its instruction and is revoked on confirmation or after 30 days (the instruction then becomes `UNCONFIRMABLE`);
-  - `purge_deleted_children` removes the row only after every device is revoked or removed; the tombstone and request metadata survive;
-  - an offline simulated agent receives the instruction on reconnection; later data for the child is discarded.
+### Group (b): migration 0009 — **STOP 1 before the first run of 0009**
 
-  Target: tests/acceptance/test_us8_child_deletion.py. Deps: T051, T195, T264. ~4h
-- [ ] T267 [US8] (GREEN) Implement child deletion to pass T266: the `DeleteChild` use case and router, the `DELETION_PENDING` device state and its credential restriction, the 30-day revocation sweep, and the `purge_deleted_children` job. Target: src/ogk/modules/households/, src/ogk/modules/privacy/application/, src/ogk/modules/devices/, src/ogk/bootstrap.py. Deps: T266, T188, T193. ~6h
-  Note 2026-12-09 (US3 group (g)): `POST /device/heartbeats` authenticates with `require_device`, which refuses a DELETION_PENDING device (403 `DEVICE_DELETION_PENDING`), and `ProcessHeartbeat` requires ACTIVE. FR-079a allows heartbeats for DELETION_PENDING devices: allow them here (status only, no usage stored for a deleted child, deletion instructions delivered).
+- [X] T409 [P] [US8] (RED, marked for T147) Write the migration tests (R-88), as for 0008 (tests/integration/platform/test_migration_0008.py): from 0008 an upgrade creates the tables of data-model.md §3.10 and §3.6 with every column, CHECK, FK, UQ and index stated there — `data_deletion_requests.id`, `data_deletion_requests.parent_id`, `data_deletion_requests.child_id` (no FK), `data_deletion_requests.range_start`, `data_deletion_requests.range_end`, `data_deletion_requests.requested_by_user_id`, `data_deletion_requests.idempotency_key`, `data_deletion_requests.request_hash`, `data_deletion_requests.scope`, `data_deletion_requests.server_status`, `data_deletion_requests.server_completed_at`, `data_deletion_requests.journal_seq`, `data_deletion_requests.created_at`; `device_deletion_instructions.id`, `device_deletion_instructions.deletion_request_id`, `device_deletion_instructions.device_id`, `device_deletion_instructions.status`, `device_deletion_instructions.delivered_at`, `device_deletion_instructions.confirmed_at`, `device_deletion_instructions.closed_at`; `deletion_tombstones.id`, `deletion_tombstones.deletion_request_id` (SET NULL), `deletion_tombstones.child_id` (no FK), `deletion_tombstones.range_start`, `deletion_tombstones.range_end`, `deletion_tombstones.end_local_date`, `deletion_tombstones.end_day_cleared_at`, `deletion_tombstones.created_at`; `deletion_journal_state.id`, `deletion_journal_state.applied_seq` (one row, 0). The CHECKs refuse: an unknown scope or status, a `CHILD` request with a range, `range_start >= range_end`, `COMPLETED` without `server_completed_at`, `CONFIRMED` without `confirmed_at`, a closed status without `closed_at`, a second journal-state row. `household_audit_records` accepts `ACTIVITY_DELETION_REQUESTED` (data-model.md, `household_audit_records.action`) and keeps every row, its order, `prev_hash` and `record_hash`, both triggers and every other CHECK; `ogk audit verify` clean before and after; no table references `household_audit_records`; 0009 sets no PRAGMA; `foreign_key_check` and `integrity_check` clean after upgrade and downgrade; a second upgrade is a no-op; downgrade on an empty copy restores the exact 0008 schema; downgrade refuses while a request, instruction or tombstone row or an `ACTIVITY_DELETION_REQUESTED` record exists. Pin the earlier migration tests' head upgrades if any use `head` (approved, as 0008 did for 0007). Target: tests/integration/platform/test_migration_0009.py. Deps: T408. ~3h
+- [X] T410 [P] [US8] (RED, marked for T147) Write the purge-safety test for the new table referencing `devices` (the US5 rule: a new reference needs a bound checker in the same change): a device past its 90 days with an open or closed instruction is not purged while the instruction exists (privacy `DeviceReferenceChecker`, data-model.md `device_deletion_instructions.device_id`); after the test deletes the request row directly (its instructions cascade) the device is purged (retention of requests is T180 / T419, analysis H2). Extend tests/integration/devices/test_purge_safety.py's table inventory with `device_deletion_instructions`. Target: tests/integration/devices/test_purge_safety.py, tests/integration/privacy/test_instruction_blocks_purge.py. Deps: T408. ~1h
+- [X] T147 [US8] (GREEN) Write migration `0009_privacy` (R-88) per data-model.md §3.10 and §3.6 with the fields cited in T409, and the ORM models (src/ogk/modules/privacy/infrastructure/models.py); rebuild `household_audit_records` with the 0008 pattern so `HOUSEHOLD_AUDIT_ACTIONS` gains `ACTIVITY_DELETION_REQUESTED` (src/ogk/modules/audit/infrastructure/models.py); insert `deletion_journal_state` (1, 0); the guarded downgrade. Bind the privacy `DeviceReferenceChecker` in `bootstrap.PORT_BINDINGS` through `privacy.public`; extend the schema-at-head pins (tests/integration/platform/test_schema_at_head.py). **STOP 1** after writing the file and before its first run (tests included): report the migration summary, the rebuild steps and the downgrade refusal; continue only after approval. Remove T409's and T410's markers. Target: migrations/versions/0009_privacy.py, src/ogk/modules/privacy/infrastructure/models.py, src/ogk/modules/privacy/infrastructure/reference_checker.py, src/ogk/modules/privacy/public.py, src/ogk/modules/audit/infrastructure/models.py, src/ogk/bootstrap.py. Deps: T409, T410, **STOP 1**. ~4h
+
+**Gate (b)**: migration tests green; head is 0009; the gate's up/down/up and `alembic check` pass. Evidence: docs/evidence/us8-b-red.txt, docs/evidence/us8-b-gates.txt.
+
+### Group (c): privacy domain
+
+- [X] T179 [P] [US8] (RED, marked for T186) Write the domain tests: scope `ACTIVITY` / `CHILD`; request status `IN_PROGRESS → COMPLETED` only; instruction transitions `PENDING → DELIVERED → CONFIRMED`, `PENDING|DELIVERED → UNCONFIRMABLE`, confirmations of a confirmed instruction are no-ops, nothing leaves `CONFIRMED` or `UNCONFIRMABLE`, `closed_at` set exactly on closing (data-model.md `device_deletion_instructions.status`, `device_deletion_instructions.closed_at`); range rules (start before end, end not in the future beyond the clock skew, contract limits; an "all data" request ends now); the usage-date rule (R-90, FR-127): for a tombstone and a child time zone, every child-local date the range covers is discarded, except `end_local_date` while it is still today in that time zone; `end_local_date` computed once from `range_end` and the child's time zone (DST and UTC+14 / UTC−12 cases). Target: tests/unit/privacy/test_privacy_domain.py. Deps: T408. ~2h
+- [X] T186 [US8] (GREEN) Implement the privacy domain: `DeletionScope`, `DeletionRequest`, `DeviceDeletionInstruction` with its transitions, `DeletionRange` validation, `Tombstone` and the usage-date rule. Remove T179's markers. Target: src/ogk/modules/privacy/domain/. Deps: T179. ~3h
+
+**Gate (c)**: domain tests green. Evidence: docs/evidence/us8-c-red.txt, docs/evidence/us8-c-gates.txt.
+
+### Group (d): the deletion journal
+
+- [X] T182 [P] [US8] (RED, marked for T187) Write the journal tests (R-93): `<OGK_DATA_DIR>/journal/deletions.jsonl`, directory `0700` and file `0600` where the platform supports modes (skip the mode assertions on Windows); one canonical-JSON line per deletion with exactly `seq`, `scope`, `deletion_request_id`, `parent_id`, `child_id`, `range_start`, `range_end`, `end_local_date`, `created_at` (no name, e-mail, address or content); `seq` strictly increasing across restarts; `append` returns only after `fsync` of the file (and of the directory on creation); a torn last line (crash) is ignored and reported; pruning to 30 days rewrites the file atomically (temporary file, fsync, rename) with the first line `{pruned_through}`; reading reports entries, `pruned_through` and the highest `seq`. Target: tests/integration/privacy/test_deletion_journal.py. Deps: T408. ~2h
+- [X] T187 [US8] (GREEN) Implement `DeletionJournal` (append with fsync, read, prune) in the privacy module (not platform: only privacy writes it). Remove T182's markers. Target: src/ogk/modules/privacy/infrastructure/journal.py. Deps: T182, T186. ~2h
+
+**Gate (d)**: journal tests green. Evidence: docs/evidence/us8-d-red.txt, docs/evidence/us8-d-gates.txt.
+
+### Group (e): activity-deletion requests (parent)
+
+- [X] T178 [P] [US8] (RED, marked for T189) Write the contract tests for `requestActivityDeletion`, `listActivityDeletions` and `getActivityDeletion` (Contract Pack v1.7.0): `202` with a body valid against `DeletionRequest` (`server_status` `IN_PROGRESS`, one entry per device: ACTIVE → `PENDING`, REVOKED or REMOVED → `UNCONFIRMABLE`); the same `Idempotency-Key` and body → `200` with `Idempotent-Replayed: true` and nothing new; the same key with another body → 422 `IDEMPOTENCY_KEY_REUSED`; bad ranges → 422; another household's child and an unknown request id → 404 (each with the owner's positive control; a **deleted** child's 404 is tested in T266, because the `deleted_at` filter comes with T267, analysis H1); an admin session → 403; no client address → 503 `CLIENT_ADDRESS_UNAVAILABLE` with no row, no journal line and no audit record; list pages newest first with `limit` and `cursor`. In the same transaction: the request (data-model.md `data_deletion_requests.scope` `ACTIVITY`, `data_deletion_requests.created_at`), its tombstone (`deletion_tombstones.end_local_date`) and the instructions; one `ACTIVITY_DELETION_REQUESTED` household record (actor the parent, the client IP, target the child, `new_value` `{deletion_request_id, range_start, range_end}` only); after commit one journal line and `journal_seq` / `deletion_journal_state.applied_seq` raised before the response. Target: tests/api/privacy/test_activity_deletions.py. Deps: T408. ~3h
+- [X] T188 [US8] (GREEN) Implement `RequestActivityDeletion` (R-89: IP first, ownership, range, idempotency, one transaction, then journal append and `journal_seq`, then post instructions and kick `privacy_deletions` through after-commit hooks), `ListDeletions` and `ReadDeletion` (the request readable by its owner even after the child is deleted, US8.14), and the repositories. Record the audit through `audit.public`. Target: src/ogk/modules/privacy/application/, src/ogk/modules/privacy/infrastructure/repositories.py. Deps: T178, T186, T187, T147. ~5h
+- [X] T189 [US8] (GREEN) Add the three parent routes (session, CSRF, `PARENT` only) with response models, register them and the authorization-matrix rows in `bootstrap.py`. Remove T178's markers and T177's markers for US8.2 – US8.4. Target: src/ogk/modules/privacy/presentation/parent.py, src/ogk/bootstrap.py. Deps: T188. ~2h
+
+**Gate (e)**: contract tests green; the authorization matrix lists the three operations (PARENT only). Evidence: docs/evidence/us8-e-red.txt, docs/evidence/us8-e-gates.txt.
+
+### Group (f): server-side deletion job
+
+- [X] T411 [P] [US8] (RED, marked for T412) Write the job tests (R-89): `privacy_deletions` deletes the child's events in the range (their sync records kept with `activity_event_id` NULL, so a re-upload is `DUPLICATE`) and usage rows of the covered past local dates, 1 000 rows per transaction with the token checked before each chunk; then sets `server_status` `COMPLETED` and `server_completed_at`; a request created while the job runs is picked up by the kick or the next run; one log entry per run (actor `SYSTEM`, origin `job:privacy_deletions`, counts only); a restart mid-way finishes the work (idempotent). Unmarked regression function: rows of other children and other households are untouched. Target: tests/integration/privacy/test_privacy_deletions_job.py. Deps: T188. ~2h
+- [X] T412 [US8] (GREEN) Implement `ExecuteServerDeletions` with eraser ports defined by `privacy` and implemented by `activity` (events) and `devices` (usage) or called through the lower module's `public.py` (R-33 layers: `.importlinter` unchanged); register the job (60 s, lease) in `bootstrap.py`. Remove T411's markers. Target: src/ogk/modules/privacy/application/server_deletion.py, src/ogk/modules/activity/infrastructure/privacy_eraser.py, src/ogk/modules/devices/public.py, src/ogk/bootstrap.py. Deps: T411. ~3h
+
+**Gate (f)**: job tests green; `ogk maintenance run privacy_deletions` works. Evidence: docs/evidence/us8-f-red.txt, docs/evidence/us8-f-gates.txt.
+
+### Group (g): late data and the deletion-day rule
+
+- [X] T181 [P] [US8] (RED) Write the no-restoration tests (R-90, FR-082, FR-127): an event with `ts` inside a tombstone → `DISCARDED` `DELETED_RANGE`, nothing stored (marked for T413); the check runs after the duplicate and retention checks (a re-upload stays `DUPLICATE`, an old one `RETENTION_EXPIRED`; unmarked regression); heartbeat usage and backfill for a covered past date discarded (marked for T191); the deletion day accepted while it is still today in the child's time zone and raised as before (unmarked regression before T191, it already holds); when that day ends `privacy_deletions` deletes its rows and sets `deletion_tombstones.end_day_cleared_at`, and every later report for that date is discarded, backfill included (marked for T191); a time zone ahead of UTC and one behind. Target: tests/privacy/test_no_restoration.py. Deps: T412. ~3h
+- [X] T413 [US8] (GREEN) In event ingestion, read the child's tombstones once per batch from `privacy.public` and answer `DISCARDED` `DELETED_RANGE` after the duplicate and retention checks. Remove T181's markers for events. Target: src/ogk/modules/activity/application/ingest.py, src/ogk/modules/privacy/public.py. Deps: T181. ~1.5h
+- [X] T191 [US8] (GREEN) Define the consumer-owned usage port in `devices` (`UsageTombstones`), implement it in privacy and bind it in `bootstrap`; call it from `RecordHeartbeatState` so covered dates are discarded except the deletion day while today; add the day-end step to `ExecuteServerDeletions` (tombstones with `end_day_cleared_at` NULL whose `end_local_date` has ended: delete that date's usage, set the column). Remove the remaining T181 markers and T177's markers for US8.7, US8.8. Target: src/ogk/modules/devices/application/ports.py, src/ogk/modules/devices/application/record_heartbeat.py, src/ogk/modules/privacy/infrastructure/usage_tombstones.py, src/ogk/modules/privacy/application/server_deletion.py, src/ogk/bootstrap.py. Deps: T181, T413. ~3h
+
+**Gate (g)**: late-data tests green. Evidence: docs/evidence/us8-g-red.txt, docs/evidence/us8-g-gates.txt.
+
+### Group (h): instruction delivery and confirmation
+
+- [X] T184 [P] [US8] (RED, marked for T193) Write the WebSocket tests (R-91; websocket-protocol §5.5, §6.6): a connected device receives `deletion.instruction` (payload exactly the contract's) right after the request commits; the written callback moves `PENDING → DELIVERED`; an offline device receives it after `hello` and after each heartbeat until settled; `deletion.confirm` → `CONFIRMED` (server time in `confirmed_at`) and `deletion.confirm.ok`; a repeat is a no-op with `ok`; another device's instruction → `NOT_FOUND` (with a positive control on the own instruction in the same function); a confirmed instruction is not sent again. Approved change: `deletion.confirm` leaves `NOT_YET` in src/ogk/modules/device_gateway/presentation/ws.py. Target: tests/ws/test_deletion_instructions.py. Deps: T189. ~2.5h
+- [X] T414 [P] [US8] (RED, marked for T193 and T192) Write the REST tests: the heartbeat's `deletion_instructions` lists open instructions until confirmed (the existing empty-list assertions in tests/api/device/test_heartbeat.py:101 and tests/sim_agent/test_policy_integrity.py:177 stay valid when no instruction exists: unchanged); `deviceConfirmDeletion` → 200 and `CONFIRMED`, repeat 200, another device's instruction 404 with a positive control; revoking or removing a device closes its open instructions `UNCONFIRMABLE` in the same transaction (marked for T192); the request reads per-device statuses. Target: tests/api/privacy/test_device_confirmations.py. Deps: T189. ~2h
+- [X] T192 [US8] (GREEN) Implement the in-transaction `DeviceDeactivationStep` in privacy (open instructions → `UNCONFIRMABLE`, `closed_at`) and bind it in `bootstrap`. Remove T414's markers for it. Target: src/ogk/modules/privacy/infrastructure/device_deactivation.py, src/ogk/bootstrap.py. Deps: T414. ~1h
+- [X] T193 [US8] (GREEN) Implement `ConfirmInstruction` and `OpenInstructions` in privacy and the gateway delivery: post after commit with the written callback, top up after `hello` and each heartbeat, list in the REST heartbeat, handle `deletion.confirm`; add the device route `POST /device/deletion-instructions/{instruction_id}/confirmations`. Remove T184's and the remaining T414 markers and T177's markers for US8.5, US8.6. Target: src/ogk/modules/privacy/application/confirm.py, src/ogk/modules/privacy/presentation/device.py, src/ogk/modules/device_gateway/application/deletions.py, src/ogk/modules/device_gateway/presentation/ws.py, src/ogk/modules/device_gateway/presentation/rest_fallback.py, src/ogk/bootstrap.py. Deps: T184, T192. ~4h
+
+**Gate (h)**: WebSocket and REST tests green; existing US3 and US6 gateway tests unchanged. Evidence: docs/evidence/us8-h-red.txt, docs/evidence/us8-h-gates.txt.
+
+### Group (i): child deletion
+
+- [X] T266 [P] [US8] (RED, marked for T267 unless stated) Write the child-deletion tests (R-92; FR-079a, FR-130, FR-131): `DELETE /children/{child_id}` → `202` `DeletionRequest` (scope `CHILD`); then every route about the child → 404, a repeat included (each 404 function with the owner's positive control on another child); another household 404; admin 403; no client address 503 with nothing changed; one transaction: `children.deleted_at`, the erased profile (data-model.md `children.display_name_enc` = enc(""), `children.age_band` `AGE_6_11`, `children.time_zone` `UTC`), request and tombstone (`deletion_tombstones.end_day_cleared_at` set), ACTIVE devices → `DELETION_PENDING` with a `PENDING` `CHILD` instruction, REVOKED/REMOVED → `UNCONFIRMABLE`, the devices' open commands deleted, one `CHILD_DELETED` record with identifiers only; the gateway delivers no command to a `DELETION_PENDING` device; such a device may open the WebSocket and its REST and WebSocket heartbeats are served (usage ignored), its instruction is delivered and confirmable, it never receives `policy.updated` or `command.deliver`, and any other WebSocket message is refused with the protocol's existing error (R-92), while policy, events, command results and child-view tokens stay 403 `DEVICE_DELETION_PENDING` (unmarked regression for the 403s); a `CHILD` confirmation revokes the device in the same transaction (household `DEVICE_REVOKED` actor `DEVICE` with the request address, no origin, as corrected in R-91; no address → refused, nothing changed; security event `DEVICE_REVOKED` reason `CHILD_DELETED`, other open instructions `UNCONFIRMABLE`, close `4403` after commit); an earlier `ACTIVITY` instruction stays confirmable; `privacy_deletions` deletes all events, all usage (today's included), the remaining commands, the child policy and every device override; policy audit, household records and security events kept, both chains verify with 0 breaks; a scan of every table and the WAL finds none of the child's original display name, a unique time zone and age band (SC-035); the request stays readable by id (US8.14). Every `OwnerScope` children query filters `deleted_at IS NULL`: after the deletion `requestActivityDeletion` and `listActivityDeletions` for that child are 404 (with a positive control on another child; moved from T178, analysis H1). Unmarked regression functions seed `devices.status = 'DELETION_PENDING'` directly (as tests/api/commands/test_issue_and_status.py:130) for the 403s that already hold (L4). Target: tests/acceptance/test_us8_child_deletion.py, tests/integration/privacy/test_child_deletion.py. Deps: T193. ~4h
+- [X] T290 [P] [US8] (RED, marked for T267) The child's unused pairing codes are revoked (`enrollment_codes.revoked_at`) in the child-deletion transaction (FR-016a). Target: tests/integration/privacy/test_child_deletion_codes.py. Deps: T193. ~0.5h
+- [X] T267 [US8] (GREEN) Implement `DeleteChild` and the route (privacy), `erase_child` and the `deleted_at` filter (households), the `DELETION_PENDING` transition, pairing-code revocation and the heartbeat allowance, which is **new** (analysis M1: today `require_device` and the socket authentication refuse such a device): `allow_deletion_pending` on the REST heartbeat and the WebSocket connection; such a device is served only `hello`, `heartbeat`, `deletion.instruction`, `deletion.confirm` and token refresh, never `policy.updated` or `command.deliver`, and any other message is refused with the protocol's existing error (R-92, analysis M2) (devices, device_gateway), the command and policy eraser ports (commands, policies), the revoke-on-`CHILD`-confirmation path, and the child part of `ExecuteServerDeletions`. **STOP (trigger)**: if the policy deletion is refused by `policy_versions_no_delete`, stop and report before touching the trigger or any migration. Remove T266's and T290's markers and T177's marker for US8.14. Target: src/ogk/modules/privacy/, src/ogk/modules/households/, src/ogk/modules/devices/, src/ogk/modules/commands/infrastructure/privacy_eraser.py, src/ogk/modules/policies/public.py, src/ogk/modules/device_gateway/, src/ogk/bootstrap.py. Deps: T266, T290. ~7h
+
+**Gate (i)**: child-deletion tests green; US2, US3, US6 device and command tests unchanged. Evidence: docs/evidence/us8-i-red.txt, docs/evidence/us8-i-gates.txt.
+
+### Group (j): 30-day revocation and the final purge
+
+- [X] T415 [P] [US8] (RED, marked for T418) Write the job tests (R-92): `revoke_deleted_child_devices` revokes a `DELETION_PENDING` device whose `CHILD` request is older than 30 days (not at 29), household `DEVICE_REVOKED` actor `SYSTEM` origin `job:revoke_deleted_child_devices`, security event reason `CHILD_DELETED`, its open instructions `UNCONFIRMABLE`, close `4403` after commit, one log entry with counts; the agent then gets 403 `DEVICE_REVOKED`; `purge_deleted_children` deletes a deleted child's row only once no device row of the child remains (after `purge_removed_devices`), keeping tombstone and request. Target: tests/integration/privacy/test_child_jobs.py. Deps: T267. ~2h
+- [X] T418 [US8] (GREEN) Implement both jobs (hourly, lease) and register them. Remove T415's markers and T177's markers for US8.10 – US8.13. Target: src/ogk/modules/privacy/application/child_jobs.py, src/ogk/modules/households/public.py, src/ogk/bootstrap.py. Deps: T415. ~2.5h Done 2026-12-16: one module per job (child_revocation.py, child_purge.py: the static SYSTEM scan needs a `JOB_NAME` per module); the purge also waits for the `CHILD` request to be `COMPLETED`; tests/conftest.py lets a scheduled job run (`JobRunner.run_once`) write `SYSTEM` records under the T305 guard (decided 2026-12-16; the start-up replay joins with T194), with guard tests in tests/architecture/test_system_actor_not_request_triggered.py.
+
+**Gate (j)**: job tests green. Evidence: docs/evidence/us8-j-red.txt, docs/evidence/us8-j-gates.txt.
+
+### Group (k): journal replay at start, coverage refusal, crash gap
+
+- [X] T183 [P] [US8] (RED, marked for T194) Write the restore tests (R-93; FR-129, SC-033): copy the database file (backup), make an activity deletion and a child deletion, stop, copy the backup back, start: the lifespan completes the replay before serving any request (missing requests, tombstones and instructions re-created, the child erased again, server deletions completed, `applied_seq` raised); and, with the readiness flag unset, a test client gets 503 from `/health/ready` (the flag is a guard; analysis H3); **audit (analysis M3)**: after the restore, exactly one household record per re-applied deletion (`ACTIVITY_DELETION_REQUESTED` or `CHILD_DELETED`, actor `SYSTEM`, origin `startup:replay`, identifiers and range only, no address) and both chains verify; a normal restart (nothing missing) adds **0** records; deleted events and usage absent; a simulated agent's replay of old events and usage → `DUPLICATE` / `DISCARDED`; a second start replays nothing (idempotent); **too-old restore**: prune the journal past the backup's `applied_seq` → the start is refused with a clear message (`StartupRefused`, no data served); **crash gap**: a committed request without `journal_seq` is journaled at start; `ogk privacy journal-status` prints counts only (entries, `pruned_through`, applied sequence, to replay). Approved change: the readiness summary text in src/ogk/platform/health.py mentions the replay (Contract Pack v1.7.0 wording). Target: tests/privacy/test_backup_restore_replay.py, tests/integration/privacy/test_journal_status_cli.py. Deps: T418. ~3h
+- [X] T194 [US8] (GREEN) Implement `ReplayJournal` (coverage check, reconciliation of unjournaled requests, replay with one `SYSTEM` household record per deletion actually re-applied and none otherwise (R-93, M3), flag) run in the lifespan after the schema check and before jobs start; readiness checks the flag; the CLI `ogk privacy journal-status` (read-only). Remove T183's markers and T177's marker for US8.9. Target: src/ogk/modules/privacy/application/replay.py, src/ogk/main.py, src/ogk/platform/health.py, src/ogk/cli.py. Deps: T183. ~4h Done 2026-12-16: the lifespan replays only on a database at the migration head (an older one has no journal state and is never ready); `Container.startup_complete` is the readiness flag; the T305 guard lets `ReplayJournal.execute` write `SYSTEM` records and the static scan accepts a module-level `STARTUP_STEP` (the replay only), both decided 2026-12-16.
+
+**Gate (k)**: replay tests green, normal and too-old restore. Evidence: docs/evidence/us8-k-red.txt, docs/evidence/us8-k-gates.txt.
+
+### Group (l): retention of usage and privacy records
+
+- [X] T180 [P] [US8] (RED, marked for T190 and T419) Write the retention tests (R-95; FR-078): `retention_activity` deletes daily usage with `local_date < today_utc − 91 days` and keeps the day after (data-model.md `device_daily_usage.local_date`), chunks and token as for events (marked for T190; approved change: `test_no_audit_record_is_written_and_daily_usage_is_untouched` in tests/privacy/test_retention_activity.py keeps "no audit record" and uses usage younger than the cutoff; it passes at once and stays **unmarked**, L3); `retention_privacy` (24 h) deletes tombstones with `range_end` older than 90 days, never with their request; requests (instructions cascade) 90 days after `COMPLETED` with every instruction closed, not while one is open; prunes journal lines older than 30 days (marked for T419); one log entry per job with counts. Approved change: tests/integration/audit/test_no_job_deletes_policy_audit.py's pinned job list gains `privacy_deletions`, `revoke_deleted_child_devices`, `purge_deleted_children`, `retention_privacy` (marked for T419; the policy-audit count still unchanged). Target: tests/privacy/test_retention_privacy.py, tests/privacy/test_retention_activity.py, tests/integration/audit/test_no_job_deletes_policy_audit.py. Deps: T194. ~2.5h
+- [X] T190 [US8] (GREEN) Add the usage deletion to `retention_activity` through `devices.public` (T190, FR-078). Remove its markers. Target: src/ogk/modules/activity/application/retention.py, src/ogk/modules/devices/public.py, src/ogk/modules/devices/infrastructure/usage.py. Deps: T180. ~1.5h
+- [X] T419 [US8] (GREEN) Implement the `retention_privacy` job (24 h, lease, R-84 pattern) and register it. Remove the remaining T180 markers and T177's marker for US8.1. Target: src/ogk/modules/privacy/application/retention.py, src/ogk/bootstrap.py. Deps: T180. ~2h Done 2026-12-16: `purge_deleted_children` now treats a `CHILD` request already gone with this job as completed (R-92, R-95); the US8.1 journey advances 92 days (the R-95 margin) and reads the request in the database (the parent session has expired).
+
+**Gate (l)**: retention and guard tests green. Evidence: docs/evidence/us8-l-red.txt, docs/evidence/us8-l-gates.txt.
+
+### Group (m): PRIVACY.md completeness
+
+- [X] T185 [P] [US8] (RED, marked for T196) Write the completeness test (R-96, FR-083, FR-132, SC-036): every `(table, column)` of the SQLAlchemy metadata at head appears in PRIVACY.md with purpose, retention and viewers, and every PRIVACY.md row names a real table and column; no exemptions (technical tables listed as "no personal data"); the notice contains the FR-132 statements: the deletion-day usage rule, the 90-day usage retention with its one-day margin, rule reasons kept in the policy history for the account's life (with the advice to keep them free of personal data), what the deletion journal holds and for how long, the erased child row with placeholders. Mark only the functions that fail when written; a direction that already passes (for example "every PRIVACY.md row names a real column") goes in an unmarked regression function (L2). Target: tests/privacy/test_privacy_md_covers_schema.py. Deps: T419. ~1.5h
+- [X] T196 [US8] (GREEN) Complete PRIVACY.md: rows for the four new tables and the journal; daily usage "90 days" with the margin explained (deleted once the day ended more than 90 days ago in every time zone, about one extra day); the deletion-day usage rule; the rule-reason risk; the journal contents (ids, ranges, timestamps; 30 days; outside backups); the erased child row (`AGE_6_11`, `UTC` placeholders, purged after the devices); any column the test finds missing. Remove T185's markers and T177's marker for US8.15. Target: PRIVACY.md. Deps: T185. ~2h
+
+**Gate (m)**: completeness test green. Evidence: docs/evidence/us8-m-red.txt, docs/evidence/us8-m-gates.txt.
+
+### Group (n): simulated agent
+
+- [X] T416 [P] [US8] (RED, marked for T195) Write the simulated-agent tests: an `ACTIVITY` instruction deletes cached events and usage in the range, keeps a local tombstone, keeps today's counter, confirms over WebSocket or REST; a `CHILD` instruction stops enforcement and recording, deletes the policy cache, then confirms; an unknown scope (`"FUTURE"`) is treated as `CHILD` and not rejected; an agent offline past 30 days reconnects, gets `DEVICE_REVOKED` or `4403` and wipes its state. Target: tests/sim_agent/test_deletion_instructions.py. Deps: T418. ~2h
+- [X] T195 [US8] (GREEN) Extend the simulated agent (agent-sync §8). Remove T416's markers. Target: tests/agent_sim/client.py, tests/agent_sim/state.py. Deps: T416. ~2h
+
+**Gate (n)**: simulator tests green. Evidence: docs/evidence/us8-n-red.txt, docs/evidence/us8-n-gates.txt.
+
+### Group (o): documentation, traceability and story done
+
+- [X] T417 [P] [US8] Update docs/deployment/vps.md (R-94, decisions of 2026-12-15): **prominently, in both "Updating to a new release" and the rollback procedure**: rollback to the US7 release only while the journal is empty (check `wc -l` of the journal; otherwise roll forward); the backup section: the journal `/var/lib/ogk/journal/deletions.jsonl` is not in the backups, never deleted or replaced, mode `600` owner `ogk`; **any off-box copy of a backup must include the newest journal copy**; **a restore always uses the newest journal available, never an older one**; restore = stop, copy the backup over the database (no `-wal`/`-shm`), migrate if older, start (the replay is automatic; readiness 503 meanwhile, nginx 502); `ogk privacy journal-status` and the new lease rows in the post-update checks; the US8 deploy order keeps the rollback window **before** any smoke that creates a deletion. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: T194. ~1.5h
+- [X] T420 [P] [US8] Refresh the documents that still describe the old design: README.md (the backup and restore runbook: no `ogk backup` command; the journal), specs/001-backend-management-system/quickstart.md §8 and §14 only if the implementation differs, and the US8 rows of SECURITY.md if any. Target: README.md, SECURITY.md, specs/001-backend-management-system/quickstart.md. Deps: T194. ~1h
+- [X] T427 [US8] Run seeds 1, 2 and 3 of the milestone-mode gates, one per command, and record them in docs/evidence/us8-o-gates.txt. Deps: T420. ~1h
+- [X] T421 [US8] Check that no US8 red marker remains, refresh the matrix rows FR-078 – FR-083, FR-079a, FR-126 – FR-132, SC-033 – SC-036 (and SC-008, SC-009) with the final test files, then mark US8 `done` in tests/traceability/manifest.yml once the full gates and seeds 1, 2 and 3 are green (one seed per command, foreground; T427). Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us8-o-gates.txt. Deps: T147 – T196, T266, T267, T290, T408 – T420, T427. ~1.5h
+
+**Gate (o)**: US8 `done`; zero red markers for US8. Evidence: docs/evidence/us8-o-gates.txt.
+
+### Group (p): US8 smoke script (test first)
+
+- [X] T422 [P] [US8] (RED, marked for T423) Write the offline tests of the smoke script against the in-process app (US6 pattern): the flow passes; a wrong outcome is a FAIL; the report has no e-mail address, shows the host as `<host>` and prints counts only; host and admin e-mail are required HTTPS arguments. Target: tests/sim_agent/test_vps_smoke_us8.py. Deps: T421. ~1.5h
+- [X] T423 [US8] (GREEN) Write `scripts/vps_smoke_us8.py` (password through `getpass`; `@example.test` only; PASS/FAIL without content): a synthetic parent, child, two simulated agents (one WebSocket, one REST); events and usage; an activity deletion → both `CONFIRMED` (the offline one after reconnecting), server `COMPLETED`; an `Idempotency-Key` replay → 200; late replay → `DUPLICATE` / `DISCARDED`; a child deletion → 404, `DEVICE_DELETION_PENDING`, confirmation → device revoked; closing reminders: journal line count (+2) and mode, `systemctl restart ogk` then readiness with nothing to replay, the read-only next-day check of the day-end clearing, `MemoryCurrent` / `MemoryPeak` and the database size. Remove T422's markers. Target: scripts/vps_smoke_us8.py. Deps: T422. ~2.5h
+
+**Gate (p)**: script and its offline tests green (full gates). Evidence: docs/evidence/us8-p-red.txt, docs/evidence/us8-p-gates.txt.
+
+### Group (q): rehearsal and deployment — **STOP 2 before this group** (the project owner runs every VPS command)
+
+- [ ] T424 [US8] Rehearse 0009 on the VPS on a copy of the latest backup (a private temporary folder, second `EnvironmentFile`, as for 0008): both chains verify and the household record count is unchanged, triggers 2, the privacy tables `[]` → `[0, 0, 0]`, `deletion_journal_state` 0, `integrity_check` ok, `foreign_key_check` 0, the second upgrade a no-op, the duration. Stop on any other result. Evidence: docs/evidence/vps-us8-rehearsal.txt. Deps: T423, **STOP 2**. ~1h
+- [ ] T425 [US8] Update the VPS to the US8 release (backup, install, migrate, switch, restart): readiness, `ogk audit verify`, `ogk privacy journal-status` (0 entries, nothing to replay), the four new lease rows, the US2 – US7 smokes (none creates a deletion). **The rollback window ends here**: decide rollback to US7 now, before any deletion exists; afterwards roll forward only. Evidence: docs/evidence/vps-us8.txt (no host, no local paths). Deps: T424. ~1.5h
+- [ ] T426 [US8] Run `scripts/vps_smoke_us8.py`, then the journal checks (line count +2, mode `600 ogk`), `systemctl restart ogk` and readiness with nothing to replay, `MemoryCurrent` / `MemoryPeak` (US7 peak ~168 MiB), database size, 0 ERROR lines; security events counted **by reason** (the US8 smoke adds `DEVICE_REVOKED` with reason `CHILD_DELETED`, so a later US7 count is compared per reason, L5); append to docs/evidence/vps-us8.txt. The next day, a read-only count confirms the day-end clearing. Then tell the Tray UI and Dashboard teams about Contract Pack v1.7.0. Deps: T425. ~1h
+
+**Gate (q)**: smokes passed on the VPS; evidence recorded.
 
 ---
 
@@ -1455,7 +1564,7 @@ days; and no admin access to household data.
 ## Final Phase: Polish, Integration, and Release
 
 - [ ] T235 [P] Write removed-device purge tests (G2): a device is purged only after `removed_at + 90 d` **and** when every `DeviceReferenceChecker` reports no references; otherwise it is retried; referencing data is never deleted early through the cascade. Target: tests/integration/devices/test_removed_device_purge.py. Deps: T050. ~1h Status 2026-12-05: the purge rule, retries and the never-cascade rule are tested in tests/api/devices/test_device_list_and_purge.py (T288) with a fake checker; what remains is a test per real adapter.
-- [ ] T236 Implement the `purge_removed_devices` job and the `DeviceReferenceChecker` adapters in privacy and child_requests (activity and commands delete their rows through a `DeviceDataEraser` instead: T361, T167), to pass T235. Target: src/ogk/modules/devices/application/purge_removed.py. Deps: T235, T207, T190, T167. ~3h Status 2026-12-05: the job and the port exist (src/ogk/modules/devices/application/purge.py, not purge_removed.py; T289); what remains is the four adapters and binding them in `bootstrap.PORT_BINDINGS`.
+- [ ] T236 (privacy's `DeviceReferenceChecker` is delivered by T147, US8, 2026-12-15) Implement the `purge_removed_devices` job and the `DeviceReferenceChecker` adapters in privacy and child_requests (activity and commands delete their rows through a `DeviceDataEraser` instead: T361, T167), to pass T235. Target: src/ogk/modules/devices/application/purge_removed.py. Deps: T235, T207, T190, T167. ~3h Status 2026-12-05: the job and the port exist (src/ogk/modules/devices/application/purge.py, not purge_removed.py; T289); what remains is the four adapters and binding them in `bootstrap.PORT_BINDINGS`.
 - [ ] T237 [P] Write key rotation tests (research R-36):
   - `reencrypt` rewrites only mutable encrypted columns and handles key ids;
   - a crash mid-batch resumes cleanly, and a second run is a no-op;
@@ -1524,8 +1633,8 @@ flowchart LR
 
 The ID order is a valid execution order with **two exceptions**. T257 was added after the plan was
 approved: it runs after M0 closure and before T066. `T066 → T257` is the only dependency on a higher
-ID. T258 – T265 (added 2026-11-30) reopen US1 and run after T077 and before Phase 4; T266 – T267
-run at the end of US8. The graph was checked on 2026-11-29: no unknown dependency and no cycle. The T055 – T065 RED
+ID. T258 – T265 (added 2026-11-30) reopen US1 and run after T077 and before Phase 4; T266, T267
+and T290 run in US8 group (i) (regenerated 2026-12-15). The graph was checked on 2026-11-29: no unknown dependency and no cycle. The T055 – T065 RED
 tests do not depend on T257.
 
 ### Early foundations pulled ahead of their stories (dependency-ordering rule)
@@ -1536,11 +1645,11 @@ tests do not depend on T257.
 | Transaction boundaries, `on_commit` | T036 | All stories | — |
 | Device gateway (registry and WebSocket) | T121, T122 (US3, after M-S) | US3 policy push; WebSocket half of FR-022 | US6 commands, US8 deletions |
 | Contract Pack v1 (examples, vectors, pins, baseline) | T013 – T017 (Setup, week 1) | Agent, Dashboard, and Tray teams | T103 reproduces the vectors |
-| Consumer-owned ports (R-33) | T093 (devices ports) | US2 revocation | Bound by T122, T166, T192, T111, T191, T200, T228 |
-| Credential revocation | T093 (US2, ports + fake) | US2 | Socket close T122 (after commit); in-transaction `DeviceDeactivationStep` T380/T166 (commands); `DeviceLifecycleListener` T192 (instructions, after commit) |
-| Deletion tombstone validation | T147 (US8; moved from US5 2026-12-11) | US8 ingestion (`DELETED_RANGE`) | US8 (creation, usage rule), US11 (exclusion) |
+| Consumer-owned ports (R-33) | T093 (devices ports) | US2 revocation | Bound by T122, T166, T192, T111, T191, T200, T228; US8: T147 (reference checker), T191 (usage tombstones), T192 (deactivation step), T412 / T267 (privacy eraser ports) |
+| Credential revocation | T093 (US2, ports + fake) | US2 | Socket close T122 (after commit); in-transaction `DeviceDeactivationStep` T380/T166 (commands); in-transaction `DeviceDeactivationStep` T192 (privacy instructions → `UNCONFIRMABLE`, US8 2026-12-15) |
+| Deletion tombstone validation | T147 (table), T413 (ingestion), T191 (usage) (US8) | US8 ingestion (`DELETED_RANGE`) | US8 (creation, usage rule), US11 (exclusion) |
 | Event idempotency | T150 (US5) | US5 | — |
-| Event retention job | T359 (US5, events) | US5 | T190 (US8: usage, tombstones) |
+| Event retention job | T359 (US5, events) | US5 | T190 (US8: usage); tombstones and requests in `retention_privacy` T419 |
 | Privacy tables (migration 0009) | T147 (US8) | US8 | Needs T161 (US6, migration 0008) first: US8 starts after US6's migration (2026-12-11) |
 | Heartbeat usage persistence | T115 (US3) | US3 / FR-028 | T191 tombstone discard (US8) |
 | Idempotency keys | T038 (Foundational) | US1 `CreateChild` | US6, US8, US10 |
@@ -1641,7 +1750,7 @@ developer's effort.
 | US5 | T140–T153 | 36 | 420 | 12.0 | — (regenerated 2026-12-11: T140–T153 without T147 and T351–T368, 31 tasks, about 66 h; see the note below) |
 | US6 | T154–T170 | 41 | 461 | 13.2 | **M3** (regenerated 2026-12-13: T154–T170 and T369–T389 with T373 unused, 37 tasks, about 85 h; see the note below) |
 | US7 | T171–T176 | 12 | 473 | 13.5 | — (regenerated 2026-12-13: T171 – T175 and T390 – T407, 23 tasks, about 31 h; T176 done by T297; T225 and T232 back to US12; T278 out of v1 scope) |
-| US8 | T177–T196 | 48 | 521 | 14.9 | **M4** |
+| US8 | T177–T196 | 48 | 521 | 14.9 | **M4** (regenerated 2026-12-15: T147, T177 – T196, T266, T267, T290 and T408 – T427, 44 tasks, about 103 h) |
 | US9 | T197–T200 | 11 | 532 | 15.2 | — |
 | US10 | T201–T211 | 21 | 553 | 15.8 | — |
 | US11 | T212–T218 | 18 | 571 | 16.3 | — |
@@ -1715,7 +1824,7 @@ group.
 | CS Integrated skeleton M-S | T117 | Login → child → enroll → REST heartbeat → signed policy | First agent-team integration attempt: **PENDING** |
 | C3 Policy sync and WebSocket | T127 | Signature, anti-rollback, heartbeat, offline sync; simulated latency recorded | Golden vectors shared with the agent team: **PENDING** |
 | C4 Events and commands | T170 | Idempotency, partial batches, command lifecycle, duplicates, restart; simulated latency recorded | — |
-| C5 Privacy | T196 | Deletion sync, offline confirmation, journal, restore replay | — |
+| C5 Privacy | T196, T423 | Deletion sync, offline confirmation, journal, restore replay, too-old refusal | — |
 | C6 Full contract regression | T240 | Every OpenAPI operation; WebSocket and sync protocol suites | Dashboard and Tray compatibility (T250): **PENDING** |
 | C7 Real agent | T255 | — | SC-003, SC-004, pinning, offline exemptions: **PENDING until VM and agent build are available** |
 
@@ -1820,12 +1929,20 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-124 | T395 (and the US1, US2, US6 writers) | T394, T171, T397; US7 final tests: `integration/devices/test_revoke_security_events.py`, `security/test_device_tokens.py`, `api/device/test_command_ack_result.py`, `privacy/test_security_event_sentinels.py`, `acceptance/test_q12_audit.py` |
 | FR-125 | T175 | T173, T396, T171; US7 final tests: `integration/audit/test_security_retention.py`, `integration/audit/test_no_job_deletes_policy_audit.py`, `acceptance/test_q12_audit.py` |
 | FR-077 | T033, T045 | T062, T246, T397; US7 final tests: `privacy/test_security_event_sentinels.py` |
-| FR-078 | T167, T190, T209, T232 (admin part, deferred with US12), T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py`; US7: security events after 1 year are FR-125 (`integration/audit/test_security_retention.py`); the administrator audit part stays deferred to US12 with the admin chain verifier (R-84), regression `test_administrator_audit_records_stay_untouched_by_every_job` |
-| FR-079 | T188, T189 | T178 |
-| FR-080 | T188, T193 | T178, T184 |
-| FR-081 | T188, T192, T193 | T184, T195 |
-| FR-082 | T147 (US8), T150, T191, T194 | T181, T183 |
-| FR-083 | T196 | T185 |
+| FR-078 | T167, T190, T209, T232 (admin part, deferred with US12), T236, T359 (US5 events), T361 (US5 purge) | T180, T160, T225, T235, T358, T360; US5 final tests: `acceptance/test_q09_events.py`, `integration/devices/test_purge_usage_and_events.py`, `privacy/test_retention_activity.py`; US6 final tests (commands): `privacy/test_retention_operational.py`, `integration/devices/test_purge_commands.py`, `acceptance/test_q10_q11_commands.py`; US7: security events after 1 year are FR-125 (`integration/audit/test_security_retention.py`); the administrator audit part stays deferred to US12 with the admin chain verifier (R-84), regression `test_administrator_audit_records_stay_untouched_by_every_job`; US8 (2026-12-15): T190 (daily usage), T419 (`retention_privacy`) / T180 (`privacy/test_retention_privacy.py`, `privacy/test_retention_activity.py`) |
+| FR-079 | T188, T189 | T178, T177; US8 final tests: `acceptance/test_q13_q19_privacy.py`, `api/privacy/test_activity_deletions.py`, `integration/privacy/test_privacy_deletions_job.py`, `integration/platform/test_migration_0009.py`, `unit/privacy/test_privacy_domain.py` |
+| FR-079a | T267, T418 | T266, T415, T177; US8 final tests: `acceptance/test_us8_child_deletion.py`, `integration/privacy/test_child_deletion.py`, `integration/privacy/test_child_deletion_codes.py`, `integration/privacy/test_child_jobs.py`, `integration/devices/test_authenticate_device.py`, `sim_agent/test_deletion_instructions.py` |
+| FR-080 | T188, T193, T412 | T178, T184, T411; US8 final tests: `api/privacy/test_activity_deletions.py`, `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `integration/privacy/test_privacy_deletions_job.py`, `sim_agent/test_deletion_instructions.py` |
+| FR-081 | T188, T192, T193 | T184, T414, T416; US8 final tests: `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `acceptance/test_q13_q19_privacy.py` |
+| FR-082 | T147, T150, T413, T191, T194 | T181, T183; US8 final tests: `privacy/test_no_restoration.py`, `unit/privacy/test_privacy_domain.py`, `acceptance/test_q13_q19_privacy.py` |
+| FR-083 | T196 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
+| FR-126 | T188, T147 | T178, T409; US8 final tests: `api/privacy/test_activity_deletions.py`, `integration/platform/test_migration_0009.py` |
+| FR-127 | T186, T191 | T179, T181; US8 final tests: `privacy/test_no_restoration.py`, `unit/privacy/test_privacy_domain.py`, `acceptance/test_q13_q19_privacy.py` |
+| FR-128 | T188, T192, T193 | T178, T184, T414; US8 final tests: `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `integration/privacy/test_instruction_blocks_purge.py`, `integration/privacy/test_privacy_deletions_job.py` |
+| FR-129 | T187, T194 | T182, T183; US8 final tests: `integration/privacy/test_deletion_journal.py`, `privacy/test_backup_restore_replay.py`, `integration/privacy/test_journal_status_cli.py`, `privacy/test_retention_privacy.py` |
+| FR-130 | T267, T418 | T266, T415; US8 final tests: `integration/privacy/test_child_deletion.py`, `acceptance/test_us8_child_deletion.py`, `api/devices/test_device_list_and_purge.py` |
+| FR-131 | T267, T418 | T266, T415; US8 final tests: `integration/privacy/test_child_deletion.py`, `acceptance/test_us8_child_deletion.py`, `integration/audit/test_household_audit.py` |
+| FR-132 | T196 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
 | FR-084 (deferred with US12, out of v1; provisioning delivered by T069) | T069, T229, T230 | T058, T221 |
 | FR-085 | T039 (T231 deferred) | T055 (T224 deferred) |
 | FR-086 | T049 | T046 |
@@ -1896,12 +2013,16 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-005 | T144, T362 (superseded for events by SC-024); final tests: `integration/activity/test_idempotency.py`, `sim_agent/test_event_sync.py` |
 | SC-006 | T215 |
 | SC-007 | T104, T312, T171 |
-| SC-008 | T180 |
+| SC-008 | T180; US8 final tests: `privacy/test_retention_activity.py` (tag added in US8), `privacy/test_retention_privacy.py` |
 | SC-008a | T173 |
 | SC-030 | T174 / T172, T171 (`api/audit/test_history_visibility.py`, `acceptance/test_q12_audit.py`) |
 | SC-031 | T175 / T173, T396, T171 (`integration/audit/test_security_retention.py`, `integration/audit/test_no_job_deletes_policy_audit.py`) |
 | SC-032 | T395 / T397 (`privacy/test_security_event_sentinels.py`, `acceptance/test_q12_audit.py`) |
-| SC-009 | T181, T183 |
+| SC-009 | T181, T183; US8 final tests: `privacy/test_no_restoration.py` (tag added in US8), `privacy/test_backup_restore_replay.py` |
+| SC-033 | T194, T191, T413 / T183, T181; US8 final tests: `privacy/test_backup_restore_replay.py`, `integration/privacy/test_deletion_journal.py`, `acceptance/test_q13_q19_privacy.py` |
+| SC-034 | T193 / T184, T414, T423; US8 final tests: `acceptance/test_q13_q19_privacy.py`, `sim_agent/test_deletion_instructions.py`; the VPS part with T423 |
+| SC-035 | T267 / T266; US8 final tests: `integration/privacy/test_child_deletion.py` |
+| SC-036 | T196 / T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
 | SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
 | SC-011 | T201, T204 |
 | SC-012 | T132, T139, T241; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
@@ -1950,7 +2071,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | P-2 (approved) pending-request expiry | T211 / T210 |
 | P-3 (approved, applied to openapi.yaml) structured x-authorization | contract / T055, T239 |
 | P-4 (approved option A) schedule | Workload section / — |
-| R-32 journal and restore | T187, T194 / T182, T183, T254 |
+| R-32 journal and restore (revised by R-93) | T187, T194, T417 / T182, T183, T254 |
 | Q1 – Q21, Q17a | Q1 and Q2 T056; Q3 and Q4 T078; Q5, Q5a – Q5c, Q6 and Q7 T098; Q8 and Q8a – Q8d T128; Q9 T140; Q10 and Q11 T154; Q12 T171; Q13 and Q19 T177; Q14 T197; Q15 T201; Q16 T212; Q17, Q17a, and Q18 T219; Q20 T241; Q21 T242 |
 
 **Coverage check**:
@@ -2028,7 +2149,7 @@ deployed and never edited.
 - [X] T287 [P] [US2] (RED) Write device audit tests: code issued, enrolled, renamed, revoked, and removed each write one household audit record with actor type, source IP, and the changed fields; status changes keep old and new values; device names appear only as `"[changed]"`; the raw database and WAL contain no pairing code, fingerprint, or token; the chain verifies with US1 and device records mixed; with no client IP, code request, rename, revoke, remove, and enrollment are 503 `CLIENT_ADDRESS_UNAVAILABLE` and nothing changes, including the code (US2.21 – US2.23; FR-022a). Includes the household hash versions (R-14, decided 2026-12-05): `hash_version` 1 for the rows from before 0003, 2 for every new entry with the actor fields hashed; a version-2 entry whose actor fields are altered, or relabelled as version 1, breaks verification, and version-1 entries still verify (written with the 0003 amendment: tests/integration/audit/test_household_audit_hash_version.py, tests/integration/platform/test_migration_0003.py). Target: tests/integration/audit/test_device_audit.py. Deps: T050. ~3h
 - [X] T288 [P] [US2] (RED) Write device list and purge tests: without a filter the list shows ACTIVE and REVOKED devices, REMOVED only with the filter; `purge_removed_devices` deletes REVOKED and REMOVED rows 90 days after the change once no data refers to them (US2.19; FR-021a). Target: tests/api/devices/test_device_list_and_purge.py. Deps: T051. ~1.5h Status 2026-12-05: done. The purge tests use a fake `DeviceReferenceChecker`; the real adapters are T236.
 - [X] T289 [US2] (GREEN) Implement the decisions to pass T283 – T288 and the T083 expiry bullet: the 3-code limit and the `OGK_CONSENT_TEXT_VERSION` setting, the consent copy, lifecycle guards, reuse → REVOKED, the fingerprint-mismatch path, the revocation-list lookup and credential retention, household audit writes for devices, the list default, and the purge rule. This overrides T095's rule for revoked credentials: they are no longer deleted 24 h after revocation but kept until `expires_at + 24 h` (revocation list, FR-022). Target: src/ogk/modules/devices/, src/ogk/modules/audit/, src/ogk/platform/config.py. Deps: T283 – T288, T093. ~6h Done 2026-12-05: the purge job is src/ogk/modules/devices/application/purge.py (registered as `purge_removed_devices`); the `DeviceReferenceChecker` port is declared and bound to no checkers until T236.
-- [ ] T290 [US8] Revoke the child's unused pairing codes (`enrollment_codes.revoked_at`) in the child-deletion transaction, RED first (FR-016a). Target: src/ogk/modules/devices/, tests/integration/privacy/test_child_deletion_codes.py. Deps: T267, T289. ~1h
+- T290 [US8]: moved into Phase 10 group (i) (2026-12-15); see there.
 - [ ] T291 [US12] **Deferred (out of v1 scope), with User Story 12.** Revoke the parent's unused pairing codes when the account is disabled, RED first (FR-016a). Target: src/ogk/modules/identity/application/account_lifecycle.py, tests/api/identity/test_disable_enable.py. Deps: T226, T289. ~1h
 - [X] T292 [US2] Extend the acceptance journeys to US2.1 – US2.27, and quickstart Q3 and Q4 to expiry, reuse, the revocation list, and re-enrollment after removal. Target: tests/acceptance/test_q03_q04_enrollment_revocation.py, specs/001-backend-management-system/quickstart.md. Deps: T078, T289. ~2h Done 2026-12-05: 13 journeys. Access tokens are checked through the devices service until an agent route accepts them (US3), and the WebSocket close with 4403 (US2.18) is T122. Written after the implementation, so not RED first.
 - [X] T293 [P] [US2] Update PRIVACY.md (the consent record and its withdrawal by removal, device rows in household audit, 90-day retention of revoked and removed devices) and SECURITY.md (refresh reuse revokes the device; the revocation list). Target: PRIVACY.md, SECURITY.md. Deps: T289. ~1h

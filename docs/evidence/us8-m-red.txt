@@ -1,0 +1,41 @@
+# User Story 8, group (m): PRIVACY.md completeness (T185; RED for T196)
+# 2026-12-16. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/privacy/test_privacy_md_covers_schema.py tests/acceptance/test_q13_q19_privacy.py::test_us8_15_the_privacy_notice_lists_the_deletion_records
+=========================== short test summary info ===========================
+XFAIL tests/privacy/test_privacy_md_covers_schema.py::test_every_stored_column_is_in_the_notice - RED test for US8 until T196
+XFAIL tests/privacy/test_privacy_md_covers_schema.py::test_every_notice_row_names_a_real_table_and_real_columns - RED test for US8 until T196
+XFAIL tests/privacy/test_privacy_md_covers_schema.py::test_every_row_has_a_purpose_a_retention_and_viewers - RED test for US8 until T196
+XFAIL tests/privacy/test_privacy_md_covers_schema.py::test_the_notice_states_what_fr_132_requires[the deletion-day usage rule (FR-127)-needles0] - RED test for US8 until T196
+XFAIL tests/privacy/test_privacy_md_covers_schema.py::test_the_notice_states_what_fr_132_requires[the usage margin (R-95)-needles1] - RED test for US8 until T196
+XFAIL tests/privacy/test_privacy_md_covers_schema.py::test_the_notice_states_what_fr_132_requires[rule reasons (FR-076a)-needles2] - RED test for US8 until T196
+XFAIL tests/privacy/test_privacy_md_covers_schema.py::test_the_notice_states_what_fr_132_requires[the deletion journal (FR-129)-needles3] - RED test for US8 until T196
+XFAIL tests/privacy/test_privacy_md_covers_schema.py::test_the_notice_states_what_fr_132_requires[the erased child row (R-92)-needles4] - RED test for US8 until T196
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_15_the_privacy_notice_lists_the_deletion_records - RED test for US8 until T196
+1 passed, 9 xfailed in 0.56s
+
+## The same run with --runxfail: the underlying errors (count, message)
+   8 E
+   8 E         Use -v to get more diff
+   1 E       AssertionError: assert ['activity_ev...dren.id', ...] == []
+   1 E         Left contains 129 more items, first extra item: 'activity_events.id'
+   1 E       AssertionError: assert ['domain_cate...mplemented)*'] == []
+   1 E         Left contains 2 more items, first extra item: 'domain_categories, domain_classifications, exempted_resources, system_revisions'
+   1 E       AssertionError: assert ['*(other tab...mplemented)*'] == []
+   1 E         Left contains one more item: '*(other tables are filled in as each is implemented)*'
+   1 E       AssertionError: the deletion-day usage rule (FR-127)
+   1 E       assert ['the deletio...oday's usage"] == []
+   1 E         Left contains 2 more items, first extra item: 'the deletion day'
+   1 E       AssertionError: the usage margin (R-95)
+   1 E       assert ['more than 9...ry time zone'] == []
+   1 E         Left contains one more item: 'more than 90 days ago in every time zone'
+   1 E       AssertionError: rule reasons (FR-076a)
+   1 E       assert ['rule reason...ersonal data'] == []
+   1 E         Left contains 2 more items, first extra item: 'rule reasons'
+   1 E       AssertionError: the deletion journal (FR-129)
+   1 E       assert ['deletions.jsonl'] == []
+   1 E         Left contains one more item: 'deletions.jsonl'
+   1 E       AssertionError: the erased child row (R-92)
+   1 E       assert ['AGE_6_11'] == []
+   1 E         Left contains one more item: 'AGE_6_11'
+   1 E           AssertionError: assert 'data_deletion_requests' in '# Privacy: Data Inventory\n\nOpenGuard Kids is a supportive parental-control platform, **not** c

@@ -150,6 +150,32 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:  # noqa: ARG001 - no opti
     return 0 if all(r.breaks == 0 for r in reports.values()) else 1
 
 
+def cmd_privacy_journal_status(args: argparse.Namespace) -> int:  # noqa: ARG001 - no options
+    """Read-only state of the deletion journal (R-93, R-94; T194): its entries and
+    ``pruned_through``, the database's applied sequence and the entries a start would replay.
+    Counts only. Exit status 0, 2 when the journal or the database cannot be read."""
+    from ogk.bootstrap import build_container  # noqa: PLC0415
+
+    container = build_container(load_settings())
+    try:
+        if container.business is None:
+            print("journal-status needs the full exposure profile", file=sys.stderr)
+            return EXIT_CONFIG
+        try:
+            status = container.business.privacy.replay.status()
+        except Exception:  # noqa: BLE001 - any read failure; no detail is printed
+            print("journal-status failed: the journal or the database could not be read",
+                  file=sys.stderr)  # fmt: skip
+            return 2
+    finally:
+        container.engine.dispose()
+    print(f"journal entries: {status.entries}")
+    print(f"pruned through: {status.pruned_through}")
+    print(f"database applied sequence: {status.applied_seq}")
+    print(f"entries to replay: {status.to_replay}")
+    return 0
+
+
 def cmd_admin_create(
     args: argparse.Namespace, prompt: Callable[[str], str] = getpass.getpass
 ) -> int:
@@ -214,6 +240,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     audit_verify = audit.add_parser("verify", help="verify every household's audit hash chains")
     audit_verify.set_defaults(func=cmd_audit_verify)
+
+    privacy = sub.add_parser("privacy", help="privacy deletions").add_subparsers(
+        dest="privacy_command", required=True
+    )
+    journal_status = privacy.add_parser(
+        "journal-status", help="the deletion journal's state, counts only (read-only)"
+    )
+    journal_status.set_defaults(func=cmd_privacy_journal_status)
 
     maint = sub.add_parser("maintenance", help="background jobs").add_subparsers(
         dest="m", required=True

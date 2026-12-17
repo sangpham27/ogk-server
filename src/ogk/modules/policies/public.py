@@ -13,6 +13,7 @@ from __future__ import annotations
 from ogk.modules.policies.application.device_facts import DevicePolicyFacts, PolicyFacts
 from ogk.modules.policies.application.ports import DeviceScope, DeviceScopeReader
 from ogk.modules.policies.domain.content import app_value_issue, hostname_issue
+from ogk.modules.policies.infrastructure.child_eraser import delete_child_policies
 from ogk.modules.policies.infrastructure.membership import PolicyMembership
 
 __all__ = [
@@ -22,5 +23,6 @@ __all__ = [
     "PolicyFacts",
     "PolicyMembership",
     "app_value_issue",
+    "delete_child_policies",
     "hostname_issue",
 ]

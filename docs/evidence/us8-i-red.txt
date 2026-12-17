@@ -1,0 +1,64 @@
+# User Story 8, group (i): RED run of T266 (child deletion: route, transaction, job, SC-035 scan, deletion-only mode,\nCHILD confirmation) and T290 (pairing codes), plus the T177 journey US8.14. All marked for T267;\nthe 403 DEVICE_DELETION_PENDING regressions already hold and run unmarked.
+# 2026-12-15. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/acceptance/test_us8_child_deletion.py tests/integration/privacy/test_child_deletion.py tests/integration/privacy/test_child_deletion_codes.py tests/acceptance/test_q13_q19_privacy.py::test_us8_14_the_parent_follows_a_child_deletion_by_its_id
+=========================== short test summary info ===========================
+XFAIL tests/acceptance/test_us8_child_deletion.py::test_the_owner_deletes_the_child_once_and_others_are_refused - RED test for US8 until T267
+XFAIL tests/acceptance/test_us8_child_deletion.py::test_every_route_about_the_deleted_child_is_404 - RED test for US8 until T267
+XFAIL tests/acceptance/test_us8_child_deletion.py::test_a_deletion_pending_devices_rest_heartbeat_lists_only_its_instruction - RED test for US8 until T267
+XFAIL tests/acceptance/test_us8_child_deletion.py::test_a_deletion_pending_device_is_served_over_the_socket_in_deletion_only_mode - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion.py::test_one_transaction_erases_the_child_and_instructs_its_devices - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion.py::test_a_failed_deletion_changes_nothing - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion.py::test_the_job_deletes_the_childs_server_data_and_keeps_the_records - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion.py::test_no_byte_of_the_database_holds_the_childs_profile - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion.py::test_a_child_confirmation_revokes_the_device_and_closes_its_other_instructions - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion.py::test_an_earlier_activity_instruction_stays_confirmable - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion.py::test_over_the_socket_the_child_confirmation_is_answered_then_closed_4403 - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion.py::test_the_request_stays_readable_by_its_id - RED test for US8 until T267
+XFAIL tests/integration/privacy/test_child_deletion_codes.py::test_the_unused_codes_of_a_deleted_child_are_revoked - RED test for US8 until T267
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_14_the_parent_follows_a_child_deletion_by_its_id - RED test for US8 until T267
+1 passed, 14 xfailed in 3.87s
+
+## The same run with --runxfail: the underlying errors (count, message)
+  13 E        +  where 405 = <Response [405 Method Not Allowed]>.status_code
+   9 E       assert 405 == 202
+   3 E       AssertionError: assert 405 == 202
+   1 E       AssertionError: assert 405 == 404
+   1 E        +    where <Response [405 Method Not Allowed]> = delete_child(<starlette.testclient.TestClient object at 0x000002206FB00AD0>, Session(user_id=UUID('21f
+   1 E        +      where Session(user_id=UUID('21fecb85-2c30-478a-80eb-1f47313f953a'), token='RDAws2bR5ATMtk_NrdxnO55Ghusi-04rvBd6GJM2cSc', csrf_token='FIAQv7v8KO2
+   1 E        +      and   '6cf3cd56-c1c4-4f40-ae2a-6584e619f80b' = Household(session=Session(user_id=UUID('fc7a1b91-fd79-479d-a268-1bf0b0423711'), token='pHn3c9NqZF
+   1 E        +    where <Response [405 Method Not Allowed]> = delete_child(<starlette.testclient.TestClient object at 0x0000022070EB4350>, Session(user_id=UUID('dbc
+   1 E        +      where Session(user_id=UUID('dbcf4618-ffe1-49b3-a035-50c2371ded8f'), token='wSULoLDSrR54BQjDhWqOMRaRxvh5mv3cesCsDvNuwZ0', csrf_token='c3rg3cpat20
+   1 E        +      and   'b6d9c7e1-6d9b-46ab-80be-1b752cb4bc03' = Household(session=Session(user_id=UUID('dbcf4618-ffe1-49b3-a035-50c2371ded8f'), token='wSULoLDSrR
+   1 E        +    where <Response [405 Method Not Allowed]> = delete_child(<starlette.testclient.TestClient object at 0x0000022070F19F40>, Session(user_id=UUID('a99
+   1 E        +      where Session(user_id=UUID('a99e312a-dc13-415d-905b-e5e45e95a44b'), token='spYj5tm765oBzOuZAII_KZTFB-d9oMoVgClz0elilkM', csrf_token='Fma5SpSNPlc
+   1 E        +      and   '4f9cd757-640f-4732-a179-23efc643a1fd' = Household(session=Session(user_id=UUID('a99e312a-dc13-415d-905b-e5e45e95a44b'), token='spYj5tm765
+   1 E        +    where <Response [405 Method Not Allowed]> = delete_child(<starlette.testclient.TestClient object at 0x0000022071148590>, Session(user_id=UUID('294
+   1 E        +      where Session(user_id=UUID('294f7e58-29a2-4fac-8826-15f4fb583ce6'), token='ijOxHp5Zg15Vbs3OzxEeAyInno1vc5k4Vhtl81UJWJk', csrf_token='ghFEegW9P_m
+   1 E        +      and   '6f87e06f-805e-48c8-b8ba-9e04bc146703' = Household(session=Session(user_id=UUID('294f7e58-29a2-4fac-8826-15f4fb583ce6'), token='ijOxHp5Zg1
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"c84bf3f3-181c-4528-973f-282c7dca4386"}}
+   1 E           AssertionError: assert 405 == 500
+   1 E            +  where 405 = <Response [405 Method Not Allowed]>.status_code
+   1 E            +    where <Response [405 Method Not Allowed]> = delete_child(<starlette.testclient.TestClient object at 0x000002206FAC66F0>, Household(session=Ses
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"e8d486c0-6211-461f-85a3-96cb8e81ce33"}}
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"40ffde1d-b882-42e5-b086-49c512862f76"}}
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"7f0f5a6d-d742-486d-af88-f0691699180a"}}
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"fff72b2f-950c-40a0-b1e8-84cde13d1b1e"}}
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"adf637ab-7af7-41f8-a590-8894611bed73"}}
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"0763726a-bdc8-4623-a3ea-eef1a09d818a"}}
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"2e4c9109-67ae-4e13-96e4-689c95d80f37"}}
+   1 E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"The request was rejected.","request_id":"00308126-9670-46f0-a8e5-fe54bc944b31"}}
+
+
+== Addendum (decision 1, 2026-12-16): the CHILD confirmation revocation is recorded as DEVICE with
+the request address; no address refuses it. RED run of the updated and new tests:
+
+E       AssertionError: assert ('SYSTEM', No...c4b00423d952') == ('DEVICE', '5...c4b00423d952')
+E       AssertionError: assert 'SYSTEM' == 'DEVICE'
+E       KeyError: 'error'
+E           KeyError: 'code'
+FAILED tests/integration/privacy/test_child_deletion.py::test_a_child_confirmation_revokes_the_device_and_closes_its_other_instructions
+FAILED tests/integration/privacy/test_child_deletion.py::test_over_the_socket_the_child_confirmation_is_answered_then_closed_4403
+FAILED tests/integration/privacy/test_child_deletion.py::test_over_rest_a_confirmation_without_an_address_is_refused_and_changes_nothing
+FAILED tests/integration/privacy/test_child_deletion.py::test_over_the_socket_a_confirmation_without_an_address_is_refused_and_changes_nothing
+4 failed, 6 passed in 4.59s

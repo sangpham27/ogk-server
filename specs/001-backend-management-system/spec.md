@@ -411,6 +411,69 @@ value it wins, except the one approved change below (v1.6.0).
   deferred `/admin/audit-records`), so that group is out of scope for v1; FR-073a's read access
   stays unbuilt.
 
+### Clarifications — Session 2026-12-14 (US8)
+
+Decided by the author in place of `/speckit-clarify`, checked against Contract Pack v1.6.0
+(`deleteChild`, `requestActivityDeletion`, `listActivityDeletions`, `getActivityDeletion`,
+`deviceConfirmDeletion`, `DeletionRequest`, `DeletionInstruction`, the heartbeat, the WebSocket
+`deletion.instruction` / `deletion.confirm`, agent-sync-protocol §6 and §8), the constitution
+(Privacy and Data Retention), research R-26 and R-32, and the code. Where the contract defines a
+value it wins, except the approved change below (v1.7.0).
+
+- Q: What does an activity-data deletion delete? → A: The child's events in the requested range
+  (all, or a time range as the contract allows) and the daily usage of every past local day that
+  intersects it, at once. The usage of the local day that contains the range's end (today, for
+  "all") is enforcement state, accepted only while that date is still today; when it ends, it is
+  deleted and every later report for it is discarded (decided 2026-12-14). A child
+  deletion deletes everything, today's usage included (US8.2, US8.10, FR-127).
+- Q: What happens to the audit records of a deleted child? → A: They are kept as accountability
+  evidence, and both chains stay unchanged and verifiable (FR-076a). They must hold no personal
+  data of the child: verified in the code on 2026-12-14, household audit records hold child-profile
+  fields only as `"[changed]"` and `CHILD_DELETED` holds identifiers only; policy audit content has
+  no profile field. Security events are kept until their 1-year retention (US8.13, FR-131).
+- Q: How is late data kept out? → A: By the contract's tombstones: one per deletion, for the
+  child and the deleted range (an "all" request ends at the request time, so it works as a
+  per-child watermark). Events with a timestamp in a deleted range are `DISCARDED`
+  `DELETED_RANGE`; usage of past days in it is discarded. After a child deletion the devices are
+  in deletion-only mode and every later upload for the child is refused (US8.7, US8.8, US8.11).
+- Q: How does a backup restore not bring deleted data back? → A: An append-only deletion journal (pruned only of entries older than 30 days)
+  outside the database file (identifiers, ranges and timestamps only) is re-applied idempotently
+  at **every** start, before readiness; the service never reports ready until it is done (no
+  connection is accepted, or readiness answers 503). Any restore path is
+  covered, including the vps.md rollback that copies a backup file into place; that procedure
+  changes with this story. The journal must cover the oldest restorable backup (journal retention
+  at least the backup retention plus a margin), or the start refuses, with a clear error, a
+  database older than the journal covers; the plan decides which. This replaces R-32's explicit
+  restore command and marker file at plan time (US8.9, FR-129).
+- Q: Where does the parent see the status of a deletion? → A: On the deletion request (the
+  contract's `GET /activity-deletions/{deletion_id}`), not on the child, which is 404 once deleted.
+  Both `requestActivityDeletion` and `deleteChild` answer `202` with the request (US8.6, US8.14).
+- Q: What happens to a deleted child's devices? → A: Deletion-only mode (`DELETION_PENDING`):
+  only token refresh, heartbeats and deletion instructions; revoked when the agent confirms, or 30
+  days after the deletion by a `SYSTEM` job that records its origin (US8.11, FR-130).
+- Q: Is an activity-data deletion request audited? → A: Yes, as a household audit entry
+  `ACTIVITY_DELETION_REQUESTED` with the client IP, identifiers and the range only, and refused
+  with 503 `CLIENT_ADDRESS_UNAVAILABLE` without a client IP. The contract did not declare that 503:
+  **Contract Pack v1.7.0** adds it (parent routes only; the agent protocol is unchanged). The
+  migration that creates the privacy tables also rebuilds the household audit action check, and
+  is rehearsed on a copy of the VPS backup (US8.3, FR-126).
+- Q: How does the parent follow a child deletion, whose list route is 404? → A: By the id in the
+  `202`; the Dashboard keeps it. A household-level list of deletion requests is a later contract
+  change, not in this story.
+- Q: What do "twice", "superseded" and "no confirmation needed" mean? → A: The contract's
+  values: the same `Idempotency-Key` returns the same request, and a request without it is a new
+  one; a child deletion covers earlier activity deletions, whose instructions stay deliverable and
+  confirmable or become `UNCONFIRMABLE` if the device is revoked first; a revoked or removed device
+  gets `UNCONFIRMABLE` (US8.4, US8.6, US8.12, FR-128).
+- Q: Rule reasons are free text kept in the policy history. Is that a risk? → A: Accepted. The
+  policy history keeps rule reasons for the account's life (FR-076a); PRIVACY.md says so, and the
+  Dashboard advises parents not to enter personal information in reasons.
+- Q: Is the 90-day retention of daily usage in this story? → A: Yes. PRIVACY.md already promises
+  it, and no job does it yet (FR-078, US8.1).
+- Wording fixes in Contract Pack v1.7.0 (no message shape change): the heartbeat example in
+  agent-sync-protocol §6 shows the required `deletion_request_id` and `scope`, and `/health/ready`
+  says readiness waits for the journal to be re-applied.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Parent accounts, authentication, child profiles, and household isolation (Priority: P1)
@@ -1360,46 +1423,186 @@ access stays unbuilt in v1.
 
 ### User Story 8 - Activity data retention and deletion (Priority: P2)
 
-Activity data is automatically deleted after 90 days. A parent can also request deletion of a
-child's activity data; the backend deletes it immediately and instructs every associated agent —
-now or when it next reconnects — to delete its cached copy. Deleted data can never reappear through
-late synchronization.
+Activity data is deleted automatically after 90 days. A parent can request
+deletion of a child's activity data, or delete the child entirely; the backend
+deletes server-side data at once and instructs every associated agent — now or
+when it reconnects — to delete its cached copy (brief F3: "delete on the
+server and in the agent's cache"). Deleted data never reappears: not through
+late synchronization, not through a backup restore.
 
-**Why this priority**: Retention and deletion are non-negotiable privacy obligations and must be in
-place before real usage data accumulates.
+**Why this priority**: Retention and deletion are mandatory (brief F3
+BẮT BUỘC, NT2 data minimization) and must work before real data accumulates.
 
-**Independent Test**: Seed events across the 90-day boundary, run retention, request deletion with
-one device online and one offline, then replay old events and verify nothing is restored.
+**Done vs new** (rule: never re-implement what an earlier story delivered;
+checked against the code on 2026-12-14)
 
-**Acceptance Scenarios**:
+| Already delivered | By | Where |
+|---|---|---|
+| `retention_activity` (hourly): activity events and their sync records deleted 90 days after the event; an event older than 90 days is `DISCARDED` `RETENTION_EXPIRED` | US5 | `src/ogk/modules/activity/application/retention.py`, `activity/domain/events.py` |
+| Sync records kept after acceptance, so a re-upload is `DUPLICATE` and stores nothing | US5 | `event_sync_records`, `activity/domain/events.py` |
+| Usage dates outside today − 7 … today + 1 ignored; usage only ever raised (maximum) | US3 | `devices/application/record_heartbeat.py`, `devices/infrastructure/usage.py` |
+| Device purge 90 days after revocation or removal deletes the device's daily usage, events and sync records; it **waits** while commands or other references remain | US5, US6 | `devices/application/purge.py` |
+| Terminal commands deleted 90 days after they end | US6 | `commands/application/retention.py` (`retention_operational`) |
+| Device status `DELETION_PENDING` and 403 `DEVICE_DELETION_PENDING` on every device route except token refresh (serving its heartbeats and deletion instructions is new, T267) | US2, US3 | `devices/domain/lifecycle.py`, `devices/application/authenticate.py`, `policies/application/signed_policy.py` |
+| `children.deleted_at` column (no code uses it yet) | US1 | `households/infrastructure/models.py` |
+| Household audit action `CHILD_DELETED` (identifiers only, enforced); child-profile fields recorded only as `"[changed]"` | US1, US2 | `audit/application/recorder.py`, `audit/domain/records.py` |
+| Household audit chain (US1, US2) and policy audit chain (US3), append-only; no job deletes policy audit (US7); `ogk audit verify` | US1–US3, US7 | migrations 0001–0008, `src/ogk/cli.py` |
+| Security events deleted 1 year after they occur (`retention_security`) | US7 | `audit/application/security_retention.py` |
+| 404 for another household, 403 for an admin session; audit with the client IP, 503 `CLIENT_ADDRESS_UNAVAILABLE` without it; `SYSTEM` jobs record their origin | US1–US3 | identity boundaries, audit recorder |
+| Device revoke (US2) and the WebSocket close `4403` (US3); an agent told it is revoked wipes its state | US2, US3 | `devices/application/manage_devices.py`, `commands/infrastructure/device_deactivation.py`, `bootstrap.py` |
+| PRIVACY.md table (field, purpose, retention, viewers), written by hand | US1–US7 | `PRIVACY.md` |
+| Declared but unused: reason `DELETED_RANGE`; the heartbeat's `deletion_instructions` (always empty); the empty `privacy` module | US3, US5 | `activity/domain/events.py`, `device_gateway/presentation/rest_fallback.py`, `src/ogk/modules/privacy` |
 
-1. **Given** activity records older than 90 days, **When** the retention process runs, **Then**
-   they are deleted and no longer appear in any report.
-2. **Given** an authorized deletion request, **When** processing completes, **Then** the applicable
-   server-side activity data is deleted and each associated device receives a deletion instruction.
-3. **Given** an offline device, **When** deletion is requested, **Then** the pending deletion
-   instruction is tracked and delivered when the device reconnects, and the parent can see which
-   devices have not yet confirmed.
-4. **Given** previously deleted or expired activity data, **When** delayed events covering that
-   period are submitted, **Then** they are not stored.
-5. **Given** a parent of another household, **When** they request deletion of this child's data,
-   **Then** the request is refused.
-6. **Given** deleted usage history for past days, **When** a device later reports (backfills)
-   screen-time usage for those days, **Then** the reports are discarded and the deleted usage does
-   not reappear in any report.
-7. **Given** the system's privacy notice, **When** it is reviewed against the data the system
-   stores, **Then** every stored data field is listed with its purpose, retention period, and
-   authorized viewers.
-8. **Given** a backup taken before a deletion request, **When** the system is restored from that
-   backup, **Then** the deletion is re-applied before the system resumes service, so deleted data
-   is not restored.
-9. **Given** a child with enrolled devices, policies, activity data, requests, and commands, **When**
-   the owning parent deletes the child, **Then** the child no longer appears anywhere, the
-   profile and all of the child's server-side data are deleted, each device can do nothing except
-   receive and confirm its deletion instruction (now or on reconnection), stops enforcing policy and
-   recording events once it receives it, and is revoked once it confirms or after 30 days (an agent
-   that is told it is revoked wipes its local cache), and later-arriving data for the child is
-   discarded; another household's parent receives the same response as for a non-existent child.
+New: the 90-day retention of daily usage, which PRIVACY.md already promises
+(FR-078); activity-data deletion requests with their audit entry (FR-126,
+Contract Pack v1.7.0); deletion instructions to agents and their
+confirmations (FR-080, FR-081, FR-128); tombstones against late data
+(FR-082, FR-127); child deletion with deletion-only devices, revocation after
+30 days and the final purge (FR-079a, FR-130, FR-131); the deletion journal
+re-applied at every start (FR-129); and an automated PRIVACY.md completeness
+check (FR-132). The schema changes in one migration (`0009_privacy`), which
+also rebuilds the household audit action check; it is rehearsed on a copy of
+the VPS backup before the deploy.
+
+**Independent Test**: Seed events and usage across the 90-day boundary, run
+retention; request deletion with one device online and one offline; replay old
+events and usage backfill; restart on a database restored from a backup taken
+before the deletion; delete a child with devices; verify nothing deleted
+reappears and every device ends confirmed or revoked.
+
+#### Acceptance Scenarios
+
+**A. Automatic retention**
+
+1. **Given** activity events and daily usage older than 90 days, **When**
+   retention runs, **Then** they are deleted and appear in no report or
+   response; tombstones are deleted once their range ended more than 90 days
+   ago, and deletion requests with their instructions 90 days after every
+   instruction reached a final state (FR-078).
+
+**B. Activity-data deletion request**
+
+2. **Given** an owning parent, **When** they request deletion of a child's
+   activity data (all of it, or a time range, as the contract allows),
+   **Then** the child's events in the range and the child's daily usage of
+   every past local day that intersects the range are deleted at once; the
+   usage of the local day containing the range's end (today, for "all") is
+   kept as enforcement state only while that day is still today; when it
+   ends, it is deleted and every later report for it is discarded; the
+   response is `202` with the deletion request (FR-079, FR-080, FR-127).
+3. **Given** another household's parent, **When** they request deletion of
+   this child's data, **Then** they get 404 exactly as for a non-existent
+   child; an administrator session gets 403. Every accepted request is
+   audited with the client IP as `ACTIVITY_DELETION_REQUESTED`, holding
+   identifiers and the range only; without a resolvable client IP the request
+   is refused with 503 `CLIENT_ADDRESS_UNAVAILABLE` and nothing is deleted
+   (FR-079, FR-126).
+4. **Given** a deletion request, **When** the parent repeats it with the same
+   `Idempotency-Key`, **Then** the same request is returned and nothing new
+   is created; a new request without that key is a separate request and
+   deletes nothing that is not already gone (FR-128).
+
+**C. Deletion instructions to agents**
+
+5. **Given** a deletion request, **Then** each ACTIVE device of the child
+   receives a deletion instruction: at once over the WebSocket if connected,
+   otherwise on reconnection or in its next heartbeat; it is re-sent until
+   confirmed, and repeated delivery is safe; a device already revoked or
+   removed gets an `UNCONFIRMABLE` instruction (FR-080, FR-128).
+6. **Given** pending instructions, **When** the parent reads the deletion
+   request, **Then** they see the server-side status and, per device,
+   `PENDING`, `DELIVERED`, `CONFIRMED` or `UNCONFIRMABLE`; a device reaches
+   `CONFIRMED` only after the agent confirms it deleted its cached copy; a
+   device revoked or removed before confirming becomes `UNCONFIRMABLE`
+   (FR-081, FR-128).
+
+**D. Deleted data never reappears**
+
+7. **Given** a deleted range of a child, **When** events with a timestamp in
+   that range arrive late, **Then** each is `DISCARDED` with reason
+   `DELETED_RANGE` and nothing is stored; an event that had been accepted
+   before is still `DUPLICATE` (FR-082, FR-127).
+8. **Given** deleted usage of past days, **When** a device reports or
+   backfills usage for those days, **Then** it is discarded and never
+   reappears (FR-082, FR-127).
+9. **Given** a database restored from a backup taken before a deletion,
+   **When** the service starts, **Then** every later deletion is re-applied
+   from the deletion journal, and the service never reports ready until the
+   replay is done (no connection is accepted, or readiness answers 503), so
+   deleted data is never served; a database older than
+   the journal covers is never served either (FR-082, FR-129).
+
+**E. Deleting a child**
+
+10. **Given** a child with devices, policies, activity data, usage and
+    commands (and child requests, if present), **When** the owning parent
+    deletes the child, **Then** the response is `202` with the deletion
+    request, the child appears nowhere at once (every later request about it
+    is 404, a repeated deletion included), and all of the child's
+    server-side data, including today's usage, is deleted; another
+    household's parent gets the same 404 as for a non-existent child, an
+    administrator session 403; the deletion is audited as `CHILD_DELETED`
+    with identifiers only, and refused with 503 without a client IP
+    (FR-079a, FR-073a).
+11. **Given** the child's devices, **Then** each is in deletion-only mode: it
+    may only refresh its tokens, send heartbeats (usage is ignored), and
+    receive and confirm its deletion instruction (scope `CHILD`); every other
+    device request is 403 `DEVICE_DELETION_PENDING`; on receiving the
+    instruction the agent stops enforcing policy and recording events; the
+    device is revoked when it confirms, or 30 days after the deletion by a
+    `SYSTEM` job that records its origin; an agent told it is revoked wipes
+    its cache; the child's remaining record is purged once every device is
+    revoked or removed (FR-079a, FR-130).
+12. **Given** an activity-data deletion still pending for the child, **When**
+    the child is deleted, **Then** the child deletion covers its data; the
+    earlier instructions stay deliverable and confirmable, and become
+    `UNCONFIRMABLE` if the device is revoked first (FR-128).
+13. **Given** the policy and household audit records of a deleted child,
+    **Then** they are kept as accountability evidence (FR-076a; both chains
+    still verify with 0 breaks) and hold no personal data of the child (no
+    display name, age band or time zone: identifiers and `"[changed]"`
+    markers only); the child's security events are kept until their 1-year
+    retention (FR-125) and hold no child personal data (FR-131).
+
+**F. Following a deletion**
+
+14. **Given** a child deletion, **When** the parent reads the deletion
+    request by the id returned in the `202`, **Then** they see its
+    server-side status and per-device confirmations, although the child
+    itself is 404 (FR-081, FR-128).
+
+**G. Privacy notice**
+
+15. **Given** PRIVACY.md and the database schema at migration head, **Then**
+    every stored column is listed with purpose, retention and viewers, and an
+    automated check fails on any unlisted column; the notice states the
+    deletion-day usage exception, that rule reasons stay in the policy history
+    for the account's life, and what the deletion journal holds (FR-083,
+    FR-132).
+
+#### Edge Cases
+
+- The same request repeated with the same `Idempotency-Key`: the same
+  request is returned; nothing is created twice (US8.4).
+- A device is revoked or removed while an instruction is pending: the
+  instruction becomes `UNCONFIRMABLE` (US8.6).
+- A child is deleted while an activity-data deletion is pending: the child
+  deletion covers it (US8.12).
+- A range that ends today: the usage of today is kept only while it is today, then deleted, and
+  later reports for that date are discarded (US8.2).
+- A deleted child's device that stays offline: revoked after 30 days; when it
+  reconnects it is told it is revoked and wipes its cache (US8.11).
+- A late event for a deleted child: the device is in deletion-only mode, so
+  the upload is 403 and nothing is stored; after revocation it is 403
+  `DEVICE_REVOKED` (US8.11).
+
+#### Out of Scope
+
+- Deleting a parent account (US12, deferred).
+- Any administrator feature.
+- Child requests (US10, not built): deleted "if present".
+- A household-level list of deletion requests (a later contract change;
+  see Assumptions).
 
 ---
 
@@ -2108,6 +2311,45 @@ each heading for traceability.
 - **FR-083**: System MUST maintain documentation (privacy notice) listing every collected data field,
   its purpose, retention period, and who may view it.
 
+- **FR-126**: An activity-data deletion request (FR-079) MUST be audited with the client IP as a
+  household audit entry `ACTIVITY_DELETION_REQUESTED`, holding identifiers and the requested range
+  only, saved together with the request (FR-073a). A request with no resolvable client IP MUST be
+  refused with 503 `CLIENT_ADDRESS_UNAVAILABLE`, and nothing deleted or created (Contract Pack
+  v1.7.0).
+- **FR-127**: For an activity-data deletion, usage reports for the child's local day that contains
+  the range's end MUST be accepted only while that date is still today in the child's time zone
+  (enforcement state); when that date ends, its usage MUST be deleted and every later report for
+  it discarded. The usage of every other local day that intersects the range MUST be deleted at
+  once (FR-080), and later reports for those days discarded (FR-082). Events in a deleted range MUST be
+  answered `DISCARDED` with reason `DELETED_RANGE`. A child deletion MUST delete all of the child's
+  usage, today's included (FR-079a).
+- **FR-128**: The same deletion request repeated with the same `Idempotency-Key` MUST return the
+  same request and create nothing (R-31). A device that is revoked or removed when the request is
+  created, or before it confirms, MUST have its instruction `UNCONFIRMABLE`. A child deletion MUST
+  cover the child's earlier activity deletions; their instructions MUST stay deliverable and
+  confirmable in deletion-only mode. The parent MUST be able to read a deletion request, with its
+  server-side status and per-device confirmations, by its id, also after the child was deleted
+  (FR-081).
+- **FR-129**: Every deletion (FR-079, FR-079a) MUST be appended, durably and before the request is
+  answered, to a deletion journal kept outside the database file and holding identifiers, ranges
+  and timestamps only. At every start, before reporting ready, the system MUST re-apply the journal
+  idempotently; the service MUST never report ready until the replay is done: no connection is
+  accepted, or readiness answers 503 (FR-082). The journal MUST cover the
+  oldest backup that can be restored, or the start MUST refuse, with a clear error, a database
+  older than the journal covers.
+- **FR-130**: A `SYSTEM` job MUST revoke each device of a deleted child that has not confirmed
+  within 30 days of the deletion, record its origin, and log only its run time and counts; the
+  child's remaining record MUST be deleted once every device of the child is revoked or removed
+  (FR-079a).
+- **FR-131**: After a child deletion, the child's policy and household audit records MUST be kept
+  (FR-076a) with both chains verifying unchanged, and no audit record or security event MUST hold
+  the child's display name, age band or time zone (FR-073a, FR-077); security events follow their
+  1-year retention (FR-125).
+- **FR-132**: An automated check MUST fail when a stored column of the database schema is missing
+  from the privacy notice (FR-083). The notice MUST state the deletion-day usage exception
+  (FR-127), that rule reasons stay in the policy history for the account's life (FR-076a), and what
+  the deletion journal holds and how long (FR-129).
+
 #### Administration (input §3 Administrator)
 
 - **FR-084** *(deferred with User Story 12, out of v1 scope)*: Administrators MUST be able to
@@ -2286,7 +2528,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-071 | US11.3 |
 | FR-072 | US11.2 |
 | FR-073 | US7.1, US7.5, US3.1, US3.21 |
-| FR-073a | US1.21, US8.9 |
+| FR-073a | US1.21, US8.10 |
 | FR-100 | US3.2, US3.21, US3.22 |
 | FR-074 | US7.6 |
 | FR-075 | US3.23, US7.1, US7.3, US7.4 |
@@ -2297,11 +2539,19 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-124 | US7.7, US7.8 |
 | FR-125 | US7.9, US7.10 |
 | FR-078 | US8.1 (administrative audit part deferred with User Story 12) |
-| FR-079 | US8.2, US8.5 |
-| FR-079a | US8.9 |
-| FR-080, FR-081 | US8.2, US8.3 |
-| FR-082 | US8.4, US8.6, US8.8 |
-| FR-083 | US8.7 |
+| FR-079 | US8.2, US8.3 |
+| FR-079a | US8.10, US8.11 |
+| FR-080 | US8.2, US8.5 |
+| FR-081 | US8.6, US8.14 |
+| FR-082 | US8.7, US8.8, US8.9 |
+| FR-083 | US8.15 |
+| FR-126 | US8.3 |
+| FR-127 | US8.2, US8.7, US8.8 |
+| FR-128 | US8.4, US8.5, US8.6, US8.12, US8.14 |
+| FR-129 | US8.9 |
+| FR-130 | US8.11 |
+| FR-131 | US8.13 |
+| FR-132 | US8.15 |
 | FR-084 | US12.1, US12.2 |
 | FR-085 | US12.3 |
 | FR-086 | US12.4 |
@@ -2375,8 +2625,21 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **Device Daily Usage** (usage day): Device-reported screen time for one Device and one local date
   in the Child's time zone, reported by heartbeat or backfill and only ever raised; the source of
   screen-time reports and remaining time; retained 90 days and covered by deletion.
-- **Data Deletion Request**: A Parent's request to delete a Child's activity data for a range;
-  tracks server-side completion and per-Device confirmation of deletion instructions.
+- **Deletion Request** (Data Deletion Request): A Parent's request to delete a Child's activity
+  data (all, or a range) or the whole Child; tracks server-side completion and, per Device, the
+  confirmation of its Deletion Instruction. The parent reads it by its id, also after a child
+  deletion; kept 90 days after every instruction reached a final state.
+- **Deletion Instruction**: One per Device of the Child and Deletion Request, scope `ACTIVITY`
+  or `CHILD`; delivered over the WebSocket or in the heartbeat and re-sent until the agent confirms
+  it deleted its cached copy; `PENDING`, `DELIVERED`, `CONFIRMED`, or `UNCONFIRMABLE` for a device
+  revoked or removed first.
+- **Deletion Watermark** (tombstone): The Child and the deleted range (from the beginning, or a
+  start, up to an end; an "all" request ends at the request time). Events and usage of past days
+  in it are discarded when they arrive late; it outlives the request and the child, and is deleted
+  once its end is more than 90 days ago.
+- **Deletion Journal**: An append-only record of every deletion (only entries older than 30 days are pruned), outside the database file,
+  holding identifiers, ranges and timestamps only; re-applied at every start before readiness, so
+  a restored backup never serves deleted data; it covers the oldest restorable backup.
 
 ## Success Criteria *(mandatory)*
 
@@ -2471,6 +2734,17 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **SC-032**: Across every tested sign-in failure, lockout, revocation, refresh-token reuse and
   late command result, 0 passwords, tokens, cookies or e-mail addresses of unknown accounts are
   found in security events.
+- **SC-033**: Across every tested late upload, re-upload, usage backfill and start on a database
+  restored from a backup taken before a deletion, 0 deleted events or usage days reappear in any
+  response or report, and readiness stays 503 until the deletion journal is re-applied.
+- **SC-034**: 100% of the deletion instructions of a request end `CONFIRMED` or `UNCONFIRMABLE`; a
+  connected device receives its instruction within 60 seconds of the request, an offline one on
+  its first reconnection; every device of a deleted child is revoked at the latest 30 days after
+  the deletion plus one job interval.
+- **SC-035**: After a child deletion, 0 occurrences of the child's display name, age band or time
+  zone remain in the database, and both audit chains verify with 0 breaks.
+- **SC-036**: At migration head, the privacy-notice check reports 0 stored columns missing from
+  the notice.
 
 ## Assumptions
 
@@ -2510,8 +2784,20 @@ planning.
 - **Time zone and daily reset**: Each child has a household time zone set by the parent; daily
   quotas reset at local midnight; weekdays are Monday–Friday and weekends Saturday–Sunday.
 - **Deletion completion for offline devices**: Server-side deletion completes immediately; the
-  request stays "awaiting device confirmation" per device until each confirms; for removed devices
-  the instruction is marked unconfirmable and the parent is informed.
+  request stays "awaiting device confirmation" per device until each confirms; for revoked or
+  removed devices the instruction is `UNCONFIRMABLE` and the parent sees it.
+- **Following a child deletion (US8)**: the Dashboard keeps the deletion request's id from the
+  `202` to show per-device status after a child deletion, because the child's list route is then
+  404; a household-level list of deletion requests is a future contract change.
+- **Rule reasons (US8)**: policy rule reasons are free text kept in the policy history for the
+  account's life (FR-076a); this risk is accepted, PRIVACY.md states it, and the Dashboard advises
+  parents not to enter personal information in reasons.
+- **Deletion-day usage (US8)**: the usage of the day a deletion ends in is accepted only while
+  that day is still today, because the device needs it to enforce the daily quota; then it is
+  deleted and later reports for it are discarded (FR-127).
+- **Deletion journal coverage (US8)**: backups are kept 7 days (vps.md step 10); the journal is
+  kept 30 days, and a start on a database older than the journal covers is refused (FR-129;
+  plan: research R-93).
 - **Administrator boundaries**: Administrators provision parent accounts, reset temporary
   passwords and list accounts (User Story 1); they have no access to household data and cannot
   issue commands. Further administration (classifications, exempted resources, disable, purge)

@@ -1,0 +1,58 @@
+# User Story 8, group (e): RED run of T178 (activity-deletion contract tests) and the T177 journeys US8.3, US8.4.\nThe routes do not exist yet: every function is strict xfail (marked for T189); each 404\nfunction holds the owner's positive control.
+# 2026-12-15. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/api/privacy/test_activity_deletions.py tests/acceptance/test_q13_q19_privacy.py::test_us8_3_other_households_admins_and_requests_without_an_address_are_refused tests/acceptance/test_q13_q19_privacy.py::test_us8_4_the_same_key_returns_the_same_request
+=========================== short test summary info ===========================
+XFAIL tests/api/privacy/test_activity_deletions.py::test_all_data_is_accepted_with_one_entry_per_device - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_one_transaction_writes_the_request_tombstone_instructions_and_audit - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_range_is_kept_and_the_tombstone_ends_with_it - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_an_end_alone_deletes_from_the_beginning - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_the_journal_line_is_written_before_the_answer - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_range_the_contract_forbids_is_422_and_nothing_is_written[body0-range_start] - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_range_the_contract_forbids_is_422_and_nothing_is_written[body1-range_start] - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_range_the_contract_forbids_is_422_and_nothing_is_written[body2-range_end] - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_range_the_contract_forbids_is_422_and_nothing_is_written[body3-range_start] - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_range_the_contract_forbids_is_422_and_nothing_is_written[body4-range_end] - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_range_the_contract_forbids_is_422_and_nothing_is_written[body5-range_end] - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_range_the_contract_forbids_is_422_and_nothing_is_written[body6-scope] - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_another_households_child_or_an_unknown_one_is_not_found - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_another_households_request_or_an_unknown_id_is_not_found - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_an_administrator_is_refused_on_all_three_routes - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_the_csrf_token_is_required - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_without_a_client_address_nothing_is_written - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_the_same_key_and_body_returns_the_same_request - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_the_list_is_newest_first_with_a_cursor - RED test for US8 until T189
+XFAIL tests/api/privacy/test_activity_deletions.py::test_a_read_shows_the_per_device_status - RED test for US8 until T189
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_3_other_households_admins_and_requests_without_an_address_are_refused - RED test for US8 until T189
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_4_the_same_key_returns_the_same_request - RED test for US8 until T189
+22 xfailed in 6.39s
+
+## The same run with --runxfail: the underlying errors (count, message)
+  13 E        +  where 404 = <Response [404 Not Found]>.status_code
+   7 E       assert 404 == 422
+   4 E           assert 404 == 202
+   4 E            +  where 404 = <Response [404 Not Found]>.status_code
+   4 E       KeyError: 'id'
+   3 E       assert 404 == 202
+   1 E           AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"35437d58-7585-447f-947c-0f8d17a8204c"}}
+   1 E           AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"be29b6cb-30ff-417b-8245-7d3677bd3d39"}}
+   1 E           AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"4e47aece-d6c1-4eea-9868-76bec3056f63"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"5a880fee-4e95-4424-9f3c-046ac690c84e"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"310e1e2e-b733-4474-980b-9f3fb1251af5"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"2028b0a0-3748-4e85-838d-a16ca939ba26"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"60980638-341a-4740-a556-5b4c15e1f940"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"a0b915bd-57b8-4974-a65e-efdb8ea5adf4"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"f7109e87-3c40-434c-b294-f7afbdc2f971"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"a3d59f4b-8473-4bcd-8b68-b10d74496247"}}
+   1 E       AssertionError: assert 404 == 202
+   1 E        +    where <Response [404 Not Found]> = request_deletion(<starlette.testclient.TestClient object at 0x0000015207B9E150>, Session(user_id=UUID('1e362fb4
+   1 E        +      where Session(user_id=UUID('1e362fb4-a7c9-4cc3-a0d4-6a16da11575e'), token='qTb4uaLiyQcUM7NoOE43L153y3p3YDKVjB5k1juIEy4', csrf_token='CZTtxBUavEL
+   1 E        +      and   'f535ed31-1c8a-4f55-a4c7-584dee1dc33f' = Household(session=Session(user_id=UUID('1e362fb4-a7c9-4cc3-a0d4-6a16da11575e'), token='qTb4uaLiyQ
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"5dc0a767-d7a5-48da-bbe0-59b8ba8953fb"}}
+   1 E       assert 404 == 403
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"94c4f0d8-60e1-46f7-8082-09beccd7ceaf"}}
+   1 E       assert 404 == 503
+   1 E           AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"237f4124-8d3e-428e-9e92-ebcad104a88d"}}
+   1 E           KeyError: 'id'
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"65f404fb-d397-4254-a5ab-f6d63d9e4386"}}
+   1 E       AssertionError: {"error":{"code":"NOT_FOUND","message":"The resource was not found.","request_id":"4fbd3aef-dfae-4b83-847c-e4a24d498bb6"}}

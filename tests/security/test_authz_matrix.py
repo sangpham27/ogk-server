@@ -50,6 +50,7 @@ EXAMPLE_BODIES: dict[str, dict[str, Any]] = {
     "renameDevice": {"name": "Matrix", "version": 1},
     "publishChildPolicy": {"expected_version": 1, "content": {}},
     "publishDevicePolicy": {"expected_version": 0, "content": {}},
+    "requestActivityDeletion": {},  # US8: all data
 }
 
 
@@ -77,6 +78,7 @@ class World:
     client: TestClient
     child_id: str
     target_parent_id: str
+    deletable_child_id: str  # DELETE /children/{child_id} gets its own child (US8)
     emails: dict[str, str]
     bearers: dict[str, str]
 
@@ -119,11 +121,13 @@ def world(business_app: Any, bclient: TestClient) -> World:
         headers={"Authorization": f"Bearer {enrolled['access_token']}"},
     ).json()["token"]
     target, _ = provision_parent(bclient, admin, "target@example.com")
+    deletable = create_child(bclient, session_a, display_name="Deletable").json()["id"]
     return World(
         app=business_app,
         client=bclient,
         child_id=child_id,
         target_parent_id=str(target),
+        deletable_child_id=deletable,
         emails={"parent": a.email, "other_parent": "b@example.com", "admin": admin_account.email},
         bearers={"device": enrolled["access_token"], "child_view": child_view},
     )
@@ -146,10 +150,12 @@ def expected(principal: str, auth: dict[str, Any], *, names_resource: bool = Fal
     return "allowed"
 
 
-def concrete(path: str, world: World) -> tuple[str, bool]:
-    """Fill path parameters; the flag tells whether a household resource of parent A is named."""
+def concrete(path: str, world: World, method: str = "GET") -> tuple[str, bool]:
+    """Fill path parameters; the flag tells whether a household resource of parent A is named.
+    Deleting a child uses a child of its own, so the cells after it still find ``child_id``."""
     owned = "{child_id}" in path
-    path = path.replace("{child_id}", world.child_id)
+    deletes_child = (method, path) == ("DELETE", "/children/{child_id}")
+    path = path.replace("{child_id}", world.deletable_child_id if deletes_child else world.child_id)
     path = path.replace("{parent_id}", world.target_parent_id)
     path = path.replace("{version}", "1")  # policy versions start at 1
     while "{" in path:
@@ -229,7 +235,7 @@ def test_every_cell_of_the_authorization_matrix(world: World) -> None:
         auth = operation["x-authorization"]
         body = EXAMPLE_BODIES.get(operation["operationId"])
         for principal in PRINCIPALS:
-            path, owned = concrete(template, world)
+            path, owned = concrete(template, world, method)
             outcome = expected(principal, auth, names_resource=owned)
             headers, _ = world.credentials(principal)
             r = world.client.request(method, f"{API}{path}", json=body, headers=headers)
@@ -255,7 +261,7 @@ def test_every_csrf_protected_operation_refuses_a_missing_token(world: World) ->
         for principal in ("parent", "admin"):
             if expected(principal, auth) != "allowed":
                 continue
-            path, _ = concrete(template, world)
+            path, _ = concrete(template, world, method)
             _, without_csrf = world.credentials(principal)
             body = EXAMPLE_BODIES.get(operation["operationId"])
             r = world.client.request(method, f"{API}{path}", json=body, headers=without_csrf)

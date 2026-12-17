@@ -1,0 +1,28 @@
+# User Story 8, group (n): simulated agent (T416; RED for T195)
+# 2026-12-16. Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rxs tests/sim_agent/test_deletion_instructions.py tests/acceptance/test_q13_q19_privacy.py
+=========================== short test summary info ===========================
+XFAIL tests/sim_agent/test_deletion_instructions.py::test_an_activity_instruction_over_rest_deletes_the_cached_range_and_confirms - RED test for US8 until T195
+XFAIL tests/sim_agent/test_deletion_instructions.py::test_an_activity_instruction_over_the_websocket_is_confirmed - RED test for US8 until T195
+XFAIL tests/sim_agent/test_deletion_instructions.py::test_a_repeated_instruction_is_confirmed_again_harmlessly - RED test for US8 until T195
+XFAIL tests/sim_agent/test_deletion_instructions.py::test_a_child_instruction_over_rest_stops_the_agent_then_the_device_is_wiped - RED test for US8 until T195
+XFAIL tests/sim_agent/test_deletion_instructions.py::test_a_child_instruction_over_the_websocket_is_confirmed_then_closed_4403 - RED test for US8 until T195
+XFAIL tests/sim_agent/test_deletion_instructions.py::test_an_unknown_scope_is_handled_as_child_and_not_rejected - RED test for US8 until T195
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_5_an_online_and_an_offline_agent_both_confirm - RED test for US8 until T195
+14 passed, 7 xfailed in 6.40s
+
+## The same run with --runxfail: the underlying errors (count, message)
+   5 E
+   3 E         Use -v to get more diff
+   2 E       AssertionError: assert ['DELIVERED'] == ['CONFIRMED']
+   2 E         At index 0 diff: 'DELIVERED' != 'CONFIRMED'
+   2 E           AssertionError: assert 'ignored-deletion.instruction' == 'deletion-CONFIRMED'
+   2 E             - deletion-CONFIRMED
+   2 E             + ignored-deletion.instruction
+   2 E       AttributeError: 'SimulatedAgent' object has no attribute 'process_deletion'
+   1 E       AssertionError: assert {'DELIVERED'} == {'CONFIRMED'}
+   1 E         Extra items in the left set:
+   1 E         'DELIVERED'
+   1 E         Extra items in the right set:
+   1 E         'CONFIRMED'

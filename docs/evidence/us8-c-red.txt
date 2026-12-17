@@ -1,0 +1,51 @@
+# User Story 8, group (c): RED run of T179 (privacy domain tests). 2026-12-15.
+# Branch feat/us8-privacy, Python 3.12, repository root, foreground. Local paths removed.
+# The domain module does not exist yet: every function is strict xfail (marked for T186).
+
+## python -m pytest -p no:randomly -q tests/unit/privacy
+=========================== short test summary info ===========================
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_scopes_and_statuses_are_the_contracts - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_request_moves_from_in_progress_to_completed_only - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_new_instruction_is_pending_for_an_active_device_else_unconfirmable - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_allowed_moves[PENDING-Delivered-DELIVERED] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_allowed_moves[PENDING-Confirmed-CONFIRMED] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_allowed_moves[DELIVERED-Confirmed-CONFIRMED] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_allowed_moves[PENDING-Unconfirmable-UNCONFIRMABLE] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_allowed_moves[DELIVERED-Unconfirmable-UNCONFIRMABLE] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_allowed_moves[DELIVERED-Delivered-DELIVERED] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_nothing_leaves_a_closed_instruction[Delivered-CONFIRMED] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_nothing_leaves_a_closed_instruction[Delivered-UNCONFIRMABLE] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_nothing_leaves_a_closed_instruction[Confirmed-CONFIRMED] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_nothing_leaves_a_closed_instruction[Confirmed-UNCONFIRMABLE] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_nothing_leaves_a_closed_instruction[Unconfirmable-CONFIRMED] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_nothing_leaves_a_closed_instruction[Unconfirmable-UNCONFIRMABLE] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_delivery_records_its_time_once - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_both_bounds_omitted_means_all_data_up_to_now - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_an_end_alone_means_from_the_beginning - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_start_alone_ends_now_and_the_end_is_stored - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_full_range_is_kept_as_given - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_an_end_a_little_ahead_of_the_server_clock_is_clamped_to_now - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_range_the_contract_forbids_is_refused_naming_the_field[None-end0-range_end] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_range_the_contract_forbids_is_refused_naming_the_field[start1-end1-range_start] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_range_the_contract_forbids_is_refused_naming_the_field[start2-end2-range_start] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_range_the_contract_forbids_is_refused_naming_the_field[start3-None-range_start] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_range_the_contract_forbids_is_refused_naming_the_field[start4-None-range_start] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_range_the_contract_forbids_is_refused_naming_the_field[start5-None-range_start] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_range_the_contract_forbids_is_refused_naming_the_field[None-end6-range_end] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_skew_is_five_minutes - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_end_local_date_is_the_child_local_date_of_the_end[end0-UTC-expected0] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_end_local_date_is_the_child_local_date_of_the_end[end1-Pacific/Kiritimati-expected1] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_end_local_date_is_the_child_local_date_of_the_end[end2-Etc/GMT+12-expected2] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_end_local_date_is_the_child_local_date_of_the_end[end3-America/New_York-expected3] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_end_local_date_is_the_child_local_date_of_the_end[end4-America/New_York-expected4] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_end_local_date_is_the_child_local_date_of_the_end[end5-America/New_York-expected5] - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_end_local_date_is_fixed_at_creation - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_an_event_time_is_covered_from_the_start_through_the_end_inclusive - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_every_covered_past_date_is_discarded_and_the_deletion_day_kept_while_today - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_deletion_day_is_discarded_once_it_has_ended - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_a_cleared_deletion_day_is_discarded_even_while_today - RED test for US8 until T186
+XFAIL at setup of tests/unit/privacy/test_privacy_domain.py::test_the_deletion_day_rule_follows_the_child_time_zone_at_the_extremes - RED test for US8 until T186
+41 xfailed in 0.42s
+
+## The same run with --runxfail: the underlying errors (count, message)
+  41 E       ImportError: cannot import name 'deletion' from 'ogk.modules.privacy.domain' <path>

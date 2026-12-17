@@ -87,6 +87,8 @@ class _PolicyWriter:
         policy = self._ctx.policies(uow).active_child_policy(child_id)
         if policy is None or policy.parent_id != scope.parent_id:
             raise NotFound()
+        if not self._ctx.children.belongs_to(uow, scope, child_id):  # deleted (US8, R-92)
+            raise NotFound()
         return policy
 
     def _audit(

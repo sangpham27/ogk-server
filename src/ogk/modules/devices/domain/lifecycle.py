@@ -28,6 +28,13 @@ class DeviceStatus(StrEnum):
             raise Conflict(message="Only an active device can be revoked.")
         return DeviceStatus.REVOKED
 
+    def revoke_deleted(self) -> DeviceStatus:
+        """A deleted child's device (``DELETION_PENDING``) ends ``REVOKED`` (US8, R-92): on its
+        ``CHILD`` confirmation or after 30 days. Anything else is 409 and changes nothing."""
+        if self is not DeviceStatus.DELETION_PENDING:
+            raise Conflict(message="Only a deleted child's device can be revoked this way.")
+        return DeviceStatus.REVOKED
+
     def remove(self) -> DeviceStatus:
         """ACTIVE and REVOKED devices can be removed; a removed device is gone (404)."""
         if self is DeviceStatus.REMOVED:

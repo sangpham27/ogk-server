@@ -12,7 +12,9 @@ a state behind. It holds what the real agent keeps on the computer:
   result of every completed command (re-sent on a re-delivery), the queued commands, the
   ``LOCK`` command in force, the highest lock-family ``seq`` executed, the seconds granted per
   local date, and the offset to the server's clock (US6, T168);
-- local tombstones: time ranges of deleted activity that must never be uploaded again (§8);
+- local tombstones: time ranges of deleted activity that must never be uploaded again (§8), the
+  deletion instructions already carried out (a repeat is only confirmed again), and whether the
+  agent still enforces and records (a ``CHILD`` instruction stops both, US8);
 - usage history and request drafts.
 
 ``wipe()`` implements §9 for a revoked or removed device: everything above is erased; only the
@@ -23,6 +25,7 @@ Test-only code: the file holds tokens in clear text.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import uuid
@@ -55,6 +58,9 @@ class AgentState:
     highest_lock_seq: int = 0
     granted_sec: dict[str, int] = field(default_factory=dict)  # local date -> seconds
     clock_offset_sec: float = 0.0  # server_time - local time (agent-sync §10)
+    deleted_instruction_ids: list[str] = field(default_factory=list)  # §8, carried out
+    enforcing: bool = True  # False after a CHILD instruction (§8 step 4)
+    recording: bool = True
 
     @property
     def enrolled(self) -> bool:
@@ -77,20 +83,32 @@ class AgentState:
         self.executed_command_ids.append(command_id)
         return True
 
-    def add_tombstone(self, range_start: str, range_end: str) -> None:
-        """Drop queued events in the range now, and remember the range for later uploads."""
-        self.tombstones.append({"range_start": range_start, "range_end": range_end})
+    def add_tombstone(self, range_start: str | None, range_end: str) -> None:
+        """Drop queued events in the range now, and remember the range for later uploads.
+        No ``range_start``: from the beginning. The range includes ``range_end`` (§8)."""
+        self.tombstones.append({"range_start": range_start or "", "range_end": range_end})
         self.event_queue = [e for e in self.event_queue if not self.is_tombstoned(e)]
 
     def is_tombstoned(self, event: dict[str, Any]) -> bool:
-        at = str(event.get("occurred_at", ""))
-        return any(t["range_start"] <= at < t["range_end"] for t in self.tombstones)
+        value = event.get("ts") or event.get("occurred_at")
+        if not value:
+            return False
+        at = _instant(str(value))
+        return any(
+            (not t["range_start"] or _instant(t["range_start"]) <= at)
+            and at <= _instant(t["range_end"])
+            for t in self.tombstones
+        )
 
     # ------------------------------------------------------------------ revocation (§9)
     def wipe(self) -> None:
         """Erase credentials and every local cache; keep only the 'removed by parent' flag."""
         fresh = AgentState(removed_by_parent=True)
         self.__dict__.update(fresh.__dict__)
+
+
+def _instant(value: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 class StateStore:

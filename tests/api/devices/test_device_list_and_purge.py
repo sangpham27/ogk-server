@@ -234,6 +234,7 @@ class Referencing:
         return device_id in self.held
 
 
+@pytest.mark.req("FR-130")  # US8 re-tag (T408)
 def test_a_reference_checker_holds_the_purge_back(
     business_app: Any,
     bclient: TestClient,

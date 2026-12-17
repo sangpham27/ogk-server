@@ -45,6 +45,22 @@ class UsageReporter:
         """Set a day's value as the agent holds it (also an invalid one, for tests)."""
         self._days[local_date] = used_sec
 
+    def local_date(self, instant: dt.datetime) -> dt.date:
+        return instant.astimezone(self._zone).date()
+
+    def forget(self, first: dt.date | None, last: dt.date, *, keep: dt.date | None) -> None:
+        """Delete the days ``first`` (no ``first``: from the beginning) to ``last``, except
+        ``keep`` (today's counter, which enforcement keeps using; agent-sync §8)."""
+        self._days = {
+            day: used
+            for day, used in self._days.items()
+            if day == keep or not ((first is None or first <= day) and day <= last)
+        }
+
+    def clear(self) -> None:
+        self._days.clear()
+        self._clamped.clear()
+
     def history(self) -> dict[dt.date, int]:
         return dict(self._days)
 

@@ -28,8 +28,8 @@ stories:
     status: done
     requirements: [FR-073, FR-074, FR-075, FR-076, FR-076a, FR-077, FR-122, FR-123, FR-124, FR-125, SC-030, SC-031, SC-032]
   US8:
-    status: pending
-    requirements: [FR-078, FR-079, FR-079a, FR-080, FR-081, FR-082, FR-083]
+    status: done
+    requirements: [FR-078, FR-079, FR-079a, FR-080, FR-081, FR-082, FR-083, FR-126, FR-127, FR-128, FR-129, FR-130, FR-131, FR-132, SC-033, SC-034, SC-035, SC-036]
   US9:
     status: pending
     requirements: [FR-028, FR-045, FR-046, FR-047]

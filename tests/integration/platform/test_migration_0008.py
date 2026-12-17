@@ -456,7 +456,7 @@ def test_a_second_upgrade_is_a_no_op(at_0008: Path) -> None:
     with connect(at_0008) as db:
         before = db.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
     migrate(at_0008, "0008")
-    migrate(at_0008)
+    migrate(at_0008, "0008")
     with connect(at_0008) as db:
         after = db.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
     assert after == before

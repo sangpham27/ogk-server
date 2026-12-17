@@ -29,6 +29,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ogk.modules.devices.application.ports import NoUsageTombstones
 from ogk.platform.clock import FakeClock
 from ogk.platform.config import Settings
 from tests._support.db import migrate
@@ -115,6 +116,20 @@ class NoCommandsYet:
         return []
 
 
+class NoInstructionsYet:
+    """The release before US8 had no deletion instructions: its heartbeats and sockets list none
+    (US8 group (h), pre-update stub; the app after the upgrade uses privacy's instructions)."""
+
+    def open(self, device_id: Any) -> list[Any]:
+        return []
+
+    def deliver_in(self, uow: Any, device_id: Any) -> list[Any]:
+        return []
+
+    def mark_delivered(self, device_id: Any, instruction_id: Any) -> None:
+        return None
+
+
 def new_agent(
     service: Service, path: Path, clock: FakeClock, seed: int, *, websocket: bool
 ) -> SimulatedAgent:
@@ -144,6 +159,11 @@ def test_a_dataset_release_reaches_both_agents_from_the_worst_case_backoff(
     # The release before the dataset: both agents hold a document and just sent a heartbeat.
     gateway = business_app.state.container.business.gateway
     object.__setattr__(gateway.ctx, "commands", NoCommandsYet())  # the database is at 0005
+    # The release before US8 had no deletion tombstones: its heartbeats discard no date (US8
+    # group (g), pre-update stub approved 2026-12-15; the app after the upgrade reads them).
+    devices = business_app.state.container.business.devices
+    object.__setattr__(devices.ctx, "usage_tombstones", NoUsageTombstones())
+    object.__setattr__(gateway.ctx, "instructions", NoInstructionsYet())  # US8 group (h), too
     with TestClient(business_app, base_url="https://testserver") as old:
         service.client = old
         home: Household = new_household(business_app, old, admin, "restart@example.test")

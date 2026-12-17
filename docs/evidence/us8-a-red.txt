@@ -1,0 +1,25 @@
+# User Story 8, group (a): RED run of T177 (Q13 and Q19 journeys, US8.1 - US8.15). 2026-12-15.
+# Branch feat/us8-privacy, Python 3.12, from the repository root, in the foreground.
+# Each marked journey is strict xfail until the last GREEN task it needs (T189, T412, T193,
+# T191, T194, T267, T418, T419, T195, T196); two regressions pass. Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/acceptance/test_q13_q19_privacy.py
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+collected 13 items
+
+tests\acceptance\test_q13_q19_privacy.py xxxxxxxxxxx..                   [100%]
+
+=========================== short test summary info ===========================
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_1_usage_tombstones_and_requests_follow_their_retention - RED test for US8 until T419
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_2_events_and_past_usage_go_at_once_and_today_stays_while_today - RED test for US8 until T412
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_3_other_households_admins_and_requests_without_an_address_are_refused - RED test for US8 until T189
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_4_the_same_key_returns_the_same_request - RED test for US8 until T189
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_5_6_instructions_are_delivered_until_confirmed_or_unconfirmable - RED test for US8 until T193
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_5_an_online_and_an_offline_agent_both_confirm - RED test for US8 until T195
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_7_8_late_events_and_usage_never_come_back - RED test for US8 until T191
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_9_a_restore_from_before_a_deletion_never_serves_the_deleted_data - RED test for US8 until T194
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_10_13_a_deleted_child_disappears_and_its_devices_end_revoked - RED test for US8 until T418
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_14_the_parent_follows_a_child_deletion_by_its_id - RED test for US8 until T267
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_15_the_privacy_notice_lists_the_deletion_records - RED test for US8 until T196
+======================== 2 passed, 11 xfailed ========================

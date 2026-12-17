@@ -1,0 +1,70 @@
+# User Story 8, group (a): T408 (US8 in_progress; reused tests re-tagged, markers only) and T177. 2026-12-15.\n# Branch feat/us8-privacy, Python 3.12, from the repository root, in the foreground.\n# Seeds 1 - 3 run once at the end of the story (T427). Local paths removed; test progress dots omitted.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+591 files already formatted
+== mypy
+Success: no issues found in 254 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 303 files, 1460 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+=========================== short test summary info ===========================
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_2_events_and_past_usage_go_at_once_and_today_stays_while_today - RED test for US8 until T412
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_5_an_online_and_an_offline_agent_both_confirm - RED test for US8 until T195
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_15_the_privacy_notice_lists_the_deletion_records - RED test for US8 until T196
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_3_other_households_admins_and_requests_without_an_address_are_refused - RED test for US8 until T189
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_14_the_parent_follows_a_child_deletion_by_its_id - RED test for US8 until T267
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_5_6_instructions_are_delivered_until_confirmed_or_unconfirmable - RED test for US8 until T193
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_10_13_a_deleted_child_disappears_and_its_devices_end_revoked - RED test for US8 until T418
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_7_8_late_events_and_usage_never_come_back - RED test for US8 until T191
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_1_usage_tombstones_and_requests_follow_their_retention - RED test for US8 until T419
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_9_a_restore_from_before_a_deletion_never_serves_the_deleted_data - RED test for US8 until T194
+XFAIL tests/acceptance/test_q13_q19_privacy.py::test_us8_4_the_same_key_returns_the_same_request - RED test for US8 until T189
+2378 passed, 7 deselected, 11 xfailed in 392.68s (0:06:32)
+== traceability
+  note: US9: pending (4 requirements)
+  note: US10: pending (8 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (has backend-side evidence)
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed

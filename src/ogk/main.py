@@ -88,15 +88,22 @@ def create_app(
                     if required is None
                     else "database schema is not at the approved staging revision"
                 )
+            # The deletion journal replay (R-93): before jobs, the gateway or any request. Only on
+            # a database at the migration head: an older one has no journal state (and is never
+            # ready; `ogk serve` refuses it above).
+            if health.database_ready(container.engine, required):
+                await anyio.to_thread.run_sync(bootstrap.run_startup_replay, container)
             # Again, immediately before any background job can start.
             bootstrap.verify_composition(settings, container, application)
             if start_jobs:
                 container.jobs.start()
             if container.business is not None:
                 container.business.gateway.registry.start()
+            container.startup_complete = True
             log.info("startup", extra={"event": "startup"})
             yield
         finally:
+            container.startup_complete = False
             gateway = getattr(container.business, "gateway", None)
             if gateway is not None:
                 # Stop accepting upgrades, close every device socket with 1001, wait <= 5 s.

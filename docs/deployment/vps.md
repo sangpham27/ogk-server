@@ -1,4 +1,4 @@
-# Single-VPS deployment (production-like, US1 – US6)
+# Single-VPS deployment (production-like, US1 – US8)
 
 How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
 **production-like test deployment with synthetic data only**. It is not a statement of production
@@ -505,10 +505,41 @@ Limits:
 - **Same disk.** The copies are on the server's own disk, so they don't survive losing the
   droplet. Off-host copies are out of scope here.
 - **Keys needed.** The copies are unreadable without `/etc/ogk/ogk.env` (step 5).
-- **Restore.** Stop `ogk`, copy a backup over `/var/lib/ogk/ogk.sqlite3` (owner `ogk`, mode 600),
-  remove any `-wal`/`-shm` files, and start `ogk`. This is fine for US1 data only. Once US8
-  deletions exist, a restore must use `ogk backup restore`, which replays deletions (quickstart
-  Q19).
+- **The deletion journal is not in the backups** (User Story 8). From the US8 release on, every
+  deletion is also written to `/var/lib/ogk/journal/deletions.jsonl` (folder mode `700`, file
+  mode `600`, owner `ogk`; identifiers, ranges and timestamps only, kept 30 days). At every
+  start the app re-applies it **before** it serves anything, so a restored backup never brings
+  deleted data back. **Never delete, edit or replace the journal**, and never restore an older
+  copy of it over the current one.
+- **Off-box copies.** Any copy of a backup that leaves the server must travel **with the newest
+  copy of the journal** (taken at the same time or later), or a restore from it could bring
+  deleted data back.
+
+**Restore** (the replay is automatic):
+
+1. Stop the app: `sudo systemctl stop ogk`.
+2. Copy the backup over the database and remove the WAL files (no `-wal`/`-shm` from anywhere
+   else):
+
+   ```sh
+   sudo install -o ogk -g ogk -m 600 /var/backups/ogk/<backup file> /var/lib/ogk/ogk.sqlite3
+   sudo rm -f /var/lib/ogk/ogk.sqlite3-wal /var/lib/ogk/ogk.sqlite3-shm
+   ```
+3. **Always use the newest journal available**: leave `/var/lib/ogk/journal/deletions.jsonl` as
+   it is. After losing the server, put back the newest journal copy you have, never an older one
+   (owner `ogk`, mode `600`, folder mode `700`).
+4. If the backup is from an older release than the one installed, migrate it (step 6).
+5. Start the app: `sudo systemctl start ogk`. While the journal is re-applied, readiness answers
+   503 (nginx: 502); then it answers `{"status":"ok"}`. Check what was replayed, counts only:
+
+   ```sh
+   sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk -p EnvironmentFile=/etc/ogk/ogk.env \
+     -p WorkingDirectory=/var/lib/ogk /opt/ogk/current/venv/bin/ogk privacy journal-status
+   # journal entries: N / pruned through: P / database applied sequence: N / entries to replay: 0
+   ```
+
+   If the start is refused with "the database is older than the deletion journal covers", the
+   backup is older than the journal's 30 days: restore a newer backup. Do not edit the journal.
 
 ## Step 11 — smoke test (synthetic data only)
 
@@ -730,6 +761,19 @@ second `EnvironmentFile` sets it.
 
 ## Updating to a new release
 
+> **User Story 8 and rollback.** From the first release that contains User Story 8 (migration
+> 0009), a rollback to the User Story 7 release is allowed **only while the deletion journal is
+> empty**, that is, before any deletion was made:
+>
+> ```sh
+> sudo sh -c 'test -s /var/lib/ogk/journal/deletions.jsonl && wc -l < /var/lib/ogk/journal/deletions.jsonl || echo 0'
+> ```
+>
+> `0`: a rollback (below) is still possible. Anything else: **roll forward only** (fix and
+> release again); the US7 release does not know the journal, and restoring the pre-update backup
+> would bring deleted data back. So the US8 update keeps its rollback window **before** any smoke
+> test that creates a deletion: run the US2 – US7 smokes, decide, and only then run the US8 smoke.
+
 1. Repeat step 4 into a new `/opt/ogk/releases/<rev>`, but leave out its `ln -sfn` line, so
    `current` isn't switched yet. Keep the previous release folder for rollback.
 2. Run `sudo systemctl start ogk-backup.service`, and note the file name from
@@ -892,6 +936,30 @@ second `EnvironmentFile` sets it.
    sudo nginx -T 2>/dev/null | grep -c 'ogk_proxy_too_large'                        # 2
    ```
 
+   **Only for the first release that contains User Story 8** (migration 0009, the deletion
+   tables, `deletion_journal_state` and the rebuild of `household_audit_records` for the new
+   actions; task T424): rehearse the same way, steps a) to g) above, with these additions.
+   Before d) and after the first upgrade in d), record the disk, the database size and these
+   counts of the copy, and time the first upgrade (read-only; no write to the copy):
+
+   ```sh
+   df -h /var/lib/ogk /var/backups/ogk
+   $RUN /usr/bin/du -b "$REH/ogk.sqlite3"
+   $RUN /opt/ogk/releases/$REV/venv/bin/python -c "import os, sqlite3; c = sqlite3.connect('file:' + os.environ['OGK_DATABASE_PATH'] + '?mode=ro', uri=True); names = ('data_deletion_requests', 'device_deletion_instructions', 'deletion_tombstones'); print('household records', c.execute('SELECT count(*) FROM household_audit_records').fetchone()[0], 'triggers', c.execute(\"SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'household_audit_records'\").fetchone()[0], 'privacy tables', [c.execute('SELECT count(*) FROM ' + n).fetchone()[0] for n in names if c.execute(\"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?\", (n,)).fetchone()[0]], 'applied', [r[0] for r in c.execute('SELECT applied_seq FROM deletion_journal_state')] if c.execute(\"SELECT count(*) FROM sqlite_master WHERE name = 'deletion_journal_state'\").fetchone()[0] else None, 'integrity', c.execute('PRAGMA integrity_check').fetchone()[0], 'foreign keys', len(c.execute('PRAGMA foreign_key_check').fetchall()))"
+   time $RUN -p WorkingDirectory=/opt/ogk/releases/$REV /opt/ogk/releases/$REV/venv/bin/alembic upgrade head
+   $RUN -p WorkingDirectory=$REH /opt/ogk/releases/$REV/venv/bin/ogk privacy journal-status
+   ```
+
+   Expected, exactly: **both chains** of `ogk audit verify` the same before and after (migration
+   0009 writes no audit record); the household record count the same; `triggers 2` before and
+   after; `privacy tables []` and `applied None` before, `privacy tables [0, 0, 0]` and
+   `applied [0]` after; `integrity ok` and `foreign keys 0` before and after; `alembic current`
+   shows `0009 (head)` and the second upgrade is a no-op; `journal-status` on the copy prints
+   `journal entries: 0` and `entries to replay: 0`; step f) still shows `0008`. Record the counts,
+   sizes, `df` lines and duration (no host, no paths) in `docs/evidence/vps-us8-rehearsal.txt`.
+   Any other result: stop, keep the old release. **No nginx change** (the deletion routes sit
+   under `/api/v1/`, instructions reach agents over the existing WebSocket and heartbeat).
+
 4. Stop the app (`sudo systemctl stop ogk`), switch the link
    (`sudo ln -sfn /opt/ogk/releases/<rev> /opt/ogk/current`), and run step 6.
 5. Start it again: `sudo systemctl start ogk`.
@@ -925,8 +993,42 @@ second `EnvironmentFile` sets it.
    and `ogk audit verify` once more, and record `MemoryCurrent`, `MemoryPeak` and the database
    size again.
 
+   For the User Story 8 release, in this order:
+
+   a) the deletion journal and the new jobs (the jobs run once at start, so their lease rows
+      exist right after it):
+
+      ```sh
+      sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk -p EnvironmentFile=/etc/ogk/ogk.env \
+        -p WorkingDirectory=/var/lib/ogk /opt/ogk/current/venv/bin/ogk privacy journal-status
+      # journal entries: 0 / pruned through: 0 / database applied sequence: 0 / entries to replay: 0
+      sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk -p EnvironmentFile=/etc/ogk/ogk.env \
+        /opt/ogk/current/venv/bin/python -c "import os, sqlite3; c = sqlite3.connect('file:' + os.environ['OGK_DATABASE_PATH'] + '?mode=ro', uri=True); print(sorted(n for (n,) in c.execute(\"SELECT name FROM job_leases WHERE name IN ('privacy_deletions', 'revoke_deleted_child_devices', 'purge_deleted_children', 'retention_privacy')\")))"
+      # the four names
+      ```
+
+   b) the US2 – US7 smokes (none of them creates a deletion) and `ogk audit verify`;
+   c) **the rollback window ends here**: decide now whether to roll back to the US7 release
+      (the journal is still empty);
+   d) only then `scripts/vps_smoke_us8.py` (it creates deletions), then the journal checks:
+      its line count grows by 2 per smoke run, and the modes stay as they are:
+
+      ```sh
+      sudo sh -c 'wc -l < /var/lib/ogk/journal/deletions.jsonl'
+      sudo stat -c '%a %U %n' /var/lib/ogk/journal /var/lib/ogk/journal/deletions.jsonl
+      # 700 ogk /var/lib/ogk/journal
+      # 600 ogk /var/lib/ogk/journal/deletions.jsonl
+      ```
+
+   e) `sudo systemctl restart ogk`, readiness again and `ogk privacy journal-status` (`entries to
+      replay: 0`: a normal restart replays nothing), `MemoryCurrent`, `MemoryPeak` and the
+      database size.
+
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
+
+**From the User Story 8 release on, check the journal first** (the box at the top of this
+section): roll back to the US7 release only while it is empty; otherwise roll forward.
 
 **Never run `alembic downgrade` on the VPS.** From the User Story 2 release on, migration 0003
 cannot be downgraded once the application has written any household audit entry: every new entry

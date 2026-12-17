@@ -1,12 +1,13 @@
 """``retention_activity`` deletes activity older than 90 days (tasks T358, T359; FR-078;
-research R-62, R-67). Story 8 (T180) extends this file with daily usage and tombstones.
+research R-62, R-67). Story 8 (T180; R-95) extends it with daily usage.
 
 - events with ``ts`` and sync records with ``event_ts`` older than 90 days are deleted, newer
   ones kept, in chunks of 1 000 rows per transaction;
 - the job's lease prevents an overlapping run;
 - each run writes one structured log entry: actor ``SYSTEM``, origin ``job:retention_activity``,
   run time and deleted counts, no source address and no content; no audit record is written;
-- daily usage is untouched (it joins the job in Story 8).
+- daily usage with ``local_date < today_utc - 91 days`` is deleted (every time zone's day ended
+  more than 90 days ago), the day after kept, in the same chunks; the log entry gains its count.
 """
 
 from __future__ import annotations
@@ -26,10 +27,11 @@ from ogk.platform.clock import FakeClock
 from ogk.platform.jobs import CancelToken
 from ogk.platform.logging import JsonFormatter
 from tests.acceptance.test_q05_q07_policies import heartbeat
+from tests.acceptance.test_q13_q19_privacy import seed_usage, usage_dates
 from tests.api.devices.conftest import Household
 from tests.integration.activity.conftest import Device, entries, ingest, new_device, stamp
 
-pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-078")]
+pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-078", "SC-008")]
 
 JOB = "retention_activity"
 SUBJECT = "zqretainedsubject.exe"
@@ -176,6 +178,7 @@ def test_each_run_writes_one_log_entry_without_address_or_content(
         "run_at": fake_clock.now().isoformat(),
         "deleted_events": 1,
         "deleted_sync_records": 2,
+        "deleted_usage": 0,
     }
     assert first["count"] == 3
     assert second["details"]["deleted_events"] == second["details"]["deleted_sync_records"] == 0
@@ -212,3 +215,47 @@ def test_no_audit_record_is_written_and_daily_usage_is_untouched(
     assert run(business_app)
     assert snapshot() == before
     assert remaining(db) == ([], [])
+
+
+# ----------------------------------------------------------------------------- daily usage (US8)
+def test_daily_usage_older_than_91_days_is_deleted_and_the_day_after_kept(  # noqa: PLR0917
+    business_app: Any, device: Device, home: Household, fake_clock: FakeClock,
+    db: sqlite3.Connection, logs: Records,
+) -> None:  # fmt: skip
+    today = fake_clock.now().date()
+    for days in (120, 92, 91, 1):
+        seed_usage(db, device.agent, home.child_id, today - dt.timedelta(days=days))
+    assert run(business_app)
+    kept = {(today - dt.timedelta(days=d)).isoformat() for d in (91, 1)}
+    assert usage_dates(db, device.device_id) == kept
+    (entry,) = logs.runs()
+    assert entry["details"]["deleted_usage"] == 2
+    assert entry["count"] == 2
+
+
+def test_usage_is_deleted_in_chunks_of_1000_per_transaction(
+    business_app: Any, device: Device, home: Household, fake_clock: FakeClock,
+    db: sqlite3.Connection,
+) -> None:  # fmt: skip
+    first = fake_clock.now().date() - dt.timedelta(days=92 + 2300)
+    db.executemany(
+        "INSERT INTO device_daily_usage (device_id, local_date, child_id, used_sec, updated_at)"
+        " VALUES (?, ?, ?, 600, '2026-01-01T00:00:00.000000Z')",
+        [
+            (device.device_id, (first + dt.timedelta(days=n)).isoformat(), home.child_id)
+            for n in range(2300)
+        ],
+    )
+    activity = business_app.state.container.business.activity
+    real = activity.retention.ctx.delete_usage
+    calls: list[tuple[int, int]] = []
+
+    def spy(uow: Any, before: dt.date, limit: int) -> int:
+        deleted: int = real(uow, before, limit)
+        calls.append((limit, deleted))
+        return deleted
+
+    ctx = dataclasses.replace(activity.retention.ctx, delete_usage=spy)
+    type(activity.retention)(ctx).run(CancelToken())
+    assert calls == [(1000, 1000), (1000, 1000), (1000, 300)]
+    assert usage_dates(db, device.device_id) == set()
