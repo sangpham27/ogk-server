@@ -14,6 +14,11 @@ second link refused), its CHECK (a link on a non-grant refused) and its foreign 
 Counts and verdicts only: no id, name, address or content. Exit status 0 only when every check
 passed. The database path comes from ``OGK_DATABASE_PATH`` (the rehearsal's second
 ``EnvironmentFile``) or the first argument.
+
+**It refuses the live database** (exit 2, before opening anything): any path that resolves into
+the live data directory ``/var/lib/ogk`` (the live database ``/var/lib/ogk/ogk.sqlite3``
+included), and any database that has no rehearsal env file next to it naming it: vps.md step a)
+writes ``rehearsal.env`` beside the copy, and a database without one is not a rehearsal copy.
 """
 
 from __future__ import annotations
@@ -23,9 +28,13 @@ import os
 import sqlite3
 import sys
 import uuid
+from pathlib import Path
 from typing import Any
 
 ISO = "%Y-%m-%dT%H:%M:%S.%fZ"
+LIVE_DATA_DIR = Path("/var/lib/ogk")  # the service's data directory (vps.md step 3)
+ENV_FILE = "rehearsal.env"  # written beside the copy by vps.md step a)
+REFUSED = 2
 INDEX = "uq_remote_commands_child_request_id"
 LIVE_DEVICE = (
     "SELECT d.parent_id, d.child_id, d.id FROM devices d"
@@ -113,12 +122,38 @@ def _count(db: sqlite3.Connection, table: str) -> int:
     return int(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0])  # noqa: S608 - fixed names
 
 
-def main(argv: list[str] | None = None) -> int:
+def _named(env_file: Path) -> Path | None:
+    """The ``OGK_DATABASE_PATH`` an env file names, resolved."""
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "OGK_DATABASE_PATH" and value.strip():
+            return Path(value.strip()).resolve()
+    return None
+
+
+def refusal(path: Path, live_dir: Path = LIVE_DATA_DIR) -> str | None:
+    """Why ``path`` must not be checked, or ``None`` for a rehearsal copy."""
+    database = path.resolve()
+    if database.is_relative_to(live_dir.resolve()):
+        return f"{database.name} is in the live data directory; run this on the rehearsal copy only"
+    env_file = database.parent / ENV_FILE
+    if not env_file.is_file():
+        return f"no {ENV_FILE} beside the database: not a rehearsal copy (vps.md step a)"
+    if _named(env_file) != database:
+        return f"{ENV_FILE} beside the database names another database: not this rehearsal copy"
+    return None
+
+
+def main(argv: list[str] | None = None, *, live_dir: Path = LIVE_DATA_DIR) -> int:
     args = sys.argv[1:] if argv is None else argv
     path = args[0] if args else os.environ.get("OGK_DATABASE_PATH", "")
-    if not path or not os.path.exists(path):
+    if not path or not Path(path).is_file():
         print("[FAIL] no database (OGK_DATABASE_PATH or the first argument)")
         return 1
+    refused = refusal(Path(path), live_dir)
+    if refused is not None:
+        print(f"[REFUSED] {refused}")
+        return REFUSED
     print(f"sqlite_version {sqlite3.sqlite_version}")
     db = sqlite3.connect(path, isolation_level=None)
     try:

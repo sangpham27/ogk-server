@@ -118,8 +118,11 @@ class RemoteCommandRow(Base):
     # ON DELETE SET NULL is in the database (0010's ADD COLUMN, research R-98). SQLite allows only
     # a column-level REFERENCES clause in ADD COLUMN, and SQLAlchemy cannot reflect the name or
     # the ON DELETE action of a column-level foreign key, so declaring them here would make
-    # ``alembic check`` report a difference that does not exist. The action is tested on the
-    # migrated schema (test_migration_0010, test_schema_at_head).
+    # ``alembic check`` report a difference that does not exist. The database action is asserted
+    # at head from ``PRAGMA foreign_key_list('remote_commands')`` by
+    # ``test_child_request_constraints_exist_at_head`` in
+    # tests/integration/platform/test_schema_at_head.py, and exercised (a deleted request clears
+    # the link) by tests/integration/platform/test_migration_0010.py.
     child_request_id: Mapped[uuid.UUID | None] = mapped_column(
         UuidText(), ForeignKey("child_requests.id")
     )

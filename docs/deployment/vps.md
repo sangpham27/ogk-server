@@ -991,6 +991,10 @@ second `EnvironmentFile` sets it.
 
    `[FAIL] no device of a live child on the copy` means the copy holds nothing to check with
    (every device row belongs to a deleted child): stop and report; don't enrol a device for it.
+   `[REFUSED] …` (exit 2) means the path is not a rehearsal copy: the script refuses anything
+   under `/var/lib/ogk` (the live database included) and any database without a
+   `rehearsal.env` beside it naming it (step a). Check step b) and the `$RUN` line; never work
+   around it.
 
    Expected, exactly: **both chains** of `ogk audit verify` the same before and after (migration
    0010 writes no audit record); the household record count the same; `triggers 2` before and

@@ -479,6 +479,7 @@ def test_the_rehearsal_checks_pass_on_a_copy_at_0010_and_change_nothing(
     """vps.md's 0010 rehearsal script (analysis M3): the column, the unique index, the CHECK and
     SET NULL, checked in one transaction that is rolled back; counts and verdicts only."""
     rows, requests = command_rows(at_0010), request_count(at_0010)
+    rehearsal_env(at_0010)
     assert rehearsal().main([str(at_0010)]) == 0
     out = capsys.readouterr().out
     assert re.search(r"^sqlite_version \d+\.\d+\.\d+$", out, re.M)
@@ -497,6 +498,64 @@ def test_the_rehearsal_checks_pass_on_a_copy_at_0010_and_change_nothing(
     assert (command_rows(at_0010), request_count(at_0010)) == (rows, requests)
 
 
-def test_the_rehearsal_fails_before_0010(at_0009: Path) -> None:
+def test_the_rehearsal_fails_before_0010(at_0009: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert revision(at_0009) == "0009"  # positive control: the copy is readable
+    rehearsal_env(at_0009)
     assert rehearsal().main([str(at_0009)]) != 0
+    assert "[FAIL] remote_commands.child_request_id 0" in capsys.readouterr().out
+
+
+def rehearsal_env(db: Path, named: Path | None = None) -> None:
+    """vps.md step a): the second ``EnvironmentFile`` next to the copy, naming it."""
+    target = db if named is None else named
+    (db.parent / "rehearsal.env").write_text(
+        f"OGK_DATABASE_PATH={target}\nOGK_DATA_DIR={target.parent}\n",
+        encoding="utf-8",
+    )
+
+
+def live_copy(source: Path, live: Path) -> Path:
+    live.mkdir()
+    copy = live / "ogk.sqlite3"
+    copy.write_bytes(source.read_bytes())
+    return copy
+
+
+def test_the_live_data_dir_is_the_vps_one() -> None:
+    assert Path("/var/lib/ogk") == rehearsal().LIVE_DATA_DIR
+
+
+def test_the_rehearsal_refuses_the_live_database(
+    at_0010: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live_dir = tmp_path / "live"
+    live = live_copy(at_0010, live_dir)
+    rehearsal_env(at_0010)
+    assert rehearsal().main([str(at_0010)], live_dir=live_dir) == 0  # positive control: a copy
+    capsys.readouterr()
+    rehearsal_env(live)  # even with an env file naming it
+    before = live.read_bytes()
+    sneaky = tmp_path / "elsewhere" / ".." / "live" / "ogk.sqlite3"  # resolves into the live dir
+    for path in (live, sneaky):
+        assert rehearsal().main([str(path)], live_dir=live_dir) == 2
+        out = capsys.readouterr().out
+        assert "[REFUSED]" in out
+        assert "live data directory" in out
+        assert "sqlite_version" not in out  # refused before opening anything
+    assert live.read_bytes() == before
+    assert sorted(p.name for p in live_dir.iterdir()) == ["ogk.sqlite3", "rehearsal.env"]
+
+
+def test_the_rehearsal_refuses_without_a_rehearsal_env_file(
+    at_0010: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live_dir = tmp_path / "live"
+    env = at_0010.parent / "rehearsal.env"
+    env.unlink(missing_ok=True)
+    assert rehearsal().main([str(at_0010)], live_dir=live_dir) == 2  # no env file
+    assert "[REFUSED]" in capsys.readouterr().out
+    rehearsal_env(at_0010, named=tmp_path / "other.sqlite3")  # names another database
+    assert rehearsal().main([str(at_0010)], live_dir=live_dir) == 2
+    assert "[REFUSED]" in capsys.readouterr().out
+    rehearsal_env(at_0010)  # positive control: the env file names this copy
+    assert rehearsal().main([str(at_0010)], live_dir=live_dir) == 0
