@@ -1,0 +1,27 @@
+# User Story 10, group (e): RED run of T434 (read contract tests) and T205 (child-view boundary
+# tests). 2026-12-18. Branch feat/us10-requests, Python 3.12, repository root, foreground.
+# The read routes do not exist yet: those functions are strict xfail (marked for T208), each
+# 401/403/404/422 function with a positive control. Unmarked and passing: a child view cannot
+# write a parent's resources (regression). The revoke/remove function is marked: its list half
+# needs GET /child-view/requests (405 before T208). Local paths removed.
+
+## python -m pytest -p no:randomly -q -rx tests/api/child_requests/test_reads.py tests/security/test_child_view_boundaries.py
+xxxxxxxxxxxxxx.xx                                                        [100%]
+=========================== short test summary info ===========================
+XFAIL tests/api/child_requests/test_reads.py::test_the_parent_lists_a_childs_requests_newest_first - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_the_status_filter_uses_the_derived_status - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_the_cursor_pages_without_duplicates - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_bad_list_parameters_are_refused[params0] - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_bad_list_parameters_are_refused[params1] - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_bad_list_parameters_are_refused[params2] - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_bad_list_parameters_are_refused[params3] - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_the_parent_reads_one_request - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_the_child_view_lists_its_childs_requests_from_every_device - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_another_households_child_or_request_is_not_found - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_a_deleted_childs_requests_are_not_found - RED test for US10 until T208
+XFAIL tests/api/child_requests/test_reads.py::test_an_administrator_session_is_refused - RED test for US10 until T208
+XFAIL tests/security/test_child_view_boundaries.py::test_the_child_view_sees_only_its_own_childs_requests - RED test for US10 until T208
+XFAIL tests/security/test_child_view_boundaries.py::test_a_parents_request_routes_are_closed_to_the_child_view - RED test for US10 until T208
+XFAIL tests/security/test_child_view_boundaries.py::test_a_revoked_or_removed_devices_child_view_cannot_submit[revoke] - RED test for US10 until T208
+XFAIL tests/security/test_child_view_boundaries.py::test_a_revoked_or_removed_devices_child_view_cannot_submit[remove] - RED test for US10 until T208
+1 passed, 16 xfailed in 4.29s

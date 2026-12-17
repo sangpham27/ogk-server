@@ -39,6 +39,7 @@ from ogk.modules.child_requests.infrastructure.repository import SqlRequestRepos
 from ogk.modules.child_requests.presentation.child_view import (
     build_child_view_requests_router,
 )
+from ogk.modules.child_requests.presentation.routers import build_child_requests_router
 from ogk.modules.child_requests.public import RequestReferences
 from ogk.modules.classification.application.use_cases import (
     ClassificationContext,
@@ -67,6 +68,7 @@ from ogk.modules.commands.public import (
     CommandNotifier,
     CommandsDeviceEraser,
     CommandsPrivacyEraser,
+    RequestGrantStatuses,
 )
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
@@ -504,6 +506,8 @@ def build_business_services(
                 ids=ids,
                 requests=lambda u: SqlRequestRepository(u.session),
                 registrable_domain=registrable_domain,
+                children=SqlChildDirectory(cipher),
+                grants=RequestGrantStatuses(),
             )
         ),
     )
@@ -677,7 +681,8 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
     api.include_router(build_policy_history_router(business.policy_history, business.cursors))
-    api.include_router(build_child_view_requests_router(business.child_requests))
+    api.include_router(build_child_view_requests_router(business.child_requests, business.cursors))
+    api.include_router(build_child_requests_router(business.child_requests, business.cursors))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

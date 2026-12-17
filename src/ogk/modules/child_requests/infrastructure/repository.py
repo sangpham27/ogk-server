@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -81,3 +81,48 @@ class SqlRequestRepository:
             )
         ).first()
         return None if row is None else (to_request(row), row.request_hash)
+
+    def get(self, request_id: uuid.UUID) -> ChildRequest | None:
+        row = self._session.get(ChildRequestRow, request_id)
+        return None if row is None else to_request(row)
+
+    def page(
+        self,
+        *,
+        parent_id: uuid.UUID,
+        child_id: uuid.UUID,
+        status: str | None,
+        now: dt.datetime,
+        after: tuple[dt.datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> tuple[list[ChildRequest], bool]:
+        query = select(ChildRequestRow).where(
+            ChildRequestRow.parent_id == parent_id, ChildRequestRow.child_id == child_id
+        )
+        if status is not None:
+            query = query.where(_shown_as(status, now))
+        if after is not None:
+            created_at, last_id = after
+            query = query.where(
+                or_(
+                    ChildRequestRow.created_at < created_at,
+                    and_(ChildRequestRow.created_at == created_at, ChildRequestRow.id < last_id),
+                )
+            )
+        rows = self._session.scalars(
+            query.order_by(ChildRequestRow.created_at.desc(), ChildRequestRow.id.desc()).limit(
+                limit + 1
+            )
+        ).all()
+        return [to_request(r) for r in rows[:limit]], len(rows) > limit
+
+
+def _shown_as(status: str, now: dt.datetime) -> ColumnElement[bool]:
+    """The rows whose derived status at ``now`` is ``status`` (one expiry rule, analysis H2)."""
+    pending = ChildRequestRow.status == RequestStatus.PENDING.value
+    live = ChildRequestRow.created_at > live_after(now)
+    if status == RequestStatus.PENDING:
+        return and_(pending, live)
+    if status == RequestStatus.EXPIRED:
+        return or_(ChildRequestRow.status == status, and_(pending, ~live))
+    return ChildRequestRow.status == status

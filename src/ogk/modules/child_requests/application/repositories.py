@@ -27,3 +27,18 @@ class RequestRepository(Protocol):
     def by_idempotency_key(
         self, device_id: uuid.UUID, key: str
     ) -> tuple[ChildRequest, bytes | None] | None: ...
+
+    def get(self, request_id: uuid.UUID) -> ChildRequest | None: ...
+
+    def page(
+        self,
+        *,
+        parent_id: uuid.UUID,
+        child_id: uuid.UUID,
+        status: str | None,
+        now: dt.datetime,
+        after: tuple[dt.datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> tuple[list[ChildRequest], bool]:
+        """The child's requests, newest first, filtered by the status reads show at ``now``."""
+        ...

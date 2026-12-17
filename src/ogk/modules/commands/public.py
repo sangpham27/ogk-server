@@ -3,6 +3,7 @@
 Other modules may import only this module (research R-05, R-33). ``delivery_payload`` is what an
 agent receives for a command (``command.deliver`` and the REST heartbeat's ``commands`` list,
 without ``server_time``, which the gateway adds): no parent, user or household field (FR-121).
+``RequestGrantStatuses`` answers a child request's grant and its effective status (US10).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from ogk.modules.commands.infrastructure.device_deactivation import CloseOpenCom
 from ogk.modules.commands.infrastructure.device_eraser import CommandsDeviceEraser
 from ogk.modules.commands.infrastructure.granted_time_adapter import CommandGrantedTime
 from ogk.modules.commands.infrastructure.privacy_eraser import CommandsPrivacyEraser
+from ogk.modules.commands.infrastructure.request_grants import RequestGrantStatuses
 from ogk.platform.web.timestamps import api_timestamp
 
 __all__ = [
@@ -27,6 +29,7 @@ __all__ = [
     "CommandsPrivacyEraser",
     "DeviceCommandQueue",
     "NoCommandNotifier",
+    "RequestGrantStatuses",
     "delivery_payload",
 ]
 

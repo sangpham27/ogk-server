@@ -10,7 +10,7 @@ Phase 12, group (a)):
 
 - submitting, the cap and the key (US10.1 - US10.3) → T207;
 - the parent's list and get, the child's list (US10.9, US10.10) → T208;
-- boundaries of the routes (US10.11) → T208;
+- boundaries of the routes (US10.11) → T437 (it also posts to ``/approve``);
 - approve, reject, the grant and the inactive device (US10.4 - US10.8) → T437;
 - expiry (US10.12) → T211;
 - retention and deletion with the child, kept by an activity deletion (US10.13) → T440.
@@ -165,7 +165,6 @@ def test_us10_1_3_the_child_asks_and_the_cap_and_the_key_hold(
 
 
 # ----------------------------------------------------------------------------- C. visibility
-@pytest.mark.red(story="US10", task="T208")
 def test_us10_9_10_the_parent_and_the_child_see_the_requests(
     bclient: TestClient, home: Household
 ) -> None:
@@ -187,7 +186,7 @@ def test_us10_9_10_the_parent_and_the_child_see_the_requests(
     assert [r["id"] for r in mine.json()["items"]] == [newer["id"], older["id"]]
 
 
-@pytest.mark.red(story="US10", task="T208")
+@pytest.mark.red(story="US10", task="T437")  # also posts to /approve (T437)
 def test_us10_11_other_households_admins_and_the_child_view_are_refused(
     bclient: TestClient, home: Household, neighbour: Household, admin: Any
 ) -> None:
