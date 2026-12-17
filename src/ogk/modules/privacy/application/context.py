@@ -15,6 +15,7 @@ from ogk.modules.devices.public import RevokeDeletedChildDevice
 from ogk.modules.households.public import ChildDirectory
 from ogk.modules.privacy.application.ports import (
     ActivityDataEraser,
+    ChildRequestsEraser,
     CommandsEraser,
     DeletionJournalPort,
     DeletionKick,
@@ -47,5 +48,6 @@ class PrivacyContext:
     commands_eraser: CommandsEraser
     delete_policies: Callable[[UnitOfWork, uuid.UUID, Sequence[uuid.UUID]], int]
     revoke_device: RevokeDeletedChildDevice
+    requests_eraser: ChildRequestsEraser  # US10 (T440)
     checkpoint: Callable[[], object] = lambda: None
     """Truncate the WAL after a child's data is gone (SC-035); bound to the engine in bootstrap."""

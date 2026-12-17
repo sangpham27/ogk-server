@@ -301,7 +301,6 @@ def test_us10_12_a_request_pending_for_30_days_expires(
     assert seen["status"] == "EXPIRED"
 
 
-@pytest.mark.red(story="US10", task="T440")
 def test_us10_13_requests_follow_retention_stay_with_activity_and_go_with_the_child(
     business_app: Any, bclient: TestClient, home: Household, fake_clock: FakeClock,
     db: sqlite3.Connection,

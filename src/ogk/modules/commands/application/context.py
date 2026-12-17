@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ogk.modules.audit.public import AuditRecorder
-from ogk.modules.commands.application.ports import CommandNotifier
+from ogk.modules.commands.application.ports import CommandNotifier, OperationalRetentionStep
 from ogk.modules.commands.application.repositories import CommandRepository
 from ogk.modules.devices.public import DeviceDirectory
 from ogk.modules.households.public import ChildDirectory
@@ -30,3 +30,5 @@ class CommandsContext:
     allocate_seq: Callable[..., int | None]
     commands: Callable[[UnitOfWork], CommandRepository]
     notifier: CommandNotifier
+    # Resolved child requests in retention_operational (US10, T209); bound in bootstrap.
+    request_retention: OperationalRetentionStep | None = None

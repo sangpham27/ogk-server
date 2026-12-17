@@ -8,14 +8,16 @@ removal close them, R-76; the device purge deletes the rest with the device, R-6
 
 A run is a SYSTEM change: it writes one structured log entry (actor ``SYSTEM``, origin
 ``job:retention_operational``, run time, deleted count), never a device, command or address, and
-no audit record (R-67). Resolved child requests (US10) and deletion requests (US8) join this job
-later.
+no audit record (R-67). Resolved child requests join the job through the
+``OperationalRetentionStep`` port (US10, T209): those whose ``decided_at`` is more than 90 days ago
+are deleted in chunks after the commands, counted under ``deleted_child_requests``.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ogk.modules.commands.application.context import CommandsContext
@@ -35,6 +37,7 @@ log = logging.getLogger("ogk.commands.retention")
 class RetentionRun:
     run_at: dt.datetime
     deleted_commands: int
+    deleted_child_requests: int = 0
 
 
 class RetainCommands:
@@ -48,12 +51,11 @@ class RetainCommands:
         def chunk(uow: UnitOfWork) -> int:
             return self.ctx.commands(uow).delete_completed_before(cutoff, CHUNK)
 
-        deleted = 0
-        while not token.cancelled:  # checked between chunks
-            removed = self.ctx.uow.run(chunk, write=True)
-            deleted += removed
-            if removed < CHUNK:
-                break
+        deleted = self._chunks(chunk, token)
+        step = self.ctx.request_retention
+        requests = 0
+        if step is not None:
+            requests = self._chunks(lambda uow: step.delete_some(uow, cutoff, CHUNK), token)
         log.info(
             "retention run",
             extra={
@@ -64,7 +66,17 @@ class RetainCommands:
                     "origin": ORIGIN,
                     "run_at": run_at.isoformat(),
                     "deleted_commands": deleted,
+                    "deleted_child_requests": requests,
                 },
             },
         )
-        return RetentionRun(run_at, deleted)
+        return RetentionRun(run_at, deleted, requests)
+
+    def _chunks(self, chunk: Callable[[UnitOfWork], int], token: CancelToken) -> int:
+        deleted = 0
+        while not token.cancelled:  # checked between chunks
+            removed = self.ctx.uow.run(chunk, write=True)
+            deleted += removed
+            if removed < CHUNK:
+                break
+        return deleted

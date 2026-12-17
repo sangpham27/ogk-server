@@ -13,7 +13,11 @@ from typing import Any
 
 from ogk.modules.commands.application.delivery import DeviceCommandQueue
 from ogk.modules.commands.application.grants import ChildRequestGrants
-from ogk.modules.commands.application.ports import CommandNotifier, NoCommandNotifier
+from ogk.modules.commands.application.ports import (
+    CommandNotifier,
+    NoCommandNotifier,
+    OperationalRetentionStep,
+)
 from ogk.modules.commands.domain.command import Command
 from ogk.modules.commands.infrastructure.device_deactivation import CloseOpenCommands
 from ogk.modules.commands.infrastructure.device_eraser import CommandsDeviceEraser
@@ -32,6 +36,7 @@ __all__ = [
     "CommandsPrivacyEraser",
     "DeviceCommandQueue",
     "NoCommandNotifier",
+    "OperationalRetentionStep",
     "RequestGrantStatuses",
     "delivery_payload",
 ]
