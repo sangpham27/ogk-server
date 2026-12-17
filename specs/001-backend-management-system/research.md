@@ -2666,7 +2666,11 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
     `heartbeat`, `deletion.instruction`, `deletion.confirm` and token refresh (REST, and
     `auth.refresh` over the socket, allowed in deletion-only mode, decided 2026-12-16); never
     `policy.updated` or `command.deliver`; any other message is refused with the protocol's
-    existing error. Its REST heartbeat is served too (usage ignored). Both allowances are new
+    existing error. A `deletion.confirm` whose client address cannot be resolved (R-91) is
+    answered `error INTERNAL`: the protocol's error codes are a closed set (`INVALID_MESSAGE`,
+    `UNKNOWN_TYPE`, `RATE_LIMITED`, `NOT_FOUND`, `INTERNAL`, websocket-protocol §6) with no
+    address or unavailable code, so the nearest existing code is used and the contract is
+    unchanged (confirmed 2026-12-17). Its REST heartbeat is served too (usage ignored). Both allowances are new
     (T267): today `require_device` and the socket authentication refuse such a device.
   - **Devices**: deletion-only mode as built (`devices/application/authenticate.py`); the
     gateway delivers no command to a `DELETION_PENDING` device. Revoked on confirmation (R-91)

@@ -118,7 +118,8 @@ events, and activity data.
 | Activity events | 90 days after the event's time (`retention_activity`, every hour), or until parent-requested deletion |
 | Event sync records | 90 days after the event's time (`retention_activity`, every hour) |
 | Device daily usage | 90 days: deleted once the day ended more than 90 days ago in every time zone (about one extra day; `retention_activity`, every hour), or until parent-requested deletion |
-| Policy versions and policy audit | Lifetime of the parent account |
+| Policies and policy versions | Lifetime of the parent account; a deleted child's policies, their versions and rules are deleted with the child's data (`privacy_deletions`) |
+| Policy audit (the policy history) | Lifetime of the parent account, also after the child is deleted |
 | Household audit (account and child-profile changes, values recorded only as "changed") | Lifetime of the parent account |
 | Deleted child profile (erased at once: empty name, placeholder age band `AGE_6_11` and time zone `UTC`) | Until no device row of the child remains: each device is revoked when it confirms or after 30 days, then purged 90 days later (`purge_deleted_children`, every hour) |
 | Administrative audit | 365 days; automatic deletion is added with the administration features (User Story 12); no record reaches 365 days before December 2027 |
@@ -161,9 +162,10 @@ events, and activity data.
   usage is deleted and every later report for it is discarded (FR-127). Data that an agent sends
   again for a deleted range is discarded and never stored.
 - **Rule reasons stay in the policy history**: the reason a parent types for a blocked or allowed
-  app or website is part of the policy, and the policy history keeps every version for the
-  lifetime of the parent account, also after the rule is changed and after the child is deleted
-  (FR-076a). **Keep rule reasons free of personal data** (no names, no details about the child).
+  app or website is part of the policy, and the policy history (`policy_audit_records`, whose
+  values hold each version's content) keeps it for the lifetime of the parent account, also
+  after the rule is changed and after the child is deleted (FR-076a). A deleted child's policy
+  rows, versions and rules themselves are deleted; only the history records stay. **Keep rule reasons free of personal data** (no names, no details about the child).
 - **Deleting the parent account is not available in v1.** There is no account purge: the parent
   account, its household audit history and its policy history are kept for as long as the
   account exists. Account deletion is future work (it was part of the deferred administration
