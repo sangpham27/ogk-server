@@ -508,6 +508,8 @@ def build_business_services(
                 registrable_domain=registrable_domain,
                 children=SqlChildDirectory(cipher),
                 grants=RequestGrantStatuses(),
+                audit=audit,
+                grant_issuer=commands.child_request_grants,
             )
         ),
     )

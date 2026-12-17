@@ -43,7 +43,6 @@ def test_a_parents_request_routes_are_closed_to_the_child_view(
     )  # fmt: skip
 
 
-@pytest.mark.red(story="US10", task="T437")
 @pytest.mark.parametrize("decision", ["approve", "reject"])
 def test_the_child_view_cannot_decide_a_request(
     bclient: TestClient, home: Household, contract: type[Contract], decision: str

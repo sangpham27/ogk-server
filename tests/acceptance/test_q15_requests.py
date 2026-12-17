@@ -186,7 +186,6 @@ def test_us10_9_10_the_parent_and_the_child_see_the_requests(
     assert [r["id"] for r in mine.json()["items"]] == [newer["id"], older["id"]]
 
 
-@pytest.mark.red(story="US10", task="T437")  # also posts to /approve (T437)
 def test_us10_11_other_households_admins_and_the_child_view_are_refused(
     bclient: TestClient, home: Household, neighbour: Household, admin: Any
 ) -> None:
@@ -210,7 +209,6 @@ def test_us10_11_other_households_admins_and_the_child_view_are_refused(
 
 
 # ----------------------------------------------------------------------------- B. deciding
-@pytest.mark.red(story="US10", task="T437")
 def test_us10_4_5_7_an_approval_grants_15_minutes_once_and_the_child_sees_it(
     bclient: TestClient, home: Household, fake_clock: FakeClock, db: sqlite3.Connection
 ) -> None:
@@ -244,7 +242,6 @@ def test_us10_4_5_7_an_approval_grants_15_minutes_once_and_the_child_sees_it(
     assert seen["grant_command"]["command_id"] == grant["command_id"]
 
 
-@pytest.mark.red(story="US10", task="T437")
 def test_us10_4_6_a_rejection_and_a_site_approval_change_no_policy(
     bclient: TestClient, home: Household, db: sqlite3.Connection
 ) -> None:
@@ -265,7 +262,6 @@ def test_us10_4_6_a_rejection_and_a_site_approval_change_no_policy(
     assert len(audit_entries(db, "CHILD_REQUEST_REJECTED")) == 1
 
 
-@pytest.mark.red(story="US10", task="T437")
 def test_us10_8_an_inactive_device_gets_no_time_and_the_request_stays_pending(
     bclient: TestClient, home: Household, db: sqlite3.Connection
 ) -> None:

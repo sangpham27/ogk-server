@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -115,6 +115,27 @@ class SqlRequestRepository:
             )
         ).all()
         return [to_request(r) for r in rows[:limit]], len(rows) > limit
+
+    def decide(
+        self,
+        request_id: uuid.UUID,
+        *,
+        status: str,
+        by: uuid.UUID,
+        note: str | None,
+        now: dt.datetime,
+    ) -> bool:
+        moved = self._session.execute(
+            update(ChildRequestRow)
+            .where(
+                ChildRequestRow.id == request_id,
+                ChildRequestRow.status == RequestStatus.PENDING.value,
+                ChildRequestRow.created_at > live_after(now),
+            )
+            .values(status=status, decided_at=now, decided_by_user_id=by, decision_note=note)
+            .execution_options(synchronize_session=False)
+        )
+        return bool(moved.rowcount)  # type: ignore[attr-defined]
 
 
 def _shown_as(status: str, now: dt.datetime) -> ColumnElement[bool]:

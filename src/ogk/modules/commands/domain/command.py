@@ -58,6 +58,7 @@ class Command:
     closed_origin: str | None = None
     superseded_by_id: uuid.UUID | None = None
     issued_by_user_id: uuid.UUID | None = None
+    child_request_id: uuid.UUID | None = None  # a grant for an approved child request (US10)
 
     @property
     def is_open(self) -> bool:

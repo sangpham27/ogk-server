@@ -42,3 +42,16 @@ class RequestRepository(Protocol):
     ) -> tuple[list[ChildRequest], bool]:
         """The child's requests, newest first, filtered by the status reads show at ``now``."""
         ...
+
+    def decide(
+        self,
+        request_id: uuid.UUID,
+        *,
+        status: str,
+        by: uuid.UUID,
+        note: str | None,
+        now: dt.datetime,
+    ) -> bool:
+        """The conditional transition: only a live pending request (``created_at > now - 30 d``)
+        moves; False when no row did (resolved, expired or overdue)."""
+        ...

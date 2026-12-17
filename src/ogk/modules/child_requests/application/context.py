@@ -11,7 +11,9 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Protocol
 
+from ogk.modules.audit.public import AuditRecorder
 from ogk.modules.child_requests.application.repositories import RequestRepository
+from ogk.modules.commands.public import ChildRequestGrants
 from ogk.modules.households.public import ChildDirectory
 from ogk.platform.clock import Clock
 from ogk.platform.db.uow import UnitOfWork, UnitOfWorkFactory
@@ -35,3 +37,5 @@ class ChildRequestsContext:
     registrable_domain: Callable[[str], str]
     children: ChildDirectory
     grants: GrantStatuses
+    audit: AuditRecorder
+    grant_issuer: ChildRequestGrants

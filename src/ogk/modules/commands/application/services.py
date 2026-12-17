@@ -8,6 +8,7 @@ from ogk.modules.commands.application.context import CommandsContext
 from ogk.modules.commands.application.delivery import DeviceCommandQueue, MarkDelivered
 from ogk.modules.commands.application.device_events import AcknowledgeCommand, ReportCommandResult
 from ogk.modules.commands.application.expiry import ExpireCommands
+from ogk.modules.commands.application.grants import ChildRequestGrants
 from ogk.modules.commands.application.issue import IssueCommand
 from ogk.modules.commands.application.read import GetCommand, ListCommands
 from ogk.modules.commands.application.retention import RetainCommands
@@ -32,6 +33,7 @@ class CommandsServices:
     expiry: ExpireCommands = field(init=False)
     retention: RetainCommands = field(init=False)
     issues: SlidingWindowRateLimiter = field(init=False)
+    child_request_grants: ChildRequestGrants = field(init=False)
 
     def __post_init__(self) -> None:
         self.issues = SlidingWindowRateLimiter(
@@ -46,3 +48,4 @@ class CommandsServices:
         self.queue = DeviceCommandQueue(self.ctx.clock, self.ctx.commands)
         self.expiry = ExpireCommands(self.ctx)
         self.retention = RetainCommands(self.ctx)
+        self.child_request_grants = ChildRequestGrants(self.ctx)
