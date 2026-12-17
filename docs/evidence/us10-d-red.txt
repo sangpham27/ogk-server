@@ -1,0 +1,33 @@
+# User Story 10, group (d): RED run of T202 (submit contract tests). 2026-12-17.
+# Branch feat/us10-requests, Python 3.12, repository root, foreground. Local paths removed.
+# The route does not exist yet: every function is strict xfail (marked for T207). The 401
+# function ends with the child view's 201 as its positive control (analysis H3).
+
+## python -m pytest -p no:randomly -q -rx tests/api/child_requests
+xxxxxxxxxxxxxxxxxxxxxxxx                                                 [100%]
+=========================== short test summary info ===========================
+XFAIL tests/api/child_requests/test_submit.py::test_a_child_asks_for_more_time_from_its_device - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_reported_host_is_stored_as_its_registrable_domain[m.youtube.com-youtube.com] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_reported_host_is_stored_as_its_registrable_domain[youtube.com-youtube.com] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_reported_host_is_stored_as_its_registrable_domain[a.b.example.co.uk-example.co.uk] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_host_that_names_no_site_is_refused[https://youtube.com/watch] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_host_that_names_no_site_is_refused[192.0.2.10] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_host_that_names_no_site_is_refused[co.uk] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_host_that_names_no_site_is_refused[com] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_host_that_names_no_site_is_refused[YouTube.com] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_host_that_names_no_site_is_refused[a b.com] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_body_outside_the_contract_is_refused[body0-domain] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_body_outside_the_contract_is_refused[body1-domain] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_body_outside_the_contract_is_refused[body2-message] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_body_outside_the_contract_is_refused[body3-type] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_body_outside_the_contract_is_refused[body4-type] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_the_fourth_live_pending_request_of_a_type_on_a_device_is_refused - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_the_cap_counts_live_requests_only[age0-True] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_the_cap_counts_live_requests_only[age1-False] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_the_cap_counts_live_requests_only[age2-False] - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_decided_requests_do_not_count - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_replay_answers_with_the_same_request_even_at_the_cap - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_the_key_with_another_body_is_refused - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_a_submission_that_loses_the_race_for_its_key_is_answered_as_the_replay - RED test for US10 until T207
+XFAIL tests/api/child_requests/test_submit.py::test_only_a_child_view_token_may_submit - RED test for US10 until T207
+24 xfailed in 6.48s

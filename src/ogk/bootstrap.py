@@ -33,6 +33,12 @@ from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.presentation.policy_history import build_policy_history_router
 from ogk.modules.audit.public import AuditRecorder, PolicyHistory, SecurityRetention
+from ogk.modules.child_requests.application.context import ChildRequestsContext
+from ogk.modules.child_requests.application.services import ChildRequestsServices
+from ogk.modules.child_requests.infrastructure.repository import SqlRequestRepository
+from ogk.modules.child_requests.presentation.child_view import (
+    build_child_view_requests_router,
+)
 from ogk.modules.child_requests.public import RequestReferences
 from ogk.modules.classification.application.use_cases import (
     ClassificationContext,
@@ -41,7 +47,11 @@ from ogk.modules.classification.application.use_cases import (
 from ogk.modules.classification.infrastructure.reader import SqlClassificationReader
 from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
 from ogk.modules.classification.presentation.routers import build_classification_router
-from ogk.modules.classification.public import read_classification, read_system_revisions
+from ogk.modules.classification.public import (
+    read_classification,
+    read_system_revisions,
+    registrable_domain,
+)
 from ogk.modules.commands.application import expiry as command_expiry
 from ogk.modules.commands.application import retention as command_retention
 from ogk.modules.commands.application.context import CommandsContext
@@ -262,6 +272,7 @@ class BusinessServices:
     activity: ActivityServices
     commands: CommandsServices
     privacy: PrivacyServices
+    child_requests: ChildRequestsServices
 
 
 @dataclass
@@ -486,6 +497,15 @@ def build_business_services(
         ),
         commands=commands,
         privacy=privacy,
+        child_requests=ChildRequestsServices(
+            ChildRequestsContext(
+                uow=uow,
+                clock=clock,
+                ids=ids,
+                requests=lambda u: SqlRequestRepository(u.session),
+                registrable_domain=registrable_domain,
+            )
+        ),
     )
 
 
@@ -657,6 +677,7 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
     api.include_router(build_policy_history_router(business.policy_history, business.cursors))
+    api.include_router(build_child_view_requests_router(business.child_requests))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

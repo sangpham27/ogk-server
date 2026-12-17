@@ -131,7 +131,6 @@ def agent_with_view(client: TestClient, household: Household) -> tuple[Agent, di
 
 
 # ----------------------------------------------------------------------------- A. submitting
-@pytest.mark.red(story="US10", task="T207")
 def test_us10_1_3_the_child_asks_and_the_cap_and_the_key_hold(
     bclient: TestClient, home: Household, db: sqlite3.Connection
 ) -> None:

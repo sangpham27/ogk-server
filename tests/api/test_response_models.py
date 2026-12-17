@@ -105,6 +105,7 @@ def _compare(model: type[BaseModel], schema: dict[str, Any], where: str) -> list
                 "Hostname",
                 "CommandType",
                 "CommandStatus",  # US6 (approved 2026-12-13)
+                "RequestStatus",  # US10: a string enum, like CommandStatus (listed at STOP 2)
                 "CategoryCode",
                 "RegistrableDomain",
             }:
