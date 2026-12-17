@@ -1743,7 +1743,7 @@ sequenceDiagram
     R->>DB: Tx: live PENDING count for (device, type) < 3 → INSERT PENDING
     R-->>C: 201 ChildRequest
     P->>R: POST /child-requests/{id}/approve (CSRF, client IP)
-    R->>DB: Tx: UPDATE … SET APPROVED WHERE status='PENDING' AND created_at >= now − 30 d
+    R->>DB: Tx: UPDATE … SET APPROVED WHERE status='PENDING' AND created_at > now − 30 d
     R->>CM: issue_in(uow, device, child_request_id) → device ACTIVE? seq, GRANT 15 min, COMMAND_ISSUED
     R->>DB: CHILD_REQUEST_APPROVED {request_id, type, command_id}; commit
     CM-)GW: on commit: command.deliver
@@ -1778,7 +1778,6 @@ sequenceDiagram
 | `PRIVACY.md` | The rows of R-103 and the two audit actions |
 | `tests/integration/audit/test_no_job_deletes_policy_audit.py` (R-85) and the SYSTEM-guard allowance | The pinned job list gains `expire_child_requests` |
 | The `retention_operational` log test | Expects one more details key, `deleted_child_requests` |
-| `src/ogk/modules/commands/presentation/routers.py:98` (`child_request_id: None`) and any test asserting it is always null | Returns the stored value |
 | Older migration tests' upgrade-to-head calls | Pinned to their own revision (standing approval) |
 | `tests/security/test_authz_matrix.py` `EXAMPLE_BODIES` | Bodies for the new routes with a body (standing approval) |
 | `quickstart.md` Q15 and §15 | Updated in this plan |
@@ -1790,7 +1789,7 @@ sequenceDiagram
 | The 0010 audit rebuild breaks a chain | High | The 0009 pattern; rehearsal on a copy with both chains and counts before and after; stop on any difference |
 | `ADD COLUMN` with a REFERENCES clause and a CHECK behaves differently on the VPS's SQLite | Medium | Proven locally (3.53); the rehearsal checks the column, the index, `foreign_key_check` and `integrity_check` on the server; a failed rehearsal stops the update |
 | The grant step leaves a request approved without a grant (or the reverse) | High | One transaction for the transition, the command and both audit records; a test injects a failure after each write |
-| Approval and expiry race at the 30-day boundary | Medium | The same predicate in both conditional updates; reads derive expiry; tests at `30 d − 1 s`, `30 d` and `30 d + 1 s` |
+| Approval and expiry race at the 30-day boundary | Medium | Complementary predicates (live while `created_at > now − 30 d`, expired at `<=`) in both conditional updates and in reads; reads derive expiry; tests at `30 d − 1 s`, `30 d` and `30 d + 1 s` |
 | The child's report or the parent's note carries personal data | Medium | Registrable domain only; no child free text; the note is kept only with the request (90 days), never in the audit; the Dashboard advises against personal data (as for rule reasons) |
 | A rollback to US8 after deletions | Low | US8 replays the journal; vps.md records the rule; the journal format is unchanged by US10 |
 | The device purge waits up to ~120 days for a device's requests | Low | Accepted: the parent's 90-day history wins; the purge retries every run |

@@ -1187,7 +1187,7 @@ mandatory.
 - Terminal requests (`APPROVED`, `REJECTED`, `EXPIRED`) are deleted 90 days after reaching the
   terminal state (G-3).
 - The expiry job is idempotent:
-  `UPDATE … SET status='EXPIRED' WHERE status='PENDING' AND created_at < now − 30 d`.
+  `UPDATE … SET status='EXPIRED' WHERE status='PENDING' AND created_at <= now − 30 d` (boundary made one rule in R-100, 2026-12-17).
 - **Concurrency**: approval and expiry use the same conditional transition from `PENDING`, so
   exactly one wins and the loser sees a 409.
 - **Schema**: `'EXPIRED'` is part of the `child_requests.status` CHECK from migration 0008. No later
@@ -2861,7 +2861,8 @@ lower modules reach it only through ports they own, bound in `bootstrap`.
 ### R-98 Migration 0010 (spec FR-064, FR-066, FR-135; data-model §3.8)
 
 - **Decision**: `0010_child_requests`, one revision after `0009_privacy`:
-  1. `child_requests` as data-model §3.8 (with `created_at`, which §3.8 lacked): composite FK
+  1. `child_requests` as data-model §3.8 (with `created_at`, which §3.8 lacked; without `version`,
+     which had no stated purpose: decisions use the conditional transition, analysis L4): composite FK
      `(child_id, parent_id)` → `children` CASCADE, `device_id` → `devices` CASCADE,
      `decided_by_user_id` → `users` SET NULL; CHECKs for the type, the status, domain iff
      `BLOCKED_SITE`, `(status = 'PENDING') = (decided_at IS NULL)`, `decided_by_user_id` only for
@@ -2913,7 +2914,7 @@ lower modules reach it only through ports they own, bound in `bootstrap`.
      body): same body → `200` with the current request, other body → 422 `IDEMPOTENCY_KEY_REUSED`;
      a replay is answered even when the cap is reached;
   4. one `BEGIN IMMEDIATE` transaction: count the device's live `PENDING` requests of the type
-     (`created_at >= now − 30 d`); 3 or more → 409 `TOO_MANY_PENDING_REQUESTS`, nothing written;
+     (live: `created_at > now − 30 d`); 3 or more → 409 `TOO_MANY_PENDING_REQUESTS`, nothing written;
      else insert (`status PENDING`, `created_at` now) → `201`.
   The token's device is ACTIVE by construction (a child-view token of a revoked, removed or
   `DELETION_PENDING` device is 401, US2), so a deleted child can never submit.
@@ -2936,10 +2937,13 @@ lower modules reach it only through ports they own, bound in `bootstrap`.
   rule-reason rules (`reason_issue`, newly exported by `policies.public`: 1 – 200 characters after
   NFC, BMP only) → 422. Then **one transaction**:
   1. conditional transition `UPDATE child_requests SET status = :decision, decided_at = now,
-     decided_by_user_id, decision_note WHERE id = :id AND status = 'PENDING' AND created_at >= now
+     decided_by_user_id, decision_note WHERE id = :id AND status = 'PENDING' AND created_at > now
      − 30 d`. No row: re-read → `APPROVED`/`REJECTED` → 409 `REQUEST_ALREADY_RESOLVED`; `EXPIRED`,
      or `PENDING` but past 30 days → 409 `REQUEST_EXPIRED` (the approval never expires it: that is
-     the job's `SYSTEM` change). Expiry uses the same predicate, so exactly one wins (P-2).
+     the job's `SYSTEM` change). The expiry job uses the complement (`created_at <= now − 30 d`), so
+     exactly one wins (P-2). **One rule everywhere** (analysis H2, 2026-12-17): a request is live
+     while `created_at > now − 30 d` (approve, reject, the cap count, the derived status); at
+     exactly 30 days it is expired. Tests at `30 d − 1 s`, `30 d` and `30 d + 1 s`.
   2. `ADDITIONAL_TIME` approval: `commands.public.ChildRequestGrants.issue_in(uow, scope, audit,
      device_id, child_request_id)` — the US6 issue path factored into an in-transaction step:
      device ACTIVE and next `seq` (no row: revoked, removed or `DELETION_PENDING` → `Conflict`),
@@ -2963,11 +2967,11 @@ lower modules reach it only through ports they own, bound in `bootstrap`.
 ### R-101 Expiry, retention and deletion (spec US10.12, US10.13, FR-064a, FR-136, FR-137)
 
 - **Decision**:
-  - **Reads derive expiry** like commands (`Command.effective`): a `PENDING` request past 30 days
-    is shown `EXPIRED`, with `decided_at` = `created_at + 30 d`, before the job has run.
+  - **Reads derive expiry** like commands (`Command.effective`): a `PENDING` request with
+    `created_at <= now − 30 d` is shown `EXPIRED`, with `decided_at` = `created_at + 30 d`, before the job has run.
   - **Job `expire_child_requests`** (`child_requests`, hourly, `JobRunner` lease, `CancelToken`
     between chunks of 1 000): `UPDATE … SET status = 'EXPIRED', decided_at = created_at + 30 d
-    WHERE status = 'PENDING' AND created_at < now − 30 d`; one structured log entry, actor
+    WHERE status = 'PENDING' AND created_at <= now − 30 d`; one structured log entry, actor
     `SYSTEM`, origin `job:expire_child_requests`, run time and count; **no audit record** (as
     `expire_commands`: a status change of the request, not a policy or household change).
   - **Retention** in the existing `retention_operational` (`commands`, layer 6): `commands` owns
@@ -3010,7 +3014,7 @@ Added in implementation (the privacy-notice test fails at migration head until t
 
 | Columns | Purpose | Retention | Viewers |
 |---|---|---|---|
-| `child_requests.id, parent_id, child_id, device_id, type, status, created_at, version` | The child's request for more time or about a blocked website, from which computer, and where it stands | Pending: expires after 30 days; deleted 90 days after resolution or expiry, or at once with the child | Parent of that household; the child sees their own |
+| `child_requests.id, parent_id, child_id, device_id, type, status, created_at` | The child's request for more time or about a blocked website, from which computer, and where it stands | Pending: expires after 30 days; deleted 90 days after resolution or expiry, or at once with the child | Parent of that household; the child sees their own |
 | `child_requests.domain` | The registrable domain of the website the child reports (never a full address, path or free text) | As the request | Parent and the child |
 | `child_requests.decided_by_user_id, decided_at, decision_note` | Who decided and when (for an expired request, the expiry time), and the parent's optional note, which the child sees | As the request | Parent and the child (the note) |
 | `child_requests.idempotency_key, request_hash` | Technical: a retried submission is not recorded twice; no personal data | As the request | System |

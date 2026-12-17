@@ -666,7 +666,6 @@ Created by migration `0010_child_requests` (User Story 10, R-98).
 | decision_note | TEXT | | the parent's optional note, shown to the child; CK `decision_note IS NULL OR (status IN ('APPROVED','REJECTED') AND length(decision_note) BETWEEN 1 AND 200)`; the character rules of policy rule reasons are checked by the application |
 | idempotency_key | TEXT | | UQ partial `(device_id, idempotency_key)` WHERE the key is not null (R-31) |
 | request_hash | HASH | | hash of the normalised body |
-| version | INT | ✔ | |
 
 IX `(child_id, created_at)` (both lists, newest first), `(parent_id, status, created_at)`, partial
 `(device_id, type)` WHERE `status='PENDING'` (the pending cap: at most 3 per type per device,
@@ -678,10 +677,13 @@ TA-08) and partial `(created_at)` WHERE `status='PENDING'` (the expiry job).
   an activity-data deletion (R-26). A device is purged only once its requests are gone
   (`DeviceReferenceChecker`).
 - **Expiry** (P-2, FR-064a): a `PENDING` request becomes `EXPIRED` after 30 days. Reads derive it at
-  once; the `SYSTEM` job `expire_child_requests` (hourly, origin `job:expire_child_requests`, no
+  once (`created_at <= now − 30 d`); the `SYSTEM` job `expire_child_requests` (hourly, origin `job:expire_child_requests`, no
   audit record) persists it with `UPDATE … SET status='EXPIRED', decided_at = created_at + 30 d
-  WHERE status='PENDING' AND created_at < now − 30 d`. Approval and rejection use `WHERE
-  status='PENDING' AND created_at >= now − 30 d`, so only one of them can win (R-100, R-101).
+  WHERE status='PENDING' AND created_at <= now − 30 d`. Approval and rejection use `WHERE
+  status='PENDING' AND created_at > now − 30 d`, so only one of them can win (R-100, R-101). One
+  rule everywhere: a request is live while `created_at > now − 30 d` (approve, reject, the cap
+  count, the derived status); at exactly 30 days it is expired. No `version` column: decisions use
+  the conditional transition.
 
 ```mermaid
 stateDiagram-v2
