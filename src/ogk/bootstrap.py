@@ -33,6 +33,7 @@ from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.presentation.policy_history import build_policy_history_router
 from ogk.modules.audit.public import AuditRecorder, PolicyHistory, SecurityRetention
+from ogk.modules.child_requests.application import expiry as request_expiry
 from ogk.modules.child_requests.application.context import ChildRequestsContext
 from ogk.modules.child_requests.application.services import ChildRequestsServices
 from ogk.modules.child_requests.infrastructure.repository import SqlRequestRepository
@@ -606,6 +607,15 @@ def register_business_jobs(container: Container) -> None:
 
     container.jobs.register(
         command_retention.JOB_NAME, command_retention.INTERVAL_SECONDS, retention_operational
+    )
+
+    child_requests = _business(container).child_requests
+
+    def expire_child_requests(token: CancelToken) -> None:
+        child_requests.expiry.run(token)  # pending 30 days or more (US10)
+
+    container.jobs.register(
+        request_expiry.JOB_NAME, request_expiry.INTERVAL_SECONDS, expire_child_requests
     )
 
     privacy = _business(container).privacy

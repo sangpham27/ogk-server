@@ -1,0 +1,12 @@
+# User Story 10, group (g): RED run of T210 (expiry job tests). 2026-12-18. Branch
+# feat/us10-requests, Python 3.12, repository root, foreground. The job does not exist yet:
+# the three functions are strict xfail (marked for T211; only these, analysis H1). Local paths
+# removed.
+
+## python -m pytest -p no:randomly -q -rx tests/integration/child_requests/test_request_expiry.py
+xxx                                                                      [100%]
+=========================== short test summary info ===========================
+XFAIL tests/integration/child_requests/test_request_expiry.py::test_the_job_expires_requests_pending_30_days_or_more - RED test for US10 until T211
+XFAIL tests/integration/child_requests/test_request_expiry.py::test_a_second_run_changes_nothing - RED test for US10 until T211
+XFAIL tests/integration/child_requests/test_request_expiry.py::test_the_job_works_in_chunks_and_stops_between_them_on_cancel - RED test for US10 until T211
+3 xfailed in 1.24s

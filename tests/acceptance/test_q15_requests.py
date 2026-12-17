@@ -166,10 +166,11 @@ def test_us10_1_3_the_child_asks_and_the_cap_and_the_key_hold(
 
 # ----------------------------------------------------------------------------- C. visibility
 def test_us10_9_10_the_parent_and_the_child_see_the_requests(
-    bclient: TestClient, home: Household
+    bclient: TestClient, home: Household, fake_clock: FakeClock
 ) -> None:
     _, child = agent_with_view(bclient, home)
     older = submitted(bclient, child, "ADDITIONAL_TIME")
+    fake_clock.advance(seconds=1)  # distinct instants: the fake clock does not move by itself
     newer = submitted(bclient, child, "BLOCKED_SITE", domain="example.com")
 
     page = parent_list(bclient, home)
@@ -280,7 +281,6 @@ def test_us10_8_an_inactive_device_gets_no_time_and_the_request_stays_pending(
 
 
 # ----------------------------------------------------------------------------- D. expiry, deletion
-@pytest.mark.red(story="US10", task="T211")
 def test_us10_12_a_request_pending_for_30_days_expires(
     business_app: Any, bclient: TestClient, home: Household, fake_clock: FakeClock
 ) -> None:

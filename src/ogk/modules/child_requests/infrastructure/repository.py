@@ -16,7 +16,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ogk.modules.child_requests.application.repositories import IdempotencyKeyTaken
-from ogk.modules.child_requests.domain.request import ChildRequest, RequestStatus, live_after
+from ogk.modules.child_requests.domain.request import (
+    EXPIRY,
+    ChildRequest,
+    RequestStatus,
+    live_after,
+)
 from ogk.modules.child_requests.infrastructure.models import ChildRequestRow
 
 _FIELDS = (
@@ -136,6 +141,30 @@ class SqlRequestRepository:
             .execution_options(synchronize_session=False)
         )
         return bool(moved.rowcount)  # type: ignore[attr-defined]
+
+    def expire_overdue(self, cutoff: dt.datetime, limit: int) -> int:
+        due = self._session.execute(
+            select(ChildRequestRow.id, ChildRequestRow.created_at)
+            .where(
+                ChildRequestRow.status == RequestStatus.PENDING.value,
+                ChildRequestRow.created_at <= cutoff,
+            )
+            .order_by(ChildRequestRow.created_at, ChildRequestRow.id)
+            .limit(limit)
+        ).all()
+        changed = 0
+        for request_id, created_at in due:
+            result = self._session.execute(
+                update(ChildRequestRow)
+                .where(
+                    ChildRequestRow.id == request_id,
+                    ChildRequestRow.status == RequestStatus.PENDING.value,
+                )
+                .values(status=RequestStatus.EXPIRED.value, decided_at=created_at + EXPIRY)
+                .execution_options(synchronize_session=False)
+            )
+            changed += result.rowcount  # type: ignore[attr-defined]
+        return changed
 
 
 def _shown_as(status: str, now: dt.datetime) -> ColumnElement[bool]:

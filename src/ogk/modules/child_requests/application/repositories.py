@@ -55,3 +55,8 @@ class RequestRepository(Protocol):
         """The conditional transition: only a live pending request (``created_at > now - 30 d``)
         moves; False when no row did (resolved, expired or overdue)."""
         ...
+
+    def expire_overdue(self, cutoff: dt.datetime, limit: int) -> int:
+        """Up to ``limit`` pending requests with ``created_at <= cutoff``, oldest first, stored
+        ``EXPIRED`` with ``decided_at = created_at + 30 d``; the number changed."""
+        ...
