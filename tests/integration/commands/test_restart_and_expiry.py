@@ -133,6 +133,7 @@ def test_the_job_runs_every_10_seconds() -> None:
     assert expiry.INTERVAL_SECONDS == 10  # SC-029: stored EXPIRED within 15 s
 
 
+@pytest.mark.req("FR-065")  # US10 reuses the grant expiry (T428)
 def test_the_job_expires_overdue_open_commands_at_their_expiry_time(
     business_app: Any,
     bclient: TestClient,

@@ -18,7 +18,7 @@ import pytest
 from ogk.modules.classification.domain.registrable import InvalidDomain, RegistrableDomain
 from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
 
-pytestmark = [pytest.mark.unit, pytest.mark.req("FR-033", "FR-035")]
+pytestmark = [pytest.mark.unit, pytest.mark.req("FR-033", "FR-035", "FR-133")]
 
 
 def reduce(host: str) -> str:

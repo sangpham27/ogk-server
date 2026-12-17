@@ -261,6 +261,7 @@ def test_lock_and_unlock_expire_after_10_minutes(kind: str) -> None:
         ("Europe/Berlin", dt.datetime(2026, 10, 25, 9, 0, tzinfo=dt.UTC), "2026-10-26T00:00"),
     ],
 )
+@pytest.mark.req("FR-065")  # US10 reuses the grant (T428)
 def test_a_grant_expires_at_the_next_local_midnight(
     zone: str, created: dt.datetime, local_midnight: str
 ) -> None:
