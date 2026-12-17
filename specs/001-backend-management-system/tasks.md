@@ -1439,9 +1439,9 @@ v1. The child view's own remaining time (`/child-view/screen-time`) is a known g
 for an inactive device that leaves the request pending (G-6), expiry of requests pending for 30 days
 (P-2), and 90-day retention of resolved or expired requests.
 
-**Independent test**: quickstart Q15; spec scenarios US10.1 – US10.8.
+**Independent test**: quickstart Q15; spec scenarios US10.1 – US10.13.
 
-- [ ] T201 [P] [US10] Write journey-level acceptance tests for Q15, covering US10.1 – US10.8 (US10.8 request expiry; Q15's expiry step). Target: tests/acceptance/test_q15_requests.py. Deps: T050. ~2h
+- [ ] T201 [P] [US10] Write journey-level acceptance tests for Q15, covering US10.1 – US10.13 (US10.12 request expiry; Q15's expiry step). Target: tests/acceptance/test_q15_requests.py. Deps: T050. ~2h
 - [ ] T202 [P] [US10] Write submission contract tests: from the child view, at most 3 pending per type per device (409), `domain` required exactly when `BLOCKED_SITE`, and an `Idempotency-Key` replay. Target: tests/api/child_requests/test_submit.py. Deps: T051. ~2h
 - [ ] T203 [P] [US10] Write decision contract tests:
   - approve and reject;
@@ -1452,7 +1452,7 @@ for an inactive device that leaves the request pending (G-6), expiry of requests
 
   Target: tests/api/child_requests/test_decisions.py. Deps: T051. ~2h
 - [ ] T204 [P] [US10] Write the approval race test: 5 threads produce one `APPROVED` and exactly one GRANT (FR-065, SC-011). Target: tests/concurrency/test_approve_race.py. Deps: T050. ~1h
-- [ ] T205 [P] [US10] Write child-view boundary tests (US10.7): the child view cannot modify a policy or reach another child, and a revoked device ends access. Target: tests/security/test_child_view_boundaries.py. Deps: T050. ~1h
+- [ ] T205 [P] [US10] Write child-view boundary tests (US10.11): the child view cannot modify a policy or reach another child, and a revoked device ends access. Target: tests/security/test_child_view_boundaries.py. Deps: T050. ~1h
 - [ ] T206 [P] [US10] Write child-request domain tests for data-model.md child_requests.type, child_requests.domain, child_requests.status, child_requests.decided_at. Target: tests/unit/child_requests/test_request.py. Deps: T002. ~1h
 - [ ] T207 [US10] Implement the child_requests domain, infrastructure, and use cases to pass T202 – T204 and T206:
   - `Submit`;

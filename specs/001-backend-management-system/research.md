@@ -2848,6 +2848,217 @@ decisions revise R-26 and R-32 (marked there) and add R-88 – R-97.
   job, purge, journal and replay, coverage refusal); privacy (SC-035 scan, the notice test);
   acceptance Q13 and Q19.
 
+## 6j. User Story 10 Design Decisions (2026-12-17)
+
+Input: spec US10.1 – US10.13, FR-063 – FR-067, FR-133 – FR-137, SC-037 – SC-039 and
+"Clarifications — Session 2026-12-17 (US10)"; Contract Pack v1.8.0 (child view and parent API
+only). P-2 (expiry), TA-08 (pending cap), G-6 (inactive device), R-26 (deletion), R-31
+(idempotency) and R-33 (layers) are kept. `child_requests` sits in layer 7 with `activity`, above
+`commands` and `privacy` (`.importlinter`), so it calls `commands.public`, `privacy.public`,
+`classification.public`, `households.public`, `devices.public` and `audit.public` directly; the
+lower modules reach it only through ports they own, bound in `bootstrap`.
+
+### R-98 Migration 0010 (spec FR-064, FR-066, FR-135; data-model §3.8)
+
+- **Decision**: `0010_child_requests`, one revision after `0009_privacy`:
+  1. `child_requests` as data-model §3.8 (with `created_at`, which §3.8 lacked): composite FK
+     `(child_id, parent_id)` → `children` CASCADE, `device_id` → `devices` CASCADE,
+     `decided_by_user_id` → `users` SET NULL; CHECKs for the type, the status, domain iff
+     `BLOCKED_SITE`, `(status = 'PENDING') = (decided_at IS NULL)`, `decided_by_user_id` only for
+     `APPROVED`/`REJECTED`, `decision_note` only when decided by a parent and 1 – 200 characters;
+     UQ partial `(device_id, idempotency_key)` WHERE the key is not null; IX `(child_id, created_at)`,
+     `(parent_id, status, created_at)`, partial `(device_id, type)` WHERE `status = 'PENDING'` (the
+     pending cap) and partial `(created_at)` WHERE `status = 'PENDING'` (expiry).
+  2. `remote_commands.child_request_id` **without rebuilding `remote_commands`**: raw
+     `ALTER TABLE remote_commands ADD COLUMN child_request_id TEXT REFERENCES child_requests(id)
+     ON DELETE SET NULL CONSTRAINT ck_remote_commands_child_request CHECK (child_request_id IS NULL
+     OR (origin = 'CHILD_REQUEST' AND type = 'GRANT_EXTRA_TIME'))`. SQLite allows a `REFERENCES`
+     column in `ADD COLUMN` when its default is NULL, and a CHECK (every existing row is NULL, so it
+     holds); it forbids `UNIQUE` there, so uniqueness is a **partial unique index**
+     `uq_remote_commands_child_request_id ON remote_commands(child_request_id) WHERE
+     child_request_id IS NOT NULL`. Verified on SQLite 3.53 on 2026-12-17 (duplicate, wrong
+     origin or type and unknown request refused; deleting the request sets NULL;
+     `foreign_key_check` and `integrity_check` clean); the VPS rehearsal proves it on the
+     server's SQLite. The existing `origin` CHECK already allows `CHILD_REQUEST` (0008).
+     A deleted request leaves the command with origin `CHILD_REQUEST` and a NULL link, which is why
+     the CHECK is one-directional.
+  3. `household_audit_records` rebuilt so the action CHECK accepts `CHILD_REQUEST_APPROVED` and
+     `CHILD_REQUEST_REJECTED` (R-100): rows copied in order with their stored hashes, constraint
+     names kept, index and both append-only triggers re-created word for word (the 0008 and 0009
+     pattern; `target_type` unchanged: the target is the `CHILD`).
+  4. **Downgrade** (local throwaway databases only; the VPS rolls back by restoring the backup):
+     refuses while any `child_requests` row, any non-null `child_request_id` or any record with
+     the two new actions exists; otherwise drops the index, the column (`DROP COLUMN`, SQLite ≥
+     3.35), the table, and restores the 0009 household table.
+- **Rationale**: no rebuild of `remote_commands` (its own FKs, partial indexes and the
+  supersession self-reference stay untouched); the raw SQL is justified as in 0008 (Constitution
+  V: SQLite constraint syntax and triggers). **STOP before its first run; VPS rehearsal on a copy
+  of the backup required** (R-104).
+- **Rejected**: rebuilding `remote_commands` to add the column with a table-level UNIQUE (cascade
+  and trigger risk for no gain); a plain (non-partial) unique index (equivalent in SQLite, but the
+  partial form states the intent); a separate grant link table (two writes for one fact);
+  creating the table in 0008 (rejected in R-75: an empty table for a later story).
+
+### R-99 Submitting a request (spec US10.1 – US10.3, FR-063, FR-133, FR-134)
+
+- **Decision**: `POST /child-view/requests` with the child-view principal (`child_id`,
+  `device_id`, `parent_id` from the token; `require_child_view`). In order:
+  1. body schema: `type` and, iff `BLOCKED_SITE`, `domain`; any other field 422 (contract
+     `additionalProperties: false`);
+  2. `domain` → `classification.public.registrable_domain(host)` (new public wrapper around
+     `RegistrableDomain.of_host` with the offline suffix list, US4): `INVALID_HOSTNAME` (malformed,
+     IP literal, bare public suffix) → 422 `domain`; a host under an unknown suffix is kept as sent,
+     as the lookup does;
+  3. `Idempotency-Key` replay (R-31: UQ `(device_id, idempotency_key)`, hash of the normalised
+     body): same body → `200` with the current request, other body → 422 `IDEMPOTENCY_KEY_REUSED`;
+     a replay is answered even when the cap is reached;
+  4. one `BEGIN IMMEDIATE` transaction: count the device's live `PENDING` requests of the type
+     (`created_at >= now − 30 d`); 3 or more → 409 `TOO_MANY_PENDING_REQUESTS`, nothing written;
+     else insert (`status PENDING`, `created_at` now) → `201`.
+  The token's device is ACTIVE by construction (a child-view token of a revoked, removed or
+  `DELETION_PENDING` device is 401, US2), so a deleted child can never submit.
+- **Not audited** (decision b): a submission writes no household audit record. Constitution XII
+  requires an audit record for policy modifications and, for any audited change a request
+  causes, that request's address; a submission changes no policy or household configuration,
+  and the request row itself is the record (child, device, type, time, kept 90 days after
+  resolution). Auditing it would store the child's address with no use, and refusing a child
+  without an address would need a 503 the contract does not declare (v1.8.0 is frozen). `SYSTEM`
+  is never used for it.
+- **Rejected**: a household record with actor `DEVICE` and the child's address (needs a contract
+  503, keeps the child's address for the account's life); a time-based rate limit (G2: the cap and
+  the key bound abuse); storing the host as typed (v1.8.0: registrable domain only).
+
+### R-100 Deciding: approve and reject (spec US10.4 – US10.8, FR-065, FR-066, FR-135)
+
+- **Decision**: parent session, CSRF, client IP first (503 `CLIENT_ADDRESS_UNAVAILABLE`, nothing
+  changes); the request is loaded by `parent_id` and its child must not be deleted
+  (`households.public`; otherwise 404, as another household's); note validated with the policy
+  rule-reason rules (`reason_issue`, newly exported by `policies.public`: 1 – 200 characters after
+  NFC, BMP only) → 422. Then **one transaction**:
+  1. conditional transition `UPDATE child_requests SET status = :decision, decided_at = now,
+     decided_by_user_id, decision_note WHERE id = :id AND status = 'PENDING' AND created_at >= now
+     − 30 d`. No row: re-read → `APPROVED`/`REJECTED` → 409 `REQUEST_ALREADY_RESOLVED`; `EXPIRED`,
+     or `PENDING` but past 30 days → 409 `REQUEST_EXPIRED` (the approval never expires it: that is
+     the job's `SYSTEM` change). Expiry uses the same predicate, so exactly one wins (P-2).
+  2. `ADDITIONAL_TIME` approval: `commands.public.ChildRequestGrants.issue_in(uow, scope, audit,
+     device_id, child_request_id)` — the US6 issue path factored into an in-transaction step:
+     device ACTIVE and next `seq` (no row: revoked, removed or `DELETION_PENDING` → `Conflict`),
+     expiry at the child's next local midnight, origin `CHILD_REQUEST`, `child_request_id`, the
+     `COMMAND_ISSUED` record, `notifier.deliver` on commit. A `Conflict` is mapped to 409
+     `TARGET_DEVICE_INACTIVE` and **rolls the whole transaction back**, so the request stays
+     `PENDING` (G-6). Approvals are not rate-limited: the contract declares no 429 on approve, and
+     the pending cap bounds them (3 per device).
+  3. `BLOCKED_SITE` approval: the decision only; no policy call (FR-066).
+  4. household record `CHILD_REQUEST_APPROVED` or `CHILD_REQUEST_REJECTED`, actor `PARENT` with the
+     client IP, target `CHILD`, `new_value {request_id, type, command_id}` (`command_id` null
+     unless a grant). The note and the domain are **not** copied: the audit record lives for the
+     account's life, the request only 90 days after resolution.
+  The response is the `ChildRequest` with `grant_command {command_id, status}` read in the same
+  unit of work.
+- **Rejected**: calling `IssueCommand.execute` after the approval commits (two transactions: an
+  approved request without its grant on a crash); a second "pending grant" state; counting
+  approvals in the US6 per-device limit (a 429 the contract does not declare); one audit record
+  only (`COMMAND_ISSUED` must exist for every command, US6 invariant).
+
+### R-101 Expiry, retention and deletion (spec US10.12, US10.13, FR-064a, FR-136, FR-137)
+
+- **Decision**:
+  - **Reads derive expiry** like commands (`Command.effective`): a `PENDING` request past 30 days
+    is shown `EXPIRED`, with `decided_at` = `created_at + 30 d`, before the job has run.
+  - **Job `expire_child_requests`** (`child_requests`, hourly, `JobRunner` lease, `CancelToken`
+    between chunks of 1 000): `UPDATE … SET status = 'EXPIRED', decided_at = created_at + 30 d
+    WHERE status = 'PENDING' AND created_at < now − 30 d`; one structured log entry, actor
+    `SYSTEM`, origin `job:expire_child_requests`, run time and count; **no audit record** (as
+    `expire_commands`: a status change of the request, not a policy or household change).
+  - **Retention** in the existing `retention_operational` (`commands`, layer 6): `commands` owns
+    a new port `OperationalRetentionStep` (`delete_before(uow, cutoff, limit) -> int`, a name for
+    the log), bound in `bootstrap` to the `child_requests` adapter; the job deletes terminal
+    requests with `decided_at < now − 90 d` in chunks after the commands, and its log gains
+    `deleted_child_requests`. A deleted request sets its grant's `child_request_id` to NULL.
+  - **Child deletion** (US8): `privacy` owns a new eraser port `ChildRequestsEraser`
+    (`delete_some(uow, child_id, limit)`), bound to the `child_requests` adapter; the
+    `privacy_deletions` job deletes the child's requests in chunks with its other data (R-92). In
+    the meantime every request route answers 404 (deleted child). An **activity-data deletion
+    never calls it** (R-26).
+  - **Device purge**: `child_requests` binds a `DeviceReferenceChecker` (`tables =
+    ('child_requests',)`), as data-model §3.3 planned: a device is purged only once its requests are
+    gone through their own retention (the purge-safety test requires every device-referencing table
+    to be covered).
+- **Rejected**: expiring on read (a request-triggered write recorded as `SYSTEM`, XII); a separate
+  `retention_child_requests` job (one more job for the same 24 h sweep; the author asked for
+  `retention_operational`); deleting a deleted child's requests in the deletion's first
+  transaction (unbounded; the job's chunks already exist); a `DeviceDataEraser` (it would shorten
+  the parent's 90-day history at device purge).
+
+### R-102 Reading requests (spec US10.9 – US10.11, FR-065, FR-067)
+
+- **Decision**: parent `GET /children/{child_id}/requests` (`status` filter, `limit` 1 – 100,
+  default 50, opaque `cursor` from `platform/web/pagination.py`), `GET /child-requests/{id}`;
+  child `GET /child-view/requests` (`limit`, `cursor`; all of the token's child's requests, from
+  every device). Order: newest first, `(created_at DESC, id DESC)`, on IX `(child_id,
+  created_at)`. The status filter uses the derived status (`PENDING` excludes overdue ones,
+  `EXPIRED` includes them). Each item: the contract's `ChildRequest`, with `grant_command`
+  `{command_id, status}` (the effective command status) or null. Another household's child or
+  request: 404; an administrator session: 403; a deleted child: 404; the child view of another
+  child cannot address a request at all (no id route for it).
+- **Rejected**: offset pagination (unstable under inserts); separate pending and history routes
+  (not in the contract; the filter does it).
+
+### R-103 PRIVACY.md rows for child requests (spec FR-083, FR-132)
+
+Added in implementation (the privacy-notice test fails at migration head until they exist):
+
+| Columns | Purpose | Retention | Viewers |
+|---|---|---|---|
+| `child_requests.id, parent_id, child_id, device_id, type, status, created_at, version` | The child's request for more time or about a blocked website, from which computer, and where it stands | Pending: expires after 30 days; deleted 90 days after resolution or expiry, or at once with the child | Parent of that household; the child sees their own |
+| `child_requests.domain` | The registrable domain of the website the child reports (never a full address, path or free text) | As the request | Parent and the child |
+| `child_requests.decided_by_user_id, decided_at, decision_note` | Who decided and when (for an expired request, the expiry time), and the parent's optional note, which the child sees | As the request | Parent and the child (the note) |
+| `child_requests.idempotency_key, request_hash` | Technical: a retried submission is not recorded twice; no personal data | As the request | System |
+| `remote_commands.child_request_id` | The approved request a grant came from | As the command (90 days after a terminal status) | Parent |
+
+The household audit rows gain the two decision actions (identifiers, type and the grant's id only;
+no note, no domain).
+
+### R-104 Simulator, smoke, deployment, rollback and tests for User Story 10
+
+- **Simulated agent** (`tests/agent_sim/`): `child_view_token()` exists; add `submit_request(type,
+  domain=None, key=None)` and `my_requests()` for the Tray UI calls; the grant arrives as an
+  ordinary `command.deliver` (no new message).
+- **Smoke** `scripts/vps_smoke_us10.py` (one HTTP connection plus one WebSocket, synthetic data,
+  counts only): two agents for one child; agent 1 submits `ADDITIONAL_TIME`, the parent approves
+  → the grant is delivered over agent 1's socket, executed, and the request shows `APPROVED` with
+  the grant's status; a replay with the same key → 200; a `BLOCKED_SITE` report with `m.` host →
+  stored as the registrable domain, rejected with a note, which the child view shows; a second
+  approval → 409 `REQUEST_ALREADY_RESOLVED`; agent 2 submits, the parent revokes agent 2, approval →
+  409 `TARGET_DEVICE_INACTIVE` and the request stays `PENDING`, then is rejected; a fourth pending
+  request of a type → 409 `TOO_MANY_PENDING_REQUESTS`; devices revoked and removed at the end.
+  **Not checkable without waiting**: the 30-day expiry and 90-day retention (lease rows moving,
+  read-only counts the next day).
+- **Deployment**: rehearsal of 0010 on a copy of the backup (as 0009: both chains and the
+  household record count unchanged, triggers 2, `child_requests` absent → 0 rows,
+  `remote_commands` gains `child_request_id` (all NULL) and the unique index, integrity ok,
+  foreign keys 0, the second upgrade a no-op, duration). Update, then readiness, `ogk audit
+  verify`, `ogk privacy journal-status` (unchanged), the `expire_child_requests` lease row, the
+  smokes US2 – US8 and US10. No nginx change.
+- **Rollback to the US8 release (`eccc8834e789`)** (decision i): **allowed at any time, by
+  restoring the pre-update backup** and pointing `current` back, unlike the US7 rule. The US8
+  release replays the deletion journal at every start, so a deletion made under US10 is
+  re-applied to the restored database; US10 adds no journal entry kind and never changes the
+  journal format (a format change would make the US8 replay refuse the start). Only pointing
+  `current` back without restoring is not possible: the database is then at 0010, which the US8
+  release does not know (not ready). Lost on rollback: requests, decisions and grants written
+  since the backup (as for any restore). Recorded for vps.md in tasks.
+- **Memory**: no in-memory state; peak after US8 ~168 MiB (the VPS measured 140.6 MiB after a
+  restart); expected unchanged within a few MiB; recorded after the smoke.
+- **Tests** (RED first, `red(story="US10", task=…)`, fake clock, no real sleeps): migration
+  (upgrade, no-op, downgrade, refusals, chains, the unique index and CHECK); API against the
+  contract (201, 200 replay, 409 cap, 422 domain and fields and note, 404 other household and
+  deleted child, 403 admin, 401 child view on parent routes, 503 without address, 409 resolved,
+  expired and inactive device); integration (one transaction with the grant, concurrent approvals
+  → one grant, approve vs expiry, derived expiry, the job, retention through the port, child
+  deletion via the eraser, activity deletion keeps requests, device purge waits); acceptance
+  Q15; the SYSTEM-guard and R-85 job list gain `expire_child_requests`.
+
 ## 7. Dependencies (all declared in `pyproject.toml`, locked with `uv.lock`)
 
 | Package | Purpose |
@@ -2897,7 +3108,7 @@ decisions).
 | G-3 | Terminal commands, resolved requests, and deletion-request metadata retained 90 days after reaching a terminal state; tombstones independent and kept until `range_end + 90 d` | spec FR-078, FR-082; R-26; data-model §3.6, §3.10, §5 |
 | G-4 | ~~Parent source IP redacted in the child-view policy history~~ superseded 2026-12-13: the child view shows the address as the parent sees it (Contract Pack v1.6.0, spec FR-123, R-82) | spec FR-123; openapi `PolicyAuditRecord.source_ip` |
 | G-5 | Heartbeat-reported per-device usage is the authoritative screen-time source, with backfill, dedup, retention, and deletion rules | spec FR-068, FR-082, US8.6; R-25, R-26 |
-| G-6 | Approval for an inactive device returns 409 `TARGET_DEVICE_INACTIVE`, and the request stays pending | spec FR-066, US10.6; openapi approve 409 |
+| G-6 | Approval for an inactive device returns 409 `TARGET_DEVICE_INACTIVE`, and the request stays pending | spec FR-066, US10.8; openapi approve 409 |
 
 No item conflicts with the constitution or with confirmed clarifications. **No open decisions
 remain.**

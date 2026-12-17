@@ -913,7 +913,7 @@ plus tasks.md.
 | I1, G3 Contract Pack | RESOLVED (backend side); external sign-off PENDING | R-35, tasks.md Setup |
 | F1, M1, M2, M3 | RESOLVED | data-model §6, tasks.md |
 | G1 keys CLI | RESOLVED | R-36, tasks.md |
-| G2 retention | RESOLVED: removed-device purge; P-2 approved (spec FR-064a, US10.8) | data-model, tasks.md |
+| G2 retention | RESOLVED: removed-device purge; P-2 approved (spec FR-064a, US10.12) | data-model, tasks.md |
 | A1 structured authorization | RESOLVED: P-3 approved and applied to openapi.yaml | openapi.yaml |
 | U1, U2 | RESOLVED | This plan's traceability section; tasks.md consolidation |
 | L1 – L4 | RESOLVED | tasks.md, spec SC-002 |
@@ -1654,7 +1654,157 @@ the written callback were added).
 | A crash between commit and the journal append | Medium: one deletion missing from the journal | Start-up reconciliation journals every request without `journal_seq` |
 | The 30-day and day-end effects cannot be watched on the VPS in one session | Low | Fake-clock tests; lease rows and a read-only count the next day |
 
+## User Story 10 Design Update (2026-12-17)
+
+**Input**:
+- spec.md US10 as rewritten and clarified on 2026-12-17 (US10.1 – US10.13, FR-063 – FR-067,
+  FR-133 – FR-137, SC-037 – SC-039);
+- Contract Pack v1.8.0 (child view and parent API only: the reported host normalised to its
+  registrable domain; 503 and 422 on approve and reject; the note follows the rule-reason
+  character rules; the pending cap per type per device). No further contract change is needed.
+
+US1 – US9 decisions are kept; constitution 1.1.0 applies unchanged (no amendment; D-1 unchanged).
+Details and alternatives are in research §6j (R-98 – R-104); the table in data-model §3.8. The
+module catalog entry "9. `child_requests`" and the flow "Approve an additional-time request" under
+Key Flows are refined by the flow below (in-transaction grant step, expiry predicate, audit).
+
+**Done vs new**
+
+| Reused (no re-implementation) | Where | From |
+|---|---|---|
+| Child-view token (15 min, tied to an ACTIVE device; 401 for a revoked, removed or `DELETION_PENDING` device) and the principal `child_id`, `device_id`, `parent_id`; `self_child` ownership; 401 for a child-view token on any parent or device route | `src/ogk/platform/web/auth_guards.py` (`require_child_view`, `ChildViewPrincipal`), `src/ogk/modules/devices/application/child_view.py`, `devices/presentation/resolvers.py`; `tests/security/test_child_view_tokens.py` | US2, US3 |
+| `Idempotency-Key` persisted on the created row, replay `200` and `IDEMPOTENCY_KEY_REUSED` | `src/ogk/platform/web/idempotency.py` | US1 (R-31) |
+| The grant command path: device ACTIVE and `seq` allocation, expiry at the child's next local midnight, `COMMAND_ISSUED`, delivery after commit over the WebSocket or heartbeat; the `origin` CHECK already allows `CHILD_REQUEST` | `src/ogk/modules/commands/application/issue.py` (`_write`), `commands/domain/command.py` (`expires_at_for`), `commands/application/ports.py` (`CommandNotifier`), `migrations/versions/0008_commands.py` | US6 |
+| Registrable-domain normalisation (eTLD+1, offline suffix list; `INVALID_HOSTNAME` for malformed, IP literal, bare suffix) | `src/ogk/modules/classification/domain/registrable.py` (`RegistrableDomain.of_host`), `classification/infrastructure/suffix_list.py` | US4 |
+| Rule-reason character rules for the note | `src/ogk/modules/policies/domain/content.py` (`reason_issue`) | US3 |
+| Audit with the client IP; 503 `CLIENT_ADDRESS_UNAVAILABLE` without it | `src/ogk/platform/web/request_context.py`, `src/ogk/modules/audit/application/recorder.py` (`record_household_change`) | US1 |
+| `SYSTEM` job pattern: `JobRunner` lease, `CancelToken` between chunks of 1 000, bounded shutdown, one log entry with origin; the SYSTEM-actor guard and the R-85 job list | `src/ogk/platform/jobs.py`, `commands/application/expiry.py`, `tests/conftest.py`, `tests/integration/audit/test_no_job_deletes_policy_audit.py` | US1, US6 – US8 |
+| `retention_operational` (24 h, terminal commands after 90 days) | `src/ogk/modules/commands/application/retention.py` | US6 |
+| Child deletion's chunked server deletion and its eraser ports; activity deletion that touches only events and usage | `src/ogk/modules/privacy/application/server_deletion.py`, `privacy/application/ports.py` | US8 |
+| Device purge with `DeviceReferenceChecker` and the purge-safety test | `src/ogk/modules/devices/application/purge.py`, `devices/application/ports.py` | US5, US6 |
+| Household audit rebuild pattern (rows, order, hashes, triggers kept) | `migrations/versions/0009_privacy.py` | US6, US8 |
+| PRIVACY.md completeness test | `tests/privacy/test_privacy_md_covers_schema.py` | US8 |
+| Cursor pagination | `src/ogk/platform/web/pagination.py` | Foundation |
+| Simulated agent with `child_view_token()`; smoke scripts with a WebSocket | `tests/agent_sim/client.py`, `scripts/vps_smoke_us6.py`, `scripts/vps_smoke_us8.py` | US2 – US8 |
+| The `child_requests` module skeleton (empty layers and `public.py`) | `src/ogk/modules/child_requests/` | Foundation |
+
+New: the `child_requests` domain, use cases (`SubmitRequest`, `ApproveRequest`, `RejectRequest`,
+`ListRequests`, `GetRequest`, `ExpireRequests`), repository, the five routes, and adapters for
+three ports owned by lower modules; migration `0010_child_requests`; small extensions:
+`commands.public.ChildRequestGrants.issue_in` (the US6 write factored into an in-transaction step
+with origin `CHILD_REQUEST`), the `OperationalRetentionStep` port in `retention_operational`, the
+`ChildRequestsEraser` port in `privacy_deletions`, `classification.public.registrable_domain`,
+`policies.public.reason_issue`, the command response's `child_request_id`, the job
+`expire_child_requests`, PRIVACY.md rows, `agent_sim` request calls, `scripts/vps_smoke_us10.py`,
+and vps.md (rehearsal, rollback rule).
+
+### Constitution Check (US10)
+
+| # | Principle | US10 gate | Status |
+|---|---|---|---|
+| I, II | Clean architecture, modular monolith | `child_requests` (layer 7, with `activity`) calls the lower `commands`, `privacy`, `devices`, `policies`, `classification`, `households` and `audit` through `public.py`; `commands` (retention), `privacy` (child deletion) and `devices` (purge) reach it only through ports they own, bound in `bootstrap`; `.importlinter` unchanged (R-33) | **PASS** |
+| IV | API-first | Routes, schemas, statuses and codes exactly as Contract Pack v1.8.0; no further change | **PASS** |
+| V | Database integrity | CHECKs for type, status, domain, decision fields and the note; FKs with CASCADE / SET NULL; the partial unique index on `child_request_id` (one grant per approval); conditional transitions; tested upgrade, no-op, downgrade and refusals; the audit rebuild keeps every chain | **PASS** |
+| VI | AuthN/AuthZ | Child view (`self_child`) for submit and own list; parent session, CSRF and household ownership (404) for the rest; admin 403; the child view on any other write 401 | **PASS** |
+| VII | Privacy | No free text from the child; the registrable domain only; the note and domain never copied into the long-lived audit; deleted with the child, 90-day retention; PRIVACY.md rows | **PASS** |
+| X | Idempotency | `Idempotency-Key` per device on submit; decisions by conditional transition (a repeat is 409, never a second effect); exactly one grant per approval (unique index) | **PASS** |
+| XII | Audit | Approve and reject are household records with the parent and the client IP (503 without); a submission is not an audited change (R-99); expiry and retention are `SYSTEM` jobs with origin in the log and no audit record; no request-triggered change is `SYSTEM` | **PASS** |
+| XIII | Test-first | RED first with `red(story="US10", task=…)`; fake clock; existing tests changed only where approved (below) | **PASS** |
+| XIV | Performance | Indexed lists and cap count; chunks of 1 000; no in-memory state | **PASS** (to be measured) |
+| D-1 | `ogk.policy/1` | Unchanged; the grant is an ordinary US6 command | **PASS** |
+
+### Decisions
+
+| # | Area | Decision | Research |
+|---|---|---|---|
+| a | Migration | `0010_child_requests`: `child_requests`; `remote_commands.child_request_id` by raw `ADD COLUMN` with FK SET NULL and a one-directional CHECK, uniqueness by a partial unique index (no rebuild); `household_audit_records` rebuilt for `CHILD_REQUEST_APPROVED` / `CHILD_REQUEST_REJECTED`; downgrade refuses with data. **STOP before its first run; VPS rehearsal on a backup copy required** | R-98 |
+| b | Audit | Approve and reject audited (parent, client IP, target the child, ids and type only); a submission is not audited: no policy or household change, the row is its own record, and the contract has no 503 for the child (XII) | R-99, R-100 |
+| c | Submit | Schema → registrable domain (422) → idempotency replay (200) → one immediate transaction: live pending count per type per device ≥ 3 → 409, else insert → 201; device from the token | R-99 |
+| d | Decide | Client IP (503), ownership and live child (404), note (422); one transaction: conditional transition from live `PENDING` (409 resolved / expired), the in-transaction grant for `ADDITIONAL_TIME` (`Conflict` → 409 `TARGET_DEVICE_INACTIVE`, whole rollback, request stays pending), the audit record; `BLOCKED_SITE` records the decision only | R-100 |
+| e | Expiry, retention, deletion | Reads derive `EXPIRED`; `expire_child_requests` (hourly, `SYSTEM`, origin, no audit) persists it; `retention_operational` deletes terminal requests after 90 days through a commands-owned port; `privacy_deletions` deletes a deleted child's requests through a privacy-owned port; activity deletion keeps them; device purge waits (`DeviceReferenceChecker`) | R-101 |
+| f | Reads | Parent list per child with the derived status filter, child list of own requests, one request by id; newest first `(created_at, id)`, opaque cursor, `limit` 1 – 100; `grant_command` with the effective command status | R-102 |
+| g | PRIVACY.md | Rows for every `child_requests` column and `remote_commands.child_request_id`; the note's viewers (parent and child) and retention (with the request); the two audit actions without note or domain | R-103 |
+| h | Simulator and smoke | `agent_sim` submits and lists through the child view; `vps_smoke_us10.py`: both types, approve and reject with a note, the grant delivered, replay, double resolve 409, inactive device 409 still pending, the cap 409 | R-104 |
+| i | Rollback | Back to the US8 release `eccc8834e789` **at any time** by restoring the pre-update backup and switching `current`: US8 replays the deletion journal at start; US10 does not change the journal. Switching back without the restore is not possible (database at 0010) | R-104 |
+
+### Flow: submit, approve, grant
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Child view (Tray UI)
+    participant R as child_requests routes
+    participant P as Parent
+    participant DB as SQLite
+    participant CM as commands (issue_in)
+    participant GW as device_gateway
+    participant A as Agent (originating device)
+    C->>R: POST /child-view/requests {ADDITIONAL_TIME} (Idempotency-Key)
+    R->>DB: Tx: live PENDING count for (device, type) < 3 → INSERT PENDING
+    R-->>C: 201 ChildRequest
+    P->>R: POST /child-requests/{id}/approve (CSRF, client IP)
+    R->>DB: Tx: UPDATE … SET APPROVED WHERE status='PENDING' AND created_at >= now − 30 d
+    R->>CM: issue_in(uow, device, child_request_id) → device ACTIVE? seq, GRANT 15 min, COMMAND_ISSUED
+    R->>DB: CHILD_REQUEST_APPROVED {request_id, type, command_id}; commit
+    CM-)GW: on commit: command.deliver
+    GW-)A: command.deliver (GRANT_EXTRA_TIME)
+    R-->>P: 200 ChildRequest (grant_command PENDING)
+    Note over R,CM: device not ACTIVE → Conflict → rollback → 409 TARGET_DEVICE_INACTIVE (request stays PENDING)
+    Note over DB: hourly expire_child_requests (SYSTEM); 24 h retention_operational step; child deletion via privacy_deletions
+```
+
+### Module impact
+
+- **child_requests** (new content): domain (`ChildRequest`, statuses and the derived expiry, the
+  decision transition, the cap of 3); application (the six use cases, the three port adapters);
+  infrastructure (model, repository); presentation (child-view submit and list, parent list, get,
+  approve, reject); `public.py` (the adapters for `bootstrap`).
+- **commands**: `ChildRequestGrants.issue_in` (factored from `IssueCommand._write`, origin
+  `CHILD_REQUEST`, no rate limit); the command row and response gain `child_request_id`;
+  `OperationalRetentionStep` port in `retention_operational` (log key `deleted_child_requests`).
+- **privacy**: `ChildRequestsEraser` port, called by `privacy_deletions` for a `CHILD` request only.
+- **devices**: a bound `DeviceReferenceChecker` for `child_requests` (no code change in devices).
+- **classification**: `public.registrable_domain(host)`. **policies**: `public.reason_issue`.
+- **audit**: actions `CHILD_REQUEST_APPROVED`, `CHILD_REQUEST_REJECTED`.
+- **bootstrap**: routes, the job `expire_child_requests`, the three ports.
+- **migrations**: `0010_child_requests`. **deploy/vps**: none. **scripts**: `vps_smoke_us10.py`.
+- **device_gateway**: none (the grant is an ordinary command).
+
+### Approved changes to existing artifacts (edited in tasks / implement, not in this plan)
+
+| Artifact | Change |
+|---|---|
+| `docs/deployment/vps.md` "Updating to a new release" | The 0010 rehearsal block (as 0009) and the US10 rollback rule: back to `eccc8834e789` at any time by restoring the backup (R-104) |
+| `PRIVACY.md` | The rows of R-103 and the two audit actions |
+| `tests/integration/audit/test_no_job_deletes_policy_audit.py` (R-85) and the SYSTEM-guard allowance | The pinned job list gains `expire_child_requests` |
+| The `retention_operational` log test | Expects one more details key, `deleted_child_requests` |
+| `src/ogk/modules/commands/presentation/routers.py:98` (`child_request_id: None`) and any test asserting it is always null | Returns the stored value |
+| Older migration tests' upgrade-to-head calls | Pinned to their own revision (standing approval) |
+| `tests/security/test_authz_matrix.py` `EXAMPLE_BODIES` | Bodies for the new routes with a body (standing approval) |
+| `quickstart.md` Q15 and §15 | Updated in this plan |
+
+### US10 risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| The 0010 audit rebuild breaks a chain | High | The 0009 pattern; rehearsal on a copy with both chains and counts before and after; stop on any difference |
+| `ADD COLUMN` with a REFERENCES clause and a CHECK behaves differently on the VPS's SQLite | Medium | Proven locally (3.53); the rehearsal checks the column, the index, `foreign_key_check` and `integrity_check` on the server; a failed rehearsal stops the update |
+| The grant step leaves a request approved without a grant (or the reverse) | High | One transaction for the transition, the command and both audit records; a test injects a failure after each write |
+| Approval and expiry race at the 30-day boundary | Medium | The same predicate in both conditional updates; reads derive expiry; tests at `30 d − 1 s`, `30 d` and `30 d + 1 s` |
+| The child's report or the parent's note carries personal data | Medium | Registrable domain only; no child free text; the note is kept only with the request (90 days), never in the audit; the Dashboard advises against personal data (as for rule reasons) |
+| A rollback to US8 after deletions | Low | US8 replays the journal; vps.md records the rule; the journal format is unchanged by US10 |
+| The device purge waits up to ~120 days for a device's requests | Low | Accepted: the parent's 90-day history wins; the purge retries every run |
+
 ## Readiness for `/speckit-tasks`
+
+> **User Story 10 (2026-12-17)**: design complete (R-98 – R-104); constitution gates pass on
+> 1.1.0 (D-1 unchanged); spec without markers (2026-12-17 clarifications). Contract Pack v1.8.0 is
+> published with the spec (child view and parent API only); no further contract change. Ready for
+> `/speckit-tasks`, which regenerates the US10 phase (migration 0010 with the audit rebuild and its
+> rehearsal, submit, decide with the in-transaction grant, reads, the expiry job, the retention,
+> eraser and reference-checker ports, PRIVACY.md, agent_sim, the US10 smoke, vps.md, deployment).
+> **Implementation stops before the first run of 0010.** Rollback to the US8 release by backup
+> restore is allowed at any time (R-104).
 
 > **User Story 8 (2026-12-14)**: design complete (R-88 – R-97; R-26 and R-32 revised);
 > constitution gates pass on 1.1.0 (D-1 unchanged); spec markers resolved by the 2026-12-14
