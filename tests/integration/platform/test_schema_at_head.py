@@ -455,3 +455,51 @@ def test_privacy_constraints_exist_at_head(db: sqlite3.Connection, table: str) -
     ).fetchone()[0]
     assert "'ACTIVITY_DELETION_REQUESTED'" in checks
     assert db.execute("SELECT id, applied_seq FROM deletion_journal_state").fetchall() == [(1, 0)]
+
+
+# 0010 (T431; data-model.md §3.8 and §3.7; research R-98).
+CHILD_REQUESTS: dict[str, Any] = {
+    "checks": {
+        "ck_child_requests_type",
+        "ck_child_requests_domain",
+        "ck_child_requests_status",
+        "ck_child_requests_decided_at",
+        "ck_child_requests_decided_by_user_id",
+        "ck_child_requests_decision_note",
+    },
+    "unique": [{"device_id", "idempotency_key"}],
+    "fks": {
+        ("child_id", "children", "CASCADE"),
+        ("parent_id", "children", "CASCADE"),
+        ("device_id", "devices", "CASCADE"),
+        ("decided_by_user_id", "users", "SET NULL"),
+    },
+    "triggers": set(),
+    "not_null": {"id", "parent_id", "child_id", "device_id", "type", "status", "created_at"},
+}
+
+
+@pytest.mark.req("FR-063", "FR-064", "FR-065", "FR-135")
+def test_child_request_constraints_exist_at_head(db: sqlite3.Connection) -> None:
+    EXPECTED["child_requests"] = CHILD_REQUESTS
+    try:
+        test_table_constraints_and_triggers_exist(db, "child_requests")
+    finally:
+        del EXPECTED["child_requests"]
+    commands = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='remote_commands'"
+    ).fetchone()[0]
+    assert "CONSTRAINT ck_remote_commands_child_request CHECK" in commands
+    fks = {(r[3], r[2], r[6]) for r in db.execute("PRAGMA foreign_key_list('remote_commands')")}
+    assert ("child_request_id", "child_requests", "SET NULL") in fks
+    unique = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='index'"
+        " AND name='uq_remote_commands_child_request_id'"
+    ).fetchone()[0]
+    assert "UNIQUE" in unique
+    assert "WHERE child_request_id IS NOT NULL" in unique
+    checks = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='household_audit_records'"
+    ).fetchone()[0]
+    assert "'CHILD_REQUEST_APPROVED'" in checks
+    assert "'CHILD_REQUEST_REJECTED'" in checks

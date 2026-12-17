@@ -150,17 +150,17 @@ def decided(status: str, **overrides: Any) -> dict[str, Any]:
 def grant_for(path: Path, request_id: str | None, **overrides: Any) -> None:
     """A raw ``GRANT_EXTRA_TIME`` command linked to ``request_id``."""
     created = CREATED + dt.timedelta(minutes=1)
-    insert_command(
-        path,
-        type="GRANT_EXTRA_TIME",
-        grant_minutes=15,
-        origin="CHILD_REQUEST",
-        issued_by_user_id=None,
-        created_at=created.strftime(ISO),
-        expires_at=(created + dt.timedelta(hours=1)).strftime(ISO),
-        child_request_id=request_id,
-        **overrides,
-    )
+    fields: dict[str, Any] = {
+        "type": "GRANT_EXTRA_TIME",
+        "grant_minutes": 15,
+        "origin": "CHILD_REQUEST",
+        "issued_by_user_id": None,
+        "created_at": created.strftime(ISO),
+        "expires_at": (created + dt.timedelta(hours=1)).strftime(ISO),
+        "child_request_id": request_id,
+    }
+    fields.update(overrides)
+    insert_command(path, **fields)
 
 
 def links(path: Path) -> list[Any]:
@@ -196,15 +196,18 @@ def decision_record(path: Path, cipher: FieldCipher, action: str) -> None:
         )
 
 
-def head(sql: str | None) -> str:
-    """A ``CREATE TABLE`` statement without its closing parenthesis (``ADD COLUMN`` appends
-    the new column definition there)."""
-    assert sql is not None
-    return sql.rstrip()[:-1].rstrip()
+# What ``ADD COLUMN`` inserts into the stored ``CREATE TABLE`` text: SQLite places the column
+# definition after the last column, before the table constraints.
+ADDED_COLUMN = (
+    "child_request_id VARCHAR(36)"
+    " CONSTRAINT fk_remote_commands_child_request_id_child_requests"
+    " REFERENCES child_requests (id) ON DELETE SET NULL"
+    " CONSTRAINT ck_remote_commands_child_request CHECK (child_request_id IS NULL"
+    " OR (origin = 'CHILD_REQUEST' AND type = 'GRANT_EXTRA_TIME')), "
+)
 
 
 # ----------------------------------------------------------------------------- child_requests
-@pytest.mark.red(story="US10", task="T431")
 def test_the_upgrade_creates_child_requests_as_documented(at_0010: Path) -> None:
     assert revision(at_0010) == "0010"
     assert columns_of(at_0010, REQUESTS) == REQUEST_COLUMNS
@@ -230,7 +233,6 @@ def test_the_upgrade_creates_child_requests_as_documented(at_0010: Path) -> None
     assert request_count(at_0010) == 0
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_valid_requests_of_every_shape_are_accepted(at_0010: Path) -> None:
     parent_id, _, _ = a_child(at_0010)
     insert_request(at_0010, idempotency_key=str(uuid.uuid4()), request_hash=b"\x01" * 32)
@@ -243,7 +245,6 @@ def test_valid_requests_of_every_shape_are_accepted(at_0010: Path) -> None:
     assert request_count(at_0010) == 7
 
 
-@pytest.mark.red(story="US10", task="T431")
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -268,7 +269,6 @@ def test_the_checks_refuse_what_the_model_forbids(at_0010: Path, overrides: dict
         insert_request(at_0010, **overrides)
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_a_key_is_unique_per_device(at_0010: Path) -> None:
     key = str(uuid.uuid4())
     insert_request(at_0010, idempotency_key=key)
@@ -277,7 +277,6 @@ def test_a_key_is_unique_per_device(at_0010: Path) -> None:
 
 
 # ----------------------------------------------------------------------------- remote_commands
-@pytest.mark.red(story="US10", task="T431")
 def test_the_link_column_is_added_without_rebuilding_remote_commands(at_0009: Path) -> None:
     insert_command(at_0009)  # an existing command (a parent's LOCK)
     sql_0009 = table_sql(at_0009, COMMANDS)
@@ -293,8 +292,8 @@ def test_the_link_column_is_added_without_rebuilding_remote_commands(at_0009: Pa
     }
     sql = table_sql(at_0009, COMMANDS)
     assert sql is not None
-    assert sql.startswith(head(sql_0009))  # the 0009 definition, the column appended
-    assert "ck_remote_commands_child_request" in sql
+    assert ADDED_COLUMN in sql
+    assert sql.replace(ADDED_COLUMN, "") == sql_0009  # the 0009 definition, one column added
     assert command_rows(at_0009) == rows  # same rows, same rowids
     assert links(at_0009) == [None]
     assert foreign_keys(at_0009, COMMANDS) == {
@@ -308,7 +307,6 @@ def test_the_link_column_is_added_without_rebuilding_remote_commands(at_0009: Pa
     assert index.endswith("(child_request_id) WHERE child_request_id IS NOT NULL")
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_one_grant_per_request_and_only_a_child_request_grant_is_linked(at_0010: Path) -> None:
     request_id = insert_request(
         at_0010, **decided("APPROVED", decided_by_user_id=a_child(at_0010)[0])
@@ -327,7 +325,6 @@ def test_one_grant_per_request_and_only_a_child_request_grant_is_linked(at_0010:
     assert links(at_0010) == [request_id, None]
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_deleting_a_request_unlinks_its_grant(at_0010: Path) -> None:
     request_id = insert_request(
         at_0010, **decided("APPROVED", decided_by_user_id=a_child(at_0010)[0])
@@ -340,7 +337,6 @@ def test_deleting_a_request_unlinks_its_grant(at_0010: Path) -> None:
 
 
 # ----------------------------------------------------------------------------- household audit
-@pytest.mark.red(story="US10", task="T431")
 def test_the_rebuild_sets_no_pragma_and_leaves_a_clean_database(at_0009: Path) -> None:
     assert referencing_household(at_0009) == []
     migrate(at_0009, "0010")
@@ -353,7 +349,6 @@ def test_the_rebuild_sets_no_pragma_and_leaves_a_clean_database(at_0009: Path) -
     clean_database(at_0009)
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger(
     at_0009: Path, settings: Settings
 ) -> None:
@@ -379,7 +374,6 @@ def test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger(
         db.execute(f"DELETE FROM {HOUSEHOLD}")  # noqa: S608
 
 
-@pytest.mark.red(story="US10", task="T431")
 @pytest.mark.parametrize("action", NEW_ACTIONS)
 def test_the_decision_actions_are_accepted_only_after_the_upgrade(
     at_0009: Path, cipher: FieldCipher, settings: Settings, action: str
@@ -391,7 +385,6 @@ def test_the_decision_actions_are_accepted_only_after_the_upgrade(
     assert verify_all_chains(settings, at_0009) == [True, True]
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_the_policy_audit_table_is_untouched(at_0009: Path) -> None:
     before = (table_sql(at_0009, POLICY_AUDIT), schema_objects(at_0009, POLICY_AUDIT))
     with connect(at_0009) as db:
@@ -403,7 +396,6 @@ def test_the_policy_audit_table_is_untouched(at_0009: Path) -> None:
 
 
 # ---------------------------------------------------------------- idempotence, downgrade
-@pytest.mark.red(story="US10", task="T431")
 def test_a_second_upgrade_is_a_no_op(at_0010: Path) -> None:
     with connect(at_0010) as db:
         before = db.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
@@ -413,7 +405,6 @@ def test_a_second_upgrade_is_a_no_op(at_0010: Path) -> None:
     assert after == before
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_the_downgrade_restores_0009_with_every_row_and_chain(
     at_0009: Path, cipher: FieldCipher, settings: Settings
 ) -> None:
@@ -442,7 +433,6 @@ def test_the_downgrade_restores_0009_with_every_row_and_chain(
     assert request_count(at_0009) == 0
 
 
-@pytest.mark.red(story="US10", task="T431")
 @pytest.mark.parametrize("kind", ["request", "linked_grant", *NEW_ACTIONS])
 def test_the_downgrade_refuses_while_request_data_exists(
     at_0010: Path, cipher: FieldCipher, kind: str
@@ -465,7 +455,6 @@ def test_the_downgrade_refuses_while_request_data_exists(
     assert (request_count(at_0010), links(at_0010)) == before
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_the_migration_imports_only_the_column_types_from_the_application() -> None:
     tree = ast.parse(MIGRATION.read_text(encoding="utf-8"))
     imported = {

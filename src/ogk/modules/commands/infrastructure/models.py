@@ -70,12 +70,24 @@ class RemoteCommandRow(Base):
         CheckConstraint(
             "(closed_origin = 'SUPERSEDED') = (status = 'SUPERSEDED')", name="superseded_origin"
         ),
+        # 0010 (ADD COLUMN; research R-98): a link only on a child request's grant, one grant per
+        # request (a partial unique index: SQLite refuses UNIQUE in ADD COLUMN).
+        CheckConstraint(
+            "child_request_id IS NULL OR (origin = 'CHILD_REQUEST' AND type = 'GRANT_EXTRA_TIME')",
+            name="child_request",
+        ),
         UniqueConstraint("device_id", "seq"),
         UniqueConstraint("issued_by_user_id", "idempotency_key"),
         Index("ix_remote_commands_open", "device_id", "seq", sqlite_where=text(OPEN_PREDICATE)),
         Index("ix_remote_commands_open_expiry", "expires_at", sqlite_where=text(OPEN_PREDICATE)),
         Index("ix_remote_commands_completed_at", "completed_at"),
         Index("ix_remote_commands_device_id_created_at", "device_id", "created_at"),
+        Index(
+            "uq_remote_commands_child_request_id",
+            "child_request_id",
+            unique=True,
+            sqlite_where=text("child_request_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UuidText(), primary_key=True)
@@ -102,4 +114,12 @@ class RemoteCommandRow(Base):
     closed_origin: Mapped[str | None] = mapped_column(Text())
     superseded_by_id: Mapped[uuid.UUID | None] = mapped_column(
         UuidText(), ForeignKey("remote_commands.id", ondelete="SET NULL")
+    )
+    # ON DELETE SET NULL is in the database (0010's ADD COLUMN, research R-98). SQLite allows only
+    # a column-level REFERENCES clause in ADD COLUMN, and SQLAlchemy cannot reflect the name or
+    # the ON DELETE action of a column-level foreign key, so declaring them here would make
+    # ``alembic check`` report a difference that does not exist. The action is tested on the
+    # migrated schema (test_migration_0010, test_schema_at_head).
+    child_request_id: Mapped[uuid.UUID | None] = mapped_column(
+        UuidText(), ForeignKey("child_requests.id")
     )

@@ -43,7 +43,6 @@ def a_request(db: sqlite3.Connection, home: Household, device_id: str, now: dt.d
     return request_id
 
 
-@pytest.mark.red(story="US10", task="T431")
 def test_a_request_holds_the_purge_until_it_is_gone(
     business_app: Any,
     bclient: TestClient,

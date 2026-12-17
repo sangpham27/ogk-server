@@ -448,7 +448,7 @@ def test_a_second_upgrade_is_a_no_op(at_0009: Path) -> None:
     with connect(at_0009) as db:
         before = db.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
     migrate(at_0009, "0009")
-    migrate(at_0009)
+    migrate(at_0009, "0009")  # pinned: head moved to 0010 (US10, standing approval)
     with connect(at_0009) as db:
         after = db.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
         assert db.execute(f"SELECT id, applied_seq FROM {JOURNAL}").fetchall() == [(1, 0)]  # noqa: S608

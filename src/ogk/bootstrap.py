@@ -33,6 +33,7 @@ from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.presentation.policy_history import build_policy_history_router
 from ogk.modules.audit.public import AuditRecorder, PolicyHistory, SecurityRetention
+from ogk.modules.child_requests.public import RequestReferences
 from ogk.modules.classification.application.use_cases import (
     ClassificationContext,
     ClassificationServices,
@@ -197,8 +198,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
     # privacy: the purge waits while a deletion instruction names the device (T147, R-91);
-    # child requests bind theirs with User Story 10.
-    DeviceReferenceChecker: (InstructionReferences(),),
+    # child requests: while a request names it (T431, R-101).
+    DeviceReferenceChecker: (InstructionReferences(), RequestReferences()),
     # activity deletes a due device's events and sync records with it (T361, research R-68);
     # commands deletes its commands (T167, research R-78).
     DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
