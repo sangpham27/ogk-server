@@ -1,0 +1,58 @@
+# User Story 10, group (b): RED run of T429 (migration 0010 tests) and T430 (a request holds the
+# device purge). 2026-12-17. Branch feat/us10-requests, Python 3.12, repository root, foreground.
+# 0010 does not exist yet: every function is strict xfail and the migration was never executed.
+# Local paths removed.
+
+## python -m pytest -p no:randomly -rx tests/integration/platform/test_migration_0010.py tests/integration/child_requests/test_request_blocks_purge.py
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: <repo>
+configfile: pyproject.toml
+plugins: anyio-4.16.0, hypothesis-6.170.23, cov-7.1.0
+collected 31 items
+
+tests\integration\platform\test_migration_0010.py xxxxxxxxxxxxxxxxxxxxxx [ 70%]
+xxxxxxxx                                                                 [ 96%]
+tests\integration\child_requests\test_request_blocks_purge.py x          [100%]
+
+=========================== short test summary info ===========================
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_upgrade_creates_child_requests_as_documented - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_valid_requests_of_every_shape_are_accepted - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides0] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides1] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides2] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides3] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides4] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides5] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides6] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides7] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides8] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides9] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides10] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_checks_refuse_what_the_model_forbids[overrides11] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_a_key_is_unique_per_device - RED test for US10 until T431
+XFAIL tests/integration/platform/test_migration_0010.py::test_the_link_column_is_added_without_rebuilding_remote_commands - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_one_grant_per_request_and_only_a_child_request_grant_is_linked - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_deleting_a_request_unlinks_its_grant - RED test for US10 until T431
+XFAIL tests/integration/platform/test_migration_0010.py::test_the_rebuild_sets_no_pragma_and_leaves_a_clean_database - RED test for US10 until T431
+XFAIL tests/integration/platform/test_migration_0010.py::test_the_upgrade_keeps_every_household_row_chain_constraint_and_trigger - RED test for US10 until T431
+XFAIL tests/integration/platform/test_migration_0010.py::test_the_decision_actions_are_accepted_only_after_the_upgrade[CHILD_REQUEST_APPROVED] - RED test for US10 until T431
+XFAIL tests/integration/platform/test_migration_0010.py::test_the_decision_actions_are_accepted_only_after_the_upgrade[CHILD_REQUEST_REJECTED] - RED test for US10 until T431
+XFAIL tests/integration/platform/test_migration_0010.py::test_the_policy_audit_table_is_untouched - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_a_second_upgrade_is_a_no_op - RED test for US10 until T431
+XFAIL tests/integration/platform/test_migration_0010.py::test_the_downgrade_restores_0009_with_every_row_and_chain - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_downgrade_refuses_while_request_data_exists[request] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_downgrade_refuses_while_request_data_exists[linked_grant] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_downgrade_refuses_while_request_data_exists[CHILD_REQUEST_APPROVED] - RED test for US10 until T431
+XFAIL at setup of tests/integration/platform/test_migration_0010.py::test_the_downgrade_refuses_while_request_data_exists[CHILD_REQUEST_REJECTED] - RED test for US10 until T431
+XFAIL tests/integration/platform/test_migration_0010.py::test_the_migration_imports_only_the_column_types_from_the_application - RED test for US10 until T431
+XFAIL tests/integration/child_requests/test_request_blocks_purge.py::test_a_request_holds_the_purge_until_it_is_gone - RED test for US10 until T431
+============================= 31 xfailed in 8.62s =============================
+
+## scripts/check_gates.py (full) on the RED commit: summary lines
+All checks passed!
+2603 passed, 1 skipped, 7 deselected, 39 xfailed in 466.20s (0:07:46)
+== traceability
+traceability (milestone): OK
+No new upgrade operations detected.
+all gates passed
