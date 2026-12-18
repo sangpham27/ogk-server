@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.7.0
+# OpenGuard Kids Contract Pack v1.8.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -37,6 +37,27 @@ A contract change requires deliberately publishing a new pack version. The drift
 this.
 
 ## Revision notes
+
+- **v1.8.0 (2026-12-17)**: **Child requests: child view (Tray UI) and parent API only** (no new
+  schema; the agent protocol, its messages and fields, vectors, examples and the signed policy
+  document unchanged; `schema` stays `ogk.policy/1`, deviation D-1 of the constitution stays). For
+  User Story 10 (decided 2026-12-17):
+  - `POST /child-view/requests` (`childViewCreateRequest`): a `BLOCKED_SITE` request's `domain` is
+    normalised by the server to its **registrable domain** (eTLD+1, as `lookupClassification`
+    does), which is what it stores and returns (`ChildRequest.domain`); `m.youtube.com` becomes
+    `youtube.com`. A host refused for other domain inputs (`INVALID_HOSTNAME`, an IP literal
+    included) or with no registrable domain is 422 `VALIDATION_FAILED`. The pending cap now reads
+    "at most 3 pending per type per device" (TA-08; the rule itself is unchanged). There is still no
+    rate limit and no 429: the pending cap and the `Idempotency-Key` bound repeated submissions.
+  - `approveChildRequest` and `rejectChildRequest`: 503 `CLIENT_ADDRESS_UNAVAILABLE` is now
+    declared (the decision is household-audited with the client IP; nothing changes without one),
+    and 422 `VALIDATION_FAILED` for the optional `note`, which now follows the character rules of
+    policy rule reasons (1-200 characters after NFC normalisation, Basic Multilingual Plane only;
+    `minLength: 1` added). The child sees the note as `decision_note`.
+  - Not changed: the agent learns of an approved extra-time request only through the existing
+    `GRANT_EXTRA_TIME` command (`origin` `CHILD_REQUEST`, `child_request_id`, 15 minutes); no
+    WebSocket or heartbeat message carries a decision. Approving a `BLOCKED_SITE` request changes
+    no policy.
 
 - **v1.7.0 (2026-12-14)**: **Dashboard and deletions: additive** (one new schema,
   `DeletionConfirmation`, see below; the agent protocol's other messages and fields, vectors,

@@ -51,6 +51,9 @@ EXAMPLE_BODIES: dict[str, dict[str, Any]] = {
     "publishChildPolicy": {"expected_version": 1, "content": {}},
     "publishDevicePolicy": {"expected_version": 0, "content": {}},
     "requestActivityDeletion": {},  # US8: all data
+    "childViewCreateRequest": {"type": "ADDITIONAL_TIME"},  # US10
+    "approveChildRequest": {},  # US10: no note
+    "rejectChildRequest": {},  # US10: no note
 }
 
 

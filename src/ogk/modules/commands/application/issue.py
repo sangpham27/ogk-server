@@ -30,6 +30,7 @@ from ogk.modules.commands.domain.values import (
     GRANT_EXTRA_TIME,
     GRANT_MINUTES,
     LOCK_FAMILY,
+    ORIGIN_CHILD_REQUEST,
     ORIGIN_PARENT,
     PENDING,
 )
@@ -131,53 +132,80 @@ class IssueCommand:
         ctx = self.ctx
 
         def write(uow: UnitOfWork) -> Issued:
-            entry = ctx.devices.device(uow, scope.parent_id, device_id)
-            seq = ctx.allocate_seq(uow, scope.parent_id, device_id)
-            if entry is None or seq is None:
-                raise Conflict()  # revoked or removed since the read: the revoke wins
-            now = ctx.clock.now()
-            zone = ctx.children.time_zone_of(uow, scope, entry.child_id)
-            if zone is None:  # the child is gone: the device is no longer the household's
-                raise NotFound()
-            command = Command(
-                id=ctx.ids.new_id(),
-                parent_id=scope.parent_id,
+            command = issue_in_transaction(
+                ctx,
+                uow,
+                scope,
+                audit,
                 device_id=device_id,
-                type=kind,
-                grant_minutes=GRANT_MINUTES if kind == GRANT_EXTRA_TIME else None,
-                seq=seq,
-                status=PENDING,
-                origin=ORIGIN_PARENT,
-                created_at=now,
-                expires_at=expires_at_for(kind, now, zone.zone),
-                issued_by_user_id=audit.actor_user_id,
-            )
-            commands = ctx.commands(uow)
-            commands.add(
-                command,
-                idempotency_key=key,
+                kind=kind,
+                key=key,
                 request_hash=request_hash if key is not None else None,
             )
-            # After the insert: superseded_by_id references the new command.
-            superseded = (
-                commands.supersede_open_lock_family(device_id, command.id, now)
-                if kind in LOCK_FAMILY
-                else []
-            )
-            ctx.audit.record_household_change(
-                uow,
-                audit,
-                parent_id=scope.parent_id,
-                action="COMMAND_ISSUED",
-                target_type="DEVICE",
-                target_id=device_id,
-                previous_value=None,
-                new_value={"command_id": str(command.id), "type": kind},
-            )
-            notifier = ctx.notifier
-            if superseded:
-                uow.on_commit(lambda: notifier.cancelled(device_id, superseded))
-            uow.on_commit(lambda: notifier.deliver(command))
             return Issued(command)
 
         return write
+
+
+def issue_in_transaction(
+    ctx: CommandsContext,
+    uow: UnitOfWork,
+    scope: ParentScope,
+    audit: AuditContext,
+    *,
+    device_id: uuid.UUID,
+    kind: str,
+    key: str | None = None,
+    request_hash: bytes | None = None,
+    child_request_id: uuid.UUID | None = None,
+) -> Command:
+    """Step 3 of the issue, inside the caller's unit of work: the sequence (no row: the device is
+    revoked, removed or being deleted, ``Conflict``), the expiry, the insert, the supersession
+    of open LOCK and UNLOCK by a new one, the ``COMMAND_ISSUED`` record, and the agent told after
+    the commit. A grant for a child request has origin ``CHILD_REQUEST`` and names it (US10,
+    research R-100). The caller's rollback undoes all of it and tells no agent."""
+    entry = ctx.devices.device(uow, scope.parent_id, device_id)
+    seq = ctx.allocate_seq(uow, scope.parent_id, device_id)
+    if entry is None or seq is None:
+        raise Conflict()  # revoked or removed since the read: the revoke wins
+    now = ctx.clock.now()
+    zone = ctx.children.time_zone_of(uow, scope, entry.child_id)
+    if zone is None:  # the child is gone: the device is no longer the household's
+        raise NotFound()
+    command = Command(
+        id=ctx.ids.new_id(),
+        parent_id=scope.parent_id,
+        device_id=device_id,
+        type=kind,
+        grant_minutes=GRANT_MINUTES if kind == GRANT_EXTRA_TIME else None,
+        seq=seq,
+        status=PENDING,
+        origin=ORIGIN_PARENT if child_request_id is None else ORIGIN_CHILD_REQUEST,
+        created_at=now,
+        expires_at=expires_at_for(kind, now, zone.zone),
+        issued_by_user_id=audit.actor_user_id,
+        child_request_id=child_request_id,
+    )
+    commands = ctx.commands(uow)
+    commands.add(command, idempotency_key=key, request_hash=request_hash)
+    # After the insert: superseded_by_id references the new command.
+    superseded = (
+        commands.supersede_open_lock_family(device_id, command.id, now)
+        if kind in LOCK_FAMILY
+        else []
+    )
+    ctx.audit.record_household_change(
+        uow,
+        audit,
+        parent_id=scope.parent_id,
+        action="COMMAND_ISSUED",
+        target_type="DEVICE",
+        target_id=device_id,
+        previous_value=None,
+        new_value={"command_id": str(command.id), "type": kind},
+    )
+    notifier = ctx.notifier
+    if superseded:
+        uow.on_commit(lambda: notifier.cancelled(device_id, superseded))
+    uow.on_commit(lambda: notifier.deliver(command))
+    return command

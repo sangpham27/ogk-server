@@ -1423,50 +1423,177 @@ parent and the child.
 
 **Independent test**: quickstart Q14; spec scenarios US9.1 – US9.3.
 
-- [ ] T197 [P] [US9] Write acceptance tests for Q14, covering US9.1 – US9.3. Target: tests/acceptance/test_q14_status.py. Deps: T050. ~2h
-- [ ] T198 [P] [US9] Write status and remaining-time contract tests:
-  - connectivity fields;
-  - stale after 180 s;
-  - remaining time per device, including executed grants;
-  - `/child-view/screen-time`.
+**Status (2026-12-17)**: delivered by reference (spec, User Story 9 "Status"); no further work in
+v1. The child view's own remaining time (`/child-view/screen-time`) is a known gap, out of v1 scope.
 
-  Target: tests/api/devices/test_status_and_remaining.py. Deps: T051. ~2h
-- [ ] T199 [US9] Implement a `PresenceProvider` port in devices, implemented by `device_gateway` and wired in bootstrap so the modules do not import each other in a cycle. Implement `GetDeviceStatus` with the online and stale derivation (FR-045 – FR-047). Target: src/ogk/modules/devices/application/status.py. Deps: T198, T121. ~3h
-- [ ] T200 [US9] Implement the remaining-time calculation (the effective-policy quota plus executed grants today minus usage) and `/child-view/screen-time` (FR-027, FR-028). Must pass T197 and T198. Executed grants are read through the consumer-owned `devices.GrantedTimeReader` port and its commands adapter, both delivered by T382 (US6, R-74); this task reuses them. Target: src/ogk/modules/devices/presentation/child_view.py. Deps: T199, T382, T110. ~4h
+- [X] T197 [P] [US9] Acceptance for US9.1 – US9.3: done by reference. US9.1 and US9.2: tests/api/devices/test_device_status.py:31 (online after a heartbeat, with its time, state, applied revision and usage) and :44 (offline and stale at 180 s, last-known values kept); US9.3 for the parent: tests/api/devices/test_device_connectivity.py:106. US9.3 for the child is out of v1 scope (no `/child-view/screen-time` route). No `test_q14_status.py`. Deps: —. ~0h
+- [X] T198 [P] [US9] Status and remaining-time contract tests: done by reference. Connectivity fields and stale after 180 s: tests/api/devices/test_device_status.py:31, :44; remaining time per device: tests/api/devices/test_device_connectivity.py:71, :93 (a new local day without a report), :106; executed grants: tests/integration/devices/test_remaining_with_grants.py:76, :86. **Out of v1 scope**: `/child-view/screen-time`. Deps: —. ~0h
+- [X] T199 [US9] Online and stale derivation: done by reference, no new code. Online is a heartbeat in the last 180 s (src/ogk/modules/devices/application/manage_devices.py:40, :76), exposed in `Device.connectivity` (src/ogk/modules/devices/presentation/routers.py:193). No `PresenceProvider` port: the heartbeat suffices for FR-045 – FR-047. Proven by tests/api/devices/test_device_status.py:31, :44. Deps: —. ~0h
+- [X] T200 [US9] Remaining-time calculation: done by reference (US3 T318 and US6 T382: quota plus executed grants today minus usage, floored at 0; src/ogk/modules/devices/application/manage_devices.py:73; tests/api/devices/test_device_connectivity.py:71, tests/integration/devices/test_remaining_with_grants.py:76). **Out of v1 scope**: `/child-view/screen-time` (FR-028 for the child; known gap). Deps: —. ~0h
 
 ---
 
 ## Phase 12: User Story 10: Child requests and parental decisions (Priority: P3)
 
-**Goal**: child-view submission, atomic approval that creates exactly one 15-minute grant, a 409
-for an inactive device that leaves the request pending (G-6), expiry of requests pending for 30 days
-(P-2), and 90-day retention of resolved or expired requests.
+Regenerated 2026-12-17 from the rewritten spec (US10.1 – US10.13, FR-063 – FR-067, FR-133 –
+FR-137, SC-037 – SC-039), Contract Pack v1.8.0 and the plan's "User Story 10 Design Update"
+(research R-98 – R-104, data-model §3.8). The earlier draft T201 – T211 is replaced; its ids are
+kept where the meaning is the same. Scope: parent and child view only; no administrator task
+(User Story 12), no US11 task.
 
-**Independent test**: quickstart Q15; spec scenarios US10.1 – US10.8.
+Decisions of 2026-12-17 (plan approval): a child's submission is not audited (R-99); approve and
+reject are audited with the client IP (R-100); rollback to the US8 release `eccc8834e789` is
+allowed at any time by restoring the pre-update backup (R-104). Approved test and code changes:
+docs/deployment/vps.md; PRIVACY.md; the R-85 job list and the SYSTEM-guard allowance gain
+`expire_child_requests`; the `retention_operational` log gains the numeric key
+`deleted_child_requests`; plus the
+standing approvals (older migration tests pinned to their revision, `EXAMPLE_BODIES` for new
+routes with a body, test-only setup changes with unchanged assertions, numeric log-count keys).
+Every such change is listed at the next stop.
 
-- [ ] T201 [P] [US10] Write journey-level acceptance tests for Q15, covering US10.1 – US10.8 (US10.8 request expiry; Q15's expiry step). Target: tests/acceptance/test_q15_requests.py. Deps: T050. ~2h
-- [ ] T202 [P] [US10] Write submission contract tests: from the child view, at most 3 pending per type per device (409), `domain` required exactly when `BLOCKED_SITE`, and an `Idempotency-Key` replay. Target: tests/api/child_requests/test_submit.py. Deps: T051. ~2h
-- [ ] T203 [P] [US10] Write decision contract tests:
-  - approve and reject;
-  - 409 `REQUEST_ALREADY_RESOLVED`;
-  - 409 `TARGET_DEVICE_INACTIVE` with the request still `PENDING`;
-  - the grant command is linked;
-  - another household gets 404.
+Analysis decisions of 2026-12-17 (all applied): H1 – H4, M1 – M6, L1 – L5. One expiry rule
+everywhere: a request is live while `created_at > now − 30 d` (approve, reject, the cap count, the
+derived status); the job expires `created_at <= now − 30 d`. `child_requests` has no `version`
+column (L4).
 
-  Target: tests/api/child_requests/test_decisions.py. Deps: T051. ~2h
-- [ ] T204 [P] [US10] Write the approval race test: 5 threads produce one `APPROVED` and exactly one GRANT (FR-065, SC-011). Target: tests/concurrency/test_approve_race.py. Deps: T050. ~1h
-- [ ] T205 [P] [US10] Write child-view boundary tests (US10.7): the child view cannot modify a policy or reach another child, and a revoked device ends access. Target: tests/security/test_child_view_boundaries.py. Deps: T050. ~1h
-- [ ] T206 [P] [US10] Write child-request domain tests for data-model.md child_requests.type, child_requests.domain, child_requests.status, child_requests.decided_at. Target: tests/unit/child_requests/test_request.py. Deps: T002. ~1h
-- [ ] T207 [US10] Implement the child_requests domain, infrastructure, and use cases to pass T202 – T204 and T206:
-  - `Submit`;
-  - `Approve`: a conditional update plus `commands.public.issue_in`, and 409 for an inactive device;
-  - `Reject`, list, and get.
+Reused without re-implementation (regression or re-tag only, T428): the child-view token and
+principal, `self_child`, 401 on other routes and after revocation (US2, US3); `Idempotency-Key`
+(US1, R-31); the US6 grant path, `COMMAND_ISSUED` and delivery after commit, the `origin` CHECK
+that already allows `CHILD_REQUEST` (0008); `RegistrableDomain.of_host` and the offline suffix
+list (US4); the rule-reason character rules (US3); audit with the client IP and its 503 (US1);
+`JobRunner`, `CancelToken`, bounded shutdown, the R-85 job list (US5 – US8);
+`retention_operational` (US6); the US8 server deletion and its eraser ports; the device purge and
+`DeviceReferenceChecker` (US5, US6); the 0009 audit-rebuild pattern; the PRIVACY.md completeness
+test (US8); cursor pagination; the simulated agent's `child_view_token()`; the empty
+`child_requests` module.
 
-  Target: src/ogk/modules/child_requests/application/. Deps: T206, T161, T163. ~5h
-- [ ] T208 [US10] Implement the routers `/children/{id}/requests`, `/child-requests/{id}`, `/child-requests/{id}/approve`, `/child-requests/{id}/reject`, and `/child-view/requests`, to pass T201 and T205. Target: src/ogk/modules/child_requests/presentation/. Deps: T207, T094. ~2h
-- [ ] T209 [US10] Extend `retention_operational` to resolved requests (90 days, G-3), and add the matching test case to tests/privacy/test_retention_operational.py. Target: src/ogk/modules/child_requests/application/retention.py. Deps: T207, T167. ~1h
-- [ ] T210 [US10] (P-2) Write request-expiry tests: a `PENDING` request becomes `EXPIRED` after 30 days; the job is idempotent; concurrent approve and expire produce exactly one winner; approving an expired request returns 409 `REQUEST_EXPIRED`; expired requests are deleted 90 days later. Target: tests/integration/child_requests/test_request_expiry.py. Deps: T207. ~2h
-- [ ] T211 [US10] (P-2) Implement the idempotent expiry job (`PENDING` → `EXPIRED` after 30 days, with the same conditional transition approval uses) and extend the operational retention job to delete `EXPIRED` requests 90 days after expiry (C3). Must pass T210. The `EXPIRED` status is already in the schema from 0007 (T161). Target: src/ogk/modules/child_requests/application/expiry.py and src/ogk/modules/child_requests/application/retention.py. Deps: T210, T209. ~2h
+**Rules for every group**: RED before GREEN; every implementation task has a preceding test
+task whose functions carry `@pytest.mark.red(story="US10", task="Tnnn")` naming the GREEN task,
+and the marker is removed when that task is green. **A red marker goes only on functions that
+fail before their GREEN task**; invariants that already hold (for example "a child-view token is
+401 on `POST /children/{id}/policy`", "a revoked device's child-view token is 401") go in
+**unmarked regression functions in the same file**, because red markers are strict xfail and an
+unexpected pass fails the gate. **Every marked function that expects 404 (or 401, 403, 409, 422)
+also makes a positive control on the same route in the same function** (the owner's request
+succeeding), so it fails until the route exists. Only US10 is `in_progress` in
+tests/traceability/manifest.yml (set by T428); no real sleeps (virtual clock); synthetic data
+only (`@example.test`). Every group ends with the **full** `scripts/check_gates.py` (foreground),
+one commit, and **its own evidence file** `docs/evidence/us10-<group>-gates.txt` (plus
+`us10-<group>-red.txt` for the RED run; never overwritten, no local paths, no host). Seeds 1 – 3
+run once at the end of the story (T446), one seed per command, foreground.
+
+**Stop points** (wait for the project owner):
+- **STOP 1** before migration 0010 is run for the first time anywhere (tests included): after
+  T431 has written it and before its first execution. Report the migration summary, the
+  `ADD COLUMN` statement, the household-audit rebuild steps and the downgrade refusal.
+- **STOP 2** before the VPS rehearsal and deployment group (l).
+- Also STOP if any task needs a contract change beyond v1.8.0.
+
+**Goal**: a child asks for more time or reports a blocked website from the child view; the
+parent sees pending requests and history per child and approves or rejects with an optional
+note; an approved extra-time request creates exactly one 15-minute grant to the originating
+device; requests expire after 30 days, are deleted 90 days after they end or at once with the
+child, and PRIVACY.md lists every stored column.
+
+**Independent test**: quickstart Q15 and section 15, with the API and the simulated agent only;
+spec scenarios US10.1 – US10.13 (T201).
+
+### Group (a): acceptance journeys, regression of reused parts, story in progress
+
+- [X] T428 [US10] (regression, no new code; first task of the story) Set US10 `in_progress` in tests/traceability/manifest.yml (requirements unchanged). Re-tag the reused tests with the US10 requirements they also prove and confirm they pass unchanged: tests/security/test_child_view_tokens.py (FR-008, FR-011: 401 on other routes and after revocation); the US6 grant tests (tests/api/commands/test_issue_and_status.py, tests/integration/commands/test_restart_and_expiry.py, tests/unit/commands/test_command_domain.py: a grant ends at the child's local midnight, FR-065 in part); tests/unit/classification/test_registrable_domain.py (FR-133 in part). Record the mapping in the matrix. Search `US10\.` in tests and docs for old scenario numbers. Target: tests/traceability/manifest.yml, the re-tagged test files (markers only). Deps: —. ~1h
+- [X] T201 [P] [US10] (RED) Write the journey-level acceptance tests for Q15 covering US10.1 – US10.13, each function marked with the **last** GREEN task it needs: submit both types, replay and the cap (US10.1 – US10.3) → T207; parent list and get, child list (US10.9, US10.10) → T208; approve with one grant delivered to the originating device, reject with a note the child sees, double resolve 409 (US10.4 – US10.7) → T437; inactive device 409 with the request still `PENDING` (US10.8) → T437; boundaries (US10.11) → T208; expiry after 30 days and approval 409 `REQUEST_EXPIRED` (US10.12) → T211; retention after 90 days and deletion with the child, kept by an activity deletion (US10.13) → T440. Every marked 404/409 function has its positive control. Unmarked regression functions: a child-view token on a parent route is 401; a revoked device's child-view token is 401. Target: tests/acceptance/test_q15_requests.py. Deps: T428. ~3h
+
+**Gate (a)**: the acceptance tests are collected; marked functions strict-xfail, regression functions pass. Evidence: docs/evidence/us10-a-red.txt, docs/evidence/us10-a-gates.txt.
+
+### Group (b): migration 0010, purge reference checker, PRIVACY.md rows — **STOP 1 before the first run of 0010**
+
+- [X] T429 [P] [US10] (RED, marked for T431) Write the migration tests (R-98), as for 0009 (tests/integration/platform/test_migration_0009.py): from 0009 an upgrade creates `child_requests` with every column, CHECK, FK, UQ and index of data-model.md §3.8 — `child_requests.id`, `child_requests.parent_id`, `child_requests.child_id` (composite FK, CASCADE), `child_requests.device_id` (CASCADE), `child_requests.type`, `child_requests.domain`, `child_requests.status`, `child_requests.created_at`, `child_requests.decided_by_user_id` (SET NULL), `child_requests.decided_at`, `child_requests.decision_note`, `child_requests.idempotency_key`, `child_requests.request_hash` (no `version` column, L4) — and the CHECKs refuse: an unknown type or status, a domain on `ADDITIONAL_TIME` or none on `BLOCKED_SITE`, `PENDING` with `decided_at` or a decided status without it, `decided_by_user_id` on `EXPIRED`, an empty or 201-character note, a note on `PENDING`; the partial UQ refuses a second `(device_id, idempotency_key)`. `remote_commands.child_request_id` (data-model.md §3.7) exists, all NULL after upgrade; `uq_remote_commands_child_request_id` refuses a second command for one request; `ck_remote_commands_child_request` refuses a link on a non-`GRANT_EXTRA_TIME` or non-`CHILD_REQUEST` command; deleting the request sets the link NULL; `remote_commands` is **not** rebuilt (its other indexes, FKs and row count unchanged). `household_audit_records` accepts `CHILD_REQUEST_APPROVED` and `CHILD_REQUEST_REJECTED` (data-model.md `household_audit_records.action`) and keeps every row, its order, `prev_hash` and `record_hash`, both triggers and every other CHECK; `ogk audit verify` clean before and after; 0010 sets no PRAGMA; `foreign_key_check` and `integrity_check` clean after upgrade and downgrade; a second upgrade is a no-op; downgrade on an empty copy restores the exact 0009 schema; downgrade refuses while a request row, a non-null link or a record with either new action exists. Pin earlier migration tests' head upgrades if any use `head` (standing approval). Target: tests/integration/platform/test_migration_0010.py. Deps: T428. ~3h
+- [X] T430 [P] [US10] (RED, marked for T431) Write the purge-safety test for the new table referencing `devices` (the US5 rule): a device past its 90 days with a request is not purged while the request exists (child_requests `DeviceReferenceChecker`, data-model.md `child_requests.device_id`); after the test deletes the request row directly the device is purged. The existing inventory test (tests/integration/devices/test_purge_safety.py, built from the schema) covers `child_requests` once T431 binds the checker; nothing is added to it. Target: tests/integration/child_requests/test_request_blocks_purge.py. Deps: T428. ~1h
+- [X] T431 [US10] (GREEN) Write migration `0010_child_requests` (R-98) per data-model.md §3.8 and §3.7: `child_requests` with `child_requests.id`, `child_requests.parent_id`, `child_requests.child_id`, `child_requests.device_id`, `child_requests.type`, `child_requests.domain`, `child_requests.status`, `child_requests.created_at`, `child_requests.decided_by_user_id`, `child_requests.decided_at`, `child_requests.decision_note`, `child_requests.idempotency_key`, `child_requests.request_hash`, each with the CHECK, FK, UQ and index stated there (no `version`); `remote_commands.child_request_id` by raw `ALTER TABLE remote_commands ADD COLUMN child_request_id … REFERENCES child_requests(id) ON DELETE SET NULL CONSTRAINT ck_remote_commands_child_request CHECK (…)` and the partial unique index (no rebuild; Constitution V justification in the docstring); the household-audit rebuild with the 0009 pattern so `HOUSEHOLD_AUDIT_ACTIONS` gains the two actions (src/ogk/modules/audit/infrastructure/models.py); the guarded downgrade (`DROP INDEX`, `DROP COLUMN`, drop table, 0009 household table). ORM models (src/ogk/modules/child_requests/infrastructure/models.py; `child_request_id` on the commands model) so `alembic check` reports no drift. Bind the child_requests `DeviceReferenceChecker` (`tables = ('child_requests',)`) in `bootstrap.PORT_BINDINGS` through `child_requests.public`; extend the schema-at-head pins (tests/integration/platform/test_schema_at_head.py). **STOP 1** after writing the file and before its first run (tests included). Remove T429's and T430's markers. Target: migrations/versions/0010_child_requests.py, src/ogk/modules/child_requests/infrastructure/models.py, src/ogk/modules/child_requests/infrastructure/reference_checker.py, src/ogk/modules/child_requests/public.py, src/ogk/modules/commands/infrastructure/models.py, src/ogk/modules/audit/infrastructure/models.py, src/ogk/bootstrap.py. Deps: T429, T430, **STOP 1**. ~4h
+- [X] T441 [US10] Add the PRIVACY.md rows of research R-103 (every `child_requests` column including `decision_note`, `remote_commands.child_request_id`, the two audit actions without note or domain) in the same commit as T431, so tests/privacy/test_privacy_md_covers_schema.py stays green at the new head. Target: PRIVACY.md. Deps: T431. ~0.5h
+
+**Gate (b)**: migration and purge-safety tests green; head is 0010; the PRIVACY.md test green; the gate's up/down/up and `alembic check` pass. Evidence: docs/evidence/us10-b-red.txt, docs/evidence/us10-b-gates.txt.
+
+### Group (c): child-request domain
+
+- [X] T206 [P] [US10] (RED, marked for T432) Write the domain tests: the type and domain pairing (data-model.md `child_requests.type`, `child_requests.domain`); the statuses and the decision transition from `PENDING` only (`child_requests.status`, `child_requests.decided_at`); the one expiry rule (live while `created_at > now − 30 d`; `30 d − 1 s` pending, `30 d` and `30 d + 1 s` expired, `decided_at = created_at + 30 d`); the note rules (`child_requests.decision_note`: 1 – 200 characters after NFC, BMP only, by `policies.public.reason_issue`); the cap constant 3. Target: tests/unit/child_requests/test_request.py. Deps: T428. ~1h
+- [X] T432 [US10] (GREEN) Implement the domain (`ChildRequest`, `RequestType`, `RequestStatus`, `effective_status(now)`, `decide(...)`, `PENDING_CAP = 3`, `EXPIRY = 30 d`) and export `reason_issue` from `policies.public`. Remove T206's markers. Target: src/ogk/modules/child_requests/domain/request.py, src/ogk/modules/policies/public.py. Deps: T206. ~1.5h
+
+**Gate (c)**: Evidence: docs/evidence/us10-c-red.txt, docs/evidence/us10-c-gates.txt.
+
+### Group (d): submitting from the child view
+
+- [X] T202 [P] [US10] (RED, marked for T207) Write the submit contract tests for `POST /child-view/requests` (R-99): 201 with the contract's `ChildRequest`; the device and child taken from the token; `BLOCKED_SITE` `m.example.com`-style hosts stored as the registrable domain; 422 `domain` `INVALID_HOSTNAME` for a URL, an IP literal and a bare public suffix; 422 for `domain` on `ADDITIONAL_TIME`, none on `BLOCKED_SITE`, or any extra field; the fourth live pending request of a type on one device 409 `TOO_MANY_PENDING_REQUESTS` (another type or another device still 201; an overdue pending request does not count); the cap counts live requests only (at `30 d − 1 s` a pending one counts, at `30 d` and `30 d + 1 s` it does not); `Idempotency-Key` replay → 200 with the same request and the header `Idempotent-Replayed: true`, even at the cap; two concurrent submissions with the same key and body → one 201 and one 200 replay, one row (H4); other body → 422 `IDEMPOTENCY_KEY_REUSED`; no household audit record is written. A parent session or device token on the route → 401, marked for T207 with the child view's 201 as its positive control (H3). Target: tests/api/child_requests/test_submit.py. Deps: T432. ~2h
+- [X] T207 [US10] (GREEN) Implement `classification.public.registrable_domain(host)` (wrapper around `RegistrableDomain.of_host` with the bundled suffix list), the repository (src/ogk/modules/child_requests/infrastructure/repository.py: insert, live pending count per `(device_id, type)` on the partial index, lookup by key), `SubmitRequest` (one `BEGIN IMMEDIATE` transaction, R-99; on a unique-key conflict of `(device_id, idempotency_key)` it re-reads and answers as a replay, 200 with `Idempotent-Replayed: true`, as US6 does in src/ogk/modules/commands/application/issue.py) and the route with `require_child_view` and `platform/web/idempotency.py`; register the router in `bootstrap`. Add `EXAMPLE_BODIES` for the route (standing approval). Remove T202's markers. Target: src/ogk/modules/classification/public.py, src/ogk/modules/child_requests/application/submit.py, src/ogk/modules/child_requests/infrastructure/repository.py, src/ogk/modules/child_requests/presentation/routers.py, src/ogk/bootstrap.py, tests/security/test_authz_matrix.py. Deps: T202, T431. ~3h
+
+**Gate (d)**: Evidence: docs/evidence/us10-d-red.txt, docs/evidence/us10-d-gates.txt.
+
+### Group (e): reading requests (parent and child) and child-view boundaries
+
+- [X] T434 [P] [US10] (RED, marked for T208) Write the read contract tests (R-102): `GET /children/{child_id}/requests` newest first, `status` filter on the derived status (an overdue pending request is listed as `EXPIRED`), `limit` 1 – 100 (422 outside), opaque `cursor` across pages with no duplicates; `GET /child-requests/{id}`; `GET /child-view/requests` lists the token's child's requests from every device and no other child's; `grant_command` null until a decision. 404 for another household's child or request and for a deleted child (each with the owner's positive control); 403 for an administrator session. Target: tests/api/child_requests/test_reads.py. Deps: T207. ~2h
+- [X] T205 [P] [US10] Write the child-view boundary tests (US10.11, FR-008, FR-011): marked for T208 where they need the new routes (the child view sees only its own child's requests; a request id route is not reachable with a child-view token, 401); unmarked regression where they already hold (the child view cannot modify a policy, any parent write is 401, a revoked or removed device's child-view token is 401). Target: tests/security/test_child_view_boundaries.py. Deps: T207. ~1h
+- [X] T208 [US10] (GREEN) Implement `ListRequests` and `GetRequest` (derived status, keyset pagination with `platform/web/pagination.py`, `grant_command {command_id, status}` from `commands.public` with the effective command status) and the three read routes. Remove T434's and T205's markers. Target: src/ogk/modules/child_requests/application/reads.py, src/ogk/modules/child_requests/presentation/routers.py, src/ogk/modules/child_requests/presentation/responses.py. Deps: T434, T205. ~2.5h
+
+**Gate (e)**: Evidence: docs/evidence/us10-e-red.txt, docs/evidence/us10-e-gates.txt.
+
+### Group (f): approve and reject with the in-transaction grant
+
+- [X] T435 [P] [US10] (RED, marked for T436) Write the commands-side tests for `commands.public.ChildRequestGrants.issue_in(uow, …)` (R-100): inside the caller's unit of work it creates one `GRANT_EXTRA_TIME` (15 min, expiry at the child's next local midnight) with origin `CHILD_REQUEST` and `child_request_id` (data-model.md `remote_commands.child_request_id`), the `COMMAND_ISSUED` record, and delivers only after commit (no delivery on rollback); a revoked, removed or `DELETION_PENDING` device raises `Conflict` and writes nothing; it is not counted by the US6 per-device limiter; the command response returns the stored `child_request_id` for such a grant (parent-issued commands stay null; no existing assertion changes). Target: tests/integration/commands/test_issue_in.py. Deps: T431. ~1.5h
+- [X] T203 [P] [US10] (RED, marked for T437) Write the decision contract tests for `POST /child-requests/{id}/approve` and `/reject` (R-100): 200 with the `ChildRequest`; approval of `ADDITIONAL_TIME` returns `grant_command` and the agent receives exactly one grant; approval of `BLOCKED_SITE` changes no policy (policy revision unchanged); a note is stored and shown to the child, an omitted note is null, an empty, 201-character or non-BMP note → 422; second decision → 409 `REQUEST_ALREADY_RESOLVED`; at `30 d − 1 s` approval succeeds, at `30 d` and `30 d + 1 s` → 409 `REQUEST_EXPIRED` (H2); an `ADDITIONAL_TIME` request from a revoked or removed device → 409 `TARGET_DEVICE_INACTIVE` with the request still `PENDING`, no command and no audit record, and it can then be rejected; a `BLOCKED_SITE` approval from a revoked device → 200 with no command (M2); no client address → 503 and nothing changes; another household's request → 404 and a deleted child's request → 404 (each with the owner's positive control; M1); admin → 403; CSRF required. Audit: one `CHILD_REQUEST_APPROVED` / `CHILD_REQUEST_REJECTED` with the parent, the client IP, target the child and `new_value {request_id, type, command_id}` (no note, no domain), plus `COMMAND_ISSUED` for a grant. Target: tests/api/child_requests/test_decisions.py. Deps: T208. ~2.5h
+- [X] T204 [P] [US10] (RED, marked for T437) Write the race tests (FR-065, SC-011, P-2): 5 concurrent approvals → one `APPROVED`, exactly one grant, four 409; approve vs reject → one winner; approve vs the expiry job at `30 d` → one outcome; a failure injected after each write of the approval transaction leaves neither an approved request without its grant nor a grant without approval; the failure comes from a test-only failing double bound through the container (a failing audit recorder or `CommandNotifier`), or a monkeypatched repository write, with assertions unchanged (M5). Target: tests/concurrency/test_approve_race.py. Deps: T208. ~1.5h
+- [X] T436 [US10] (GREEN) Factor the US6 write in src/ogk/modules/commands/application/issue.py into an in-transaction step and expose `ChildRequestGrants.issue_in` through `commands.public` (origin `CHILD_REQUEST`, `child_request_id`, no limiter); the response returns the stored `child_request_id` (src/ogk/modules/commands/presentation/routers.py). US6 behaviour unchanged (its tests pass unchanged). Remove T435's markers. Target: src/ogk/modules/commands/application/issue.py, src/ogk/modules/commands/public.py, src/ogk/modules/commands/presentation/routers.py. Deps: T435. ~2h
+- [X] T437 [US10] (GREEN) Implement `ApproveRequest` and `RejectRequest` (R-100): client IP first, ownership and live child, note; one transaction with the conditional transition `WHERE status='PENDING' AND created_at > now − 30 d` (H2), re-read for 409 resolved / expired, `issue_in` for `ADDITIONAL_TIME` (`Conflict` → 409 `TARGET_DEVICE_INACTIVE`, whole rollback), the household record through `audit.public`; the two routes with CSRF; `EXAMPLE_BODIES` (standing approval). Remove T203's and T204's markers. Target: src/ogk/modules/child_requests/application/decide.py, src/ogk/modules/child_requests/presentation/routers.py, tests/security/test_authz_matrix.py. Deps: T203, T204, T436. ~3h
+
+**Gate (f)**: Evidence: docs/evidence/us10-f-red.txt, docs/evidence/us10-f-gates.txt.
+
+### Group (g): expiry job
+
+- [X] T210 [P] [US10] (RED, marked for T211) Write the expiry tests (FR-064a, P-2, R-101): `expire_child_requests` sets `EXPIRED` with `decided_at = created_at + 30 d` for requests pending longer than 30 days and leaves younger ones; it is idempotent; it works in chunks of 1 000 and stops between chunks on the cancel token; one log entry with actor `SYSTEM`, origin `job:expire_child_requests` and the count; no audit record; reads before and after the job show the same status; the boundary at `30 d − 1 s` (kept), `30 d` and `30 d + 1 s` (expired). Only these marked tests (H1). Target: tests/integration/child_requests/test_request_expiry.py. Deps: T437. ~1.5h
+- [X] T211 [US10] (GREEN) Implement `ExpireRequests` and register the hourly job `expire_child_requests` with `JobRunner` in `bootstrap` (bounded shutdown as the other jobs). In the same commit add `expire_child_requests` to the R-85 job list and the SYSTEM-guard allowance (approved, H1). Remove T210's markers. Target: src/ogk/modules/child_requests/application/expiry.py, src/ogk/bootstrap.py, tests/integration/audit/test_no_job_deletes_policy_audit.py, tests/conftest.py. Deps: T210. ~1.5h
+
+**Gate (g)**: Evidence: docs/evidence/us10-g-red.txt, docs/evidence/us10-g-gates.txt.
+
+### Group (h): retention and child deletion
+
+- [X] T438 [P] [US10] (RED, marked for T209) Write the retention tests (FR-078, FR-136, R-101): `retention_operational` deletes requests whose `decided_at` is more than 90 days ago (approved, rejected and expired), keeps pending and younger ones, in chunks; a deleted request sets its grant's `child_request_id` NULL; the log gains the numeric key `deleted_child_requests` (approved change to the log test). Target: tests/privacy/test_retention_operational.py. Deps: T211. ~1h
+- [X] T209 [US10] (GREEN) Add the commands-owned port `OperationalRetentionStep` to `retention_operational` and bind the child_requests adapter in `bootstrap`. Remove T438's markers. Target: src/ogk/modules/commands/application/ports.py, src/ogk/modules/commands/application/retention.py, src/ogk/modules/child_requests/infrastructure/retention.py, src/ogk/bootstrap.py. Deps: T438. ~1.5h
+- [X] T439 [P] [US10] (RED, marked for T440) Write the deletion tests (FR-079a, FR-137, R-26, R-101): a child deletion makes every request route 404 at once and `privacy_deletions` deletes the child's requests in chunks (their grants keep a NULL link until their own retention); an activity-data deletion keeps every request; after the requests are gone the device purge proceeds. Target: tests/integration/privacy/test_child_deletion_requests.py. Deps: T211. ~1.5h
+- [X] T440 [US10] (GREEN) Add the privacy-owned port `ChildRequestsEraser` (`delete_some(uow, child_id, limit)`), call it from `privacy_deletions` for `CHILD` requests only, and bind the child_requests adapter in `bootstrap`. Remove T439's markers. Target: src/ogk/modules/privacy/application/ports.py, src/ogk/modules/privacy/application/server_deletion.py, src/ogk/modules/child_requests/infrastructure/eraser.py, src/ogk/bootstrap.py. Deps: T439. ~1.5h
+
+**Gate (h)**: Evidence: docs/evidence/us10-h-red.txt, docs/evidence/us10-h-gates.txt.
+
+### Group (i): simulated agent
+
+- [X] T442 [P] [US10] (RED, marked for T443) Write the simulator tests: `submit_request(type, domain=None, key=None)` and `my_requests()` through the child view; the grant of an approved request arrives as an ordinary `command.deliver` and is executed. Target: tests/sim_agent/test_agent_requests.py. Deps: T437. ~1h
+- [X] T443 [US10] (GREEN) Add the two calls to the simulated agent. Remove T442's markers. Target: tests/agent_sim/client.py. Deps: T442. ~1h
+
+**Gate (i)**: Evidence: docs/evidence/us10-i-red.txt, docs/evidence/us10-i-gates.txt.
+
+### Group (j): US10 smoke script (test first)
+
+- [X] T448 [P] [US10] (RED, marked for T449) Write the offline tests of the smoke script against the in-process app (US8 pattern): the flow passes; a wrong outcome is a FAIL; the report has no e-mail address, shows the host as `<host>` and prints counts only; host and admin e-mail are required HTTPS arguments; it creates only its own synthetic household, so the US2 – US8 smokes run unchanged before and after it; the offline run reports p95 of the list, submit and approve routes (M4). Target: tests/sim_agent/test_vps_smoke_us10.py. Deps: T443. ~1.5h
+- [X] T449 [US10] (GREEN) Write `scripts/vps_smoke_us10.py` (R-104; password through `getpass`; `@example.test` only; PASS/FAIL without content): two agents for one child; `ADDITIONAL_TIME` approved → grant delivered over the WebSocket and executed, request `APPROVED` with the grant's status; key replay → 200; `BLOCKED_SITE` with an `m.` host → registrable domain, rejected with a note the child view shows; second approval → 409 `REQUEST_ALREADY_RESOLVED`; agent 2 revoked → approval 409 `TARGET_DEVICE_INACTIVE`, still `PENDING`, then rejected; the fourth pending request of a type → 409 `TOO_MANY_PENDING_REQUESTS`; devices revoked and removed at the end; p95 of the list, submit and approve routes (as earlier smokes report theirs); closing reminders: `MemoryCurrent` / `MemoryPeak`, database size, the `expire_child_requests` lease row. Remove T448's markers. Target: scripts/vps_smoke_us10.py. Deps: T448. ~2.5h
+
+**Gate (j)**: script and its offline tests green. Evidence: docs/evidence/us10-j-red.txt, docs/evidence/us10-j-gates.txt.
+
+### Group (k): documentation, traceability and story done
+
+- [X] T444 [P] [US10] Update docs/deployment/vps.md (R-104): the 0010 rehearsal block (as 0009) that runs one short script with **the release's Python `sqlite3` module** (not the sqlite3 CLI) on the rehearsal copy only: it **prints `sqlite3.sqlite_version` from that interpreter** (expected around 3.45 on the VPS, 3.53 in development), sets `PRAGMA foreign_keys=ON`, takes a real parent, child and device id from the copy, and inside one transaction that is **rolled back** inserts a request and grants to check the new column, the unique index (a second link refused), the CHECK (a link on a non-grant refused) and SET NULL (deleting the request sets the link NULL); then `foreign_key_check` 0 and `integrity_check` ok (M3); the post-update checks (`expire_child_requests` lease row); and the US10 rollback rule: back to `eccc8834e789` at any time by restoring the pre-update backup and switching `current` (US8 replays the journal); switching back without the restore is not possible. Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: T449. ~1h
+- [X] T445 [P] [US10] Refresh documents only where the implementation differs from the plan: quickstart.md Q15 and §15, research R-98 – R-104, data-model.md §3.8; README.md feature list if it names requests. Target: specs/001-backend-management-system/quickstart.md, README.md. Deps: T449. ~0.5h
+- [X] T446 [US10] Run seeds 1, 2 and 3 of the milestone-mode gates, one per command, foreground, and record them in docs/evidence/us10-k-gates.txt. Deps: T444, T445. ~1h
+- [X] T447 [US10] Check that no US10 red marker remains, refresh the matrix rows FR-008, FR-011, FR-063 – FR-067, FR-064a, FR-133 – FR-137, SC-011, SC-037 – SC-039 with the final test files, then mark US10 `done` in tests/traceability/manifest.yml once the full gates and seeds 1 – 3 are green. Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us10-k-gates.txt. Deps: T201 – T211, T428 – T446. ~1h
+
+**Gate (k)**: US10 `done`; zero red markers for US10. Evidence: docs/evidence/us10-k-gates.txt.
+
+### Group (l): rehearsal and deployment — **STOP 2 before this group** (the project owner runs every VPS command)
+
+- [ ] T450 [US10] Rehearse 0010 on the VPS on a copy of the latest backup (a private temporary folder, second `EnvironmentFile`, as for 0009): print `sqlite3.sqlite_version`; both chains verify and the household record count is unchanged, triggers 2; `child_requests` absent → 0 rows; `remote_commands.child_request_id` present and all NULL, `uq_remote_commands_child_request_id` present; the column/index/CHECK/SET NULL script of T444 (the release's Python, `foreign_keys=ON`, real ids from the copy, rolled back); `integrity_check` ok, `foreign_key_check` 0, the second upgrade a no-op, the duration. Stop on any other result. Evidence: docs/evidence/vps-us10-rehearsal.txt. Deps: T447, **STOP 2**. ~1h
+- [ ] T451 [US10] Update the VPS to the US10 release (backup, install, migrate, switch, restart): readiness, `ogk audit verify`, `ogk privacy journal-status` (unchanged), the `expire_child_requests` lease row, the US2 – US8 smokes. Rollback to `eccc8834e789` by restoring the pre-update backup stays allowed (R-104). Evidence: docs/evidence/vps-us10.txt (no host, no local paths). Deps: T450. ~1.5h
+- [ ] T452 [US10] Run `scripts/vps_smoke_us10.py` (record p95 of the list, submit and approve routes), then `MemoryCurrent` / `MemoryPeak` (US8 peak ~168 MiB), database size, 0 ERROR lines, security events counted by reason; append to docs/evidence/vps-us10.txt. The 30-day expiry and 90-day retention are checked by their lease rows only. Then tell the Tray UI and Dashboard teams about Contract Pack v1.8.0. Deps: T451. ~1h
+
+**Gate (l)**: smokes passed on the VPS; evidence recorded.
+
+**Order and parallelism**: (a) → (b) STOP 1 → (c) → (d) → (e) → (f) → (g) → (h) → (i) → (j) → (k) → STOP 2 → (l). Inside a group the RED tasks marked [P] touch different files and run in parallel (T429 ∥ T430; T434 ∥ T205; T435 ∥ T203 ∥ T204; T438 ∥ T439; T444 ∥ T445). (h)'s two halves are independent after (g).
 
 ---
 
@@ -1564,7 +1691,7 @@ days; and no admin access to household data.
 ## Final Phase: Polish, Integration, and Release
 
 - [ ] T235 [P] Write removed-device purge tests (G2): a device is purged only after `removed_at + 90 d` **and** when every `DeviceReferenceChecker` reports no references; otherwise it is retried; referencing data is never deleted early through the cascade. Target: tests/integration/devices/test_removed_device_purge.py. Deps: T050. ~1h Status 2026-12-05: the purge rule, retries and the never-cascade rule are tested in tests/api/devices/test_device_list_and_purge.py (T288) with a fake checker; what remains is a test per real adapter.
-- [ ] T236 (privacy's `DeviceReferenceChecker` is delivered by T147, US8, 2026-12-15) Implement the `purge_removed_devices` job and the `DeviceReferenceChecker` adapters in privacy and child_requests (activity and commands delete their rows through a `DeviceDataEraser` instead: T361, T167), to pass T235. Target: src/ogk/modules/devices/application/purge_removed.py. Deps: T235, T207, T190, T167. ~3h Status 2026-12-05: the job and the port exist (src/ogk/modules/devices/application/purge.py, not purge_removed.py; T289); what remains is the four adapters and binding them in `bootstrap.PORT_BINDINGS`.
+- [ ] T236 (privacy's `DeviceReferenceChecker` is delivered by T147, US8, 2026-12-15; child_requests' by T431, US10) Implement the `purge_removed_devices` job and the `DeviceReferenceChecker` adapters in privacy and child_requests (activity and commands delete their rows through a `DeviceDataEraser` instead: T361, T167), to pass T235. Target: src/ogk/modules/devices/application/purge_removed.py. Deps: T235, T431, T190, T167. ~3h Status 2026-12-05: the job and the port exist (src/ogk/modules/devices/application/purge.py, not purge_removed.py; T289); what remains is the four adapters and binding them in `bootstrap.PORT_BINDINGS`.
 - [ ] T237 [P] Write key rotation tests (research R-36):
   - `reencrypt` rewrites only mutable encrypted columns and handles key ids;
   - a crash mid-batch resumes cleanly, and a second run is a no-op;
@@ -1752,7 +1879,7 @@ developer's effort.
 | US7 | T171–T176 | 12 | 473 | 13.5 | — (regenerated 2026-12-13: T171 – T175 and T390 – T407, 23 tasks, about 31 h; T176 done by T297; T225 and T232 back to US12; T278 out of v1 scope) |
 | US8 | T177–T196 | 48 | 521 | 14.9 | **M4** (regenerated 2026-12-15: T147, T177 – T196, T266, T267, T290 and T408 – T427, 44 tasks, about 103 h) |
 | US9 | T197–T200 | 11 | 532 | 15.2 | — |
-| US10 | T201–T211 | 21 | 553 | 15.8 | — |
+| US10 | T201–T211 | 21 | 553 | 15.8 | — (regenerated 2026-12-17: T201 – T211 and T428 – T452 with T433 unused, 35 tasks, about 58 h) |
 | US11 | T212–T218 | 18 | 571 | 16.3 | — |
 | US12 | T219–T234 | 36 | 607 | 17.3 | **M5** — deferred 2026-12-10 (out of v1 scope); the 36 h leave the v1 plan |
 | Final | T235–T256 | 61 | 668 | 19.1 | **M6** (external items PENDING) |
@@ -1848,10 +1975,10 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-006 | T069, T270 | T062, T269 |
 | FR-006a | T262, T270 | T269, T062 |
 | FR-007 | T039, T070 | T063, T057 |
-| FR-008 | T039, T070, T094 | T055, T025 |
+| FR-008 | T039, T070, T094, T208 | T055, T025, T205, T428; US10 final tests: `acceptance/test_q15_requests.py`, `security/test_authz_matrix.py`, `security/test_child_view_boundaries.py`, `security/test_child_view_tokens.py` |
 | FR-009 | T073, T074, T090 | T064, T055 |
 | FR-010 | T069, T070, T071, T272; disable and re-enable with US12: T226 | T058, T063, T056, T271, T272; T220 |
-| FR-011 | T092, T091, T094, T333 | T085, T205, T332 |
+| FR-011 | T092, T091, T094, T333, T208 | T085, T205, T332, T428; US10 final tests: `acceptance/test_q15_requests.py`, `security/test_child_view_boundaries.py`, `security/test_child_view_tokens.py` |
 | FR-012 | T074, T075 | T059, T056 |
 | FR-013 | T072, T074 | T061, T059 |
 | FR-014 | T093, T094 | T080, T078, T288, T292 |
@@ -1907,12 +2034,12 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-060 | T163, T374, T165, T168 | T169, T156, T376, T383; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/device/test_command_ack_result.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `sim_agent/test_commands.py` |
 | FR-061 | T163, T165 | T159, T243; US6 final tests: `acceptance/test_q10_q11_commands.py` |
 | FR-062 | T162, T378 | T157, T159; US6 final tests: `acceptance/test_q10_q11_commands.py`, `api/commands/test_issue_and_status.py`, `api/device/test_command_ack_result.py`, `integration/commands/test_restart_and_expiry.py`, `integration/device_gateway/test_heartbeat_redelivery.py`, `property/test_command_lifecycle.py`, `unit/commands/test_command_domain.py`, `unit/device_gateway/test_registry_written_callback.py`, `ws/test_command_delivery.py` |
-| FR-063 | T207, T208 | T202 |
-| FR-064 | T207 | T206, T201 |
-| FR-064a | T211 | T210, T201 |
-| FR-065 | T207 | T204, T203 |
-| FR-066 | T207 | T203, T201 |
-| FR-067 | T208 | T201 |
+| FR-063 | T207, T208 | T202, T434, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_submit.py`, `integration/platform/test_migration_0010.py`, `integration/platform/test_schema_at_head.py`, `sim_agent/test_agent_requests.py`, `sim_agent/test_vps_smoke_us10.py`, `unit/child_requests/test_request.py` |
+| FR-064 | T431, T432, T207 | T429, T206, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_submit.py`, `integration/platform/test_migration_0010.py`, `integration/platform/test_schema_at_head.py`, `unit/child_requests/test_request.py` |
+| FR-064a | T211, T437 | T210, T204, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_decisions.py`, `integration/child_requests/test_request_expiry.py`, `unit/child_requests/test_request.py` |
+| FR-065 | T436, T437 | T435, T204, T203, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_decisions.py`, `api/commands/test_issue_and_status.py`, `concurrency/test_approve_race.py`, `integration/commands/test_issue_in.py`, `integration/commands/test_restart_and_expiry.py`, `integration/platform/test_migration_0010.py`, `integration/platform/test_schema_at_head.py`, `sim_agent/test_agent_requests.py`, `sim_agent/test_vps_smoke_us10.py`, `unit/child_requests/test_request.py`, `unit/commands/test_command_domain.py` |
+| FR-066 | T437 | T203, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_decisions.py`, `api/child_requests/test_reads.py`, `integration/platform/test_migration_0010.py`, `sim_agent/test_vps_smoke_us10.py` |
+| FR-067 | T208 | T434, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_reads.py`, `sim_agent/test_agent_requests.py`, `sim_agent/test_vps_smoke_us10.py` |
 | FR-068 | T216, T217 | T214, T212 |
 | FR-069 | T217 | T213 |
 | FR-070 | T216 | T214 |
@@ -1935,14 +2062,19 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-080 | T188, T193, T412 | T178, T184, T411; US8 final tests: `api/privacy/test_activity_deletions.py`, `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `integration/privacy/test_privacy_deletions_job.py`, `sim_agent/test_deletion_instructions.py` |
 | FR-081 | T188, T192, T193 | T184, T414, T416; US8 final tests: `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `acceptance/test_q13_q19_privacy.py` |
 | FR-082 | T147, T150, T413, T191, T194 | T181, T183; US8 final tests: `privacy/test_no_restoration.py`, `unit/privacy/test_privacy_domain.py`, `acceptance/test_q13_q19_privacy.py` |
-| FR-083 | T196 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
+| FR-083 | T196, T441 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
 | FR-126 | T188, T147 | T178, T409; US8 final tests: `api/privacy/test_activity_deletions.py`, `integration/platform/test_migration_0009.py` |
 | FR-127 | T186, T191 | T179, T181; US8 final tests: `privacy/test_no_restoration.py`, `unit/privacy/test_privacy_domain.py`, `acceptance/test_q13_q19_privacy.py` |
 | FR-128 | T188, T192, T193 | T178, T184, T414; US8 final tests: `api/privacy/test_device_confirmations.py`, `ws/test_deletion_instructions.py`, `integration/privacy/test_instruction_blocks_purge.py`, `integration/privacy/test_privacy_deletions_job.py` |
 | FR-129 | T187, T194 | T182, T183; US8 final tests: `integration/privacy/test_deletion_journal.py`, `privacy/test_backup_restore_replay.py`, `integration/privacy/test_journal_status_cli.py`, `privacy/test_retention_privacy.py` |
 | FR-130 | T267, T418 | T266, T415; US8 final tests: `integration/privacy/test_child_deletion.py`, `acceptance/test_us8_child_deletion.py`, `api/devices/test_device_list_and_purge.py` |
 | FR-131 | T267, T418 | T266, T415; US8 final tests: `integration/privacy/test_child_deletion.py`, `acceptance/test_us8_child_deletion.py`, `integration/audit/test_household_audit.py` |
-| FR-132 | T196 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
+| FR-132 | T196, T441 | T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
+| FR-133 | T207 | T202, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_submit.py`, `unit/child_requests/test_request.py`, `unit/classification/test_registrable_domain.py` |
+| FR-134 | T207 | T202, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_decisions.py`, `api/child_requests/test_submit.py`, `integration/platform/test_migration_0010.py`, `unit/child_requests/test_request.py` |
+| FR-135 | T431, T437 | T429, T203, T201; US10 final tests: `acceptance/test_q15_requests.py`, `api/child_requests/test_reads.py`, `integration/platform/test_migration_0010.py`, `integration/platform/test_schema_at_head.py` |
+| FR-136 | T211 | T210, T201; US10 final tests: `acceptance/test_q15_requests.py`, `integration/child_requests/test_request_expiry.py` |
+| FR-137 | T440 | T439, T201; US10 final tests: `acceptance/test_q15_requests.py`, `integration/child_requests/test_request_blocks_purge.py`, `integration/privacy/test_child_deletion_requests.py`, `privacy/test_retention_operational.py` |
 | FR-084 (deferred with US12, out of v1; provisioning delivered by T069) | T069, T229, T230 | T058, T221 |
 | FR-085 | T039 (T231 deferred) | T055 (T224 deferred) |
 | FR-086 | T049 | T046 |
@@ -2023,8 +2155,11 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-034 | T193 / T184, T414, T423; US8 final tests: `acceptance/test_q13_q19_privacy.py`, `sim_agent/test_deletion_instructions.py`; the VPS part with T423 |
 | SC-035 | T267 / T266; US8 final tests: `integration/privacy/test_child_deletion.py` |
 | SC-036 | T196 / T185; US8 final tests: `privacy/test_privacy_md_covers_schema.py` |
+| SC-037 | T437 / T203, T204, T201; US10 final tests: `acceptance/test_q15_requests.py`, `concurrency/test_approve_race.py` |
+| SC-038 | T437, T208 / T203, T434, T201; US10 final tests: `acceptance/test_q15_requests.py`, `sim_agent/test_vps_smoke_us10.py` |
+| SC-039 | T440 / T439, T201; US10 final tests: `acceptance/test_q15_requests.py`, `integration/privacy/test_child_deletion_requests.py`, `privacy/test_retention_operational.py` |
 | SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
-| SC-011 | T201, T204 |
+| SC-011 | T201, T204, T449; US10 final tests: `concurrency/test_approve_race.py`, `sim_agent/test_vps_smoke_us10.py`; the VPS part with T452 |
 | SC-012 | T132, T139, T241; final tests: `acceptance/test_q08_rules_exemptions.py`, `property/test_exemptions_never_blocked.py`, `sim_agent/test_precedence.py` |
 | SC-013 | T054, T248 |
 | SC-014 (deferred with US12, out of v1) | T222 |
@@ -2053,7 +2188,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | G-3 (90 d operational retention; independent tombstones) | T167, T190, T209, T359, T361, T147 / T160, T180, T358, T360 |
 | G-4 (child-view IP redaction; **superseded** by Contract Pack v1.6.0: the child sees the IP) | T333, T174 / T332, T172, T391 |
 | G-5 (heartbeat usage as screen-time source) | T115, T191, T216 / T105, T181, T214 |
-| G-6 (409 for an inactive device; request stays pending) | T207 / T203 |
+| G-6 (409 for an inactive device; request stays pending) | T437 / T203, T201 |
 | R-02 single instance | T042 / T022 |
 | R-31 durable idempotency (no admin or batch-level keys) | T038, T092 / T023, T058, T084, T141, T242 |
 | R-33 acyclic modules and ports (D1, D2) | T003, T093, T122, T110, T111, T113, T134, T137, T166, T191, T192, T200, T227, T228, T236 / T053, T086, T248 |
@@ -2068,7 +2203,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | R-47 US3 deployment (nginx WebSocket location, rehearsal, smoke) | T328, T329, T330, T331 / T327 |
 | G2 removed-device purge | T236 / T235 |
 | P-1 (approved) dataset-change household audit | T234 / T233 |
-| P-2 (approved) pending-request expiry | T211 / T210 |
+| P-2 (approved) pending-request expiry | T211, T437 / T210, T204 |
 | P-3 (approved, applied to openapi.yaml) structured x-authorization | contract / T055, T239 |
 | P-4 (approved option A) schedule | Workload section / — |
 | R-32 journal and restore (revised by R-93) | T187, T194, T417 / T182, T183, T254 |

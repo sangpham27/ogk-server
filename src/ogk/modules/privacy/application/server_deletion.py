@@ -133,8 +133,8 @@ class ExecuteServerDeletions:
         return int(done), events, usage
 
     def _child_data(self, request: DeletionRequest, token: CancelToken) -> None:
-        """R-92: the remaining commands in chunks, then the child policy, every device override
-        and the devices' derived policy state in one transaction."""
+        """R-92: the child's requests (US10) and the remaining commands in chunks, then the child
+        policy, every device override and the devices' derived policy state in one transaction."""
         ctx = self.ctx
         device_ids = [
             device_id
@@ -143,6 +143,10 @@ class ExecuteServerDeletions:
                 write=False,
             )
         ]
+        # The child's requests first, so no grant is left naming a request that is gone (US10).
+        self._chunks(
+            lambda uow: ctx.requests_eraser.delete_some(uow, request.child_id, CHUNK), token
+        )
         self._chunks(lambda uow: ctx.commands_eraser.delete_some(uow, device_ids, CHUNK), token)
         if not token.cancelled:
             ctx.uow.run(lambda uow: ctx.delete_policies(uow, request.child_id, device_ids))

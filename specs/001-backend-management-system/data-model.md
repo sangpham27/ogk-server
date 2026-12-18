@@ -589,7 +589,12 @@ IX partial `ix_remote_commands_open` `(device_id, seq)` WHERE status IN
 `(expires_at)` with the same predicate for `expire_commands`. IX `(completed_at)` for
 `retention_operational`. IX `(device_id, created_at)` for the parent's list (newest first).
 `child_request_id` (FK child_requests SET NULL, unique: exactly one grant per approval) is added
-by User Story 10's migration with `ADD COLUMN` and a unique index; no rebuild is needed.
+by `0010_child_requests` with a raw `ADD COLUMN … REFERENCES child_requests(id) ON DELETE SET NULL`
+and CK `ck_remote_commands_child_request` `child_request_id IS NULL OR (origin='CHILD_REQUEST' AND
+type='GRANT_EXTRA_TIME')`, and uniqueness by the partial unique index
+`uq_remote_commands_child_request_id` WHERE `child_request_id IS NOT NULL` (SQLite forbids `UNIQUE`
+in `ADD COLUMN`); no rebuild is needed (R-98). The CHECK is one-directional: a deleted request leaves
+its grant with origin `CHILD_REQUEST` and a NULL link.
 Retention: 90 days after a terminal status (G-3, R-78); the purge deletes a due device's
 commands through a `DeviceDataEraser` (R-78).
 
@@ -644,28 +649,41 @@ Rules:
 
 #### `child_requests`
 
+Created by migration `0010_child_requests` (User Story 10, R-98).
+
 | Column | Type | NN | Notes |
 |---|---|---|---|
 | id | UUID | ✔ | PK |
 | parent_id | UUID | ✔ | **Owner** |
-| child_id | UUID | ✔ | composite FK → children CASCADE |
-| device_id | UUID | ✔ | FK devices CASCADE (the originating device) |
+| child_id | UUID | ✔ | composite FK `(child_id, parent_id)` → children CASCADE |
+| device_id | UUID | ✔ | FK devices CASCADE (the originating device: the child view's own) |
 | type | TEXT | ✔ | CK `IN ('ADDITIONAL_TIME','BLOCKED_SITE')` |
-| domain | TEXT | | CK `(type='BLOCKED_SITE' AND domain IS NOT NULL) OR (type='ADDITIONAL_TIME' AND domain IS NULL)` |
-| status | TEXT | ✔ | CK `IN ('PENDING','APPROVED','REJECTED','EXPIRED')`. `EXPIRED` is included from migration 0007 (P-2); no rebuild, which preserves the `remote_commands.child_request_id` FK |
-| decided_by_user_id | UUID | | FK users SET NULL |
-| decided_at | TS | | CK `(status='PENDING') = (decided_at IS NULL)`. For `EXPIRED` it holds the expiry time |
-| decision_note | TEXT | | ≤ 200 chars, written by the parent |
-| idempotency_key | TEXT | | UQ `(device_id, idempotency_key)` (R-31) |
-| request_hash | HASH | | |
-| version | INT | ✔ | |
+| domain | TEXT | | the registrable domain of the reported host (Contract Pack v1.8.0); CK `(type='BLOCKED_SITE' AND domain IS NOT NULL) OR (type='ADDITIONAL_TIME' AND domain IS NULL)` |
+| status | TEXT | ✔ | CK `IN ('PENDING','APPROVED','REJECTED','EXPIRED')` (P-2) |
+| created_at | TS | ✔ | submission time (server clock) |
+| decided_by_user_id | UUID | | FK users SET NULL; CK set only for `APPROVED`/`REJECTED` |
+| decided_at | TS | | CK `(status='PENDING') = (decided_at IS NULL)`. For `EXPIRED` it holds the expiry time, `created_at + 30 d` |
+| decision_note | TEXT | | the parent's optional note, shown to the child; CK `decision_note IS NULL OR (status IN ('APPROVED','REJECTED') AND length(decision_note) BETWEEN 1 AND 200)`; the character rules of policy rule reasons are checked by the application |
+| idempotency_key | TEXT | | UQ partial `(device_id, idempotency_key)` WHERE the key is not null (R-31) |
+| request_hash | HASH | | hash of the normalised body |
 
-IX `(parent_id, status, created_at)` and `(child_id, created_at)`.
+IX `(child_id, created_at)` (both lists, newest first), `(parent_id, status, created_at)`, partial
+`(device_id, type)` WHERE `status='PENDING'` (the pending cap: at most 3 per type per device,
+TA-08) and partial `(created_at)` WHERE `status='PENDING'` (the expiry job).
 
 - **Retention**: 90 days after resolution or expiry (G-3).
-- **Expiry** (P-2, FR-064a): a `PENDING` request becomes `EXPIRED` after 30 days. The expiry job
-  runs `UPDATE … WHERE status='PENDING' AND created_at < now − 30 d`, the same conditional
-  transition approval uses, so only one of them can win.
+- **Retention**: deleted by `retention_operational` through the `OperationalRetentionStep` port
+  (R-101); at once with a deleted child (`privacy_deletions`, `ChildRequestsEraser` port); kept by
+  an activity-data deletion (R-26). A device is purged only once its requests are gone
+  (`DeviceReferenceChecker`).
+- **Expiry** (P-2, FR-064a): a `PENDING` request becomes `EXPIRED` after 30 days. Reads derive it at
+  once (`created_at <= now − 30 d`); the `SYSTEM` job `expire_child_requests` (hourly, origin `job:expire_child_requests`, no
+  audit record) persists it with `UPDATE … SET status='EXPIRED', decided_at = created_at + 30 d
+  WHERE status='PENDING' AND created_at <= now − 30 d`. Approval and rejection use `WHERE
+  status='PENDING' AND created_at > now − 30 d`, so only one of them can win (R-100, R-101). One
+  rule everywhere: a request is live while `created_at > now − 30 d` (approve, reject, the cap
+  count, the derived status); at exactly 30 days it is expired. No `version` column: decisions use
+  the conditional transition.
 
 ```mermaid
 stateDiagram-v2
@@ -758,7 +776,7 @@ Account, child-profile, and device changes (FR-073a, FR-022a, R-14).
 | id | UUID | ✔ | PK |
 | parent_id | UUID | ✔ | FK users CASCADE (purge only; trigger requires `status='PURGING'`) |
 | seq | INT | ✔ | UQ `(parent_id, seq)` (chain order) |
-| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED','ENROLLMENT_CODE_ISSUED','DEVICE_ENROLLED','DEVICE_RENAMED','DEVICE_REVOKED','DEVICE_REMOVED','COMMAND_ISSUED','ACTIVITY_DELETION_REQUESTED')` (device actions from 0003, FR-022a; `COMMAND_ISSUED` from 0008; `ACTIVITY_DELETION_REQUESTED` from 0009, FR-126: actor the parent, the client IP, target the child, `new_value {deletion_request_id, range_start, range_end}`; a deletion re-applied by the start-up replay is recorded once as actor `SYSTEM`, origin `startup:replay`, no address, R-93) |
+| action | TEXT | ✔ | CK `IN ('PASSWORD_CHANGED','PROFILE_UPDATED','CHILD_CREATED','CHILD_UPDATED','CHILD_DELETED','ENROLLMENT_CODE_ISSUED','DEVICE_ENROLLED','DEVICE_RENAMED','DEVICE_REVOKED','DEVICE_REMOVED','COMMAND_ISSUED','ACTIVITY_DELETION_REQUESTED','CHILD_REQUEST_APPROVED','CHILD_REQUEST_REJECTED')` (device actions from 0003, FR-022a; `COMMAND_ISSUED` from 0008; `ACTIVITY_DELETION_REQUESTED` from 0009, FR-126: actor the parent, the client IP, target the child, `new_value {deletion_request_id, range_start, range_end}`; a deletion re-applied by the start-up replay is recorded once as actor `SYSTEM`, origin `startup:replay`, no address, R-93; `CHILD_REQUEST_APPROVED` and `CHILD_REQUEST_REJECTED` from 0010, FR-135: actor the parent, the client IP, target the child, `new_value {request_id, type, command_id}` (`command_id` null unless a grant; no note, no domain), R-100) |
 | target_type | TEXT | ✔ | CK `IN ('PARENT_ACCOUNT','CHILD','DEVICE','ENROLLMENT_CODE')` |
 | target_id | UUID | ✔ | no FK (survives child deletion) |
 | actor_type | TEXT | ✔ | CK `IN ('PARENT','DEVICE','SYSTEM')`; rows written before 0003 become `PARENT`; no default from 0004: every writer states it |
@@ -956,6 +974,7 @@ are unchanged.
 | `0008_commands` | remote_commands; rebuilds `household_audit_records` to add the action `COMMAND_ISSUED` (rows, order and hash chain kept; both triggers re-created). `child_requests` and `remote_commands.child_request_id` move to User Story 10's migration (R-69) | US6 |
 | — | User Story 7 needs no migration (R-83): the security-event types are not constrained, and the history reads use the existing `(parent_id, seq)` index | US7 |
 | `0009_privacy` | data_deletion_requests (with `scope`, `created_at`), deletion_tombstones (`child_id` without FK; `end_local_date`, `end_day_cleared_at`, `created_at`), device_deletion_instructions (with `closed_at`), deletion_journal_state (one row, 0); rebuilds `household_audit_records` to add the action `ACTIVITY_DELETION_REQUESTED` (rows, order and hash chain kept; both triggers re-created; `foreign_key_check` and `integrity_check` clean). Downgrade refuses while privacy rows or an `ACTIVITY_DELETION_REQUESTED` record exist. Rehearsed on a copy of the VPS backup (R-88, R-97) | US8 |
+| `0010_child_requests` | child_requests (with `created_at`); `remote_commands.child_request_id` by `ADD COLUMN` with its FK (SET NULL) and CHECK, plus the partial unique index (no rebuild of `remote_commands`); rebuilds `household_audit_records` to add `CHILD_REQUEST_APPROVED` and `CHILD_REQUEST_REJECTED` (rows, order and hash chain kept; both triggers re-created); the downgrade refuses while any request, link or new action exists. Rehearsed on a copy of the VPS backup before the update (R-98) | US10 |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.
 

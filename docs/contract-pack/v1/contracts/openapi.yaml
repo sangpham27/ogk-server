@@ -754,6 +754,8 @@ paths:
         '200': { description: Approved, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequest' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'REQUEST_ALREADY_RESOLVED, REQUEST_EXPIRED, or TARGET_DEVICE_INACTIVE', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }  # the note (Contract Pack v1.8.0)
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }  # the decision is household-audited (v1.8.0)
   /child-requests/{request_id}/reject:
     post:
       tags: [child-requests]
@@ -769,6 +771,8 @@ paths:
         '200': { description: Rejected, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequest' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'REQUEST_ALREADY_RESOLVED or REQUEST_EXPIRED', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }  # the note (Contract Pack v1.8.0)
+        '503': { $ref: '#/components/responses/ClientAddressUnavailable' }  # the decision is household-audited (v1.8.0)
 
   # ───────────────────────────── reports (parent) ─────────────────────────────
   /children/{child_id}/reports/screen-time:
@@ -1105,7 +1109,7 @@ paths:
         '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/ChildRequestPage' } } } }
     post:
       tags: [child-view, child-requests]
-      summary: Submit ADDITIONAL_TIME or BLOCKED_SITE request (origin device = token's device; ≤ 3 pending per type)
+      summary: Submit ADDITIONAL_TIME or BLOCKED_SITE request (origin device = token's device; ≤ 3 pending per type per device)
       operationId: childViewCreateRequest
       x-authorization: { access: authenticated, principals: [child_view], roles: [], ownership: self_child, csrf: false }
       x-idempotent: key
@@ -1538,12 +1542,19 @@ components:
       required: [type]
       properties:
         type: { type: string, enum: [ADDITIONAL_TIME, BLOCKED_SITE] }
-        domain: { $ref: '#/components/schemas/Hostname' }
-      description: domain required iff type = BLOCKED_SITE.
+        domain:
+          $ref: '#/components/schemas/Hostname'
+          description: The host the child reports. The server normalises it to its registrable domain (eTLD+1, offline public suffix list, as `lookupClassification` does), and stores and returns only that (Contract Pack v1.8.0); `m.youtube.com` is stored as `youtube.com`. A host the server refuses for other domain inputs (issue INVALID_HOSTNAME, an IP literal included), or one that has no registrable domain (a public suffix itself), is 422 VALIDATION_FAILED.
+      description: domain required iff type = BLOCKED_SITE, absent otherwise. No other field, and no free text, is accepted.
     DecisionRequest:
       type: object
       additionalProperties: false
-      properties: { note: { type: string, maxLength: 200 } }
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Optional; shown to the child as `decision_note`. The character rules of policy rule reasons apply (1-200 characters after NFC normalisation, Basic Multilingual Plane only, stored NFC); otherwise 422 VALIDATION_FAILED (Contract Pack v1.8.0).
     ChildRequest:
       type: object
       required: [id, child_id, device_id, type, status, created_at]
@@ -1552,7 +1563,7 @@ components:
         child_id: { $ref: '#/components/schemas/Uuid' }
         device_id: { $ref: '#/components/schemas/Uuid' }
         type: { type: string, enum: [ADDITIONAL_TIME, BLOCKED_SITE] }
-        domain: { type: [string, 'null'] }
+        domain: { type: [string, 'null'], description: 'BLOCKED_SITE: the registrable domain the submitted host was normalised to (Contract Pack v1.8.0); null for ADDITIONAL_TIME' }
         status: { $ref: '#/components/schemas/RequestStatus' }
         created_at: { $ref: '#/components/schemas/Timestamp' }
         decided_at: { type: [string, 'null'], format: date-time }

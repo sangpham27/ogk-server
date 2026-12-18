@@ -75,6 +75,7 @@ def test_a_lock_or_unlock_is_created_pending_for_10_minutes(
         assert body[step] is None
 
 
+@pytest.mark.req("FR-065")  # US10 reuses the grant (T428)
 def test_a_grant_is_15_minutes_until_the_childs_next_local_midnight(
     bclient: TestClient, home: Household, device: EnrolledDevice, contract: Any
 ) -> None:

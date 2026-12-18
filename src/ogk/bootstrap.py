@@ -33,6 +33,19 @@ from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.presentation.policy_history import build_policy_history_router
 from ogk.modules.audit.public import AuditRecorder, PolicyHistory, SecurityRetention
+from ogk.modules.child_requests.application import expiry as request_expiry
+from ogk.modules.child_requests.application.context import ChildRequestsContext
+from ogk.modules.child_requests.application.services import ChildRequestsServices
+from ogk.modules.child_requests.infrastructure.repository import SqlRequestRepository
+from ogk.modules.child_requests.presentation.child_view import (
+    build_child_view_requests_router,
+)
+from ogk.modules.child_requests.presentation.routers import build_child_requests_router
+from ogk.modules.child_requests.public import (
+    ChildRequestsPrivacyEraser,
+    RequestReferences,
+    RequestRetention,
+)
 from ogk.modules.classification.application.use_cases import (
     ClassificationContext,
     ClassificationServices,
@@ -40,7 +53,11 @@ from ogk.modules.classification.application.use_cases import (
 from ogk.modules.classification.infrastructure.reader import SqlClassificationReader
 from ogk.modules.classification.infrastructure.suffix_list import BundledSuffixList
 from ogk.modules.classification.presentation.routers import build_classification_router
-from ogk.modules.classification.public import read_classification, read_system_revisions
+from ogk.modules.classification.public import (
+    read_classification,
+    read_system_revisions,
+    registrable_domain,
+)
 from ogk.modules.commands.application import expiry as command_expiry
 from ogk.modules.commands.application import retention as command_retention
 from ogk.modules.commands.application.context import CommandsContext
@@ -56,6 +73,8 @@ from ogk.modules.commands.public import (
     CommandNotifier,
     CommandsDeviceEraser,
     CommandsPrivacyEraser,
+    OperationalRetentionStep,
+    RequestGrantStatuses,
 )
 from ogk.modules.device_gateway.application.context import GatewayContext
 from ogk.modules.device_gateway.application.services import GatewayServices
@@ -151,6 +170,7 @@ from ogk.modules.privacy.application import server_deletion as privacy_deletions
 from ogk.modules.privacy.application.context import PrivacyContext
 from ogk.modules.privacy.application.ports import (
     ActivityDataEraser,
+    ChildRequestsEraser,
     CommandsEraser,
     DeletionJournalPort,
     DeletionKick,
@@ -197,8 +217,8 @@ PORT_BINDINGS: dict[type[Any], object] = {
     # No consumer until commands (T166) and privacy (T192) bind theirs.
     DeviceLifecycleListener: NoLifecycleListener(),
     # privacy: the purge waits while a deletion instruction names the device (T147, R-91);
-    # child requests bind theirs with User Story 10.
-    DeviceReferenceChecker: (InstructionReferences(),),
+    # child requests: while a request names it (T431, R-101).
+    DeviceReferenceChecker: (InstructionReferences(), RequestReferences()),
     # activity deletes a due device's events and sync records with it (T361, research R-68);
     # commands deletes its commands (T167, research R-78).
     DeviceDataEraser: (ActivityDeviceEraser(), CommandsDeviceEraser()),
@@ -224,6 +244,10 @@ PORT_BINDINGS: dict[type[Any], object] = {
     UsageTombstones: TombstoneUsageFilter(),
     # commands deletes a deleted child's devices' commands for privacy (T267, research R-92).
     CommandsEraser: CommandsPrivacyEraser(),
+    # child_requests deletes a deleted child's requests for privacy (US10, T440, research R-101).
+    ChildRequestsEraser: ChildRequestsPrivacyEraser(),
+    # child_requests' resolved requests in retention_operational (US10, T209, research R-101).
+    OperationalRetentionStep: RequestRetention(),
     # devices answers policies' device questions on top of its DeviceDirectory (T111).
     DeviceScopeReader: DevicePolicyScopeAdapter(),
     # The device gateway pushes policy.updated (T123). A class, like the terminator.
@@ -261,6 +285,7 @@ class BusinessServices:
     activity: ActivityServices
     commands: CommandsServices
     privacy: PrivacyServices
+    child_requests: ChildRequestsServices
 
 
 @dataclass
@@ -353,6 +378,9 @@ def build_business_services(
             allocate_seq=allocate_command_seq,
             commands=lambda u: SqlCommandRepository(u.session),
             notifier=command_notifier,
+            request_retention=cast(
+                OperationalRetentionStep, PORT_BINDINGS[OperationalRetentionStep]
+            ),
         )
     )
     command_notifier.bind(commands.mark_delivered.execute)
@@ -415,6 +443,7 @@ def build_business_services(
             delete_usage=delete_child_usage,
             begin_child_deletion=begin_child_deletion,
             commands_eraser=cast(CommandsEraser, PORT_BINDINGS[CommandsEraser]),
+            requests_eraser=cast(ChildRequestsEraser, PORT_BINDINGS[ChildRequestsEraser]),
             delete_policies=delete_child_policies,
             revoke_device=devices.revoke_deleted_child_device,
             checkpoint=lambda: checkpoint_wal(uow.engine),
@@ -485,6 +514,19 @@ def build_business_services(
         ),
         commands=commands,
         privacy=privacy,
+        child_requests=ChildRequestsServices(
+            ChildRequestsContext(
+                uow=uow,
+                clock=clock,
+                ids=ids,
+                requests=lambda u: SqlRequestRepository(u.session),
+                registrable_domain=registrable_domain,
+                children=SqlChildDirectory(cipher),
+                grants=RequestGrantStatuses(),
+                audit=audit,
+                grant_issuer=commands.child_request_grants,
+            )
+        ),
     )
 
 
@@ -581,6 +623,15 @@ def register_business_jobs(container: Container) -> None:
         command_retention.JOB_NAME, command_retention.INTERVAL_SECONDS, retention_operational
     )
 
+    child_requests = _business(container).child_requests
+
+    def expire_child_requests(token: CancelToken) -> None:
+        child_requests.expiry.run(token)  # pending 30 days or more (US10)
+
+    container.jobs.register(
+        request_expiry.JOB_NAME, request_expiry.INTERVAL_SECONDS, expire_child_requests
+    )
+
     privacy = _business(container).privacy
 
     def run_privacy_deletions(token: CancelToken) -> None:
@@ -656,6 +707,8 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_classification_router(business.classification))
     api.include_router(build_child_view_history_router(business.policy_history, business.cursors))
     api.include_router(build_policy_history_router(business.policy_history, business.cursors))
+    api.include_router(build_child_view_requests_router(business.child_requests, business.cursors))
+    api.include_router(build_child_requests_router(business.child_requests, business.cursors))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

@@ -92,3 +92,13 @@ class CommandsEraser(Protocol):
     def delete_some(self, uow: UnitOfWork, device_ids: Sequence[uuid.UUID], limit: int) -> int:
         """Delete at most ``limit`` of the devices' remaining commands (the job, in chunks)."""
         ...
+
+
+class ChildRequestsEraser(Protocol):
+    """The ``child_requests`` module's part of a child deletion (US10, T440; research R-101):
+    ``privacy`` owns this port and ``bootstrap`` binds the adapter. Never called for an
+    activity-data deletion: requests are not activity data (R-26)."""
+
+    def delete_some(self, uow: UnitOfWork, child_id: uuid.UUID, limit: int) -> int:
+        """Delete at most ``limit`` of the child's requests (the job, in chunks)."""
+        ...

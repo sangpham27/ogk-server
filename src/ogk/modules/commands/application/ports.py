@@ -8,11 +8,13 @@ the agent still receives every open command on (re)connection and in the REST he
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from collections.abc import Sequence
 from typing import Protocol
 
 from ogk.modules.commands.domain.command import Command
+from ogk.platform.db.uow import UnitOfWork
 
 
 class CommandNotifier(Protocol):
@@ -33,3 +35,13 @@ class NoCommandNotifier:
         command_ids: Sequence[uuid.UUID],  # noqa: ARG002 - pushes nothing
     ) -> None:
         return None
+
+
+class OperationalRetentionStep(Protocol):
+    """Another module's rows in ``retention_operational`` (US10, T209; research R-101): the
+    job owns the schedule, the cutoff (90 days), the chunks and the log entry; the step deletes
+    at most ``limit`` of its rows that ended before ``cutoff``. ``bootstrap`` binds it."""
+
+    log_key: str
+
+    def delete_some(self, uow: UnitOfWork, cutoff: dt.datetime, limit: int) -> int: ...

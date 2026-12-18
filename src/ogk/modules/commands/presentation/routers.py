@@ -95,7 +95,7 @@ def command_view(command: DomainCommand) -> Command:
             "seq": command.seq,
             "status": command.status,
             "origin": command.origin,
-            "child_request_id": None,  # User Story 10 adds approved requests' grants
+            "child_request_id": command.child_request_id,  # a child request's grant (US10)
             "created_at": api_timestamp(command.created_at),
             "expires_at": api_timestamp(command.expires_at),
             "delivered_at": optional_timestamp(command.delivered_at),

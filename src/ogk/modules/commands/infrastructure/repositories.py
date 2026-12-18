@@ -46,6 +46,7 @@ _FIELDS = (
     "closed_origin",
     "superseded_by_id",
     "issued_by_user_id",
+    "child_request_id",
 )
 
 

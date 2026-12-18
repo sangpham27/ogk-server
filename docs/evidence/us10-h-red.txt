@@ -1,0 +1,19 @@
+# User Story 10, group (h): RED run of T438 (requests in retention_operational) and T439
+# (requests in a child deletion). 2026-12-18. Branch feat/us10-requests, Python 3.12,
+# repository root, foreground. Marked only where they fail before their GREEN task: T438's four
+# for T209, two of T439's for T440. Two T439 functions already hold and stay unmarked
+# regressions: every request route is 404 once the child is deleted, and an activity-data
+# deletion keeps every request. The approved log-key change to the existing log test
+# (deleted_child_requests) is made with T209, so no passing test breaks here. Local paths
+# removed.
+
+## python -m pytest -p no:randomly -q -rx tests/privacy/test_retention_operational.py tests/integration/privacy/test_child_deletion_requests.py
+......xxxx.x.x                                                           [100%]
+=========================== short test summary info ===========================
+XFAIL tests/privacy/test_retention_operational.py::test_resolved_requests_older_than_90_days_are_deleted_and_the_rest_kept - RED test for US10 until T209
+XFAIL tests/privacy/test_retention_operational.py::test_requests_are_deleted_in_chunks - RED test for US10 until T209
+XFAIL tests/privacy/test_retention_operational.py::test_a_deleted_request_leaves_its_grant_with_no_link - RED test for US10 until T209
+XFAIL tests/privacy/test_retention_operational.py::test_the_log_entry_counts_the_deleted_requests - RED test for US10 until T209
+XFAIL tests/integration/privacy/test_child_deletion_requests.py::test_the_job_deletes_the_childs_requests_in_chunks - RED test for US10 until T440
+XFAIL tests/integration/privacy/test_child_deletion_requests.py::test_once_the_requests_are_gone_they_no_longer_hold_the_device_purge - RED test for US10 until T440
+8 passed, 6 xfailed in 4.44s

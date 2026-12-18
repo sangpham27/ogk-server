@@ -124,7 +124,7 @@ The manual steps below use `httpie`-style pseudo-requests against the REST contr
 | Q12 | US7 Audit | Publish 3 versions → `GET /children/{id}/policy-history`; child-view history; try SQL UPDATE on audit row | 3 complete records (actor, ts, IP, prev, new); the child's initial policy record names the creating parent with the request IP (C1); child sees the same records, order and content, including the IP (Contract Pack v1.6.0; `SYSTEM` records without one); trigger aborts UPDATE; `ogk audit verify` passes |
 | Q13 | US8 Retention & deletion | Seed events and usage at 89/91 days → `ogk maintenance run retention_activity`; activity deletion with one online (WebSocket) and one offline (REST heartbeat) sim agent; replay old events and usage backfill; delete a child with a device | 91-day events and usage gone; `202`, both devices `CONFIRMED` (the offline one after it reconnects), server `COMPLETED`; replay → `DUPLICATE` / `DISCARDED DELETED_RANGE`, past-day usage discarded, today's kept only while today; child 404, its device 403 `DEVICE_DELETION_PENDING`, `CHILD` instruction confirmed → device `REVOKED`; audit chains 0 breaks; no child name, age band or time zone left (SC-033 – SC-035) |
 | Q14 | US9 Status | Heartbeats then stop for 181 s | online → offline, `stale: true`, last-known values retained |
-| Q15 | US10 Requests | Child-view `POST /child-view/requests {ADDITIONAL_TIME}` → parent approves twice concurrently; a second request left pending 30 days (clock advanced) | Exactly one APPROVED + one GRANT_EXTRA_TIME (15 min) to originating device; second → 409 `REQUEST_ALREADY_RESOLVED`; the stale request becomes `EXPIRED` and approval → 409 `REQUEST_EXPIRED` |
+| Q15 | US10 Requests | Child-view `POST /child-view/requests {ADDITIONAL_TIME}` → parent approves twice concurrently; a `BLOCKED_SITE` report with `m.` host rejected with a note; a request from a revoked device approved; a fourth pending request of one type; a second request left pending 30 days (clock advanced) | Exactly one APPROVED + one GRANT_EXTRA_TIME (15 min, origin `CHILD_REQUEST`) to the originating device; second → 409 `REQUEST_ALREADY_RESOLVED`; the report stored as its registrable domain, the child sees the rejection and the note; revoked device → 409 `TARGET_DEVICE_INACTIVE`, still `PENDING`; fourth → 409 `TOO_MANY_PENDING_REQUESTS`; the stale request shows `EXPIRED` and approval → 409 `REQUEST_EXPIRED` |
 | Q16 | US11 Reports | Seed known events + usage → parent and child-view report endpoints | Identical figures; top domains labelled `DNS_LOOKUP_COUNT`; top apps `APPLICATION_RUNNING_TIME_SEC` |
 | Q17a | US7/US12 Dataset change history — **deferred (out of v1 scope)** | Admin reclassifies a domain blocked by one household's category rule | Exactly one `DATASET_CHANGED` record in that household's history (admin + IP for parent and child; admin id null for the child); none for an unaffected household |
 | Q17 | US12 Admin boundaries (FR-085, delivered; stays in v1) | Admin tries `GET /children`, `POST /devices/{id}/commands`, reports | 403 `ROLE_NOT_PERMITTED` on every household route |
@@ -392,3 +392,49 @@ Design: research R-88 – R-97; data-model §3.10; Contract Pack v1.7.0.
    next day.
 
    Evidence: `docs/evidence/vps-us8.txt` (counts only; no host, no local paths).
+
+## 15. User Story 10: child requests and decisions (local checks, then the VPS)
+
+Design: research R-98 – R-104; data-model §3.8; Contract Pack v1.8.0.
+
+**Locally** (fake clock, simulated agents; no real waits):
+
+1. Q15 above.
+2. Migration 0010: upgrade, a second upgrade is a no-op, downgrade on an empty copy, refusal with
+   data; both audit chains and the household record count unchanged; `child_request_id` all NULL;
+   the unique index and the CHECK refuse a second grant for a request and a link on a non-grant;
+   `foreign_key_check` and `integrity_check` clean.
+3. Submitting: `201`; same `Idempotency-Key` → `200`; other body → 422; a fourth pending request of
+   a type on one device → 409; an IP literal, a bare public suffix, a URL or an extra field → 422;
+   the child view on any parent route → 401.
+4. Deciding: no client address → 503 and nothing changes; another household → 404; admin → 403;
+   a note of 201 characters or outside the Basic Multilingual Plane → 422; approve and expiry at the
+   same instant → one outcome; a deleted child's request → 404, and `privacy_deletions` deletes it;
+   an activity deletion keeps it.
+5. Jobs: `expire_child_requests` persists `EXPIRED` (origin logged, no audit record);
+   `retention_operational` deletes requests resolved more than 90 days ago and logs
+   `deleted_child_requests`; the device purge waits for the device's requests.
+6. Privacy notice: `tests/privacy/test_privacy_md_covers_schema.py` passes with the new rows.
+
+**On the VPS** (each step needs explicit approval; the project owner runs every command):
+
+1. **Rehearsal** of 0010 on a copy of the latest backup (second `EnvironmentFile`, as for 0009):
+   both chains and the household record count unchanged, triggers 2, `child_requests` absent → 0
+   rows, `remote_commands.child_request_id` present and all NULL, the unique index present,
+   integrity ok, foreign keys 0, the second upgrade a no-op, duration; then
+   `scripts/rehearse_0010.py` with the release's Python on the copy: it prints that
+   interpreter's `sqlite_version` and checks the column, the unique index, the CHECK and SET NULL
+   in a transaction it rolls back (docs/deployment/vps.md). Stop on any other result.
+2. **Update** (backup, install, migrate, switch, restart): readiness, `ogk audit verify`,
+   `ogk privacy journal-status` (unchanged), the `expire_child_requests` and `retention_operational`
+   lease rows. **Rollback** to
+   the US8 release (`eccc8834e789`) is allowed at any time by restoring the pre-update backup and
+   switching `current` back: the US8 release replays the deletion journal at start (R-104).
+3. **Smokes**: US2 – US8 and `scripts/vps_smoke_us10.py --base https://<host> --admin-email
+   <admin>`: both request types, approve and reject with a note, the grant delivered over the
+   WebSocket, a replay, a second approval 409, an inactive device 409 with the request still
+   pending, the pending cap 409, and the p95 of the list, submit and approve routes. Record
+   `MemoryCurrent`, `MemoryPeak` and the database size. The 30-day expiry and the 90-day
+   retention are checked by their lease rows only.
+
+   Evidence: `docs/evidence/vps-us10.txt` (counts only; no host, no local paths).

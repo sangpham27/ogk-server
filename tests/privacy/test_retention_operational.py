@@ -28,7 +28,7 @@ from ogk.platform.jobs import CancelToken
 from ogk.platform.logging import JsonFormatter
 from tests.api.devices.conftest import EnrolledDevice, Household, enroll_new
 
-pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-078")]
+pytestmark = [pytest.mark.privacy, pytest.mark.req("FR-078", "FR-137", "SC-039")]
 
 JOB = "retention_operational"
 ISO = "%Y-%m-%dT%H:%M:%S.%fZ"
@@ -222,6 +222,7 @@ def test_each_run_writes_one_log_entry_without_device_or_command(  # noqa: PLR09
         "origin": "job:retention_operational",
         "run_at": fake_clock.now().isoformat(),
         "deleted_commands": 2,
+        "deleted_child_requests": 0,  # US10 (approved numeric log key)
     }
     assert first["count"] == 2
     assert second["details"]["deleted_commands"] == 0
@@ -254,3 +255,91 @@ def test_no_audit_record_is_written(
     assert run(business_app)
     assert counts() == before
     assert remaining(db) == set()
+
+
+# ----------------------------------------------------------------------------- child requests
+# US10 (task T438; FR-136; research R-101): resolved requests whose decided_at is more than 90
+# days ago are deleted by the same job, through the commands-owned OperationalRetentionStep.
+def request(
+    db: sqlite3.Connection, home: Household, device: EnrolledDevice, clock: FakeClock, *,
+    status: str, decided_days_ago: float | None,
+) -> str:  # fmt: skip
+    """A request of the device: decided ``decided_days_ago`` days ago, or pending (``None``)."""
+    parent_id = db.execute("SELECT parent_id FROM children WHERE id = ?", (home.child_id,))
+    decided = (
+        None if decided_days_ago is None
+        else clock.now() - dt.timedelta(days=decided_days_ago)
+    )  # fmt: skip
+    created = (decided or clock.now()) - dt.timedelta(days=1)
+    request_id = str(uuid.uuid4())
+    db.execute(
+        "INSERT INTO child_requests (id, parent_id, child_id, device_id, type, status,"
+        " created_at, decided_at) VALUES (?, ?, ?, ?, 'ADDITIONAL_TIME', ?, ?, ?)",
+        (request_id, parent_id.fetchone()[0], home.child_id, device.device_id, status,
+         created.strftime(ISO), None if decided is None else decided.strftime(ISO)),
+    )  # fmt: skip
+    db.commit()
+    return request_id
+
+
+def requests_left(db: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in db.execute("SELECT id FROM child_requests")}
+
+
+def test_resolved_requests_older_than_90_days_are_deleted_and_the_rest_kept(
+    business_app: Any, home: Household, device: EnrolledDevice, fake_clock: FakeClock,
+    db: sqlite3.Connection,
+) -> None:  # fmt: skip
+    old = {
+        request(db, home, device, fake_clock, status=status, decided_days_ago=90.01)
+        for status in ("APPROVED", "REJECTED", "EXPIRED")
+    }
+    kept = {
+        request(db, home, device, fake_clock, status="REJECTED", decided_days_ago=89.99),
+        request(db, home, device, fake_clock, status="PENDING", decided_days_ago=None),
+    }
+    assert run(business_app)
+    assert requests_left(db) == kept
+    assert old.isdisjoint(requests_left(db))
+
+
+def test_requests_are_deleted_in_chunks(
+    business_app: Any, home: Household, device: EnrolledDevice, fake_clock: FakeClock,
+    *, db: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    monkeypatch.setattr(retention, "CHUNK", 2)
+    for _ in range(5):
+        request(db, home, device, fake_clock, status="REJECTED", decided_days_ago=95)
+    result = business_app.state.container.business.commands.retention.run(CancelToken())
+    assert result.deleted_child_requests == 5
+    assert requests_left(db) == set()
+
+
+def test_a_deleted_request_leaves_its_grant_with_no_link(
+    business_app: Any, home: Household, device: EnrolledDevice, seq: Seq,
+    *, fake_clock: FakeClock, db: sqlite3.Connection,
+) -> None:  # fmt: skip
+    request_id = request(db, home, device, fake_clock, status="APPROVED", decided_days_ago=95)
+    (grant,) = add(db, device, seq, ended_days_ago=3, clock=fake_clock)  # a recent command
+    db.execute(
+        "UPDATE remote_commands SET type = 'GRANT_EXTRA_TIME', grant_minutes = 15,"
+        " origin = 'CHILD_REQUEST', child_request_id = ? WHERE id = ?",
+        (request_id, grant),
+    )
+    db.commit()
+    assert run(business_app)
+    assert requests_left(db) == set()
+    link = "SELECT child_request_id FROM remote_commands WHERE id = ?"
+    assert db.execute(link, (grant,)).fetchone()[0] is None
+
+
+def test_the_log_entry_counts_the_deleted_requests(
+    business_app: Any, home: Household, device: EnrolledDevice, fake_clock: FakeClock,
+    *, db: sqlite3.Connection, logs: Records,
+) -> None:  # fmt: skip
+    request_id = request(db, home, device, fake_clock, status="EXPIRED", decided_days_ago=95)
+    assert run(business_app)
+    (line,) = logs.runs()
+    assert line["details"]["deleted_child_requests"] == 1
+    assert line["details"]["deleted_commands"] == 0
+    assert request_id not in json.dumps(line)

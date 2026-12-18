@@ -474,6 +474,53 @@ value it wins, except the approved change below (v1.7.0).
   agent-sync-protocol §6 shows the required `deletion_request_id` and `scope`, and `/health/ready`
   says readiness waits for the journal to be re-applied.
 
+### Clarifications — Session 2026-12-17 (US10)
+
+Decided by the author in place of `/speckit-clarify`, checked against Contract Pack v1.7.0
+(`childViewCreateRequest`, `childViewListRequests`, `listChildRequests`, `getChildRequest`,
+`approveChildRequest`, `rejectChildRequest`, `ChildRequestCreate`, `ChildRequest`,
+`DecisionRequest`, `Command.origin` / `child_request_id`, websocket-protocol and
+agent-sync-protocol), research P-2, TA-08, R-26 and R-31, data-model §3.8, PRIVACY.md and the code.
+Where the contract defines a value it wins, except the approved changes below (v1.8.0).
+
+- Q: What does approving a blocked-website report do? → A: It records the decision only; no
+  policy changes automatically. The parent may add an allow rule through the normal, versioned
+  and audited policy change (US10.6, FR-066).
+- Q: What does the child send? → A: Only the type and, for a blocked-website report, a host name;
+  the device is the child view's own. No free text: the contract has no message field and refuses
+  any other field (US10.1 – US10.3, FR-134).
+- Q: Is the reported website stored as typed? → A: No. The server normalises the host to its
+  registrable domain (eTLD+1, as the classification lookup does) and stores and returns only
+  that; a host refused for other domain inputs, or with no registrable domain, is 422. The
+  contract allowed any host name: **Contract Pack v1.8.0** says so (US10.2, FR-134).
+- Q: How much extra time does an approval give? → A: 15 minutes, to the device the request came
+  from, through the US6 `GRANT_EXTRA_TIME` command (origin `CHILD_REQUEST`, with the request's
+  id), issued in the same transaction as the approval (US10.5, FR-066).
+- Q: How is request spam bounded? → A: By the contract's cap: at most 3 pending requests per type
+  per device (TA-08), `409 TOO_MANY_PENDING_REQUESTS`, plus the `Idempotency-Key`. There is no
+  rate limit and no 429 (decided 2026-12-17; v1.8.0 only clarifies the wording "per device")
+  (US10.3, FR-133).
+- Q: Are decisions audited? → A: Yes, as household audit records with the client IP; without
+  one the decision is refused with `503 CLIENT_ADDRESS_UNAVAILABLE` and nothing changes. The
+  contract did not declare that 503 on approve and reject: **Contract Pack v1.8.0** adds it
+  (US10.4, FR-135).
+- Q: May the parent add a note? → A: Yes, optional; the child sees it as `decision_note`. It
+  follows the character rules of policy rule reasons (1 – 200 characters, Basic Multilingual Plane
+  only), otherwise 422; **Contract Pack v1.8.0** declares that 422 and the rules. PRIVACY.md lists
+  it (viewers: the parent and the child; kept with the request) (US10.4, FR-135).
+- Q: Who expires a request? → A: A `SYSTEM` job that records its origin, after 30 days pending
+  (P-2); expiry and approval use the same transition, so only one wins (US10.12, FR-064a, FR-136).
+- Q: What happens to requests when data is deleted? → A: A child deletion deletes all of the
+  child's requests (FR-079a). An activity-data deletion keeps them: they are not activity data
+  (R-26). Resolved and expired requests are deleted 90 days later (FR-078) (US10.13, FR-137).
+- Q: Who sees requests? → A: The parent sees each child's pending requests and their history (F3);
+  the child sees their own (NT5); another household gets 404 and an administrator 403 (US10.9 –
+  US10.11).
+- Q: Does the agent learn of a decision? → A: Only through the grant command. No WebSocket or
+  heartbeat message carries a decision; the agent protocol is unchanged.
+- Q: Is the child view still read-only? → A: No longer strictly: submitting a request is its only
+  write; every other write stays 401 (FR-011).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Parent accounts, authentication, child profiles, and household isolation (Priority: P1)
@@ -1608,6 +1655,14 @@ reappears and every device ends confirmed or revoked.
 
 ### User Story 9 - Device connectivity and status (Priority: P3)
 
+**Status**: Delivered by reference: scenarios 1–3 are covered by existing US2/US3/US6 behaviour
+and tests (US9.1 and US9.2: `tests/api/devices/test_device_status.py`; US9.3 for the parent:
+`tests/api/devices/test_device_connectivity.py:106`); no further work in v1. One unverified
+point is recorded as a known gap: the child view showing the remaining time of its own device
+(US9.3 for the child; the contract's `/child-view/screen-time` has no route yet). Usage display
+after local midnight for a device that has not reported today is verified
+(`tests/api/devices/test_device_connectivity.py:93`).
+
 A parent sees, for each device, whether it is online or offline, when it was last heard from, which
 policy version it is applying, and its reported screen-time consumption — clearly distinguishing
 confirmed, current information from stale information.
@@ -1631,36 +1686,130 @@ time, reported usage, and staleness indication.
 
 ### User Story 10 - Child requests and parental decisions (Priority: P3)
 
-A child asks for more screen time or reports a website they believe was blocked by mistake. The
-parent reviews pending requests and approves or rejects them; the child sees the decision.
+A child asks for more screen time or reports a website they believe was blocked by mistake; the
+parent reviews pending requests and approves or rejects them; the child always sees the outcome
+(brief NT3: every request is recorded and answered; F3: the parent dashboard lists the child's
+requests).
 
-**Why this priority**: Supports children's autonomy and reduces friction, but builds on all core
-capabilities.
+**Why this priority**: Gives the child a voice (NT3) and is required by F3; builds on enrollment,
+the child view, policies and the US6 grant command.
 
-**Independent Test**: Submit both request types from an authorized child identity or device,
-resolve them as the parent, and verify the child sees the outcome and that resolved requests cannot
-be resolved again.
+**Done vs new** (rule: never re-implement what an earlier story delivered; verified against the
+code on 2026-12-17)
 
-**Acceptance Scenarios**:
+| Already delivered | By | Where |
+|---|---|---|
+| Child-view token tied to an enrolled device, 15 minutes; any parent or device route is 401 for it; revoking or removing the device ends it (401) | US2, US3 | `devices/domain/credentials.py`; `tests/security/test_child_view_tokens.py` |
+| `GRANT_EXTRA_TIME` command: 15 minutes, per device, ends at the child's local midnight, grants add up with no cap; the `origin` check already allows `CHILD_REQUEST` | US6 | `commands/domain/command.py`; migration 0008 |
+| 404 for another household; audit with the client IP, 503 without it; `SYSTEM` jobs that record their origin | US1 – US3, US6 | `platform/web/request_context.py`; `platform/jobs.py` |
+| Registrable-domain normalisation of a host (eTLD+1, offline public suffix list) | US4 | `lookupClassification` |
+| Child deletion and activity deletion; the privacy-notice completeness check | US8 | `privacy` module; `tests/privacy/test_privacy_md_covers_schema.py` |
+| `retention_operational` job (deletes terminal commands after 90 days) | US6 | `commands/application/retention.py` |
 
-1. **Given** an authorized child, **When** they request additional screen time, **Then** the
-   request is recorded with its submission time and appears in the parent's pending requests.
-2. **Given** a pending request, **When** the parent approves or rejects it, **Then** the decision
-   and decision time are recorded and made available to the child.
-3. **Given** an approved additional-screen-time request, **When** the decision is recorded,
-   **Then** the corresponding extra time is granted to the child.
-4. **Given** an already resolved request, **When** anyone attempts to resolve it again, **Then** the
-   attempt is refused and the original decision stands.
-5. **Given** an unrelated parent, **When** they access the request, **Then** access is denied.
-6. **Given** a pending additional-time request whose originating device has since been revoked or
-   removed, **When** the parent approves it, **Then** the approval is refused with a conflict error,
-   no extra time is granted, and the request stays pending so the parent can reject it.
-7. **Given** a child view obtained through an enrolled device, **When** it is used to change a policy
-   or access another child's data, **Then** access is denied; **and** after that device is revoked,
-   the child view from that device no longer works.
-8. **Given** a request still pending 30 days after submission, **When** the expiry process runs,
-   **Then** the request becomes expired, the child sees it as expired, and any later approval or
-   rejection is refused with a conflict error.
+New:
+- the whole `child_requests` module (today only its empty layers and `public.py` exist);
+- migration 0010: the `child_requests` table, the `remote_commands.child_request_id` column (the
+  contract has it; the database does not yet, and the command response always returns `null`),
+  and a rebuild of `household_audit_records` for the decision actions (as 0008 and 0009 did);
+- the child's submit and read routes, the parent's list, get, approve and reject routes;
+- approval of extra time through the US6 grant command, in the same transaction;
+- the 30-day expiry job, and resolved or expired requests joining `retention_operational`;
+- deletion of a deleted child's requests with US8's child deletion;
+- the `child_requests` columns in PRIVACY.md (enforced by the privacy-notice check).
+
+**Independent Test**: Submit both request types from a simulated agent's child view, resolve them
+as the parent, and verify that the child sees the outcome, that extra time is granted only for an
+approved time request on an active device, and that resolved or expired requests cannot be
+resolved again.
+
+#### Acceptance Scenarios
+
+**A. Submitting (child)**
+
+1. **Given** an authorized child view, **When** the child asks for extra time, **Then** a request
+   is recorded with the child, the child view's device, the type and the submission time, is
+   `PENDING`, and appears in the parent's pending list.
+2. **Given** an authorized child view, **When** the child reports a blocked website with a host
+   name, **Then** the request records only that host's registrable domain (`m.youtube.com` is
+   stored and returned as `youtube.com`; never a full URL, path or free text) and appears in the
+   parent's pending list; a host refused for other domain inputs (an IP literal included) or with
+   no registrable domain, a missing domain, or any field beyond the type and the domain is `422
+   VALIDATION_FAILED` and records nothing.
+3. **Given** a device that already has 3 pending requests of one type, **When** its child view
+   submits a fourth of that type, **Then** `409 TOO_MANY_PENDING_REQUESTS` and nothing is
+   recorded; a request of the other type, or from another device of the child, is accepted. The
+   same `Idempotency-Key` with the same body returns the same request (`200`) and records nothing
+   new; with another body it is `422 IDEMPOTENCY_KEY_REUSED`. There is no rate limit beyond this
+   cap.
+
+**B. Deciding (parent)**
+
+4. **Given** a pending request, **When** the owning parent approves or rejects it, with or
+   without a note, **Then** the status, the decision time and the deciding parent are recorded,
+   the decision is a household audit record with the client IP (without one: `503
+   CLIENT_ADDRESS_UNAVAILABLE` and nothing changes), and the child sees the outcome and the note.
+   A note longer than 200 characters, empty, or with a character outside the rules of policy rule
+   reasons is `422 VALIDATION_FAILED` and nothing changes.
+5. **Given** a pending extra-time request, **When** the parent approves it, **Then** exactly one
+   `GRANT_EXTRA_TIME` command of 15 minutes is issued to the originating device in the same
+   transaction, with origin `CHILD_REQUEST` and the request's id, and is delivered and executed
+   like any US6 command; the request shows that command's status. Approvals sent at the same time
+   produce one approval and one command; the others get `409 REQUEST_ALREADY_RESOLVED`.
+6. **Given** a pending blocked-website report, **When** the parent approves it, **Then** only the
+   decision is recorded: no policy changes automatically. The parent may then add an allow rule
+   through the normal, versioned and audited policy change.
+7. **Given** a resolved or expired request, **When** anyone tries to approve or reject it again,
+   **Then** `409 REQUEST_ALREADY_RESOLVED` or `409 REQUEST_EXPIRED`, and the original outcome
+   stands.
+8. **Given** a pending extra-time request whose originating device was revoked or removed, **When**
+   the parent approves it, **Then** `409 TARGET_DEVICE_INACTIVE`, no time is granted, and the
+   request stays pending so the parent can reject it. (A deleted child's requests are deleted
+   with the child, so they cannot reach this case; scenario 13.)
+
+**C. Visibility and access**
+
+9. **Given** the parent, **When** they list a child's requests, **Then** they see the pending
+   ones and the history of resolved and expired ones, filterable by status, newest first and
+   paginated (`limit` 1 – 100, `cursor`), and can read one request by its id (F3).
+10. **Given** the child, **When** they list their requests in the child view, **Then** they see
+    all of their own requests with status, decision time, note and the grant's status (NT5),
+    never another child's.
+11. **Given** another household's parent, **Then** every request route is `404`; an administrator
+    session gets `403`; a child view cannot approve or reject a request or change a policy
+    (`401`: submitting a request is the child view's only write), and stops working once its
+    device is revoked or removed.
+
+**D. Expiry and deletion**
+
+12. **Given** a request still pending 30 days after submission, **When** the expiry job runs (a
+    `SYSTEM` change that records its origin), **Then** the request becomes `EXPIRED` with the
+    expiry time as its resolution time, the child sees it as expired, and a later approval or
+    rejection is `409 REQUEST_EXPIRED`; expiry and an approval of the same request never both
+    succeed.
+13. **Given** a child with requests, **When** the parent deletes the child (US8), **Then** all of
+    the child's requests are deleted with the child's other server data (FR-079a); **When** the
+    parent deletes the child's activity data instead, **Then** the requests are kept (they are not
+    activity data, R-26). A resolved or expired request is deleted 90 days after its resolution
+    or expiry (FR-078), by the existing `retention_operational` job.
+
+#### Edge Cases
+
+- Approving an extra-time request after the child's local midnight: the grant counts for the day
+  on which the device executes it and ends at the next local midnight (US6 rule).
+- The originating device is revoked or removed after the grant was issued: the command closes as
+  in US6 (`EXPIRED`), and the request stays `APPROVED`.
+- The parent approves and rejects the same request at the same time: exactly one succeeds; the
+  other gets `409 REQUEST_ALREADY_RESOLVED`.
+- No parent session is active when the child submits: the request waits as pending; nothing is
+  approved automatically.
+
+#### Out of Scope
+
+- Reward time for completed tasks (F1 "nice to have").
+- Any message that tells the agent about a decision: the agent only receives the grant command.
+- Free text from the child; a rate limit beyond the pending cap.
+- Any administrator feature (US12).
+- The child view's own remaining time (`/child-view/screen-time`): User Story 9's known gap.
 
 ---
 
@@ -2173,22 +2322,42 @@ each heading for traceability.
 
 #### Child Requests (input FR-011)
 
-- **FR-063**: An authorized child identity or the child's enrolled device MUST be able to submit
-  requests of type "additional screen time" or "incorrectly blocked website" (identifying the domain).
+- **FR-063**: An authorized child view MUST be able to submit requests of type "additional screen
+  time" or "incorrectly blocked website" (identifying the website); the request's device is the
+  child view's own device.
 - **FR-064**: Each request MUST record its child, parent, type, submission time, status, and — once
   resolved — the decision, deciding parent, and decision time.
 - **FR-064a**: A pending request MUST expire 30 days after submission. An expired request is
   final, MUST NOT be approved or rejected, and MUST be shown to the child as expired. Expiry and
   approval of the same request MUST NOT both succeed.
-- **FR-065**: Parents MUST be able to list pending requests and approve or reject each one; a
-  resolved request MUST NOT be resolved again.
+- **FR-065**: Parents MUST be able to list each child's requests, pending and resolved or expired,
+  filtered by status, newest first and paginated, and approve or reject each pending one; a
+  resolved or expired request MUST NOT be resolved again.
 - **FR-066**: Approving an additional-screen-time request MUST issue a Grant 15 additional minutes
-  command (FR-056–FR-062, same lifecycle and expiry) to the device the request was submitted from;
-  the amount is fixed and neither the child nor the parent chooses another amount. If that device is
-  no longer active, the approval MUST be refused with a conflict error and the request MUST remain
-  pending. Approving a blocked-website request MUST let the parent add an allow rule through the normal,
-  audited policy change.
-- **FR-067**: The decision MUST be made available to the child.
+  command (FR-056–FR-062, same lifecycle and expiry) to the device the request was submitted from,
+  in the same transaction as the approval, exactly once per request, with origin `CHILD_REQUEST`
+  and the request's identifier; the amount is fixed and neither the child nor the parent chooses
+  another amount. If that device is no longer active, the approval MUST be refused with a conflict
+  error and the request MUST remain pending. Approving a blocked-website request MUST record the
+  decision only and MUST NOT change any policy; the parent may add an allow rule through the
+  normal, audited policy change.
+- **FR-067**: The decision MUST be made available to the child: the child MUST be able to list
+  their own requests with status, decision time, the parent's note and the status of any grant,
+  and MUST NOT see another child's requests.
+- **FR-133**: A device MUST NOT have more than 3 pending requests of one type; a further one MUST be
+  refused with a conflict error and record nothing. Submissions MUST accept an idempotency key
+  (NFR-016); no other rate limit applies.
+- **FR-134**: A request MUST hold no free text from the child. For a blocked-website request the
+  server MUST store and return only the registrable domain of the submitted host, and MUST refuse
+  a host that is invalid for other domain inputs or has no registrable domain.
+- **FR-135**: Each approval and rejection MUST be audited as a household audit record with the
+  client IP, and refused without one with nothing changed (FR-073a). The parent MAY add a note of
+  1 – 200 characters under the character rules of policy rule reasons; it is shown to the child.
+- **FR-136**: Request expiry (FR-064a) MUST run as a `SYSTEM` job that records its origin; no
+  change caused by a request is recorded as `SYSTEM`.
+- **FR-137**: A child deletion MUST delete all of the child's requests (FR-079a); an
+  activity-data deletion MUST NOT delete requests; resolved and expired requests MUST be deleted
+  90 days after their resolution or expiry (FR-078).
 
 #### Reporting (input FR-012)
 
@@ -2437,10 +2606,10 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-003 | US1.9, US1.10 |
 | FR-004 | US1.11, US2.8 |
 | FR-007 | US1.14 |
-| FR-008 | US1.20, US10.7, US12.3 |
-| FR-009 | US1.19, US10.5 |
+| FR-008 | US1.20, US10.11, US12.3 |
+| FR-009 | US1.19, US10.11 |
 | FR-010 | US1.1, US1.2, US1.3, US1.4, US12.1; disabling and re-enabling accounts: US12.5 (FR-087) |
-| FR-011 | US3.23, US10.7 |
+| FR-011 | US3.23, US10.10, US10.11 |
 | FR-012 | US1.15, US1.17, US1.18, US1.19 |
 | FR-013 | US1.15, US1.16 |
 | NFR-003 | US1.6, US1.22, US2.22 |
@@ -2518,11 +2687,16 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-119 | US6.3 |
 | FR-120 | US6.9, US6.10, US6.12, US6.14 |
 | FR-121 | US6.4 |
-| FR-063, FR-064 | US10.1 |
-| FR-064a | US10.8 |
-| FR-065 | US10.2, US10.4 |
-| FR-066 | US10.3, US10.6 |
-| FR-067 | US10.2 |
+| FR-063, FR-064 | US10.1, US10.2, US10.4 |
+| FR-064a | US10.12 |
+| FR-065 | US10.4, US10.7, US10.9 |
+| FR-066 | US10.5, US10.6, US10.8 |
+| FR-067 | US10.4, US10.10 |
+| FR-133 | US10.3 |
+| FR-134 | US10.2 |
+| FR-135 | US10.4 |
+| FR-136 | US10.12 |
+| FR-137 | US10.13 |
 | FR-068, FR-070 | US11.1 |
 | FR-069 | US11.4 |
 | FR-071 | US11.3 |
@@ -2612,8 +2786,13 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   `SUPERSEDED`), creation and expiry times, the time of delivery, acknowledgement and completion,
   and a failure code for `FAILED`. There is no separate status history: the step times are the
   history, and the issue is a household audit record. Deleted 90 days after a terminal status.
-- **Child Request**: Additional-time or blocked-website request from a Child to their Parent, with
-  status and decision.
+- **Child Request**: Additional-time or blocked-website request from a Child (through the child
+  view of one enrolled Device) to their Parent: child, device, type, for a blocked-website request
+  the registrable domain only (no free text), status (`PENDING`, `APPROVED`, `REJECTED`,
+  `EXPIRED`), submission time, and once resolved the deciding parent, the decision time (for
+  `EXPIRED`, the expiry time) and the parent's optional note. An approved additional-time request
+  links to exactly one 15-minute grant command. Deleted with the child, kept by an activity-data
+  deletion, and deleted 90 days after resolution or expiry.
 - **Audit Record**: Immutable record of a policy (or administrative) change: actor, time, source
   address, previous and new value; linked to the affected Policy. A child's policy records are
   shown to the parent and, with the same content, to the child (FR-123).
@@ -2745,6 +2924,16 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
   zone remain in the database, and both audit chains verify with 0 breaks.
 - **SC-036**: At migration head, the privacy-notice check reports 0 stored columns missing from
   the notice.
+- **SC-037**: Across every tested set of simultaneous approvals, rejections and expiry of one
+  request, exactly 1 outcome is recorded; an approved additional-time request yields exactly 1
+  grant of 15 minutes to its originating device, and an approved blocked-website report changes 0
+  policies.
+- **SC-038**: 100% of decisions are visible to the child on their next read of their requests;
+  0 requests of another child or household are visible to a child or a parent; 0 decisions are
+  recorded without a client address.
+- **SC-039**: After a child deletion, 0 of the child's requests remain; after an activity-data
+  deletion, 100% of them remain; after a retention run, 0 requests resolved or expired more than 90
+  days ago remain.
 
 ## Assumptions
 
@@ -2779,6 +2968,13 @@ planning.
   year by up to one run interval.
 - **Additional screen-time approval**: There is no automatic approval and no daily cap on approved
   requests in this version (amount fixed per FR-066).
+- **Request notifications (US10)**: the child sees a decision on the next read of their requests;
+  nothing is pushed to the child or the agent, apart from the grant command itself.
+- **Parent's note (US10)**: the note is free text written by the parent and shown to the child; it
+  is kept with the request (90 days after resolution). As for rule reasons, the Dashboard advises
+  parents not to enter personal information.
+- **Pending cap (US10)**: 3 pending requests per type per device (TA-08) is enough for a child to be
+  heard and bounds spam without a time-based rate limit.
 - **Domain query reporting**: Top domains are ranked by query count; no time-on-site figures are
   produced.
 - **Time zone and daily reset**: Each child has a household time zone set by the parent; daily

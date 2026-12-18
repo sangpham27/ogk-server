@@ -1,4 +1,4 @@
-# Single-VPS deployment (production-like, US1 – US8)
+# Single-VPS deployment (production-like, US1 – US8, US10)
 
 How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
 **production-like test deployment with synthetic data only**. It is not a statement of production
@@ -960,6 +960,53 @@ second `EnvironmentFile` sets it.
    Any other result: stop, keep the old release. **No nginx change** (the deletion routes sit
    under `/api/v1/`, instructions reach agents over the existing WebSocket and heartbeat).
 
+   **Only for the first release that contains User Story 10** (migration 0010, the
+   `child_requests` table, the `remote_commands.child_request_id` link with its partial unique
+   index and CHECK, and the rebuild of `household_audit_records` for the two decision actions;
+   task T450): rehearse the same way, steps a) to g) above, with these additions. Before d) and
+   after the first upgrade in d), record the disk, the database size and these counts of the
+   copy, and time the first upgrade (read-only; no write to the copy):
+
+   ```sh
+   df -h /var/lib/ogk /var/backups/ogk
+   $RUN /usr/bin/du -b "$REH/ogk.sqlite3"
+   $RUN /opt/ogk/releases/$REV/venv/bin/python -c "import os, sqlite3; c = sqlite3.connect('file:' + os.environ['OGK_DATABASE_PATH'] + '?mode=ro', uri=True); has = lambda n: c.execute(\"SELECT count(*) FROM sqlite_master WHERE name = ?\", (n,)).fetchone()[0]; print('sqlite_version', sqlite3.sqlite_version, 'household records', c.execute('SELECT count(*) FROM household_audit_records').fetchone()[0], 'triggers', c.execute(\"SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'household_audit_records'\").fetchone()[0], 'requests', [c.execute('SELECT count(*) FROM child_requests').fetchone()[0]] if has('child_requests') else [], 'links', [c.execute('SELECT count(*), count(child_request_id) FROM remote_commands').fetchone()] if any(r[1] == 'child_request_id' for r in c.execute('PRAGMA table_info(remote_commands)')) else [], 'link index', has('uq_remote_commands_child_request_id'), 'integrity', c.execute('PRAGMA integrity_check').fetchone()[0], 'foreign keys', len(c.execute('PRAGMA foreign_key_check').fetchall()))"
+   time $RUN -p WorkingDirectory=/opt/ogk/releases/$REV /opt/ogk/releases/$REV/venv/bin/alembic upgrade head
+   ```
+
+   After the second upgrade in d), and only on the copy, run the release's check script with
+   **the release's own Python** (its `sqlite3` module is the one the service uses, not the
+   sqlite3 CLI). It prints that module's `sqlite_version` (about 3.45 on the VPS, 3.53 in
+   development), sets `foreign_keys=ON`, takes a real parent, child and device from the copy,
+   and inside one transaction that it **rolls back** checks the new column, the unique index (a
+   second link is refused), the CHECK (a link on a `LOCK` is refused) and SET NULL (deleting the
+   request clears the grant's link); then `integrity_check` and `foreign_key_check`. Counts and
+   verdicts only:
+
+   ```sh
+   $RUN /opt/ogk/releases/$REV/venv/bin/python /opt/ogk/releases/$REV/scripts/rehearse_0010.py; echo "exit $?"
+   # sqlite_version 3.x.y / foreign_keys 1 / four [PASS] lines /
+   # rolled back: requests 0 commands +0 / integrity ok / foreign_key_check 0 / exit 0
+   ```
+
+   `[FAIL] no device of a live child on the copy` means the copy holds nothing to check with
+   (every device row belongs to a deleted child): stop and report; don't enrol a device for it.
+   `[REFUSED] …` (exit 2) means the path is not a rehearsal copy: the script refuses anything
+   under `/var/lib/ogk` (the live database included) and any database without a
+   `rehearsal.env` beside it naming it (step a). Check step b) and the `$RUN` line; never work
+   around it.
+
+   Expected, exactly: **both chains** of `ogk audit verify` the same before and after (migration
+   0010 writes no audit record); the household record count the same; `triggers 2` before and
+   after; `requests []`, `links []` and `link index 0` before; `requests [0]`, `links [(N, 0)]`
+   (N the command count, every link NULL) and `link index 1` after; `integrity ok` and
+   `foreign keys 0` before and after; `alembic current` shows `0010 (head)` and the second
+   upgrade is a no-op; the check script as above with exit 0; step f) still shows `0009`. Record
+   the `sqlite_version`, counts, sizes, `df` lines and duration (no host, no paths) in
+   `docs/evidence/vps-us10-rehearsal.txt`. Any other result: stop, keep the old release. **No
+   nginx change** (the request routes sit under `/api/v1/`; a grant reaches the agent as an
+   ordinary command over the existing WebSocket and heartbeat).
+
 4. Stop the app (`sudo systemctl stop ogk`), switch the link
    (`sudo ln -sfn /opt/ogk/releases/<rev> /opt/ogk/current`), and run step 6.
 5. Start it again: `sudo systemctl start ogk`.
@@ -1024,11 +1071,36 @@ second `EnvironmentFile` sets it.
       replay: 0`: a normal restart replays nothing), `MemoryCurrent`, `MemoryPeak` and the
       database size.
 
+   For the User Story 10 release, after the checks above:
+
+   a) the new job ran at start, so its lease row exists (it runs hourly):
+
+      ```sh
+      sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk -p EnvironmentFile=/etc/ogk/ogk.env         /opt/ogk/current/venv/bin/python -c "import os, sqlite3; c = sqlite3.connect('file:' + os.environ['OGK_DATABASE_PATH'] + '?mode=ro', uri=True); print(sorted(n for (n,) in c.execute(\"SELECT name FROM job_leases WHERE name IN ('expire_child_requests', 'retention_operational', 'privacy_deletions')\")))"
+      # the three names
+      ```
+
+   b) the US2 – US8 smokes (unchanged; the US8 smoke creates deletions as before) and `ogk audit
+      verify`;
+   c) `scripts/vps_smoke_us10.py` (synthetic household only), recording the p95 of the list,
+      submit and approve routes it prints; then `ogk audit verify` once more,
+      `MemoryCurrent`, `MemoryPeak` (US8 peak about 168 MiB) and the database size. The 30-day
+      expiry and the 90-day retention can't be waited for: check only that the
+      `expire_child_requests` and `retention_operational` lease rows move on later days.
+
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
 
 **From the User Story 8 release on, check the journal first** (the box at the top of this
 section): roll back to the US7 release only while it is empty; otherwise roll forward.
+
+**User Story 10 and rollback.** A rollback from the US10 release to the US8 release
+(`eccc8834e789`) is allowed **at any time, but only by restoring the pre-update backup** and
+pointing `current` back (the steps below). The US8 release replays the deletion journal at every
+start, so a deletion made under US10 is applied again to the restored database (US10 adds no
+journal entry kind and keeps the journal format). Pointing `current` back **without** the restore
+is not possible: the database is then at 0010, which the US8 release doesn't know (not ready).
+Requests, decisions and grants written since the backup are lost with the restore.
 
 **Never run `alembic downgrade` on the VPS.** From the User Story 2 release on, migration 0003
 cannot be downgraded once the application has written any household audit entry: every new entry

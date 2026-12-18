@@ -1,0 +1,78 @@
+# User Story 10, group (e): T208 the read routes (GET /children/{child_id}/requests with the
+# derived-status filter and keyset cursor, GET /child-requests/{request_id}, GET
+# /child-view/requests), commands.public.RequestGrantStatuses for grant_command (effective
+# command status); T434, T205 and the US10.9/10 journey green. 2026-12-18. Branch
+# feat/us10-requests, Python 3.12, repository root, foreground. First full run passed.
+# Test corrections made while turning green (US10 tests only, no US1-US8 assertion):
+# - test_reads: a bad cursor is 422 INVALID_CURSOR (the existing pagination error), not
+#   VALIDATION_FAILED; limit and status stay VALIDATION_FAILED.
+# - the US10.11 journey (group (a)) and the child view's approve/reject check post to
+#   /approve, which arrives with T437: the journey's marker now names T437, and the
+#   approve/reject check is its own function marked for T437 with the parent's 200 as its
+#   positive control. Listed at STOP 2. Local paths removed.
+
+## scripts/check_gates.py (full)
+== ruff check
+All checks passed!
+== ruff format
+677 files already formatted
+== mypy
+Success: no issues found in 300 source files
+== import contracts
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 349 files, 1868 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+=========================== short test summary info ===========================
+SKIPPED [1] tests\integration\privacy\test_deletion_journal.py:270: no POSIX modes on Windows
+XFAIL tests/acceptance/test_q15_requests.py::test_us10_8_an_inactive_device_gets_no_time_and_the_request_stays_pending - RED test for US10 until T437
+XFAIL tests/acceptance/test_q15_requests.py::test_us10_13_requests_follow_retention_stay_with_activity_and_go_with_the_child - RED test for US10 until T440
+XFAIL tests/acceptance/test_q15_requests.py::test_us10_4_5_7_an_approval_grants_15_minutes_once_and_the_child_sees_it - RED test for US10 until T437
+XFAIL tests/acceptance/test_q15_requests.py::test_us10_12_a_request_pending_for_30_days_expires - RED test for US10 until T211
+XFAIL tests/acceptance/test_q15_requests.py::test_us10_4_6_a_rejection_and_a_site_approval_change_no_policy - RED test for US10 until T437
+XFAIL tests/acceptance/test_q15_requests.py::test_us10_11_other_households_admins_and_the_child_view_are_refused - RED test for US10 until T437
+XFAIL tests/security/test_child_view_boundaries.py::test_the_child_view_cannot_decide_a_request[reject] - RED test for US10 until T437
+XFAIL tests/security/test_child_view_boundaries.py::test_the_child_view_cannot_decide_a_request[approve] - RED test for US10 until T437
+2696 passed, 1 skipped, 7 deselected, 8 xfailed in 481.25s (0:08:01)
+== traceability
+  note: US9: pending (4 requirements)
+  note: US11: pending (5 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (32 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (has backend-side evidence)
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed

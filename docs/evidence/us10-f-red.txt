@@ -1,0 +1,55 @@
+# User Story 10, group (f): RED run of T435 (issue_in, commands side), T203 (decision contract
+# tests) and T204 (races and failure injection). 2026-12-18. Branch feat/us10-requests,
+# Python 3.12, repository root, foreground. ChildRequestGrants and the decision routes do not
+# exist yet: T435's functions are strict xfail for T436, T203's and T204's for T437; every
+# 401/403/404/409/422/503 function has a positive control. Local paths removed.
+
+## python -m pytest -p no:randomly -q -rx tests/integration/commands/test_issue_in.py tests/api/child_requests/test_decisions.py tests/concurrency/test_approve_race.py
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                            [100%]
+=========================== short test summary info ===========================
+XFAIL tests/integration/commands/test_issue_in.py::test_the_grant_is_written_in_the_callers_transaction_and_delivered_after_commit - RED test for US10 until T436
+XFAIL tests/integration/commands/test_issue_in.py::test_the_callers_rollback_leaves_nothing_and_delivers_nothing - RED test for US10 until T436
+XFAIL tests/integration/commands/test_issue_in.py::test_an_inactive_device_is_a_conflict_and_nothing_is_written[revoke] - RED test for US10 until T436
+XFAIL tests/integration/commands/test_issue_in.py::test_an_inactive_device_is_a_conflict_and_nothing_is_written[remove] - RED test for US10 until T436
+XFAIL tests/integration/commands/test_issue_in.py::test_an_inactive_device_is_a_conflict_and_nothing_is_written[delete_child] - RED test for US10 until T436
+XFAIL tests/integration/commands/test_issue_in.py::test_grants_are_not_counted_by_the_per_device_limit - RED test for US10 until T436
+XFAIL tests/integration/commands/test_issue_in.py::test_the_command_response_shows_the_stored_request_id - RED test for US10 until T436
+XFAIL tests/api/child_requests/test_decisions.py::test_approving_extra_time_grants_15_minutes_to_the_device_once - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_the_decision_and_the_grant_are_audited - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_website_report_decision_changes_no_policy[approve] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_website_report_decision_changes_no_policy[reject] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_rejecting_extra_time_issues_no_command - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_the_note_is_shown_to_the_child_and_an_omitted_note_is_null - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_note_outside_the_rules_is_refused_and_nothing_changes[] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_note_outside_the_rules_is_refused_and_nothing_changes[note1] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_note_outside_the_rules_is_refused_and_nothing_changes[\U0001f600] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_second_decision_is_refused[approve-approve] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_second_decision_is_refused[approve-reject] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_second_decision_is_refused[reject-approve] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_second_decision_is_refused[reject-reject] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_request_can_be_decided_while_younger_than_30_days[approve-age0-True] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_request_can_be_decided_while_younger_than_30_days[approve-age1-False] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_request_can_be_decided_while_younger_than_30_days[approve-age2-False] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_request_can_be_decided_while_younger_than_30_days[reject-age0-True] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_request_can_be_decided_while_younger_than_30_days[reject-age1-False] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_request_can_be_decided_while_younger_than_30_days[reject-age2-False] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_extra_time_for_an_inactive_device_is_refused_and_can_be_rejected[revoke] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_extra_time_for_an_inactive_device_is_refused_and_can_be_rejected[remove] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_website_report_from_a_revoked_device_can_be_approved - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_without_a_client_address_nothing_changes[approve] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_without_a_client_address_nothing_changes[reject] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_another_households_request_is_not_found[approve] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_another_households_request_is_not_found[reject] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_a_deleted_childs_request_is_not_found - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_an_administrator_and_a_missing_csrf_token_are_refused[approve] - RED test for US10 until T437
+XFAIL tests/api/child_requests/test_decisions.py::test_an_administrator_and_a_missing_csrf_token_are_refused[reject] - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_five_approvals_at_once_give_one_grant - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_an_approval_and_a_rejection_at_once_have_one_winner - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_an_approval_and_the_expiry_update_at_once_have_one_outcome[age0-APPROVED] - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_an_approval_and_the_expiry_update_at_once_have_one_outcome[age1-EXPIRED] - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_a_failure_after_any_write_of_the_approval_leaves_nothing_half_done[transition] - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_a_failure_after_any_write_of_the_approval_leaves_nothing_half_done[grant] - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_a_failure_after_any_write_of_the_approval_leaves_nothing_half_done[grant_record] - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_a_failure_after_any_write_of_the_approval_leaves_nothing_half_done[decision_record] - RED test for US10 until T437
+XFAIL tests/concurrency/test_approve_race.py::test_a_failure_after_any_write_of_the_approval_leaves_nothing_half_done[notifier] - RED test for US10 until T437
+45 xfailed in 10.59s
