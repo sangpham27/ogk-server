@@ -105,6 +105,30 @@
   i) release cleanup: keep eccc8834e789 (current) and 6fdc90dd9292; delete bbf3f375081e by
      explicit name
 
+  h) recorded 2026-12-18 about 11:52 UTC, 24 h after the 11:46:35 restart (read-only):
+     job leases: all 10 moved forward (compared with the 2026-12-17 listing: every row now
+       2026-12-18)
+     tombstones 2, end day cleared 2 (the activity deletion's day end now cleared)
+     requests: ACTIVITY COMPLETED 1, CHILD COMPLETED 1   (unchanged)
+     instructions: CONFIRMED 3   (unchanged)
+     erased child rows 1; DELETION_PENDING devices 0
+     security events DEVICE_REVOKED with reason CHILD_DELETED: 1   (unchanged)
+     ogk privacy journal-status: journal entries 2, pruned through 0, database applied
+       sequence 2, entries to replay 0   (unchanged)
+     deletion journal lines: 2
+     service log since the restart (counts only): retention_privacy runs 2, "journal replay" 0,
+       ERROR 0
+     backups written since the restart: 1
+     household audit: households 37, records 607, breaks 0   (unchanged since the smokes)
+     policy audit:    households 36, records 97, breaks 0    (unchanged)
+     MemoryCurrent 103,186,432 B (~98.4 MiB), MemoryPeak 147,447,808 B (~140.6 MiB)
+       (24 h of normal operation since the restart; the peak unchanged)
+     database: 3,715,072 bytes   (unchanged)
+  i) recorded 2026-12-18: releases before the cleanup: eccc8834e789 (current) and 6fdc90dd9292
+     only; bbf3f375081e was already absent, so its removal by explicit name was a no-op; kept
+     eccc8834e789 and 6fdc90dd9292
+     disk: df -h 24G total, 3.7G used (16 %)
+
 == US8 smoke output (scripts/vps_smoke_us8.py)
 us8 smoke  run f299be6b  started 2026-12-17T11:45:45Z  base https://<host>
   [PASS] the administrator signs in  (200)
