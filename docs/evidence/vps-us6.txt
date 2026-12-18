@@ -242,3 +242,90 @@ us6 smoke  run 7972e614  started 2026-12-17T11:27:38Z  base https://<host>
   agent state folder deleted: True
 us6 smoke: all checks passed
 
+us6 smoke  run 90aa485b  started 2026-12-18T12:30:17Z  base https://<host>
+  [FAIL] the administrator signs in  (401 INVALID_CREDENTIALS)
+  stopped after a failed step: the administrator signs in
+  agent state folder deleted: True
+us6 smoke: 1 FAILED
+
+us6 smoke  run 227030e4  started 2026-12-18T12:30:42Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a pairing code for computer 1 (201)  (201)
+  [PASS] a pairing code for computer 2 (201)  (201)
+  [PASS] a pairing code for computer 3 (201)  (201)
+  [FAIL] no unexpected error  (AgentError)
+  agent state folder deleted: True
+us6 smoke: 1 FAILED
+
+us6 smoke  run 87065aca  started 2026-12-18T12:42:46Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [FAIL] parent signs in
+  stopped after a failed step: parent signs in
+  agent state folder deleted: True
+us6 smoke: 1 FAILED
+
+us6 smoke  run 02bf4e9d  started 2026-12-18T12:44:00Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [FAIL] admin provisions a synthetic parent (201)  (403 ROLE_NOT_PERMITTED)
+  stopped after a failed step: admin provisions a synthetic parent (201)
+  agent state folder deleted: True
+us6 smoke: 1 FAILED
+
+us6 smoke  run d1554772  started 2026-12-18T12:50:22Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [FAIL] admin provisions a synthetic parent (201)  (403 ROLE_NOT_PERMITTED)
+  stopped after a failed step: admin provisions a synthetic parent (201)
+  agent state folder deleted: True
+us6 smoke: 1 FAILED
+
+us6 smoke  run 29016ab7  started 2026-12-18T12:50:58Z  base https://<host>
+  [FAIL] the administrator signs in  (401 INVALID_CREDENTIALS)
+  stopped after a failed step: the administrator signs in
+  agent state folder deleted: True
+us6 smoke: 1 FAILED
+
+us6 smoke  run 6987512c  started 2026-12-18T12:54:39Z  base https://<host>
+  [FAIL] the administrator signs in  (401 INVALID_CREDENTIALS)
+  stopped after a failed step: the administrator signs in
+  agent state folder deleted: True
+us6 smoke: 1 FAILED
+
+us6 smoke  run 8c99ea52  started 2026-12-18T13:05:45Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a pairing code for computer 1 (201)  (201)
+  [PASS] a pairing code for computer 2 (201)  (201)
+  [PASS] a pairing code for computer 3 (201)  (201)
+  [PASS] three agents enroll, one per command type
+  [PASS] the three WebSockets open (hello)
+  [PASS] all 60 commands are EXECUTED, each executed once by its agent
+  [PASS] LOCK: p95 0.548 s over 20 trials (limit 5 s)  (max 0.566 s)
+  [PASS] UNLOCK: p95 0.512 s over 20 trials (limit 5 s)  (max 1.198 s)
+  [PASS] GRANT_EXTRA_TIME: p95 0.699 s over 20 trials (limit 5 s)  (max 0.925 s)
+  [PASS] a LOCK for the expiry check is issued (201)  (201)
+  [PASS] a repeated Idempotency-Key returns the same command (200)  (201, 200)
+  [PASS] an offline LOCK and UNLOCK are issued (201)
+  [PASS] a LOCK issued while offline is SUPERSEDED by the later UNLOCK
+  [PASS] the next heartbeat executes the UNLOCK, never the superseded LOCK
+  [PASS] 10 commands in a minute are accepted, the 11th is 429 with Retry-After  (429 RATE_LIMITED)
+  [PASS] the parent revokes the third computer (200)  (200)
+  [PASS] revoking the device closes its open commands (EXPIRED)
+  [PASS] a new command for the revoked device is 409  (409 CONFLICT)
+  waiting 603 s for the LOCK's expiry
+  [PASS] a result after the expiry is answered EXPIRED, unchanged  (200)
+  [PASS] the parent revokes and removes every smoke device
+  [PASS] every HTTP request went over one connection between idle waits  (3 connection(s), 2 idle wait(s) of 30 s or more)
+  now record: systemctl show ogk -p MemoryCurrent -p MemoryPeak; sudo du -b /var/lib/ogk/ogk.sqlite3
+  agent state folder deleted: True
+us6 smoke: all checks passed
+

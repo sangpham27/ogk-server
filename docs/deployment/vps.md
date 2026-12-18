@@ -586,6 +586,46 @@ systemctl show ogk -p MemoryPeak
 
 Record both at the end of `docs/evidence/vps-us1.txt`, with the release commit.
 
+### Running the smokes (rate limits and pacing)
+
+The smokes run from one address, so the server's per-address limits apply to all of them
+together. They are sliding windows kept in memory, and a refused attempt isn't counted:
+
+| Limit | Value | Refusal |
+|---|---|---|
+| Sign-in attempts per address (every attempt counts, also a wrong password) | 20 per 15 minutes | 429 `RATE_LIMITED` |
+| Enrolment attempts per address | 10 per 10 minutes | 429 `RATE_LIMITED` |
+| Commands issued per device | 10 per minute | 429 (the US6 smoke checks it on purpose) |
+
+What one run costs (measured on the offline runs; each smoke signs in as the admin, then as its
+synthetic parent with the temporary password and with the new one):
+
+| Smoke | Sign-ins | Enrolment attempts | Takes |
+|---|---|---|---|
+| US2 | 3 | 2 (one is a deliberate wrong code) | seconds |
+| US3, US4, US5 | 3 each | 1 each | seconds |
+| US6 | 3 | 3 | about 12 min (idle waits between rounds) |
+| US7 | 3 | 2 | seconds |
+| US8 | 3 | 3 | seconds |
+| US10 | 3 | 2 | under a minute |
+
+All eight are 24 sign-ins and 15 enrolment attempts, more than one window allows. Run them in
+two batches:
+
+1. US2, US3, US4, US5, US6, in that order (15 sign-ins, 8 enrolment attempts). US6's waits use
+   most of the windows.
+2. Only once **15 minutes have passed since US2 started**: US7, US8, US10 (9 sign-ins, 7
+   enrolment attempts). Order alone isn't enough: US7 starts about 13 minutes after US2.
+
+After any 429, wait 15 minutes before running anything again; a retry inside the window is
+refused too and costs nothing, but gains nothing either. After a 401 on the administrator's
+sign-in, check the variable before re-running: `echo ${#ADMIN}` must print the length of the
+admin e-mail. A 401 counted as `UNKNOWN_ACCOUNT` (security events) means a wrong e-mail; it
+doesn't count toward the account's 5-failure lockout, but every attempt still counts toward the
+20 sign-ins. A sign-in that succeeds followed by 403 `ROLE_NOT_PERMITTED` on provisioning means
+`$ADMIN` is not the administrator's e-mail (it holds another account's). Since 2026-12-18 every smoke revokes and removes the devices it enrolled even when a
+step fails; a line `orphaned devices: N` means some could not be, and the run exits non-zero.
+
 ### User Story 2 smoke test
 
 `scripts/vps_smoke_us2.py` runs after every update to a release with User Story 2 (item 6 of

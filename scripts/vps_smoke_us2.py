@@ -45,6 +45,8 @@ import httpx
 from tests.agent_sim.client import AgentRevoked, Computer, HttpTransport, SimulatedAgent
 from tests.agent_sim.state import AgentState, StateStore
 
+from scripts.smoke_devices import SmokeDevices, cleans_up
+
 API = "/api/v1"
 CONSENT_VERSION = "v1"
 CODE_LENGTH = 8
@@ -133,12 +135,14 @@ class Account:
         return self.client.request(method, f"{API}{path}", json=json, headers=headers)
 
 
+@cleans_up
 def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     client: httpx.Client,
     admin_email: str,
     admin_password: str,
     report: Report,
     *,
+    fleet: SmokeDevices,
     state_dir: Path,
     connections: Callable[[], int | None] = lambda: None,
 ) -> None:
@@ -174,6 +178,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     parent = Account(client)
     r = parent.login(email, password)
     need("US1: the parent signs in with the new password", r.status_code == OK, got(r))
+    fleet.parent = parent
 
     r = parent.call(
         "POST",
@@ -207,7 +212,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     store = StateStore(state_dir / "agent.json")
     fingerprint = f"fp-smoke-us2-{run_id}"
     agent = SimulatedAgent(HttpTransport(client), store, Computer(fingerprint, name="Smoke PC"))
-    device_id = agent.enroll(code)
+    device_id = fleet.track(agent.enroll(code))
     saved = store.load()
     need(
         "the agent enrolls (201) and stores its identity and pinned signing key",
@@ -260,7 +265,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
 
     # Revoke -> 403 DEVICE_REVOKED -> wipe.
     stale = agent.state.refresh_token
-    r = parent.call("POST", f"/devices/{device_id}/revoke")
+    r = fleet.revoke(device_id)
     need("the parent revokes the device (200)", r.status_code == OK, got(r))
     try:
         agent.child_view_token()
@@ -290,9 +295,10 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         r.status_code == OK and r.json().get("status") == "REVOKED",
         got(r),
     )
-    r = parent.call("DELETE", f"/devices/{device_id}")
+    r = fleet.remove(device_id)
     report.check("the parent removes the device (204)", r.status_code == NO_CONTENT, got(r))
 
+    fleet.release(report)  # before signing out; cleans_up repeats it if a step raised
     for account in (parent, admin):
         account.call("POST", "/auth/logout")
     count = connections()

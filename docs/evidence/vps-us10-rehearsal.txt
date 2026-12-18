@@ -1,0 +1,50 @@
+# Migration 0010 rehearsal (task T450), 2026-12-18, on the VPS.
+# Counts only: no addresses, no secrets, no e-mail; the host is shown as <host>. Recorded from the
+# project owner's run; the owner ran every VPS command. Procedure: docs/deployment/vps.md,
+# "Updating to a new release", item 3, "Only for the first release that contains User Story 10".
+
+== Setup
+  release under test: ee207c7c6f3a (merge of PR #28), installed next to the US8 release
+    eccc8834e789 without switching `current`; the three files' sha256 checked on the server
+  backup before the update: 3,715,072 bytes, written 2026-12-18 12:18:28 UTC
+  settings: /etc/ogk/ogk.env plus a second EnvironmentFile (rehearsal.env) loaded after it,
+    overriding only OGK_DATABASE_PATH and OGK_DATA_DIR to a private copy under /var/tmp
+    (owner ogk, mode 700), deleted afterwards
+
+== Baseline (the real database and the copy, before the upgrade)
+  household audit: households 37, records 607, breaks 0
+  policy audit:    households 36, records 97, breaks 0
+  security events 528
+  privacy tables (data_deletion_requests, device_deletion_instructions, deletion_tombstones):
+    2, 3, 2; deletion_journal_state [(1, 2)]
+  ogk privacy journal-status: journal entries 2, pruned through 0, database applied sequence 2,
+    entries to replay 0
+
+== Rehearsal on the copy
+  override check: both OGK_DATABASE_PATH and OGK_DATA_DIR named the rehearsal folder
+  alembic upgrade head (first): 1.619 s
+  alembic upgrade head (second): a no-op; alembic current 0010 (head)
+  before and after, identical: both audit chains (households, records, breaks 0), household,
+    policy and security-event counts, household triggers 2, the privacy tables and
+    deletion_journal_state
+  after only: child_requests 0; remote_commands.child_request_id present (315 commands,
+    linked 0); uq_remote_commands_child_request_id 1; decision records
+    (CHILD_REQUEST_APPROVED / CHILD_REQUEST_REJECTED) 0
+  integrity ok, foreign keys 0 (before and after)
+
+== scripts/rehearse_0010.py (the release's Python, on the copy only)
+  sqlite_version 3.45.1
+  foreign_keys 1
+  [PASS] a grant takes the request's link
+  [PASS] a second grant for the request is refused (unique index)
+  [PASS] a link on a LOCK is refused (CHECK)
+  [PASS] deleting the request sets the grant's link NULL
+  rolled back: requests 0 commands +0; integrity ok; foreign_key_check 0; exit 0
+
+== Deviation from the runbook's expected-values table (not a defect)
+  journal-status on the copy showed journal entries 0 (not the four numbers of the baseline):
+  the copy has no deletion journal file beside it, only the database. Expected; the runbook
+  template's line is corrected for the next update.
+
+== Real database during the rehearsal
+  alembic current 0009 (head): untouched

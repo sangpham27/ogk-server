@@ -53,6 +53,7 @@ from tests.agent_sim.client import Computer, HttpTransport, SimulatedAgent, WsTr
 from tests.agent_sim.state import StateStore
 from tests.perf.harness import percentile
 
+from scripts.smoke_devices import SmokeDevices, cleans_up
 from scripts.vps_smoke_us2 import CREATED, NO_CONTENT, OK, Abort, Account, Report, got
 from scripts.vps_smoke_us3 import CONSENT_VERSION, TIME_ZONE, real_websocket
 
@@ -114,6 +115,7 @@ def code_is(response: httpx.Response, status: int, code: str) -> bool:
     return bool(response.json().get("error", {}).get("code") == code)
 
 
+@cleans_up
 def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the evidence
     client: Any,
     ws: WsTransport,
@@ -121,6 +123,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
     admin_password: str,
     report: Report,
     *,
+    fleet: SmokeDevices,
     state_dir: Path,
     clock: Callable[[], dt.datetime] | None = None,
     settle: Callable[[], object] = lambda: time.sleep(2),
@@ -151,6 +154,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
     need("parent changes the password (204)", r.status_code == NO_CONTENT, got(r))
     parent = Account(client)
     need("parent signs in with the new password", parent.login(email, password).status_code == OK)
+    fleet.parent = parent
     r = parent.call(
         "POST",
         "/children",
@@ -175,7 +179,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
             today=lambda: now().astimezone(ZoneInfo(TIME_ZONE)).date(),
             clock=now,
         )
-        agent.enroll(str(r.json()["code"]))
+        fleet.track(agent.enroll(str(r.json()["code"])))
         agent.sync_policy()
         agents.append(agent)
     first, second = agents
@@ -255,7 +259,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
     r = child_call(second, "POST", {"type": "ADDITIONAL_TIME"})
     need("agent 2 asks for more time (201)", r.status_code == CREATED, got(r))
     stranded = str(r.json()["id"])
-    revoked = parent.call("POST", f"/devices/{devices[1]}/revoke")
+    revoked = fleet.revoke(devices[1])
     need("the parent revokes agent 2 (200)", revoked.status_code == OK, got(revoked))
     r = decide(parent, stranded, "approve")
     report.check(
@@ -306,11 +310,12 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
             p95 = percentile(times[route], 95)
             report.say(f"  {route}: p95 {p95:.3f} s over {len(times[route])} calls")
 
-    cleaned = parent.call("POST", f"/devices/{devices[0]}/revoke").status_code == OK
+    cleaned = fleet.revoke(devices[0]).status_code == OK
     for each in devices:
-        cleaned = parent.call("DELETE", f"/devices/{each}").status_code == NO_CONTENT and cleaned
+        cleaned = fleet.remove(each).status_code == NO_CONTENT and cleaned
     report.check("the parent revokes and removes every smoke device", cleaned)
 
+    fleet.release(report)  # before signing out; cleans_up repeats it if a step raised
     for account in (parent, admin):
         account.call("POST", "/auth/logout")
     count = connections()

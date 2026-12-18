@@ -44,6 +44,7 @@ import httpx
 from tests.agent_sim.client import Computer, HttpTransport, SimulatedAgent
 from tests.agent_sim.state import StateStore
 
+from scripts.smoke_devices import SmokeDevices, cleans_up
 from scripts.vps_smoke_us2 import API, CREATED, NO_CONTENT, OK, Abort, Account, Report, got
 from scripts.vps_smoke_us3 import CONSENT_VERSION, TIME_ZONE, content
 
@@ -107,12 +108,14 @@ def child_history(client: Any, tray: dict[str, str]) -> list[dict[str, Any]] | N
     )
 
 
+@cleans_up
 def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     client: Any,
     admin_email: str,
     admin_password: str,
     report: Report,
     *,
+    fleet: SmokeDevices,
     state_dir: Path,
     today: Callable[[], dt.date] | None = None,
     connections: Callable[[], int | None] = lambda: None,
@@ -144,6 +147,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     need("parent changes the password (204)", r.status_code == NO_CONTENT, got(r))
     parent = Account(client)
     need("parent signs in with the new password", parent.login(email, password).status_code == OK)
+    fleet.parent = parent
 
     children: list[str] = []
     agents: list[SimulatedAgent] = []
@@ -168,7 +172,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
             Computer(f"fp-smoke-us7-{run_id}-{index}", name=f"Smoke PC {index + 1}"),
             today=today or (lambda: dt.datetime.now(ZoneInfo(TIME_ZONE)).date()),
         )
-        devices.append(agent.enroll(str(r.json()["code"])))
+        devices.append(fleet.track(agent.enroll(str(r.json()["code"]))))
         agents.append(agent)
     report.check("two agents enroll, one per child", len(set(devices)) == 2)  # noqa: PLR2004
     child_id, device_id, sibling_device = children[0], devices[0], devices[1]
@@ -226,18 +230,19 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     r = read(parent, f"/children/{child_id}/policy-history", {"device_id": sibling_device})
     report.check("another child's device is 404", r.status_code == NOT_FOUND, got(r))
 
-    r = parent.call("POST", f"/devices/{device_id}/revoke")
+    r = fleet.revoke(device_id)
     report.check("the parent revokes the device (200)", r.status_code == OK, got(r))
     r = read(parent, f"/children/{child_id}/policy-history", {"device_id": device_id})
     report.check(
         "the revoked device's records are still filtered (200)", r.status_code == OK, got(r)
     )
 
-    cleaned = parent.call("POST", f"/devices/{sibling_device}/revoke").status_code == OK
+    cleaned = fleet.revoke(sibling_device).status_code == OK
     for each in devices:
-        cleaned = parent.call("DELETE", f"/devices/{each}").status_code == NO_CONTENT and cleaned
+        cleaned = fleet.remove(each).status_code == NO_CONTENT and cleaned
     report.check("the parent revokes and removes every smoke device", cleaned)
 
+    fleet.release(report)  # before signing out; cleans_up repeats it if a step raised
     for account in (parent, admin):
         account.call("POST", "/auth/logout")
     count = connections()
