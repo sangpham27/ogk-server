@@ -150,3 +150,32 @@ us5 smoke  run ffecac22  started 2026-12-14T13:10:45Z  base https://<host>
   now record on the VPS (numbers only; compare with vps.md 'Disk budget', 24 GB disk, about 40 devices with the backups on it): df -h /var/lib/ogk /var/backups/ogk ; sudo du -b /var/lib/ogk/ogk.sqlite3 ; and count the sentinel run id in journalctl -u ogk since the start (expect 0)
 us5 smoke: all checks passed
 
+us5 smoke  run 98ac757b  started 2026-12-17T11:27:02Z  base https://<host>
+  sentinel run id: cb65ed56909c  (count it in the service log: expect 0)
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates a child (201)  (201)
+  [PASS] a pairing code (201)  (201)
+  [PASS] the agent enrolls
+  [PASS] the agent fetches and verifies its policy
+  [PASS] a batch with one valid event of each of the 9 types is ACCEPTED  (200)
+  [PASS] the same batch again is DUPLICATE for every event  (200)
+  [PASS] a mixed batch is answered per event: ACCEPTED, PROHIBITED_FIELD, INVALID_SUBJECT  (200)
+  [PASS] the sentinel appears in no response
+  [PASS] 501 events are 413 BATCH_TOO_LARGE  (413 BATCH_TOO_LARGE)
+  [PASS] a repeated event_id is 422 MALFORMED_BATCH  (422 MALFORMED_BATCH)
+  [PASS] an event naming another device is REJECTED DEVICE_MISMATCH  (200)
+  [PASS] a batch of 500 valid events is ACCEPTED  (200, 0.431 s for the request)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] an upload after the revoke is 403 DEVICE_REVOKED
+  [PASS] the agent wiped its state
+  [PASS] the parent removes the device (204)  (204)
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  agent state folder deleted: True
+  now record on the VPS (numbers only; compare with vps.md 'Disk budget', 24 GB disk, about 40 devices with the backups on it): df -h /var/lib/ogk /var/backups/ogk ; sudo du -b /var/lib/ogk/ogk.sqlite3 ; and count the sentinel run id in journalctl -u ogk since the start (expect 0)
+us5 smoke: all checks passed
+

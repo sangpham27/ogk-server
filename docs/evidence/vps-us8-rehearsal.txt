@@ -1,0 +1,44 @@
+# Migration 0009 rehearsal (task T424), 2026-12-17, on the VPS.
+# Counts only: no addresses, no paths, no secrets, no host. Recorded from the project owner's run;
+# the owner ran every VPS command. Procedure: docs/deployment/vps.md, "Updating to a new release",
+# item 3, "Only for the first release that contains User Story 8".
+
+== Setup
+  release under test: eccc8834e789 (merge of PR #27), installed next to the US7 release
+    6fdc90dd9292 without switching `current`; the three files' sha256 checked on the server
+  backup: ogk-20261217T112311Z.sqlite3, 2,912,256 bytes
+  settings: /etc/ogk/ogk.env plus a second EnvironmentFile loaded after it, overriding only
+    OGK_DATABASE_PATH and OGK_DATA_DIR to a private temporary folder (owner ogk, mode 700),
+    deleted afterwards
+  override check: both lines name the rehearsal folder
+
+== Before (US7 release on the copy, at 0008): the same as the live baseline
+  household audit: households 30, records 468, breaks 0
+  policy audit:    households 29, records 82, breaks 0
+  household records 468, policy records 82, security events 449
+  household triggers 2
+  data_deletion_requests, device_deletion_instructions, deletion_tombstones,
+    deletion_journal_state: absent
+  integrity ok, foreign keys 0
+
+== Upgrade with the new release
+  alembic upgrade head: 0008 -> 0009 in 1.642 s
+  second alembic upgrade head: a no-op
+  alembic current: 0009 (head)
+
+== After (new release on the copy, at 0009)
+  household audit: households 30, records 468, breaks 0   (identical)
+  policy audit:    households 29, records 82, breaks 0    (identical; 0009 writes no audit record)
+  household records 468, policy records 82, security events 449   (identical)
+  household triggers 2   (both append-only triggers re-created by the rebuild)
+  data_deletion_requests 0, device_deletion_instructions 0, deletion_tombstones 0
+  deletion_journal_state [(1, 0)]   (one row by design, applied sequence 0)
+  integrity ok, foreign keys 0
+  ogk privacy journal-status on the copy: journal entries 0, pruned through 0,
+    database applied sequence 0, entries to replay 0
+  copy size: 3,219,456 bytes (+307,200 bytes)
+
+== Real database afterwards
+  alembic current: 0008 (head)   (untouched)
+
+Result: as expected on every line. No nginx change for this release.
