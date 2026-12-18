@@ -57,6 +57,7 @@ from tests.agent_sim.client import AgentSocket, Computer, HttpTransport, Simulat
 from tests.agent_sim.state import StateStore
 from tests.perf.harness import percentile
 
+from scripts.smoke_devices import SmokeDevices, cleans_up
 from scripts.vps_smoke_us2 import API, CREATED, NO_CONTENT, OK, Abort, Account, Report, got
 from scripts.vps_smoke_us3 import real_websocket
 
@@ -134,6 +135,7 @@ def complete(sock: AgentSocket, agent: SimulatedAgent, command_id: str) -> bool:
     return command_id in agent.state.command_results
 
 
+@cleans_up
 def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     client: Any,
     ws: WsTransport,
@@ -141,6 +143,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     admin_password: str,
     report: Report,
     *,
+    fleet: SmokeDevices,
     state_dir: Path,
     clock: Callable[[], dt.datetime] | None = None,
     wait: Callable[[float], None] = time.sleep,
@@ -182,6 +185,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     need("parent changes the password (204)", r.status_code == NO_CONTENT, got(r))
     parent = Account(client)
     need("parent signs in with the new password", parent.login(email, password).status_code == OK)
+    fleet.parent = parent
     r = parent.call(
         "POST",
         "/children",
@@ -207,7 +211,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
             today=lambda: now().astimezone(ZoneInfo(TIME_ZONE)).date(),
             clock=now,
         )
-        devices[kind] = agent.enroll(str(r.json()["code"]))
+        devices[kind] = fleet.track(agent.enroll(str(r.json()["code"])))
         agents[kind] = agent
     need("three agents enroll, one per command type", len(set(devices.values())) == len(KINDS))
 
@@ -298,7 +302,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         and bool(last.headers.get("Retry-After")),
         got(last),
     )
-    r = parent.call("POST", f"/devices/{third}/revoke")
+    r = fleet.revoke(third)
     need("the parent revokes the third computer (200)", r.status_code == OK, got(r))
     statuses = [command_status(parent, str(a.json()["id"])) for a in accepted]
     report.check(
@@ -334,9 +338,10 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     ok = True
     for kind in KINDS:
         if devices[kind] != third:
-            ok = ok and parent.call("POST", f"/devices/{devices[kind]}/revoke").status_code == OK
-        ok = ok and parent.call("DELETE", f"/devices/{devices[kind]}").status_code == NO_CONTENT
+            ok = ok and fleet.revoke(devices[kind]).status_code == OK
+        ok = ok and fleet.remove(devices[kind]).status_code == NO_CONTENT
     report.check("the parent revokes and removes every smoke device", ok)
+    fleet.release(report)  # before signing out; cleans_up repeats it if a step raised
     for account in (parent, admin):
         account.call("POST", "/auth/logout")
     count = connections()

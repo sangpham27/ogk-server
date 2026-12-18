@@ -57,6 +57,7 @@ from tests.agent_sim.client import (
 from tests.agent_sim.events import EventSchedule
 from tests.agent_sim.state import StateStore
 
+from scripts.smoke_devices import SmokeDevices, cleans_up
 from scripts.vps_smoke_us2 import API, CREATED, NO_CONTENT, OK, Abort, Account, Report, got
 from scripts.vps_smoke_us3 import CONSENT_VERSION, TIME_ZONE, real_websocket
 
@@ -111,6 +112,7 @@ def keyed(parent: Account, method: str, path: str, key: str) -> httpx.Response:
     return parent.client.request(method, f"{API}{path}", json={}, headers=headers)
 
 
+@cleans_up
 def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the evidence
     client: Any,
     ws: WsTransport,
@@ -118,6 +120,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
     admin_password: str,
     report: Report,
     *,
+    fleet: SmokeDevices,
     state_dir: Path,
     clock: Callable[[], dt.datetime] | None = None,
     settle: Callable[[], object] = lambda: time.sleep(2),
@@ -151,6 +154,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
     need("parent changes the password (204)", r.status_code == NO_CONTENT, got(r))
     parent = Account(client)
     need("parent signs in with the new password", parent.login(email, password).status_code == OK)
+    fleet.parent = parent
 
     children: list[str] = []
     for index, name in enumerate(("Smoke Kid A", "Smoke Kid B")):
@@ -180,7 +184,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
             clock=now,
             events=EventSchedule(now),
         )
-        agent.enroll(str(r.json()["code"]))
+        fleet.track(agent.enroll(str(r.json()["code"])))
         agent.sync_policy()
         agents.append(agent)
     online, offline, kid_b = agents
@@ -266,6 +270,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
 
     r = parent.call("DELETE", f"/children/{child_b}")
     need("the parent deletes child B (202)", r.status_code == ACCEPTED_202, got(r))
+    fleet.forget(devices[2])  # the server ends it with the child (CHILD_DELETED)
     r = parent.call("GET", f"/children/{child_b}")
     report.check("child B is 404", r.status_code == NOT_FOUND, got(r))
     r = kid_b.device_request("GET", "/device/policy")
@@ -288,10 +293,11 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
 
     cleaned = True
     for each in devices[:2]:
-        cleaned = parent.call("POST", f"/devices/{each}/revoke").status_code == OK and cleaned
-        cleaned = parent.call("DELETE", f"/devices/{each}").status_code == NO_CONTENT and cleaned
+        cleaned = fleet.revoke(each).status_code == OK and cleaned
+        cleaned = fleet.remove(each).status_code == NO_CONTENT and cleaned
     report.check("the parent revokes and removes child A's devices", cleaned)
 
+    fleet.release(report)  # before signing out; cleans_up repeats it if a step raised
     for account in (parent, admin):
         account.call("POST", "/auth/logout")
     count = connections()

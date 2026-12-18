@@ -52,6 +52,7 @@ from tests.agent_sim.client import AgentRevoked, Computer, HttpTransport, Simula
 from tests.agent_sim.enforcement import LockState, decide_host
 from tests.agent_sim.state import AgentState, StateStore
 
+from scripts.smoke_devices import SmokeDevices, cleans_up
 from scripts.vps_smoke_us2 import API, CREATED, NO_CONTENT, OK, Abort, Account, Report, code_of, got
 from scripts.vps_smoke_us3 import CONSENT_VERSION, TIME_ZONE, WsTransport, real_websocket
 
@@ -107,6 +108,7 @@ class Report4(Report):
         return 1 if self.failures else 0
 
 
+@cleans_up
 def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     client: Any,
     ws: WsTransport,
@@ -114,6 +116,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     admin_password: str,
     report: Report,
     *,
+    fleet: SmokeDevices,
     state_dir: Path,
     today: Callable[[], dt.date] | None = None,
     connections: Callable[[], int | None] = lambda: None,
@@ -146,6 +149,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     need("parent changes the password (204)", r.status_code == NO_CONTENT, got(r))
     parent = Account(client)
     need("parent signs in with the new password", parent.login(email, password).status_code == OK)
+    fleet.parent = parent
     r = parent.call(
         "POST",
         "/children",
@@ -200,7 +204,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         ws=ws,
         today=today or (lambda: dt.datetime.now(ZoneInfo(TIME_ZONE)).date()),
     )
-    device_id = agent.enroll(str(r.json()["code"]))
+    device_id = fleet.track(agent.enroll(str(r.json()["code"])))
     need("the agent enrolls and pins the signing key", bool(agent.state.signing_public_key))
 
     with agent.socket() as sock:
@@ -272,7 +276,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         )
 
         # 8. revoke
-        r = parent.call("POST", f"/devices/{device_id}/revoke")
+        r = fleet.revoke(device_id)
         need("the parent revokes the device (200)", r.status_code == OK, got(r))
         try:
             sock.pump()
@@ -285,9 +289,10 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         agent.state == AgentState(removed_by_parent=True)
         and device_id.encode() not in store.path.read_bytes(),
     )
-    r = parent.call("DELETE", f"/devices/{device_id}")
+    r = fleet.remove(device_id)
     report.check("the parent removes the device (204)", r.status_code == NO_CONTENT, got(r))
 
+    fleet.release(report)  # before signing out; cleans_up repeats it if a step raised
     for account in (parent, admin):
         account.call("POST", "/auth/logout")
     count = connections()

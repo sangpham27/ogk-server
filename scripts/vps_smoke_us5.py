@@ -51,6 +51,7 @@ from tests.agent_sim.client import AgentRevoked, Computer, HttpTransport, Simula
 from tests.agent_sim.events import EventSchedule
 from tests.agent_sim.state import AgentState, StateStore
 
+from scripts.smoke_devices import SmokeDevices, cleans_up
 from scripts.vps_smoke_us2 import CREATED, NO_CONTENT, OK, Abort, Account, Report, code_of, got
 from scripts.vps_smoke_us3 import CONSENT_VERSION, TIME_ZONE
 
@@ -150,12 +151,14 @@ def provision(client: Any, admin_email: str, admin_password: str, run_id: str, n
     return admin, parent, str(r.json()["id"])
 
 
+@cleans_up
 def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     client: Any,
     admin_email: str,
     admin_password: str,
     report: Report,
     *,
+    fleet: SmokeDevices,
     state_dir: Path,
     now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
     connections: Callable[[], int | None] = lambda: None,
@@ -174,6 +177,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
 
     # 1. accounts
     admin, parent, child_id = provision(client, admin_email, admin_password, run_id, need)
+    fleet.parent = parent
 
     # 2. agent
     r = parent.call(
@@ -189,7 +193,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         Computer(f"fp-smoke-us5-{run_id}", name="Smoke PC"),
         events=EventSchedule(now),
     )
-    device_id = agent.enroll(str(r.json()["code"]))
+    device_id = fleet.track(agent.enroll(str(r.json()["code"])))
     need("the agent enrolls", bool(agent.state.signing_public_key))
     need("the agent fetches and verifies its policy", agent.sync_policy() == "applied")
     uploads = Uploads(agent, now)
@@ -273,7 +277,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
 
     # 7. revoke, then remove
     agent.record_event("app_start", "minecraft.exe")
-    r = parent.call("POST", f"/devices/{device_id}/revoke")
+    r = fleet.revoke(device_id)
     need("the parent revokes the device (200)", r.status_code == OK, got(r))
     try:
         agent.upload_events(reconnected=True)
@@ -286,9 +290,10 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         agent.state == AgentState(removed_by_parent=True)
         and device_id.encode() not in store.path.read_bytes(),
     )
-    r = parent.call("DELETE", f"/devices/{device_id}")
+    r = fleet.remove(device_id)
     report.check("the parent removes the device (204)", r.status_code == NO_CONTENT, got(r))
 
+    fleet.release(report)  # before signing out; cleans_up repeats it if a step raised
     for account in (parent, admin):
         account.call("POST", "/auth/logout")
     count = connections()
