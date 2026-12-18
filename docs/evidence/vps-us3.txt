@@ -40,7 +40,7 @@ journal: 0 ERROR lines
 no rollback
 
 == Public host change (vps.md "Changing the public host")
-new public name: api.openguardkids.com (DNS only, straight to the droplet; no CDN)
+new public name: <host> (DNS only, straight to the droplet; no CDN)
 certificate for the new name through a temporary port-80 server block for ACME: the first
   attempt failed because the site's default_server returns 444 for unknown names
 temporary block removed; site regenerated for the new name; nginx -t ok; include count 2; reload
@@ -49,7 +49,7 @@ smoke US3 on the new host: run f3d6ff76, started 2026-12-10T03:44:51Z, all check
   (output below)
 
 == Smoke runs as printed (in order; host shown as <host>)
-Authoritative runs: a4299c42 (previous host), f3d6ff76 (new host, api.openguardkids.com).
+Authoritative runs: a4299c42 (previous host), f3d6ff76 (new host, <host>).
 us3 smoke  run a4299c42  started 2026-12-10T03:23:57Z  base https://<host>
   [PASS] the administrator signs in  (200)
   [PASS] GET /auth/session is 200  (200)
