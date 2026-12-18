@@ -1,1 +1,11 @@
 * text=auto eol=lf
+# Release tarball (vps.md step 4, `git archive`): development folders stay out of
+# /opt/ogk/releases/<rev>. The service needs src (also in the wheel), migrations, alembic.ini,
+# data, deploy and scripts (the VPS runs scripts/vps_ip_census.py and scripts/rehearse_*.py).
+/.agents export-ignore
+/.claude export-ignore
+/.github export-ignore
+/.specify export-ignore
+/docs export-ignore
+/specs export-ignore
+/tests export-ignore
