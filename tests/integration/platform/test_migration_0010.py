@@ -535,13 +535,20 @@ def test_the_rehearsal_refuses_the_live_database(
     capsys.readouterr()
     rehearsal_env(live)  # even with an env file naming it
     before = live.read_bytes()
-    sneaky = tmp_path / "elsewhere" / ".." / "live" / "ogk.sqlite3"  # resolves into the live dir
-    for path in (live, sneaky):
-        assert rehearsal().main([str(path)], live_dir=live_dir) == 2
-        out = capsys.readouterr().out
-        assert "[REFUSED]" in out
-        assert "live data directory" in out
-        assert "sqlite_version" not in out  # refused before opening anything
+    # A ".." path into the live dir. Windows collapses "elsewhere/.." lexically, so the path
+    # opens even though "elsewhere" does not exist; Linux looks up "elsewhere" first, so the path
+    # does not open while it is missing. The live-dir refusal therefore runs before any
+    # existence check, and is checked both with "elsewhere" missing and present.
+    sneaky = tmp_path / "elsewhere" / ".." / "live" / "ogk.sqlite3"
+    for elsewhere_exists in (False, True):
+        if elsewhere_exists:
+            (tmp_path / "elsewhere").mkdir()
+        for path in (live, sneaky):
+            assert rehearsal().main([str(path)], live_dir=live_dir) == 2
+            out = capsys.readouterr().out
+            assert "[REFUSED]" in out
+            assert "live data directory" in out
+            assert "sqlite_version" not in out  # refused before opening anything
     assert live.read_bytes() == before
     assert sorted(p.name for p in live_dir.iterdir()) == ["ogk.sqlite3", "rehearsal.env"]
 

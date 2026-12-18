@@ -131,11 +131,27 @@ def _named(env_file: Path) -> Path | None:
     return None
 
 
+def _forms(path: str | Path) -> set[Path]:
+    """The lexical form (``..`` collapsed without asking the file system) and the resolved
+    form (links followed). A path is in the live directory if either form says so."""
+    return {Path(os.path.normpath(os.path.abspath(path))), Path(path).resolve()}
+
+
+def live_refusal(path: str, live_dir: Path = LIVE_DATA_DIR) -> str | None:
+    """Checked first, before any existence or env-file check: a path into the live data
+    directory is refused whether or not it can be opened."""
+    for form in _forms(path):
+        if any(form.is_relative_to(live) for live in _forms(live_dir)):
+            return f"{form.name} is in the live data directory; run this on the rehearsal copy only"
+    return None
+
+
 def refusal(path: Path, live_dir: Path = LIVE_DATA_DIR) -> str | None:
     """Why ``path`` must not be checked, or ``None`` for a rehearsal copy."""
+    live = live_refusal(str(path), live_dir)
+    if live is not None:
+        return live
     database = path.resolve()
-    if database.is_relative_to(live_dir.resolve()):
-        return f"{database.name} is in the live data directory; run this on the rehearsal copy only"
     env_file = database.parent / ENV_FILE
     if not env_file.is_file():
         return f"no {ENV_FILE} beside the database: not a rehearsal copy (vps.md step a)"
@@ -147,6 +163,10 @@ def refusal(path: Path, live_dir: Path = LIVE_DATA_DIR) -> str | None:
 def main(argv: list[str] | None = None, *, live_dir: Path = LIVE_DATA_DIR) -> int:
     args = sys.argv[1:] if argv is None else argv
     path = args[0] if args else os.environ.get("OGK_DATABASE_PATH", "")
+    live = live_refusal(path, live_dir) if path else None
+    if live is not None:  # first: before the path is even looked up
+        print(f"[REFUSED] {live}")
+        return REFUSED
     if not path or not Path(path).is_file():
         print("[FAIL] no database (OGK_DATABASE_PATH or the first argument)")
         return 1
