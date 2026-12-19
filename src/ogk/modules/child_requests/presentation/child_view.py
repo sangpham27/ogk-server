@@ -3,7 +3,8 @@ research R-99).
 
 A child-view token only (a parent session or a device token is 401). The token decides the
 child and the originating device; the body is ``type`` and, for a website report only,
-``domain`` (any other field 422). The request hash covers the body, so an ``Idempotency-Key``
+``domain``, for an application report only, ``executable`` (Contract Pack v1.9.0; any other
+field 422). The request hash covers the body, so an ``Idempotency-Key``
 reused with another body is 422 ``IDEMPOTENCY_KEY_REUSED``.
 """
 
@@ -40,8 +41,9 @@ ChildViewBearer = Annotated[ChildViewPrincipal, Depends(require_child_view)]
 
 class ChildRequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    type: Literal["ADDITIONAL_TIME", "BLOCKED_SITE"]
+    type: Literal["ADDITIONAL_TIME", "BLOCKED_SITE", "BLOCKED_APP"]
     domain: str | None = None
+    executable: str | None = None
 
 
 def build_child_view_requests_router(
@@ -69,6 +71,7 @@ def build_child_view_requests_router(
             body.domain,
             idempotency_key=key,
             request_hash=digest,
+            executable=body.executable,
         )
         if submitted.replay_of is not None:
             check_replay(submitted.replay_of, digest)

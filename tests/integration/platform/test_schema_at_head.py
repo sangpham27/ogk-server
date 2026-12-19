@@ -466,6 +466,7 @@ CHILD_REQUESTS: dict[str, Any] = {
         "ck_child_requests_decided_at",
         "ck_child_requests_decided_by_user_id",
         "ck_child_requests_decision_note",
+        "ck_child_requests_executable",  # 0011 (Contract Pack v1.9.0, BLOCKED_APP)
     },
     "unique": [{"device_id", "idempotency_key"}],
     "fks": {

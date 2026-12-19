@@ -1,8 +1,10 @@
 """A child's request and its decision (tasks T432; FR-063 - FR-065, FR-064a, FR-134; data-model.md
 §3.8; research R-99 - R-101).
 
-- ``ADDITIONAL_TIME`` carries no domain; ``BLOCKED_SITE`` carries the reported website's
-  registrable domain (normalised by the application before it reaches here).
+- ``ADDITIONAL_TIME`` carries no domain and no executable; ``BLOCKED_SITE`` carries the reported
+  website's registrable domain (normalised by the application before it reaches here);
+  ``BLOCKED_APP`` (Contract Pack v1.9.0) carries the reported program's executable name, checked
+  by the application with the FR-101 application-name rule.
 - **One expiry rule** (analysis H2, 2026-12-17): a request is live while ``created_at > now -
   30 d``. At exactly 30 days it is expired: reads show it ``EXPIRED`` with ``decided_at =
   created_at + 30 d`` before the ``SYSTEM`` job persists that, and a parent can no longer decide
@@ -28,6 +30,7 @@ PENDING_CAP = 3  # live pending requests of one type per device (TA-08, FR-133)
 class RequestType(enum.StrEnum):
     ADDITIONAL_TIME = "ADDITIONAL_TIME"
     BLOCKED_SITE = "BLOCKED_SITE"
+    BLOCKED_APP = "BLOCKED_APP"
 
 
 class RequestStatus(enum.StrEnum):
@@ -67,6 +70,7 @@ class ChildRequest:
     domain: str | None
     status: str
     created_at: dt.datetime
+    executable: str | None = None
     decided_by_user_id: uuid.UUID | None = None
     decided_at: dt.datetime | None = None
     decision_note: str | None = None
@@ -82,12 +86,17 @@ class ChildRequest:
         type: str,  # noqa: A002 - the contract's name
         domain: str | None,
         now: dt.datetime,
+        executable: str | None = None,
     ) -> ChildRequest:
         kind = RequestType(type)
         if kind is RequestType.BLOCKED_SITE and domain is None:
             raise InvalidValue("domain", "REQUIRED")
-        if kind is RequestType.ADDITIONAL_TIME and domain is not None:
+        if kind is not RequestType.BLOCKED_SITE and domain is not None:
             raise InvalidValue("domain", "NOT_ALLOWED")
+        if kind is RequestType.BLOCKED_APP and executable is None:
+            raise InvalidValue("executable", "REQUIRED")
+        if kind is not RequestType.BLOCKED_APP and executable is not None:
+            raise InvalidValue("executable", "NOT_ALLOWED")
         return cls(
             id=id,
             parent_id=parent_id,
@@ -95,6 +104,7 @@ class ChildRequest:
             device_id=device_id,
             type=kind.value,
             domain=domain,
+            executable=executable,
             status=RequestStatus.PENDING.value,
             created_at=now,
         )

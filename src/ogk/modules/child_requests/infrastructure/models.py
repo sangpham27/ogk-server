@@ -1,6 +1,6 @@
-"""ORM mapping of ``child_requests`` (data-model.md §3.8; migration 0010; research R-98).
+"""ORM mapping of ``child_requests`` (data-model.md §3.8; migrations 0010 and 0011; research R-98).
 
-The constraints, foreign keys and indexes repeat migration 0010 exactly, so ``alembic check``
+The constraints, foreign keys and indexes repeat migration 0011 exactly, so ``alembic check``
 finds no drift between the model and the migrated schema. There is no ``version`` column:
 decisions use a conditional transition (analysis L4).
 """
@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ogk.modules.child_requests.domain.values import (
+    EXECUTABLE_MAX_LENGTH,
     NOTE_MAX_LENGTH,
     PARENT_DECISIONS,
     REQUEST_STATUSES,
@@ -43,10 +44,11 @@ class ChildRequestRow(Base):
     __tablename__ = "child_requests"
     __table_args__ = (
         CheckConstraint(f"type IN ({_values(REQUEST_TYPES)})", name="type"),
+        CheckConstraint("(type = 'BLOCKED_SITE') = (domain IS NOT NULL)", name="domain"),
         CheckConstraint(
-            "(type = 'BLOCKED_SITE' AND domain IS NOT NULL)"
-            " OR (type = 'ADDITIONAL_TIME' AND domain IS NULL)",
-            name="domain",
+            "(type = 'BLOCKED_APP') = (executable IS NOT NULL) AND (executable IS NULL"
+            f" OR length(executable) BETWEEN 1 AND {EXECUTABLE_MAX_LENGTH})",
+            name="executable",
         ),
         CheckConstraint(f"status IN ({_values(REQUEST_STATUSES)})", name="status"),
         CheckConstraint("(status = 'PENDING') = (decided_at IS NULL)", name="decided_at"),
@@ -83,6 +85,7 @@ class ChildRequestRow(Base):
     )
     type: Mapped[str] = mapped_column(Text())
     domain: Mapped[str | None] = mapped_column(String(253))
+    executable: Mapped[str | None] = mapped_column(String(EXECUTABLE_MAX_LENGTH))
     status: Mapped[str] = mapped_column(Text())
     created_at: Mapped[dt.datetime] = mapped_column(UtcDateTime())
     decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(

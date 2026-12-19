@@ -63,7 +63,7 @@ def new(r: types.ModuleType, kind: str = "ADDITIONAL_TIME", domain: str | None =
 
 # ----------------------------------------------------------------------------- vocabulary
 def test_the_types_and_statuses_are_the_contracts(r: types.ModuleType) -> None:
-    assert [t.value for t in r.RequestType] == ["ADDITIONAL_TIME", "BLOCKED_SITE"]
+    assert [t.value for t in r.RequestType] == ["ADDITIONAL_TIME", "BLOCKED_SITE", "BLOCKED_APP"]
     assert [s.value for s in r.RequestStatus] == ["PENDING", "APPROVED", "REJECTED", "EXPIRED"]
     assert (r.PENDING_CAP, r.EXPIRY) == (3, DAY_30)
 
