@@ -1,0 +1,175 @@
+# Contract Pack v1.9.0 — Usage Reports (US11)
+# ADDITIVE ONLY: response fields and declared HTTP statuses; no path, parameter,
+# request-body, or authentication change.  Agent protocol, vectors, signed policy
+# document, and the 92-day query-window parameter are unchanged.
+#
+# Apply to specs/001-backend-management-system/contracts/openapi.yaml.
+# After application, delete this file or move it to the "APPLIED" header pattern.
+
+version: "1.9.0"
+base:   "1.8.0"
+
+# ─────────────────────────── New schemas ────────────────────────────────────
+add_schemas:
+
+  ReportDayStatus:
+    type: string
+    enum: [DATA, EMPTY, UNAVAILABLE]
+    description: >-
+      Status of a single local calendar day in a report range.
+      DATA    — the day has at least one activity record (after UNAVAILABLE exclusion).
+      EMPTY   — the day is fully within the range, activity data exists, but no events
+                of the requested type were recorded.
+      UNAVAILABLE — the day's data cannot be shown; see UnavailableReason.
+
+  UnavailableReason:
+    type: string
+    enum: [DELETED, RETENTION]
+    description: >-
+      Reason a day is UNAVAILABLE.
+      DELETED   — the day (even partially) overlaps a completed US8 deletion; the
+                  whole day is treated as unavailable.
+      RETENTION — the day started more than 90 days before the server processes the
+                  request.  When both reasons apply RETENTION wins.
+
+  UnavailableDay:
+    type: object
+    required: [date, reason]
+    properties:
+      date:   { $ref: '#/components/schemas/LocalDate' }
+      reason: { $ref: '#/components/schemas/UnavailableReason' }
+
+# ─────────────────────── Modified schemas ───────────────────────────────────
+modify_schemas:
+
+  # ── ScreenTimeReport ──────────────────────────────────────────────────────
+  ScreenTimeReport:
+    description: >-
+      Weekly buckets (bucket_start = Monday of the week); partial weeks at the
+      range boundaries are included with their actual day count.
+      UNAVAILABLE days contribute zero to any usage figure.
+    add_to_required:
+      - unavailable_days
+    add_properties:
+      unavailable_days:
+        type: array
+        items: { $ref: '#/components/schemas/UnavailableDay' }
+        description: All UNAVAILABLE days in [from, to], ordered by date.
+    modify_row_items:
+      add_to_required:
+        - status
+        - days_in_range
+      add_properties:
+        status:
+          $ref: '#/components/schemas/ReportDayStatus'
+          description: >-
+            Aggregate status of this week bucket.
+            DATA        — at least one available day in the bucket has usage > 0.
+            EMPTY       — all available days exist but usage is zero.
+            UNAVAILABLE — every day in this bucket within the range is UNAVAILABLE.
+        unavailable_reason:
+          oneOf:
+            - $ref: '#/components/schemas/UnavailableReason'
+            - type: 'null'
+          description: Set when status is UNAVAILABLE; null otherwise.
+        days_in_range:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: >-
+            Count of calendar days in this week (Mon–Sun) that fall within [from, to],
+            regardless of UNAVAILABLE status.  Partial-boundary weeks will be < 7.
+
+  # ── TopApplicationsReport ────────────────────────────────────────────────
+  TopApplicationsReport:
+    add_to_required:
+      - unavailable_days
+    add_properties:
+      unavailable_days:
+        type: array
+        items: { $ref: '#/components/schemas/UnavailableDay' }
+        description: >-
+          UNAVAILABLE days excluded from the aggregation, ordered by date.
+          Clients may surface this alongside the chart to indicate coverage gaps.
+
+  # ── TopDomainsReport ─────────────────────────────────────────────────────
+  TopDomainsReport:
+    add_to_required:
+      - unavailable_days
+    add_properties:
+      unavailable_days:
+        type: array
+        items: { $ref: '#/components/schemas/UnavailableDay' }
+        description: UNAVAILABLE days excluded from the aggregation, ordered by date.
+
+  # ── BlockedCountsReport ──────────────────────────────────────────────────
+  BlockedCountsReport:
+    add_to_required:
+      - unavailable_days
+    add_properties:
+      unavailable_days:
+        type: array
+        items: { $ref: '#/components/schemas/UnavailableDay' }
+        description: >-
+          UNAVAILABLE days in the range, ordered by date.  These days are also
+          represented as individual rows with status UNAVAILABLE.
+    modify_row_items:
+      add_to_required:
+        - status
+      add_properties:
+        status:
+          $ref: '#/components/schemas/ReportDayStatus'
+          description: Per-day status.
+        unavailable_reason:
+          oneOf:
+            - $ref: '#/components/schemas/UnavailableReason'
+            - type: 'null'
+          description: Set when status is UNAVAILABLE; null otherwise.
+
+# ─────────────────────── Route status codes ─────────────────────────────────
+add_responses:
+
+  # Parent report routes — add 403 (admin), 422 (bad range / params)
+  /children/{child_id}/reports/screen-time:
+    GET:
+      add: ['403', '422']
+      note: >-
+        403 when caller is ADMIN.
+        422 already declared in v1.8.0; no change to meaning.
+
+  /children/{child_id}/reports/top-applications:
+    GET:
+      add: ['403', '422']
+      note: 403 when ADMIN; 422 for invalid date range or parameters.
+
+  /children/{child_id}/reports/top-domains:
+    GET:
+      add: ['403', '422']
+
+  /children/{child_id}/reports/blocked-counts:
+    GET:
+      add: ['403', '422']
+
+  # Child-view screen-time — today's quota (FR-028, US9 gap)
+  /child-view/screen-time:
+    GET:
+      add: ['401']
+      note: 401 when no valid child-view token is presented.
+
+  # Child-view report routes — add 401 (no token), 404 (device/child not found
+  # or belongs to another household), 422 (bad range / params)
+  /child-view/reports/screen-time:
+    GET:
+      add: ['401', '404', '422']
+
+  /child-view/reports/top-applications:
+    GET:
+      add: ['401', '404', '422']
+
+  /child-view/reports/top-domains:
+    GET:
+      add: ['401', '404', '422']
+
+  /child-view/reports/blocked-counts:
+    GET:
+      add: ['401', '404', '422']
