@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from typing import Literal
 
@@ -75,3 +76,17 @@ class ChildViewProfile(ResponseBody):
     device_id: uuid.UUID
     device_name: str
     time_zone: str
+
+
+class RemainingTimeDevice(ResponseBody):
+    device_id: uuid.UUID
+    quota_sec: int
+    granted_extra_sec: int
+    used_sec: int
+    remaining_sec: int
+    stale: bool
+
+
+class RemainingTime(ResponseBody):
+    local_date: dt.date
+    devices: list[RemainingTimeDevice]

@@ -53,6 +53,16 @@ class DeviceDetails:
     remaining_today_sec: int | None
 
 
+@dataclass(frozen=True, slots=True)
+class ScreenTimeLine:
+    device_id: uuid.UUID
+    quota_sec: int
+    granted_extra_sec: int
+    used_sec: int
+    remaining_sec: int
+    stale: bool
+
+
 def details(
     ctx: DevicesContext, uow: UnitOfWork, view: DeviceView, now: dt.datetime
 ) -> DeviceDetails:
@@ -134,6 +144,50 @@ class DeviceQueries:
         if found is None:
             raise NotFound()
         return found
+
+    def child_view_screen_time(
+        self, parent_id: uuid.UUID, child_id: uuid.UUID
+    ) -> tuple[dt.date, list[ScreenTimeLine]]:
+        """Today's quota, granted extra time, used and remaining seconds per the child's own
+        ACTIVE device (T217; FR-072, FR-028, the US9 gap), in the child's local time zone. The
+        child-view token names its own child, so no household lookup gates this. Read-only."""
+        ctx = self._ctx
+
+        def read(uow: UnitOfWork) -> tuple[dt.date, list[ScreenTimeLine]]:
+            now = ctx.clock.now()
+            zone = ctx.children.time_zone_of(uow, ParentScope(parent_id), child_id)
+            if zone is None:  # pragma: no cover - a child-view token implies a live child
+                raise NotFound()
+            today = now.astimezone(zone.zone).date()
+            start, end = local_day(today, zone.zone)
+            lines = []
+            for view in ctx.devices(uow).views_of_child(
+                parent_id, child_id, (DeviceStatus.ACTIVE,)
+            ):
+                device = view.device
+                facts = ctx.policy_facts.facts(uow, device_id=device.id, child_id=child_id)
+                quota_min = (
+                    facts.weekend_quota_min
+                    if today.weekday() in WEEKEND
+                    else facts.weekday_quota_min
+                )
+                quota_sec = (quota_min or 0) * 60
+                granted = ctx.granted_time.granted_sec(uow, device.id, start, end)
+                used = ctx.usage(uow).used_on(device.id, today) or 0
+                last = view.last_heartbeat_at
+                lines.append(
+                    ScreenTimeLine(
+                        device_id=device.id,
+                        quota_sec=quota_sec,
+                        granted_extra_sec=granted,
+                        used_sec=used,
+                        remaining_sec=max(0, quota_sec + granted - used),
+                        stale=not (last is not None and now - last < ONLINE_WINDOW),
+                    )
+                )
+            return today, lines
+
+        return ctx.uow.run(read, write=False)
 
 
 Change = tuple[Device, str, Mapping[str, Any], Mapping[str, Any]]

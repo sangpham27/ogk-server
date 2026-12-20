@@ -1,8 +1,8 @@
 """Report route contract tests (task T213; US11; FR-069, FR-072, FR-142).
 
-Eight GET routes (four parent, four child-view) plus /child-view/screen-time.
-
-RED until T217 (routes not implemented).
+Eight GET routes (four parent, four child-view) plus /child-view/screen-time. Each parent route
+denies an administrator (403) and hides another household's child or a foreign device (404);
+child-view routes take a child-view token only. Green since T217.
 """
 
 from __future__ import annotations
@@ -90,7 +90,6 @@ def get_child_view(client: TestClient, household: Household) -> dict[str, str]:
 
 # ------------------------------------------------------------------ 200 schema
 @pytest.mark.parametrize(("report", "params"), PARENT_ROUTES)
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_report_200_matches_schema(
     bclient: TestClient,
     home: Household,
@@ -103,7 +102,6 @@ def test_parent_report_200_matches_schema(
 
 
 @pytest.mark.parametrize(("report", "params"), CHILD_VIEW_ROUTES)
-@pytest.mark.red(story="US11", task="T217")
 def test_child_view_report_200_matches_schema(
     bclient: TestClient,
     home: Household,
@@ -116,7 +114,6 @@ def test_child_view_report_200_matches_schema(
     contract.assert_matches(r, REPORT_SCHEMAS[report], status=200)
 
 
-@pytest.mark.red(story="US11", task="T217")
 def test_child_view_screen_time_200_matches_schema(
     bclient: TestClient, home: Household, contract: type[Contract]
 ) -> None:
@@ -127,7 +124,6 @@ def test_child_view_screen_time_200_matches_schema(
 
 # ------------------------------------------------------------------ 403 admin
 @pytest.mark.parametrize(("report", "params"), PARENT_ROUTES)
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_report_403_for_admin(  # noqa: PLR0917 - fixtures
     bclient: TestClient,
     home: Household,
@@ -141,12 +137,11 @@ def test_parent_report_403_for_admin(  # noqa: PLR0917 - fixtures
         params=params,
         headers=admin.headers(),
     )
-    contract.assert_error(r, 403, "FORBIDDEN")
+    contract.assert_error(r, 403, "ROLE_NOT_PERMITTED")
 
 
 # ------------------------------------------------------------------ 404 other household
 @pytest.mark.parametrize(("report", "params"), PARENT_ROUTES)
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_report_404_for_other_household(  # noqa: PLR0917 - fixtures
     bclient: TestClient,
     home: Household,
@@ -155,7 +150,7 @@ def test_parent_report_404_for_other_household(  # noqa: PLR0917 - fixtures
     report: str,
     params: dict[str, Any],
 ) -> None:
-    # Positive control: the owner reads it (fails until T217, so this stays RED).
+    # Positive control: the owner reads it (so the 404 is ownership, not a missing route).
     owner = parent_report(bclient, home, report, **params)
     assert owner.status_code == 200, owner.text
     r = bclient.get(
@@ -168,7 +163,6 @@ def test_parent_report_404_for_other_household(  # noqa: PLR0917 - fixtures
 
 # ------------------------------------------------------------------ 404 wrong device
 @pytest.mark.parametrize(("report", "params"), PARENT_ROUTES)
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_report_404_for_device_not_belonging_to_child(  # noqa: PLR0917 - fixtures
     bclient: TestClient,
     home: Household,
@@ -177,15 +171,15 @@ def test_parent_report_404_for_device_not_belonging_to_child(  # noqa: PLR0917 -
     report: str,
     params: dict[str, Any],
 ) -> None:
-    # Positive control: the child's own device filter reads it (RED until T217).
-    own_device = enroll_new(bclient, home)
+    # Positive control: the child's own device filter reads it (so the 404 is the foreign device).
+    own_device = enroll_new(bclient, home, fingerprint=uuid.uuid4().hex * 2)
     owner = bclient.get(
         f"{API}/children/{home.child_id}/reports/{report}",
         params={**params, "device_id": own_device.device_id},
         headers=home.session.headers(),
     )
     assert owner.status_code == 200, owner.text
-    other_device = enroll_new(bclient, neighbour)
+    other_device = enroll_new(bclient, neighbour, fingerprint=uuid.uuid4().hex * 2)
     r = bclient.get(
         f"{API}/children/{home.child_id}/reports/{report}",
         params={**params, "device_id": other_device.device_id},
@@ -203,7 +197,6 @@ def test_parent_report_404_for_device_not_belonging_to_child(  # noqa: PLR0917 -
         {"from": TOO_LONG_FROM, "to": TO},  # 93 days inclusive -> over the 92-day limit
     ],
 )
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_report_422_bad_range(  # noqa: PLR0917 - fixtures
     bclient: TestClient,
     home: Household,
@@ -227,7 +220,6 @@ def test_parent_report_422_bad_range(  # noqa: PLR0917 - fixtures
 @pytest.mark.parametrize(
     "report", ["screen-time", "top-applications", "top-domains", "blocked-counts"]
 )
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_report_422_missing_dates(
     bclient: TestClient,
     home: Household,
@@ -246,7 +238,6 @@ def test_parent_report_422_missing_dates(
 
 # ------------------------------------------------------------------ 401 child-view on parent route
 @pytest.mark.parametrize(("report", "params"), PARENT_ROUTES)
-@pytest.mark.red(story="US11", task="T217")
 def test_child_view_401_on_parent_report_route(
     bclient: TestClient,
     home: Household,
@@ -265,7 +256,6 @@ def test_child_view_401_on_parent_report_route(
 
 # ------------------------------------------------------------------ 401 parent on child-view routes
 @pytest.mark.parametrize(("report", "params"), CHILD_VIEW_ROUTES)
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_session_401_on_child_view_report_route(
     bclient: TestClient,
     home: Household,
@@ -281,7 +271,6 @@ def test_parent_session_401_on_child_view_report_route(
     contract.assert_error(r, 401, "UNAUTHENTICATED")
 
 
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_session_401_on_child_view_screen_time(
     bclient: TestClient, home: Household, contract: type[Contract]
 ) -> None:
@@ -289,7 +278,6 @@ def test_parent_session_401_on_child_view_screen_time(
     contract.assert_error(r, 401, "UNAUTHENTICATED")
 
 
-@pytest.mark.red(story="US11", task="T217")
 def test_device_token_401_on_child_view_screen_time(
     bclient: TestClient, home: Household, contract: type[Contract]
 ) -> None:
@@ -302,11 +290,10 @@ def test_device_token_401_on_child_view_screen_time(
 
 
 # ------------------------------------------------------------------ missing child_id (uuid check)
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_report_404_unknown_child(
     bclient: TestClient, home: Household, contract: type[Contract]
 ) -> None:
-    # Positive control: the known child reads it (RED until T217).
+    # Positive control: the known child reads it (so the 404 is the unknown child).
     owner = parent_report(bclient, home, "screen-time", **{**RANGE, "period": "daily"})
     assert owner.status_code == 200, owner.text
     r = bclient.get(

@@ -7,7 +7,7 @@ Reading any of the eight report routes or /child-view/screen-time must:
 - return quota_sec null in every row that does not cover today;
 - not log any subject value or domain string.
 
-RED until T217 (routes not implemented).
+Green since T217.
 """
 
 from __future__ import annotations
@@ -63,7 +63,6 @@ def get_child_view(client: TestClient, household: Household) -> dict[str, str]:
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
 
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_report_reads_write_nothing(
     bclient: TestClient,
     home: Household,
@@ -78,7 +77,6 @@ def test_parent_report_reads_write_nothing(
     assert before == after, f"reads wrote rows: {after}"
 
 
-@pytest.mark.red(story="US11", task="T217")
 def test_child_view_report_reads_write_nothing(
     bclient: TestClient,
     home: Household,
@@ -94,7 +92,6 @@ def test_child_view_report_reads_write_nothing(
     assert before == after, f"reads wrote rows: {after}"
 
 
-@pytest.mark.red(story="US11", task="T217")
 def test_quota_sec_null_for_non_today_rows(
     bclient: TestClient,
     home: Household,

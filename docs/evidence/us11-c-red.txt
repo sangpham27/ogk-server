@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.9, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pyproject.toml
+plugins: cov-7.1.0, anyio-4.16.0, hypothesis-6.170.23
+collected 80 items
+
+tests/api/reporting/test_parent_child_equivalence.py ........            [ 10%]
+tests/api/reporting/test_report_contracts.py ........................... [ 43%]
+.................                                                        [ 65%]
+tests/security/test_report_no_writes.py ...                              [ 68%]
+tests/acceptance/test_q16_reports.py ...........                         [ 82%]
+tests/integration/reporting/test_golden_reports.py .........             [ 93%]
+tests/unit/shared/test_day_bounds.py .....                               [100%]
+
+============================= 80 passed in 14.45s ==============================

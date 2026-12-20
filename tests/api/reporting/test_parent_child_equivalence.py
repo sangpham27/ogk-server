@@ -1,9 +1,7 @@
 """Parent / child-view report equivalence (task T215; US11.2; FR-072, SC-041, SC-006).
 
 For every child and date range, GET /children/{id}/reports/X and
-GET /child-view/reports/X must return byte-for-byte identical JSON.
-
-RED until T217 (routes not implemented).
+GET /child-view/reports/X must return byte-for-byte identical JSON. Green since T217.
 """
 
 from __future__ import annotations
@@ -67,7 +65,6 @@ def child_view_report(
 
 
 @pytest.mark.parametrize(("report", "params"), REPORT_TYPES)
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_and_child_view_report_are_byte_for_byte_identical(
     bclient: TestClient,
     home: Household,
@@ -85,7 +82,6 @@ def test_parent_and_child_view_report_are_byte_for_byte_identical(
 
 
 @pytest.mark.parametrize(("report", "params"), REPORT_TYPES)
-@pytest.mark.red(story="US11", task="T217")
 def test_parent_and_child_view_report_identical_narrow_range(
     bclient: TestClient,
     home: Household,

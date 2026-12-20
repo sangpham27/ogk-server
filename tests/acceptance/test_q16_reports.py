@@ -114,7 +114,8 @@ def upload_events(
         ],
     }
     r = client.post(f"{API}/device/event-batches", json=batch, headers=agent.headers())
-    assert r.status_code == 204, r.text
+    assert r.status_code == 200, r.text
+    assert r.json()["summary"]["accepted"] == len(events), r.text
 
 
 def ts(d: dt.date, hour: int = 10) -> str:
@@ -134,6 +135,7 @@ def seed_tombstone(
     range_end: dt.datetime,
     end_local_date: dt.date,
 ) -> None:
+    stamp = "%Y-%m-%dT%H:%M:%S.%fZ"  # the stored UtcDateTime format (platform.db.types)
     db.execute(
         "INSERT INTO deletion_tombstones "
         "(id, deletion_request_id, child_id, range_start, range_end, end_local_date, created_at) "
@@ -141,16 +143,15 @@ def seed_tombstone(
         (
             str(uuid.uuid4()),
             child_id,
-            range_start.strftime("%Y-%m-%dT%H:%M:%SZ") if range_start else None,
-            range_end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            range_start.strftime(stamp) if range_start else None,
+            range_end.strftime(stamp),
             end_local_date.isoformat(),
-            dt.datetime(2026, 11, 29, 8, 0, tzinfo=dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            dt.datetime(2026, 11, 29, 8, 0, tzinfo=dt.UTC).strftime(stamp),
         ),
     )
 
 
 # ------------------------------------------------------------------ US11.1 screen-time
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_1_daily_screen_time_per_device_and_sum(
     bclient: TestClient,
     home: Household,
@@ -183,7 +184,6 @@ def test_us11_1_daily_screen_time_per_device_and_sum(
     assert total_sec == 7200 + 3600
 
 
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_1_weekly_screen_time(
     bclient: TestClient,
     home: Household,
@@ -216,7 +216,6 @@ def test_us11_1_weekly_screen_time(
 
 
 # ------------------------------------------------------------------ US11.2 parent == child
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_2_parent_and_child_responses_are_identical(
     bclient: TestClient,
     home: Household,
@@ -239,7 +238,6 @@ def test_us11_2_parent_and_child_responses_are_identical(
 
 
 # ------------------------------------------------------------------ US11.3 top-domains
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_3_top_domains_dns_lookup_count_never_as_time(
     bclient: TestClient,
     home: Household,
@@ -257,7 +255,7 @@ def test_us11_3_top_domains_dns_lookup_count_never_as_time(
                 "ts": ts(ONE_WEEK_AGO),
                 "device_id": agent.device_id,
                 "child_id": home.child_id,
-                "type": "dns_lookup",
+                "type": "domain_query",
                 "subject": "example.com",
                 "duration_sec": 0,
             }
@@ -276,14 +274,13 @@ def test_us11_3_top_domains_dns_lookup_count_never_as_time(
 
 
 # ------------------------------------------------------------------ US11.4 wrong device_id
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_4_device_id_of_another_child_returns_404(
     bclient: TestClient,
     home: Household,
     neighbour: Household,
 ) -> None:
     # Positive control: own device returns 200
-    own_device = enroll_new(bclient, home)
+    own_device = enroll_new(bclient, home, fingerprint=uuid.uuid4().hex * 2)
     r = parent_report(
         bclient,
         home,
@@ -293,7 +290,7 @@ def test_us11_4_device_id_of_another_child_returns_404(
     assert r.status_code == 200, r.text
 
     # Another child's device_id: 404
-    other_device = enroll_new(bclient, neighbour)
+    other_device = enroll_new(bclient, neighbour, fingerprint=uuid.uuid4().hex * 2)
     r = parent_report(
         bclient,
         home,
@@ -309,7 +306,6 @@ def test_us11_4_device_id_of_another_child_returns_404(
 
 
 # ------------------------------------------------------------------ US11.5 DELETED day
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_5_partly_deleted_day_is_unavailable(
     bclient: TestClient,
     home: Household,
@@ -345,7 +341,6 @@ def test_us11_5_partly_deleted_day_is_unavailable(
 
 
 # ------------------------------------------------------------------ US11.6 RETENTION day
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_6_day_older_than_90_days_is_retention_unavailable(
     bclient: TestClient,
     home: Household,
@@ -360,7 +355,6 @@ def test_us11_6_day_older_than_90_days_is_retention_unavailable(
     assert unavailable[0]["reason"] == "RETENTION"
 
 
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_6_retention_wins_over_deleted(
     bclient: TestClient,
     home: Household,
@@ -390,7 +384,6 @@ def test_us11_6_retention_wins_over_deleted(
 
 
 # ------------------------------------------------------------------ US11.7 /child-view/screen-time
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_7_child_view_screen_time_shows_quota_and_usage(
     bclient: TestClient,
     home: Household,
@@ -417,7 +410,6 @@ def test_us11_7_child_view_screen_time_shows_quota_and_usage(
 
 
 # ----------------------------------------------------------- US11.7 positive control (admin 403)
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_7_admin_is_refused_on_parent_report(
     bclient: TestClient,
     home: Household,
@@ -432,7 +424,6 @@ def test_us11_7_admin_is_refused_on_parent_report(
 
 
 # ------------------------------------------------------------------ US11.8 TZ change edge case
-@pytest.mark.red(story="US11", task="T217")
 def test_us11_8_time_zone_change_buckets_days_by_recorded_zone(
     bclient: TestClient,
     home: Household,
@@ -453,8 +444,10 @@ def test_us11_8_time_zone_change_buckets_days_by_recorded_zone(
                 "ts": "2026-11-22T23:30:00Z",
                 "device_id": agent.device_id,
                 "child_id": home.child_id,
-                "type": "dns_lookup",
-                "subject": "edge-case-zone.example",
+                "type": "domain_query",
+                # A registrable domain (eTLD+1) is required (FR-102); "example.org" is reserved
+                # (RFC 2606) yet registrable, so it is safe test data.
+                "subject": "example.org",
                 "duration_sec": 0,
             }
         ],

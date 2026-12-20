@@ -150,7 +150,7 @@ class ActivityReportReader:
                 func.count().label("lookups"),
                 func.max(ActivityEventRow.subject_enc).label("sample"),
             )
-            .where(*scope, _within(windows), ActivityEventRow.type == "dns_lookup")
+            .where(*scope, _within(windows), ActivityEventRow.type == "domain_query")
             .where(ActivityEventRow.subject_index.is_not(None))
             .group_by(ActivityEventRow.subject_index)
             .order_by(func.count().desc(), ActivityEventRow.subject_index)
