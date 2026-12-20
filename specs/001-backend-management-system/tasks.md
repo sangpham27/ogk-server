@@ -1601,7 +1601,8 @@ spec scenarios US10.1 – US10.13 (T201).
 ## Phase 13: User Story 11: Transparent reports for parents and children (Priority: P3)
 
 **Stop points** (wait for the project owner):
-- **STOP 1** before the VPS rehearsal and deployment group (g).
+- **STOP 1** immediately after Contract Pack v1.9.0 is published (after group (a.5)), before implementation begins.
+- **STOP 2** before any VPS step (before group (g)).
 - Also STOP if `scripts/bench_reports.py` reports any p95 > 1 s on the VPS pre-update run.
 
 **Goal**: four activity reports (screen time, top applications, top domains, blocked counts) for
@@ -1613,7 +1614,7 @@ child can also view today's quota and usage per own ACTIVE device; reads write n
 
 ### Group (a): story start, acceptance and contract tests
 
-- [ ] T453 [US11] (regression, no new code; first task of the story) Set US11 `in_progress` in tests/traceability/manifest.yml (requirements unchanged). Re-tag the reused tests with the US11 requirements they also prove: the household-isolation tests (FR-142 boundary: another household's child 404); tests/security/test_authz_matrix.py (FR-142, 403 for administrator, 404 for unknown child — these gain new EXAMPLE_QUERIES rows in T217); the child-view token tests (FR-072, /child-view/screen-time). Record the mapping in the matrix. Target: tests/traceability/manifest.yml, the re-tagged test files (markers only). Deps: —. ~0.5h
+- [ ] T453 [US11] (regression, no new code; first task of the story) Set US11 `in_progress` in tests/traceability/manifest.yml (requirements unchanged). Re-tag the reused tests with the US11 requirements they also prove: the household-isolation tests (FR-142 boundary: another household's child 404); tests/security/test_authz_matrix.py (FR-142, 403 for administrator, 404 for unknown child — these gain new EXAMPLE_QUERIES rows in T465); the child-view token tests (FR-072, /child-view/screen-time). Record the mapping in the matrix. Target: tests/traceability/manifest.yml, the re-tagged test files (markers only). Deps: —. ~0.5h
 - [ ] T212 [P] [US11] (RED) Write the journey-level acceptance tests for Q16 covering US11.1 – US11.8, each function marked with the last GREEN task it needs: US11.1 (daily + weekly screen time, per device + labelled sum) → T217; US11.2 (parent and child JSON byte-for-byte identical, all four report types) → T217; US11.3 (domain counts, metric `DNS_LOOKUP_COUNT`, never as time) → T217; US11.4 (device_id of another child → 404) → T217; US11.5 (a partly-deleted day → status UNAVAILABLE, reason DELETED, contributes 0) → T217; US11.6 (a day > 90 d ago → UNAVAILABLE, reason RETENTION, RETENTION wins over DELETED) → T217; US11.7 (today's quota, grants, used, remaining per ACTIVE device on /child-view/screen-time) → T217; US11.8 (child's time zone changed mid-range; each day uses its recorded zone) → T217. Every marked 404/403/422 function has its positive control. Target: tests/acceptance/test_q16_reports.py. Deps: T453. ~2h
 - [ ] T213 [P] [US11] (RED, marked for T217) Write the report contract tests for all eight routes — `GET /children/{child_id}/reports/screen-time`, `GET /children/{child_id}/reports/top-applications`, `GET /children/{child_id}/reports/top-domains`, `GET /children/{child_id}/reports/blocked-counts` and their `/child-view/reports/*` twins:
   - 200 with the correct response schema (ReportDayStatus, UnavailableDay, `unavailable_days` top-level field; ScreenTimeReport rows gain `status`, `unavailable_reason`, `days_in_range`; BlockedCountsReport one row per local day);
@@ -1625,7 +1626,7 @@ child can also view today's quota and usage per own ACTIVE device; reads write n
   - 401 on `/child-view/screen-time` with a parent or device session (FR-072);
   - `start_date` and `end_date` are required query parameters; missing one → 422.
 
-  Add `EXAMPLE_QUERIES` rows (params=) for all eight GET routes to tests/security/test_authz_matrix.py (standing approval). Target: tests/api/reporting/test_report_contracts.py, tests/security/test_authz_matrix.py. Deps: T453. ~2h
+  Target: tests/api/reporting/test_report_contracts.py. Deps: T453. ~2h
 - [ ] T214 [P] [US11] (RED, marked for T216) Write the golden-dataset integration tests (FR-068 – FR-071, FR-138 – FR-142):
   - daily totals from device_daily_usage, weekly sums (Monday–Sunday, partial weeks, `days_in_range`), per-device and labelled sum (FR-068, G-5);
   - top applications by summed app_stop duration with app_start launch count, metric label `APPLICATION_RUNNING_TIME_SEC`, tie-broken alphabetically (FR-068, FR-140);
@@ -1644,27 +1645,35 @@ child can also view today's quota and usage per own ACTIVE device; reads write n
 
 **Gate (a)**: the acceptance and contract tests are collected; RED-marked functions strict-xfail, regression functions pass. Evidence: docs/evidence/us11-a-red.txt, docs/evidence/us11-a-gates.txt.
 
+### Group (a.5): Contract Pack v1.9.0 publication
+
+- [ ] T465 [P] [US11] Publish Contract Pack v1.9.0: apply `contracts/proposals/openapi-v1.9.0.patch` to both `specs/001-backend-management-system/contracts/openapi.yaml` and `docs/contract-pack/v1/contracts/openapi.yaml`; add a revision note to `docs/contract-pack/v1/README.md` (version `1.9.0`, date, additive-only summary: new schemas `ReportDayStatus`, `UnavailableReason`, `UnavailableDay`; `status`, `unavailable_reason`, `days_in_range` added to `ScreenTimeReport` rows; `status`, `unavailable_reason` added to `BlockedCountsReport` rows; `unavailable_days` on all four reports; declared 403/422 on parent report routes, 401/404/422 on child-view report routes); add `EXAMPLE_BODIES` as JSON files in `docs/contract-pack/v1/examples/`: `report-screen-time.json`, `report-top-applications.json`, `report-top-domains.json`, `report-blocked-counts.json`, `child-view-screen-time-response.json`; add `EXAMPLE_QUERIES` rows (params=) for all eight report GET routes and `/child-view/screen-time` to `tests/security/test_authz_matrix.py` (standing approval, assertions unchanged); drift test (`scripts/check_gates.py` contract-drift step) and example tests (`tests/contract_pack/test_examples.py`) green. Target: `specs/001-backend-management-system/contracts/openapi.yaml`, `docs/contract-pack/v1/contracts/openapi.yaml`, `docs/contract-pack/v1/README.md`, `docs/contract-pack/v1/examples/`, `tests/security/test_authz_matrix.py`. Deps: T453. ~1.5h
+
+**Gate (a.5)**: both OpenAPI copies updated; drift test and example tests green. Evidence: docs/evidence/us11-a5-gates.txt.
+
+> **STOP 1** — wait for the project owner to review Contract Pack v1.9.0 before implementation begins.
+
 ### Group (b): shared kernel and five public port adapters
 
 The reporting module reads only through the `public.py` of five sibling modules; it never imports infrastructure or SQL.
 
-- [ ] T454 [P] [US11] Add `TimeZone.day_bounds(date) -> tuple[UtcInstant, UtcInstant]` to src/ogk/shared/domain/value_objects.py: uses `ZoneInfo(self.iana_name)`, converts both midnight boundaries to UTC UtcInstant, returns `(start_utc, end_utc)` inclusive-start exclusive-end (matches `next_local_midnight` semantics). Write unit tests first (Asia/Ho_Chi_Minh day 2026-01-15 starts at 2026-01-14T17:00:00Z; a spring-forward day is 23 h; a fall-back day is 25 h; ranges across a DST transition are disjoint). Target: src/ogk/shared/domain/value_objects.py, tests/unit/shared/test_day_bounds.py. Deps: T453. ~2h
-- [ ] T455 [US11] Implement the five public adapter read functions that `ReportQueryService` calls: `activity.query_top_apps(child_id, start_ts, end_ts, *, device_id=None)` (top-10 app_stop, summed duration_sec desc then app name asc per FR-140, launch count from app_start, using the covering index `ix_activity_events_report`; device-filtered adds `ix_activity_events_device_id_ts`; tombstone JOIN excludes deleted events); `activity.query_top_domains(child_id, start_ts, end_ts, *, device_id=None)` (top-10 dns_lookup by count, tie-broken alphabetically, FR-071); `activity.query_blocked_counts(child_id, start_ts, end_ts, *, device_id=None)` (blocked_app + blocked_domain per UTC-day bucket); `devices.weekly_usage(child_id, start_date, end_date, *, device_id=None)` (all device_daily_usage rows for the child in [start_date, end_date], FR-068); `households.time_zone_for_child(child_id)` (IANA zone from child profile, FR-139; unknown child → NotFound); `privacy.tombstones_for_child(child_id)` (confirmed deletion ranges, FR-138); `policies.screen_time_quota_today(child_id, device_id)` (quota_sec from ACTIVE device effective policy, FR-068; inactive → None). Target: src/ogk/modules/activity/public.py, src/ogk/modules/devices/public.py, src/ogk/modules/households/public.py, src/ogk/modules/privacy/public.py, src/ogk/modules/policies/public.py. Deps: T453, T150, T115, T097, T188, T110. ~3h
+- [ ] T454 [P] [US11] Add `TimeZone.day_bounds(date) -> tuple[UtcInstant, UtcInstant]` to src/ogk/shared/domain/value_objects.py: uses `ZoneInfo(self.iana_name)`, converts both midnight boundaries to UTC UtcInstant, returns `(start_utc, end_utc)` inclusive-start exclusive-end (matches `next_local_midnight` semantics). Write unit tests first (Asia/Ho_Chi_Minh day 2026-01-15 starts at 2026-01-14T17:00:00Z; a spring-forward day is 23 h; a fall-back day is 25 h; ranges across a DST transition are disjoint). Target: src/ogk/shared/domain/value_objects.py, tests/unit/shared/test_day_bounds.py. Deps: T465, **STOP 1**. ~2h
+- [ ] T455 [US11] Implement the five public adapter read functions that `ReportQueryService` calls: `activity.query_top_apps(child_id, start_ts, end_ts, *, device_id=None)` (top-10 app_stop, summed duration_sec desc then app name asc per FR-140, launch count from app_start, using the covering index `ix_activity_events_report`; device-filtered adds `ix_activity_events_device_id_ts`; tombstone JOIN excludes deleted events); `activity.query_top_domains(child_id, start_ts, end_ts, *, device_id=None)` (top-10 dns_lookup by count, tie-broken alphabetically, FR-071); `activity.query_blocked_counts(child_id, start_ts, end_ts, *, device_id=None)` (blocked_app + blocked_domain per UTC-day bucket); `devices.weekly_usage(child_id, start_date, end_date, *, device_id=None)` (all device_daily_usage rows for the child in [start_date, end_date], FR-068); `households.time_zone_for_child(child_id)` (IANA zone from child profile, FR-139; unknown child → NotFound); `privacy.tombstones_for_child(child_id)` (confirmed deletion ranges, FR-138); `policies.screen_time_quota_today(child_id, device_id)` (quota_sec from ACTIVE device effective policy, FR-068; inactive → None). Target: src/ogk/modules/activity/public.py, src/ogk/modules/devices/public.py, src/ogk/modules/households/public.py, src/ogk/modules/privacy/public.py, src/ogk/modules/policies/public.py. Deps: T465, **STOP 1**, T150, T115, T097, T188, T110. ~3h
 
 **Gate (b)**: unit tests for `day_bounds` green; import-linter clean. Evidence: docs/evidence/us11-b-gates.txt.
 
 ### Group (c): ReportQueryService and report routes
 
-- [ ] T216 [US11] (GREEN) Implement `ReportQueryService` and `DayStatusEvaluator` in src/ogk/modules/reporting/application/: the service calls `households.time_zone_for_child`, `privacy.tombstones_for_child`, then `TimeZone.day_bounds(date)` (T454) for each calendar day in the range to build disjoint valid ts ranges; passes those ranges to the five public adapters (T455); runs `DayStatusEvaluator` (RETENTION > 90 d wins over DELETED, then DATA if any usage or event in range, else EMPTY); collects `unavailable_days`; sets `quota_sec` null for non-today rows; decrypts only the top-N application names and domain strings. Implement src/ogk/modules/reporting/infrastructure/ adapters wiring the five `public.py` calls through the reporting ports; register in `bootstrap`. To pass T214. Remove T214's markers. Target: src/ogk/modules/reporting/application/report_query_service.py, src/ogk/modules/reporting/application/day_status.py, src/ogk/modules/reporting/infrastructure/, src/ogk/modules/reporting/public.py, src/ogk/bootstrap.py. Deps: T214, T454, T455. ~6h
-- [ ] T217 [US11] (GREEN) Implement the four parent report routers and four `/child-view/reports/*` routers in src/ogk/modules/reporting/presentation/routers.py: `require_parent` + ownership check (404 for another household, 403 for admin) on parent routes; `require_child_view` on child-view routes; device_id and date range validation (422 on bad range); call `ReportQueryService`; log a DEBUG sentinel on entry and exit (no subject or domain logged); add `EXAMPLE_QUERIES` for all eight routes (standing approval); register in `bootstrap`. Implement `GET /child-view/screen-time` in src/ogk/modules/devices/presentation/routers.py (FR-072, closing the US9 gap): `require_child_view`; calls `policies.screen_time_quota_today` for each of the token's child's ACTIVE devices; returns one row per ACTIVE device with `quota_sec`, `grants_sec`, `used_sec`, `remaining_sec`. Remove T212's, T213's, T215's and T456's markers. Target: src/ogk/modules/reporting/presentation/routers.py, src/ogk/modules/devices/presentation/routers.py, src/ogk/bootstrap.py, tests/security/test_authz_matrix.py. Deps: T216, T213, T215, T456. ~3h
+- [ ] T216 [US11] (GREEN) Implement `ReportQueryService` and `DayStatusEvaluator` in src/ogk/modules/reporting/application/: the service calls `households.time_zone_for_child`, `privacy.tombstones_for_child`, then `TimeZone.day_bounds(date)` (T454) for each calendar day in the range to build disjoint valid ts ranges; passes those ranges to the five public adapters (T455); runs `DayStatusEvaluator` (RETENTION > 90 d wins over DELETED, then DATA if any usage or event in range, else EMPTY); collects `unavailable_days`; sets `quota_sec` null for non-today rows; decrypts only the top-N application names and domain strings. The service accepts a `scope: ParentScope | ChildViewScope` parameter (R-109); parent routes pass `ParentScope`, child-view routes pass `ChildViewScope` — both wired in T217. Implement src/ogk/modules/reporting/infrastructure/ adapters wiring the five `public.py` calls through the reporting ports; register in `bootstrap`. To pass T214. Remove T214's markers. Target: src/ogk/modules/reporting/application/report_query_service.py, src/ogk/modules/reporting/application/day_status.py, src/ogk/modules/reporting/infrastructure/, src/ogk/modules/reporting/public.py, src/ogk/bootstrap.py. Deps: T214, T454, T455. ~6h
+- [ ] T217 [US11] (GREEN) Implement the four parent report routers and four `/child-view/reports/*` routers in src/ogk/modules/reporting/presentation/routers.py: `require_parent` + ownership check (404 for another household, 403 for admin) on parent routes; `require_child_view` on child-view routes; device_id and date range validation (422 on bad range); call `ReportQueryService`; log a DEBUG sentinel on entry and exit (no subject or domain logged); register in `bootstrap`. Implement `GET /child-view/screen-time` in src/ogk/modules/devices/presentation/routers.py (FR-072, closing the US9 gap): `require_child_view`; calls `policies.screen_time_quota_today` for each of the token's child's ACTIVE devices; returns one row per ACTIVE device with `quota_sec`, `grants_sec`, `used_sec`, `remaining_sec`. Remove T212's, T213's, T215's and T456's markers. Target: src/ogk/modules/reporting/presentation/routers.py, src/ogk/modules/devices/presentation/routers.py, src/ogk/bootstrap.py. Deps: T216, T213, T215, T456. ~3h
 
 **Gate (c)**: all route tests green; import-linter clean; contract tests pass against the openapi-v1.9.0.patch schemas. Evidence: docs/evidence/us11-c-red.txt, docs/evidence/us11-c-gates.txt.
 
 ### Group (d): performance test (marked perf, run after implementation)
 
-- [ ] T218 [P] [US11] [perf] Write the report performance test using the shared harness (T126): with the synthetic database generated by `scripts/bench_reports.py` (100 000 events for the target child among 500 000 total, 90-day range, real FieldCipher + BlindIndexer), all four report types return a 90-day result in p95 < 1 s on the VPS hardware (SC-040); record the p95 values and peak RSS from the harness output in docs/evidence/us11-perf.json; the test strict-xfails on a development machine if the harness detects non-VPS hardware. Target: tests/perf/test_report_queries.py, docs/evidence/us11-perf.json. Deps: T217, T126. ~1h
+- [ ] T218 [P] [US11] [perf] Write the report performance test using the shared harness (T126): with the synthetic database generated by `scripts/bench_reports.py` (100 000 events for the target child among 500 000 total, 90-day range, real FieldCipher + BlindIndexer), all four report types (including at least one device-filtered query and one per-local-day bucketing scenario with UNAVAILABLE exclusion) return a result in p95 < 500 ms on the development machine; the test must PASS, not xfail (SC-040 marks the VPS threshold at < 1 s; the VPS check is done by T462 and T464); record the p95 values and peak RSS in docs/evidence/perf/report_queries.json. Target: tests/perf/test_report_queries.py, docs/evidence/perf/report_queries.json. Deps: T217, T467, T126. ~1h
 
-**Gate (d)**: perf test passes on the VPS; evidence recorded.
+**Gate (d)**: perf test passes on the dev machine (p95 < 500 ms); evidence recorded in docs/evidence/perf/report_queries.json.
 
 ### Group (e): VPS smoke script (test first)
 
@@ -1673,24 +1682,34 @@ The reporting module reads only through the `public.py` of five sibling modules;
 
 **Gate (e)**: script and its offline tests green. Evidence: docs/evidence/us11-e-red.txt, docs/evidence/us11-e-gates.txt.
 
+### Group (e.5): bench gate script
+
+- [ ] T466 [P] [US11] (RED) Write the unit tests for `scripts/bench_reports.py` behaviour: refuses any path under `/var/lib/ogk` when checked first via both `os.path.normpath` and `pathlib.Path.resolve` forms (the check comes before any other action); builds a scratch database in a private `mktemp` folder and runs `alembic upgrade head` against it to reach the current schema; deletes the scratch folder on success and on failure (teardown is guarded in a finally block). Target: tests/unit/scripts/test_bench_reports.py. Deps: T453. ~1h
+- [ ] T467 [US11] (GREEN) Implement `scripts/bench_reports.py`: runs the entire process under `nice -n 19`; refuses any path under `/var/lib/ogk` (normpath + resolve check first, before any other action); builds a 500 000-event synthetic database (100 000 events for the target child, spanning 90 days) in a private `mktemp` folder using `alembic upgrade head` to reach the current schema; seeds the events with realistic type distribution (app_stop, domain_query, blocked_app, blocked_domain), including a RETENTION boundary (days older than 90 days) and a DELETED segment (overlapping a deletion tombstone); times all four report types (whole-child and device-filtered variants) and at least one per-local-day bucketing scenario with UNAVAILABLE exclusion; runs `nice -n 19` for 25 trials per variant; prints p95 per report type and peak RSS; deletes the scratch folder on completion and on any failure; exits non-zero if any p95 > 1 s. Remove T466's markers. Target: scripts/bench_reports.py. Deps: T466. ~2.5h
+
+**Gate (e.5)**: bench script tests pass; implementation exits 0 against a synthetic DB on the dev machine. Evidence: docs/evidence/us11-e5-gates.txt.
+
 ### Group (f): documentation, traceability and story done
 
-- [ ] T459 [P] [US11] Update docs/deployment/vps.md (plan decision h): add the US11 update block — no migration; run `scripts/bench_reports.py` on the VPS **before** the update pointing at a copy of the live database in a private tmp folder (the script refuses any path under /var/lib/ogk; any p95 > 1 s stops the update); install the new release and restart; run `scripts/vps_smoke_us11.py`; rollback rule: switch `current` back to `ee207c7c6f3a` and restart (no DB restore needed; no migration was run). Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: T458. ~1h
-- [ ] T460 [US11] Run seeds 1, 2 and 3 of the milestone-mode gates, one per command, foreground, and record them in docs/evidence/us11-f-gates.txt. Deps: T459. ~1h
-- [ ] T461 [US11] Check that no US11 red marker remains, refresh the matrix rows FR-068 – FR-072, FR-138 – FR-142, SC-040 – SC-042, NFR-007, G-5, G-7 with the final test files (US11 final tests: `acceptance/test_q16_reports.py`, `api/reporting/test_report_contracts.py`, `api/reporting/test_parent_child_equivalence.py`, `integration/reporting/test_golden_reports.py`, `security/test_report_no_writes.py`, `perf/test_report_queries.py`, `sim_agent/test_vps_smoke_us11.py`), then mark US11 `done` in tests/traceability/manifest.yml once the full gates and seeds 1 – 3 are green. Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us11-f-gates.txt. Deps: T212 – T218, T453 – T460. ~1h
+- [ ] T459 [P] [US11] Update docs/deployment/vps.md (plan decision h): add the US11 update block — no migration; run `scripts/bench_reports.py` on the VPS **before** the update pointing at a copy of the live database in a private tmp folder (the script refuses any path under /var/lib/ogk; any p95 > 1 s stops the update); install the new release and restart; run `scripts/vps_smoke_us11.py`; rollback rule: switch `current` back to `ee207c7c6f3a` and restart (no DB restore needed; no migration was run). Commands only; the project owner runs them. Target: docs/deployment/vps.md. Deps: T458, T467. ~1h
+- [ ] T460 [US11] Run seeds 1, 2 and 3 of the milestone-mode gates with `uv run python scripts/check_gates.py`, one run per seed, foreground, and record the output in docs/evidence/us11-f-gates.txt. Deps: T459. ~1h
+- [ ] T461 [US11] Check that no US11 red marker remains, refresh the matrix rows FR-068 – FR-072, FR-138 – FR-142, SC-040 – SC-042, NFR-007, G-5, G-7 with the final test files (US11 final tests: `acceptance/test_q16_reports.py`, `api/reporting/test_report_contracts.py`, `api/reporting/test_parent_child_equivalence.py`, `integration/reporting/test_golden_reports.py`, `security/test_report_no_writes.py`, `perf/test_report_queries.py`, `sim_agent/test_vps_smoke_us11.py`), then mark US11 `done` in tests/traceability/manifest.yml once the full gates and seeds 1 – 3 are green. Target: tests/traceability/manifest.yml, specs/001-backend-management-system/tasks.md, docs/evidence/us11-f-gates.txt. Deps: T212 – T218, T453 – T460, T465 – T467. ~1h
 
 **Gate (f)**: US11 `done`; zero red markers for US11. Evidence: docs/evidence/us11-f-gates.txt.
 
-### Group (g): rehearsal and deployment — **STOP 1 before this group** (the project owner runs every VPS command)
+> **STOP 2** — wait for the project owner before any VPS step.
 
-- [ ] T462 [US11] Run `scripts/bench_reports.py` on the VPS against a copy of the live database in a private tmp folder (the script refuses /var/lib/ogk; point OGK_DATABASE_PATH at the copy, never at the live file): record the p95 values for all four report types in docs/evidence/vps-us11-bench.txt; if any p95 exceeds 1 s, **abort the update** and investigate. Evidence: docs/evidence/vps-us11-bench.txt (no host, no local paths). Deps: T461, **STOP 1**. ~1h
-- [ ] T463 [US11] Update the VPS to the US11 release (backup, install, restart; **no migration**): pre-update readiness (`ogk audit verify`, `ogk privacy journal-status`, smokes US2 – US10); post-install restart; zero ERROR lines. Rollback: switch `current` to `ee207c7c6f3a` and restart (no DB restore needed). Evidence: docs/evidence/vps-us11.txt (no host, no local paths). Deps: T462. ~1.5h
-- [ ] T464 [US11] Run `scripts/vps_smoke_us11.py` (record p95 per report type); `MemoryCurrent` / `MemoryPeak`, database size, 0 ERROR lines; append to docs/evidence/vps-us11.txt. Tell the Tray UI and Dashboard teams about Contract Pack v1.9.0. Deps: T463. ~1h
-  - pending: team notice for Contract Pack v1.9.0
+### Group (g): benchmark + update + smoke — **STOP 2 before this group** (the project owner runs every VPS command)
 
-**Gate (g)**: smokes passed on the VPS; evidence recorded.
+- [ ] T462 [US11] Run `scripts/bench_reports.py` on the VPS against a copy of the live database in a private tmp folder (SSH=ogk; the script refuses /var/lib/ogk; point OGK_DATABASE_PATH at the copy, never at the live file): record the p95 values for all four report types in docs/evidence/vps-us11-bench.txt; if any p95 exceeds 1 s, **abort the update** and investigate. Deps: T461, **STOP 2**. ~1h
+- [ ] T463 [US11] Run the plain US11 update runbook on the VPS (SSH=ogk; **no migration**): pre-update readiness (`ogk audit verify`, `ogk privacy journal-status`, smokes US2 – US10 pass); backup the live database; install the new release; restart the service; zero ERROR lines after restart. Rollback: switch `current` to `ee207c7c6f3a` and restart (no DB restore needed; no migration was run). Deps: T462. ~1.5h
+- [ ] T464 [US11] Run `scripts/vps_smoke_us11.py` on the VPS (SSH=ogk); print p95 per report type; check `MemoryCurrent` / `MemoryPeak`, database size, 0 ERROR lines. Deps: T463. ~0.5h
+- [ ] T468 [US11] Record all VPS update evidence in docs/evidence/vps-us11.txt (no host, no local paths): benchmark p95 values from T462, pre-update readiness output, install log excerpts showing zero ERROR lines, smoke p95s and memory/disk stats from T464; write one sanitised document. Deps: T462, T463, T464. ~0.5h
+- [ ] T469 [US11] Tell the Tray UI and Dashboard teams about Contract Pack v1.9.0 and the new report routes; update docs/contract-pack/v1/SIGNOFF.md. Deps: T468. ~0.25h
 
-**Order and parallelism**: (a) → (b) → (c) → (d) → (e) → (f) → STOP 1 → (g). Inside a group the [P] tasks touch different files and run in parallel: in (a) T212 ∥ T213 ∥ T215 ∥ T456 (all test files, different directories), T454 starts in parallel after T453; in (b) T454 runs first then T455; in (d) T218 is deferred until VPS hardware is available; in (e) T457.
+**Gate (g)**: smokes passed on the VPS; evidence recorded in docs/evidence/vps-us11.txt; teams notified about Contract Pack v1.9.0.
+
+**Order and parallelism**: (a) → (a.5) → STOP 1 → (b) → (c) → (d) → (e) → (e.5) → (f) → STOP 2 → (g). Inside a group the [P] tasks touch different files and run in parallel: in (a) T212 ∥ T213 ∥ T215 ∥ T456 (all test files, different directories); in (a.5) T465 runs alone, then STOP 1; in (b) T454 and T455 start in parallel after STOP 1 (T454 provides the TimeZone helper that T455 uses, so T454 finishes first); in (d) T218 runs after T467 (bench DB available); in (e) T457 first then T458; in (e.5) T466 first then T467; in (g) T462 → T463 → T464 → T468 → T469 (sequential).
 
 ---
 
@@ -1951,7 +1970,7 @@ developer's effort.
 | US8 | T177–T196 | 48 | 521 | 14.9 | **M4** (regenerated 2026-12-15: T147, T177 – T196, T266, T267, T290 and T408 – T427, 44 tasks, about 103 h) |
 | US9 | T197–T200 | 11 | 532 | 15.2 | — |
 | US10 | T201–T211 | 21 | 553 | 15.8 | — (regenerated 2026-12-17: T201 – T211 and T428 – T452 with T433 unused, 35 tasks, about 58 h) |
-| US11 | T212–T218 | 18 | 571 | 16.3 | — (regenerated 2026-12-20: T212–T218 rewritten + T453–T464, 19 tasks, about 36 h) |
+| US11 | T212–T218 | 18 | 571 | 16.3 | — (regenerated 2026-12-20, completed 2026-12-20: T212–T218 rewritten + T453–T469, 24 tasks, about 44 h) |
 | US12 | T219–T234 | 36 | 607 | 17.3 | **M5** — deferred 2026-12-10 (out of v1 scope); the 36 h leave the v1 plan |
 | Final | T235–T256 | 61 | 668 | 19.1 | **M6** (external items PENDING) |
 
@@ -1959,11 +1978,14 @@ developer's effort.
 constitution 1.1.0 audit follow-ups, the backfill, the usage read model, two-path propagation
 timing and the VPS deployment group; the cumulative columns above are the original baseline.
 
-**Note (2026-12-20)**: the US11 regeneration (19 tasks, about 36 h instead of 18 h) rewrites
-T212 – T218 for the revised spec and adds T453 – T464: TimeZone.day_bounds in the shared
-kernel, five explicit public.py read ports (activity, devices, households, privacy, policies),
-SC-042 reads-only test, the VPS bench gate (scripts/bench_reports.py blocks the update if any
-p95 > 1 s), the VPS smoke script (vps_smoke_us11.py), and the deployment group.
+**Note (2026-12-20)**: the US11 task set (24 tasks, about 44 h instead of 18 h) rewrites
+T212 – T218 for the revised spec and adds T453 – T469: T453 (story start + regression tags),
+T465 (Contract Pack v1.9.0 publication + STOP 1), TimeZone.day_bounds (T454), five explicit
+public.py read ports (T455), SC-042 reads-only test (T456), VPS bench gate script (T466/T467;
+scripts/bench_reports.py blocks the update if any p95 > 1 s), the VPS smoke script (T457/T458;
+vps_smoke_us11.py), vps.md runbook (T459), gates + traceability (T460/T461), and the VPS
+deployment group (T462 benchmark + T463 update + T464 smoke + T468 evidence + T469 team notice;
+STOP 2 before group (g)).
 
 **Note (2026-12-13)**: the US6 regeneration (37 tasks, about 85 h instead of 41 h) adds the
 household-audit rebuild in migration 0008, the written-callback and redelivery until
@@ -2126,7 +2148,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | FR-139 | T454, T216 | T214 (TZ-change edge case); US11 final tests: `integration/reporting/test_golden_reports.py` |
 | FR-140 | T455, T216 | T214; US11 final tests: `integration/reporting/test_golden_reports.py` |
 | FR-141 | T217 | T456; US11 final tests: `security/test_report_no_writes.py` |
-| FR-142 | T217 | T213; US11 final tests: `api/reporting/test_report_contracts.py`, `acceptance/test_q16_reports.py` |
+| FR-142 | T217 | T213, T465; US11 final tests: `api/reporting/test_report_contracts.py`, `acceptance/test_q16_reports.py` |
 | FR-073 | T045, T110, T113 (T234, the administrator part, deferred) | T027, T104, T106 (T233 deferred); US7 final tests: `acceptance/test_q12_audit.py`, `integration/audit/test_policy_audit.py` |
 | FR-073a | T261, T264, T272 | T263, T272 |
 | FR-074 | T044, T297, T307 | T027, T297, T304, T171, T390; US7 final tests: `acceptance/test_q12_audit.py` (US7.6), `integration/audit/test_audit_verify_cli.py`, `integration/audit/test_no_job_deletes_policy_audit.py` |
@@ -2240,7 +2262,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | SC-037 | T437 / T203, T204, T201; US10 final tests: `acceptance/test_q15_requests.py`, `concurrency/test_approve_race.py` |
 | SC-038 | T437, T208 / T203, T434, T201; US10 final tests: `acceptance/test_q15_requests.py`, `sim_agent/test_vps_smoke_us10.py` |
 | SC-039 | T440 / T439, T201; US10 final tests: `acceptance/test_q15_requests.py`, `integration/privacy/test_child_deletion_requests.py`, `privacy/test_retention_operational.py` |
-| SC-040 | T218; US11 final tests: `perf/test_report_queries.py` |
+| SC-040 | T218 (dev machine ≤ 500 ms), T462 and T464 (VPS ≤ 1 s); US11 final tests: `perf/test_report_queries.py` |
 | SC-041 | T217 / T215; US11 final tests: `api/reporting/test_parent_child_equivalence.py`, `sim_agent/test_vps_smoke_us11.py` |
 | SC-042 | T217 / T456; US11 final tests: `security/test_report_no_writes.py` |
 | SC-010 | T143; final tests: `acceptance/test_q09_events.py`, `privacy/test_prohibited_fields_and_schema.py`, `security/test_household_isolation.py` |
@@ -2273,7 +2295,7 @@ Format: requirement → implementation tasks / verification tasks. For FR-089 �
 | G-3 (90 d operational retention; independent tombstones) | T167, T190, T209, T359, T361, T147 / T160, T180, T358, T360 |
 | G-4 (child-view IP redaction; **superseded** by Contract Pack v1.6.0: the child sees the IP) | T333, T174 / T332, T172, T391 |
 | G-5 (heartbeat usage as screen-time source) | T115, T191, T455, T216 / T105, T181, T214 |
-| G-7 (no migration for US11; covering index from 0007 sufficient) | (design decision, R-110) / T218, T462 (VPS bench gate) |
+| G-7 (no migration for US11; covering index from 0007 sufficient) | (design decision, R-110) / T218, T466, T467, T462 (dev bench test + VPS bench gate) |
 | G-6 (409 for an inactive device; request stays pending) | T437 / T203, T201 |
 | R-02 single instance | T042 / T022 |
 | R-31 durable idempotency (no admin or batch-level keys) | T038, T092 / T023, T058, T084, T141, T242 |

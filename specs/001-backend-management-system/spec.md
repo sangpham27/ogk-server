@@ -2921,7 +2921,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **SC-005**: Re-submitting any previously accepted event batch up to 10 times produces zero
   additional activity records and zero change in reported usage. (For events, SC-024 supersedes
   it: any number of replays, in any order.)
-- **SC-006**: For any child and period, the parent's and the child's reports show identical figures.
+- **SC-006**: For any child and period, the parent's and the child's reports show identical figures (see SC-041 for the byte-for-byte test criterion).
 - **SC-007**: 100% of policy changes made during acceptance testing have an audit record containing
   all five required fields.
 - **SC-008**: After the retention process runs, zero activity records older than 90 days remain.
