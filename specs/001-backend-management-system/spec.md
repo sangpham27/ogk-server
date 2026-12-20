@@ -2394,11 +2394,11 @@ each heading for traceability.
 #### Reporting — day status and time zones (input FR-068)
 
 - **FR-138**: A day in a report range carries status `UNAVAILABLE` when either of the following
-  applies: (a) `DELETED` — the first second of the day (in the child's time zone) falls within a
-  confirmed deletion tombstone's range, **or** any second of the day does so (a partly-deleted day
-  is unavailable as a whole); (b) `RETENTION` — the first second of the day in the child's time
-  zone is more than 90 days before the server's clock at request time. `RETENTION` MUST win when
-  both conditions apply. Unavailable days MUST contribute nothing to screen time, top-application
+  applies: (a) `DELETED` — any second of the day (in the child's time zone) overlaps the range of
+  any accepted deletion request's tombstone, whether or not the server purge or the devices have
+  finished (a partly-deleted day is unavailable as a whole); (b) `RETENTION` — the day starts
+  (first second, child's time zone) more than 90 days before today in the child's time zone.
+  `RETENTION` MUST win when both conditions apply. Unavailable days MUST contribute nothing to screen time, top-application
   totals, top-domain totals, or blocked counts, and MUST appear in the report with their status and
   reason so that clients can distinguish gaps from quiet days.
 - **FR-139**: All date bucketing MUST use the child's IANA time zone, applied DST-correctly. Week
@@ -2420,7 +2420,7 @@ each heading for traceability.
   own reports; the child-view auth token is scoped to self, so no ownership check beyond token
   validation is needed. An administrator MUST receive 403 on every report route. A `device_id`
   filter that does not belong to the requested child MUST return 404. A date range that ends before
-  it starts or exceeds 92 days MUST return 422.
+  it starts or exceeds 92 days (counting both endpoints inclusively) MUST return 422.
 
 #### Reporting (input FR-012)
 
@@ -2436,7 +2436,8 @@ each heading for traceability.
 - **FR-069**: Reports MUST be filterable by authorized child, by device, and by a date range.
   Each report is returned whole (bounded by the range ≤ 92 days and the top-10 caps for
   application and domain reports); the range end MUST NOT precede the start; the range MUST NOT
-  exceed 92 days. No pagination is required.
+  exceed 92 days, counting both endpoints inclusively (`from` and `to` inclusive, so the maximum
+  span is 92 local days). No pagination is required.
 - **FR-070**: Reports MUST be computed only from stored, non-deleted, deduplicated events and usage
   rows. Every calendar day in the range carries a status: `DATA` (at least one accepted event or
   usage row for that day), `EMPTY` (the day is in range, all data for it is valid, but nothing was

@@ -34,7 +34,7 @@ from tests.api.devices.conftest import (
     rotated,
 )
 
-pytestmark = [pytest.mark.security, pytest.mark.req("FR-008", "FR-011")]
+pytestmark = [pytest.mark.security, pytest.mark.req("FR-008", "FR-011", "FR-072")]
 
 
 def bearer(token: str) -> dict[str, str]:

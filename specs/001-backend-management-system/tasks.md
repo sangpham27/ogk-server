@@ -2143,12 +2143,12 @@ Format: requirement â†’ implementation tasks / verification tasks. For FR-089 â€
 | FR-069 | T217 | T213; US11 final tests: `api/reporting/test_report_contracts.py` |
 | FR-070 | T216 | T214; US11 final tests: `integration/reporting/test_golden_reports.py` |
 | FR-071 | T216, T455 | T214; US11 final tests: `integration/reporting/test_golden_reports.py` |
-| FR-072 | T217 | T215; US11 final tests: `api/reporting/test_parent_child_equivalence.py`, `acceptance/test_q16_reports.py` |
+| FR-072 | T217 | T215; T453 re-tag: `security/test_child_view_tokens.py`, `security/test_child_view_boundaries.py`; US11 final tests: `api/reporting/test_parent_child_equivalence.py`, `acceptance/test_q16_reports.py` |
 | FR-138 | T216 | T214; US11 final tests: `integration/reporting/test_golden_reports.py`, `acceptance/test_q16_reports.py` |
 | FR-139 | T454, T216 | T214 (TZ-change edge case); US11 final tests: `integration/reporting/test_golden_reports.py` |
 | FR-140 | T455, T216 | T214; US11 final tests: `integration/reporting/test_golden_reports.py` |
 | FR-141 | T217 | T456; US11 final tests: `security/test_report_no_writes.py` |
-| FR-142 | T217 | T213, T465; US11 final tests: `api/reporting/test_report_contracts.py`, `acceptance/test_q16_reports.py` |
+| FR-142 | T217 | T213, T465; T453 re-tag: `security/test_household_isolation.py`, `security/test_authz_matrix.py`; US11 final tests: `api/reporting/test_report_contracts.py`, `acceptance/test_q16_reports.py` |
 | FR-073 | T045, T110, T113 (T234, the administrator part, deferred) | T027, T104, T106 (T233 deferred); US7 final tests: `acceptance/test_q12_audit.py`, `integration/audit/test_policy_audit.py` |
 | FR-073a | T261, T264, T272 | T263, T272 |
 | FR-074 | T044, T297, T307 | T027, T297, T304, T171, T390; US7 final tests: `acceptance/test_q12_audit.py` (US7.6), `integration/audit/test_audit_verify_cli.py`, `integration/audit/test_no_job_deletes_policy_audit.py` |

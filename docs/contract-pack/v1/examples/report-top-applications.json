@@ -1,0 +1,16 @@
+{
+  "description": "GET /api/v1/children/{child_id}/reports/top-applications?from=2026-11-16&to=2026-11-29 -> 200 (running time, never screen time)",
+  "validate": {
+    "openapi": "TopApplicationsReport"
+  },
+  "payload": {
+    "metric": "APPLICATION_RUNNING_TIME_SEC",
+    "items": [
+      { "application": "minecraft.exe", "running_time_sec": 5400, "launches": 3 },
+      { "application": "chrome.exe", "running_time_sec": 3600, "launches": 8 }
+    ],
+    "unavailable_days": [
+      { "date": "2026-11-23", "reason": "DELETED" }
+    ]
+  }
+}

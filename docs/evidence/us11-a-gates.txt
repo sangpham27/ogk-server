@@ -1,0 +1,166 @@
+== ruff check
+All checks passed!
+== ruff format
+701 files already formatted
+== mypy
+Success: no issues found in 305 source files
+== import contracts
+
+╔══╗─────────▶╔╗ ╔╗      ╔╗◀───┐
+╚╣╠╝◀─────┐  ╔╝╚╗║║────▶╔╝╚╗   │
+ ║║   ╔══╦══╦╩╗╔╝║║  ╔╦═╩╗╔╝╔═╦══╗
+ ║║╔══╣╔╗║╔╗║╔╣║ ║║ ╔╬╣╔╗║║ ║│║╔═╝
+╔╣╠╣║║║╚╝║╚╝║║║╚╗║╚═╝║║║║║╚╗║═╣║
+╚══╩╩╩╣╔═╩══╩╝╚═╝╚═══╩╩╝╚╩═╩╩═╩╝
+  └──▶║║                    ▲ 
+      ╚╝────────────────────┘
+
+
+---------
+Contracts
+---------
+
+Analyzed 354 files, 1920 dependencies.
+--------------------------------------
+
+Business modules form an acyclic layer order (R-33) KEPT
+audit may use other modules only through their public.py KEPT
+identity may use other modules only through their public.py KEPT
+households may use other modules only through their public.py KEPT
+classification may use other modules only through their public.py KEPT
+policies may use other modules only through their public.py KEPT
+devices may use other modules only through their public.py KEPT
+commands may use other modules only through their public.py KEPT
+privacy may use other modules only through their public.py KEPT
+activity may use other modules only through their public.py KEPT
+child_requests may use other modules only through their public.py KEPT
+reporting may use other modules only through their public.py KEPT
+device_gateway may use other modules only through their public.py KEPT
+Inside each module: presentation/infrastructure -> application -> domain KEPT
+Domain layers do not depend on frameworks KEPT
+
+Contracts: 15 kept, 0 broken.
+== red markers
+== tests
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 20%]
+........................................................................ [ 22%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+..................................................xxxxxxxxxxx........... [ 45%]
+....xxx.................................xxxxxxxx........................ [ 47%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+......................................xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [ 78%]
+xxxxxxxxxx.............................................................. [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 93%]
+........................................................................ [ 95%]
+........................................................................ [ 98%]
+................................................                         [100%]
+=========================== short test summary info ============================
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_7_child_view_screen_time_shows_quota_and_usage - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_7_admin_is_refused_on_parent_report - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_5_partly_deleted_day_is_unavailable - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_8_time_zone_change_buckets_days_by_recorded_zone - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_6_retention_wins_over_deleted - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_4_device_id_of_another_child_returns_404 - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_1_daily_screen_time_per_device_and_sum - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_6_day_older_than_90_days_is_retention_unavailable - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_3_top_domains_dns_lookup_count_never_as_time - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_2_parent_and_child_responses_are_identical - RED test for US11 until T217
+XFAIL tests/acceptance/test_q16_reports.py::test_us11_1_weekly_screen_time - RED test for US11 until T217
+XFAIL tests/security/test_report_no_writes.py::test_parent_report_reads_write_nothing - RED test for US11 until T217
+XFAIL tests/security/test_report_no_writes.py::test_child_view_report_reads_write_nothing - RED test for US11 until T217
+XFAIL tests/security/test_report_no_writes.py::test_quota_sec_null_for_non_today_rows - RED test for US11 until T217
+XFAIL tests/api/reporting/test_parent_child_equivalence.py::test_parent_and_child_view_report_are_byte_for_byte_identical[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_parent_child_equivalence.py::test_parent_and_child_view_report_identical_narrow_range[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_parent_child_equivalence.py::test_parent_and_child_view_report_are_byte_for_byte_identical[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_parent_child_equivalence.py::test_parent_and_child_view_report_identical_narrow_range[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_parent_child_equivalence.py::test_parent_and_child_view_report_are_byte_for_byte_identical[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_parent_child_equivalence.py::test_parent_and_child_view_report_identical_narrow_range[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_parent_child_equivalence.py::test_parent_and_child_view_report_are_byte_for_byte_identical[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_parent_child_equivalence.py::test_parent_and_child_view_report_identical_narrow_range[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_403_for_admin[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_200_matches_schema[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_401_on_parent_report_route[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_missing_dates[top-applications] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_missing_dates[top-domains] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_for_other_household[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_200_matches_schema[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_report_200_matches_schema[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_401_on_parent_report_route[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_bad_range[bad_range0-top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_report_200_matches_schema[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_for_other_household[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_bad_range[bad_range1-screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_401_on_parent_report_route[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_403_for_admin[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_bad_range[bad_range0-screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_device_token_401_on_child_view_screen_time - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_bad_range[bad_range1-top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_for_device_not_belonging_to_child[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_200_matches_schema[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_session_401_on_child_view_report_route[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_report_200_matches_schema[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_bad_range[bad_range0-blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_unknown_child - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_for_other_household[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_bad_range[bad_range1-top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_403_for_admin[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_for_device_not_belonging_to_child[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_bad_range[bad_range0-top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_session_401_on_child_view_report_route[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_for_device_not_belonging_to_child[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_200_matches_schema[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_for_device_not_belonging_to_child[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_report_200_matches_schema[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_session_401_on_child_view_report_route[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_403_for_admin[top-applications-params1] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_401_on_parent_report_route[top-domains-params2] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_session_401_on_child_view_report_route[blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_missing_dates[screen-time] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_missing_dates[blocked-counts] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_422_bad_range[bad_range1-blocked-counts-params3] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_report_404_for_other_household[screen-time-params0] - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_parent_session_401_on_child_view_screen_time - RED test for US11 until T217
+XFAIL tests/api/reporting/test_report_contracts.py::test_child_view_screen_time_200_matches_schema - RED test for US11 until T217
+2790 passed, 7 deselected, 66 xfailed in 726.54s (0:12:06)
+== traceability
+  note: US9: pending (4 requirements)
+  note: US12: deferred (out of v1 scope, 4 requirements)
+  note: CROSS_CUTTING: pending (35 requirements)
+  note: external NFR-002: PENDING external validation (no backend-side test yet)
+  note: external NFR-011: PENDING external validation (has backend-side evidence)
+  note: external NFR-012: PENDING external validation (no backend-side test yet)
+  note: external SC-002: PENDING external validation (has backend-side evidence)
+  note: external SC-003: PENDING external validation (no backend-side test yet)
+  note: external SC-004: PENDING external validation (has backend-side evidence)
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed
