@@ -10,7 +10,18 @@ Every perf test records repeated trials in a ``Measurement`` and writes one JSON
   run copies the files into ``docs/evidence/perf/``.
 
 ``rss_bytes()`` reads the process's resident set size from the operating system (Windows
-``GetProcessMemoryInfo``, Linux ``/proc/self/statm``) without a third-party package.
+``GetProcessMemoryInfo``, macOS ``resource.getrusage``, Linux ``/proc/self/statm``) without a
+third-party package.
+
+**macOS note**: ``resource.getrusage(RUSAGE_SELF).ru_maxrss`` is the *peak* RSS (high-water mark)
+in bytes, not the current RSS.  It is monotonically non-decreasing, so ``rss_bytes() - before``
+measures how much the peak grew during a code section, not how much current RSS grew.  Memory-
+growth tests that subtract a before/after snapshot (``test_event_batches.py``,
+``test_ws_memory.py``, ``test_restart_herd.py``) will underestimate growth on macOS if the
+high-water mark was already
+reached during warm-up before the snapshot; the hard assertion in ``test_event_batches.py`` may
+pass trivially.  These tests remain correct and conservative on Linux.  Run them on Linux (CI) for
+accurate enforcement.
 """
 
 from __future__ import annotations
@@ -21,6 +32,7 @@ import json
 import math
 import os
 import platform
+import resource as _resource
 import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -141,5 +153,9 @@ def rss_bytes() -> int:
         if not query(current(), ctypes.byref(counters), counters.cb):
             raise OSError("GetProcessMemoryInfo failed")
         return int(counters.WorkingSetSize)
-    pages = int(Path("/proc/self/statm").read_text(encoding="ascii").split()[1])
+    if sys.platform == "darwin":
+        # ru_maxrss is the peak RSS in bytes on macOS (not current RSS).
+        # Delta measurements underestimate growth; see module docstring.
+        return int(_resource.getrusage(_resource.RUSAGE_SELF).ru_maxrss)
+    pages = int(Path("/proc/self/statm").read_text(encoding="ascii").split()[1])  # type: ignore[unreachable]
     return pages * int(getattr(os, "sysconf")("SC_PAGE_SIZE"))  # noqa: B009 - POSIX only
