@@ -102,3 +102,13 @@ class TimeZone:
         next_day = local.date() + dt.timedelta(days=1)
         midnight = dt.datetime.combine(next_day, dt.time(0, 0), tzinfo=self.zone)
         return UtcInstant(midnight)
+
+    def day_bounds(self, date: LocalDate) -> tuple[UtcInstant, UtcInstant]:
+        """The UTC instants bounding one local calendar ``date``: the local 00:00 that opens it
+        and the local 00:00 that opens the next day, inclusive start and exclusive end (same
+        half-open convention as ``next_local_midnight``). DST-correct: a spring-forward day spans
+        23 h, a fall-back day 25 h, and consecutive days are disjoint and contiguous."""
+        next_day = date.value + dt.timedelta(days=1)
+        start = dt.datetime.combine(date.value, dt.time(0, 0), tzinfo=self.zone)
+        end = dt.datetime.combine(next_day, dt.time(0, 0), tzinfo=self.zone)
+        return UtcInstant(start), UtcInstant(end)

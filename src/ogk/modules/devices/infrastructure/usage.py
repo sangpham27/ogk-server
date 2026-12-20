@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from dataclasses import dataclass
 
 from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.dialects.sqlite import insert
@@ -83,6 +84,45 @@ class SqlDeviceUsageRepository:
             )
         )
         return None if value is None else int(value)
+
+
+@dataclass(frozen=True, slots=True)
+class DailyUsageEntry:
+    device_id: uuid.UUID
+    local_date: dt.date
+    used_sec: int
+
+
+def weekly_usage(
+    uow: UnitOfWork,
+    child_id: uuid.UUID,
+    first: dt.date,
+    last: dt.date,
+    *,
+    device_id: uuid.UUID | None = None,
+) -> list[DailyUsageEntry]:
+    """The child's ``device_daily_usage`` rows with ``first <= local_date <= last`` (both
+    inclusive), for the screen-time report (T455; FR-068). Optionally one device only. Read-only;
+    ordered by local date then device id for a stable report."""
+    query = (
+        select(
+            DeviceDailyUsageRow.device_id,
+            DeviceDailyUsageRow.local_date,
+            DeviceDailyUsageRow.used_sec,
+        )
+        .where(
+            DeviceDailyUsageRow.child_id == child_id,
+            DeviceDailyUsageRow.local_date >= first,
+            DeviceDailyUsageRow.local_date <= last,
+        )
+        .order_by(DeviceDailyUsageRow.local_date, DeviceDailyUsageRow.device_id)
+    )
+    if device_id is not None:
+        query = query.where(DeviceDailyUsageRow.device_id == device_id)
+    return [
+        DailyUsageEntry(device_id=did, local_date=day, used_sec=int(used))
+        for did, day, used in uow.session.execute(query).all()
+    ]
 
 
 def delete_usage_before(uow: UnitOfWork, before: dt.date, limit: int) -> int:

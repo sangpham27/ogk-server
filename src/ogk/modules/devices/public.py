@@ -27,14 +27,22 @@ from ogk.modules.devices.infrastructure.child_deletion import begin_child_deleti
 from ogk.modules.devices.infrastructure.directory import (
     DeviceEntry,
     SqlDeviceDirectory,
+    active_child_devices,
     allocate_command_seq,
     child_devices,
     child_has_device,
+    child_owns_device,
 )
-from ogk.modules.devices.infrastructure.usage import delete_child_usage, delete_usage_before
+from ogk.modules.devices.infrastructure.usage import (
+    DailyUsageEntry,
+    delete_child_usage,
+    delete_usage_before,
+    weekly_usage,
+)
 from ogk.platform.db.uow import UnitOfWork
 
 __all__ = [
+    "DailyUsageEntry",
     "DeviceDirectory",
     "DeviceEntry",
     "HeartbeatState",
@@ -43,12 +51,15 @@ __all__ = [
     "RevokeDeletedChildDevice",
     "SqlDeviceDirectory",
     "UsageReport",
+    "active_child_devices",
     "allocate_command_seq",
     "begin_child_deletion",
     "child_devices",
     "child_has_device",
+    "child_owns_device",
     "delete_child_usage",
     "delete_usage_before",
+    "weekly_usage",
 ]
 
 
