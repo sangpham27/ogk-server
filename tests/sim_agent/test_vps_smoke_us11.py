@@ -70,14 +70,21 @@ def test_the_smoke_flow_passes_against_the_app(
         "a pairing code (201)",
         "the agent reports a heartbeat (usage)",
         "the Tray UI obtains a child-view token",
+        "top applications is non-empty",
+        "top domains is non-empty",
+        "blocked counts are non-zero",
         "/child-view/screen-time answers 200",
         "reading the reports wrote no household audit record",
+        "the parent revokes and removes every smoke device",
     ):
         assert f"[PASS] {label}" in text, label
     for name in ("screen-time", "top-applications", "top-domains", "blocked-counts"):
         assert f"[PASS] report {name}: parent 200 and child-view 200" in text, name
         assert f"[PASS] report {name}: parent and child-view are byte-for-byte identical" in text
         assert re.search(rf"{name}: p95 \d+\.\d{{3}} s over 10 calls", text), name
+    # On a passing run the device is released in the normal path, not by the failure cleanup.
+    assert "cleanup after the failure" not in text
+    assert "orphaned devices" not in text
     assert "@" not in text
     assert "<host>" in text
     assert not UUID.search(text)

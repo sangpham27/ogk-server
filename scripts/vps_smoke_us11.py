@@ -57,9 +57,10 @@ RANGE_DAYS = 7
 REPORTS = ("screen-time", "top-applications", "top-domains", "blocked-counts")
 SEED_EVENTS = (
     ("app_start", "minecraft.exe", 0),
-    ("app_stop", "minecraft.exe", 1800),
-    ("domain_query", "example.org", 0),
-    ("blocked_app", "game.exe", 0),
+    ("app_stop", "minecraft.exe", 1800),  # top applications (running time + a launch)
+    ("domain_query", "example.org", 0),  # top domains (registrable domain)
+    ("blocked_app", "game.exe", 0),  # blocked counts (app)
+    ("blocked_domain", "example.org", 0),  # blocked counts (domain)
 )
 REMINDER = (
     "  on the VPS (project owner, read-only): record MemoryCurrent / MemoryPeak and the database"
@@ -165,7 +166,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         today=lambda: now().astimezone(ZoneInfo(TIME_ZONE)).date(),
         clock=now,
     )
-    fleet.track(agent.enroll(str(r.json()["code"])))
+    device = fleet.track(agent.enroll(str(r.json()["code"])))
     agent.sync_policy()
 
     # 2. seed a day's usage and a few events, then a child-view token for the Tray UI.
@@ -180,6 +181,7 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
     audit_before = audit_rows() if audit_rows is not None else None
 
     # 3. every report answers 200, and the parent and child-view bodies are identical (SC-041).
+    bodies: dict[str, dict[str, Any]] = {}
     for name in REPORTS:
         query = _query(name, first, today)
         pr = parent.call("GET", f"/children/{child}/reports/{name}?{query}")
@@ -188,6 +190,16 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         need(f"report {name}: parent 200 and child-view 200", ok, f"{got(pr)} / {got(cr)}")
         identical = json.dumps(pr.json(), sort_keys=True) == json.dumps(cr.json(), sort_keys=True)
         report.check(f"report {name}: parent and child-view are byte-for-byte identical", identical)
+        bodies[name] = pr.json()
+
+    # The seeded events make the aggregates non-empty (so the reports are exercised, not just 200).
+    report.check("top applications is non-empty", len(bodies["top-applications"]["items"]) >= 1)
+    report.check("top domains is non-empty", len(bodies["top-domains"]["items"]) >= 1)
+    blocked = bodies["blocked-counts"]["totals"]
+    report.check(
+        "blocked counts are non-zero",
+        blocked["blocked_app_events"] >= 1 and blocked["blocked_domain_events"] >= 1,
+    )
 
     cv = agent.http.request("GET", "/child-view/screen-time", token=agent.child_view_token())
     report.check("/child-view/screen-time answers 200", cv.status_code == OK, got(cv))
@@ -209,6 +221,13 @@ def run(  # noqa: PLR0915 - one linear scenario, kept in order for the evidence
         report.check(
             "reading the reports wrote no household audit record", audit_rows() == audit_before
         )
+
+    # 6. the parent revokes and removes the smoke device in the normal path (so release() finds
+    #    nothing left and never prints a "cleanup after the failure" line on a passing run).
+    cleaned = fleet.revoke(device).status_code == OK
+    cleaned = fleet.remove(device).status_code == NO_CONTENT and cleaned
+    report.check("the parent revokes and removes every smoke device", cleaned)
+    fleet.release(report)  # before returning; @cleans_up repeats it if a step raised
 
     report.say(REMINDER)
 
