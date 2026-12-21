@@ -1160,6 +1160,23 @@ journal entry kind and keeps the journal format). Pointing `current` back **with
 is not possible: the database is then at 0010, which the US8 release doesn't know (not ready).
 Requests, decisions and grants written since the backup are lost with the restore.
 
+**User Story 10 BLOCKED_APP (migration 0011) and rollback.** The release that adds
+blocked-application reports carries migration `0011_blocked_app_requests`, which rebuilds
+`child_requests` to add the `executable` column and the `BLOCKED_APP` request type and
+**preserves every `remote_commands.child_request_id` link** across the rebuild (the links are
+saved to a temporary table and restored). Back up first (item 2). Record the link count on the
+live database **before** the update and again **after**; the two MUST be equal:
+
+```sh
+sudo systemd-run --quiet --wait --pipe --uid=ogk --gid=ogk -p EnvironmentFile=/etc/ogk/ogk.env   -p WorkingDirectory=/var/lib/ogk   /opt/ogk/current/venv/bin/python -c "import os, sqlite3; c = sqlite3.connect('file:' + os.environ['OGK_DATABASE_PATH'] + '?mode=ro', uri=True); print('links', c.execute('SELECT count(*) FROM remote_commands WHERE child_request_id IS NOT NULL').fetchone()[0])"
+```
+
+After the upgrade, `PRAGMA foreign_key_check` returns no rows, `alembic current` shows
+`0011 (head)`, and `ogk audit verify` is unchanged (0011 writes no audit record). Roll back only
+by restoring the pre-update backup and pointing `current` back (as for US10 above); **never run
+`alembic downgrade` on the VPS** — downgrading 0011 refuses while any `BLOCKED_APP` request
+exists, because 0010 cannot hold that type.
+
 **User Story 11 and rollback.** User Story 11 adds **no migration** (reports read the existing
 tables) and writes nothing on the read path. Roll back by pointing `current` back at the previous
 release (`ee207c7c6f3a`) and restarting; no database restore is needed and the deletion-journal
