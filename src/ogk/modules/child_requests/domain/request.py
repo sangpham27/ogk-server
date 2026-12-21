@@ -3,7 +3,7 @@
 
 - ``ADDITIONAL_TIME`` carries no domain and no executable; ``BLOCKED_SITE`` carries the reported
   website's registrable domain (normalised by the application before it reaches here);
-  ``BLOCKED_APP`` (Contract Pack v1.9.0) carries the reported program's executable name, checked
+  ``BLOCKED_APP`` (Contract Pack v1.10.0) carries the reported program's executable name, checked
   by the application with the FR-101 application-name rule.
 - **One expiry rule** (analysis H2, 2026-12-17): a request is live while ``created_at > now -
   30 d``. At exactly 30 days it is expired: reads show it ``EXPIRED`` with ``decided_at =

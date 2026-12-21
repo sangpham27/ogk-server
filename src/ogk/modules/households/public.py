@@ -16,6 +16,7 @@ from typing import Protocol
 from ogk.modules.households.infrastructure.repositories import SqlChildRepository
 from ogk.platform.db.uow import UnitOfWork
 from ogk.platform.security.cipher import FieldCipher
+from ogk.shared.domain.errors import NotFound
 from ogk.shared.domain.value_objects import OwnerScope, ParentScope, TimeZone
 
 __all__ = ["ChildDirectory", "ChildProfile", "SqlChildDirectory"]
@@ -37,6 +38,10 @@ class ChildDirectory(Protocol):
     def time_zone_of(
         self, uow: UnitOfWork, scope: OwnerScope, child_id: uuid.UUID
     ) -> TimeZone | None: ...
+
+    def time_zone_for_child(
+        self, uow: UnitOfWork, scope: OwnerScope, child_id: uuid.UUID
+    ) -> TimeZone: ...
 
     def profile_of(
         self, uow: UnitOfWork, scope: OwnerScope, child_id: uuid.UUID
@@ -69,6 +74,16 @@ class SqlChildDirectory:
     ) -> TimeZone | None:
         child = SqlChildRepository(uow.session, self._cipher).get(scope, child_id)
         return None if child is None else child.time_zone
+
+    def time_zone_for_child(
+        self, uow: UnitOfWork, scope: OwnerScope, child_id: uuid.UUID
+    ) -> TimeZone:
+        """The child's IANA time zone for reporting (T455; FR-139). Unknown (or another
+        household's, or a deleted) child: NotFound, so a report never leaks one exists."""
+        zone = self.time_zone_of(uow, scope, child_id)
+        if zone is None:
+            raise NotFound()  # default NOT_FOUND: a report never reveals a child exists
+        return zone
 
     def profile_of(
         self, uow: UnitOfWork, scope: OwnerScope, child_id: uuid.UUID

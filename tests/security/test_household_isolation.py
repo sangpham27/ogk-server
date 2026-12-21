@@ -20,7 +20,10 @@ from tests._support.accounts import (
     sign_in,
 )
 
-pytestmark = [pytest.mark.security, pytest.mark.req("FR-009", "SC-001", "SC-010", "NFR-004")]
+pytestmark = [
+    pytest.mark.security,
+    pytest.mark.req("FR-009", "SC-001", "SC-010", "NFR-004", "FR-142"),
+]
 
 
 @pytest.fixture

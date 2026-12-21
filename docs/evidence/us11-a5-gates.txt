@@ -1,0 +1,53 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.9, pytest-9.2.0, pluggy-1.7.0 -- ./.venv/bin/python
+cachedir: .pytest_cache
+Using --randomly-seed=1885690794
+hypothesis profile 'default'
+rootdir: .
+configfile: pyproject.toml
+plugins: cov-7.1.0, randomly-5.1.0, anyio-4.16.0, hypothesis-6.170.23
+collecting ... collected 41 items
+
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[child-view-screen-time-response] PASSED [  2%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[refresh-request] PASSED [  4%]
+tests/contract_pack/test_examples.py::test_frozen_contracts_match_authoritative_copies[websocket-protocol.md] PASSED [  7%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[report-blocked-counts] PASSED [  9%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[event-batch-request] PASSED [ 12%]
+tests/contract_pack/test_examples.py::test_the_populated_categories_vector PASSED [ 14%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[heartbeat-rest-request] PASSED [ 17%]
+tests/contract_pack/test_examples.py::test_vector_behaves_as_expected[policy-populated-categories] PASSED [ 19%]
+tests/contract_pack/test_examples.py::test_vector_behaves_as_expected[policy-basic] PASSED [ 21%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[rest-command-result] PASSED [ 24%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[refresh-grace-retry-response] PASSED [ 26%]
+tests/contract_pack/test_examples.py::test_vector_behaves_as_expected[policy-unicode-reason] PASSED [ 29%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[ws-command-deliver] PASSED [ 31%]
+tests/contract_pack/test_examples.py::test_vector_behaves_as_expected[policy-tampered] PASSED [ 34%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[ws-deletion-instruction] PASSED [ 36%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[ws-command-ack] PASSED [ 39%]
+tests/contract_pack/test_examples.py::test_published_vectors_are_unchanged_and_new_ones_only_added PASSED [ 41%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[report-top-domains] PASSED [ 43%]
+tests/contract_pack/test_examples.py::test_frozen_contracts_match_authoritative_copies[agent-sync-protocol.md] PASSED [ 46%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[event-batch-response] PASSED [ 48%]
+tests/contract_pack/test_examples.py::test_tls_pins_are_published_for_current_and_backup_keys PASSED [ 51%]
+tests/contract_pack/test_examples.py::test_pack_has_examples_for_every_required_exchange PASSED [ 53%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[ws-heartbeat-ack] PASSED [ 56%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[child-view-token-response] PASSED [ 58%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[signed-policy-envelope] PASSED [ 60%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[ws-command-result] PASSED [ 63%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[report-screen-time] PASSED [ 65%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[enrollment-response] PASSED [ 68%]
+tests/contract_pack/test_examples.py::test_vector_behaves_as_expected[policy-wrong-device] PASSED [ 70%]
+tests/contract_pack/test_examples.py::test_committed_vectors_are_reproducible PASSED [ 73%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[ws-heartbeat] PASSED [ 75%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[refresh-response] PASSED [ 78%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[ws-deletion-confirm] PASSED [ 80%]
+tests/contract_pack/test_examples.py::test_vector_behaves_as_expected[policy-revision-42] PASSED [ 82%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[report-top-applications] PASSED [ 85%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[heartbeat-rest-response] PASSED [ 87%]
+tests/contract_pack/test_examples.py::test_frozen_contracts_match_authoritative_copies[openapi.yaml] PASSED [ 90%]
+tests/contract_pack/test_examples.py::test_canonical_json_rejects_floats_and_non_nfc PASSED [ 92%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[ws-policy-updated] PASSED [ 95%]
+tests/contract_pack/test_examples.py::test_example_validates_against_its_schema[enrollment-request] PASSED [ 97%]
+tests/contract_pack/test_examples.py::test_exemption_baseline_validates_and_is_neutral PASSED [100%]
+
+============================= 41 passed in 17.79s ==============================

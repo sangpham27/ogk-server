@@ -1,0 +1,40 @@
+{
+  "description": "GET /api/v1/children/{child_id}/reports/screen-time?period=weekly&from=2026-11-16&to=2026-11-29 -> 200",
+  "validate": {
+    "openapi": "ScreenTimeReport"
+  },
+  "payload": {
+    "child_id": "7b2d3c9e-6a10-4f5e-9a1c-2d3e4f5a6b7c",
+    "period": "weekly",
+    "from": "2026-11-16",
+    "to": "2026-11-29",
+    "time_zone": "Europe/Berlin",
+    "rows": [
+      {
+        "bucket_start": "2026-11-16",
+        "per_device": [
+          { "device_id": "1c2d3e4f-5a6b-7c8d-9e0f-1a2b3c4d5e6f", "used_sec": 7200, "quota_sec": null }
+        ],
+        "sum_of_devices_sec": 7200,
+        "status": "DATA",
+        "unavailable_reason": null,
+        "days_in_range": 1
+      },
+      {
+        "bucket_start": "2026-11-23",
+        "per_device": [
+          { "device_id": "1c2d3e4f-5a6b-7c8d-9e0f-1a2b3c4d5e6f", "used_sec": 0, "quota_sec": null }
+        ],
+        "sum_of_devices_sec": 0,
+        "status": "UNAVAILABLE",
+        "unavailable_reason": "DELETED",
+        "days_in_range": 7
+      }
+    ],
+    "notes": ["SUM_COUNTS_SIMULTANEOUS_USE_TWICE"],
+    "unavailable_days": [
+      { "date": "2026-11-23", "reason": "DELETED" },
+      { "date": "2026-11-24", "reason": "DELETED" }
+    ]
+  }
+}

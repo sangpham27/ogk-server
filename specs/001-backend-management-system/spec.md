@@ -1815,26 +1815,58 @@ resolved again.
 
 ### User Story 11 - Transparent reports for parents and children (Priority: P3)
 
-Parents and children see the same reports: daily and weekly usage, top 10 applications, top 10
-domains, counts of blocked application and website events, and request history — filterable by
-child, device, and date range.
+Parents and children see the same reports: daily and weekly usage duration (from heartbeat-reported
+per-device usage, FR-028), top 10 applications by running time with launch counts, top 10 domains
+by query count, and counts of blocked application and website events — filterable by child, device,
+and date range of up to 92 days. The child also views today's remaining screen time per own device
+(closing the US9 known gap for `/child-view/screen-time`). Reports are returned whole (no
+pagination). Request history is out of scope: clients count from the US10 request lists.
 
-**Why this priority**: Reporting delivers insight and transparency, and depends on event
-ingestion.
+**Why this priority**: Reporting delivers insight and transparency to both parents and children,
+and depends on the event ingestion and heartbeat-usage infrastructure delivered in earlier stories.
 
-**Independent Test**: Seed known events (including duplicates and deleted periods) and verify each
-report's numbers and that the parent's and child's views match.
+**Independent Test** (Q16): Seed known events and usage rows (including duplicates, deleted ranges,
+and time-zone boundary days) and call each report endpoint as the parent and as the child; verify
+that figures match the expected golden values and that the two callers receive byte-for-byte
+identical responses.
 
 **Acceptance Scenarios**:
 
-1. **Given** known recorded events for a week, **When** the parent requests the weekly usage report,
-   **Then** the totals match the deduplicated event durations exactly.
-2. **Given** the same child and period, **When** the child views their report, **Then** it shows the
-   same activity information as the parent's report.
-3. **Given** domain-query events, **When** the top-10 domains report is produced, **Then** domains
-   are ranked by number of queries and the report does not present the counts as time spent.
-4. **Given** a filter on a device or child the requester is not authorized for, **When** the report
-   is requested, **Then** access is denied.
+1. **US11.1 — Usage totals**: Given known deduplicated app_stop events and usage rows for a week,
+   when the parent requests the weekly screen-time and top-applications reports, then the usage
+   totals match the per-device heartbeat sums and the application rows show summed app_stop
+   durations with correct launch counts, ranked by duration.
+2. **US11.2 — Parent/child identity**: Given the same child and period, when the child views any
+   of the four reports, then the response is byte-for-byte identical to the parent's response.
+3. **US11.3 — Domain counts not durations**: Given domain-query events, when the top-10 domains
+   report is produced, then domains are ranked by query count and the metric label is
+   `DNS_LOOKUP_COUNT`; no duration is shown.
+4. **US11.4 — Access control**: Given a device_id belonging to a different child, when the parent
+   requests a report with that filter, then the response is 404; given an administrator session,
+   any report route returns 403; given a range exceeding 92 days, the response is 422.
+5. **US11.5 — DELETED day**: Given a day that fully or partly overlaps a confirmed deletion
+   tombstone (US8), when any report covering that day is requested, then the day's status is
+   `UNAVAILABLE` with reason `DELETED` and it contributes 0 to every figure.
+6. **US11.6 — RETENTION day**: Given a day whose start (child's local midnight) is more than 90
+   days before the server's clock, when a report covering that day is requested, then the day's
+   status is `UNAVAILABLE` with reason `RETENTION`; if the day also overlaps a deletion tombstone,
+   `RETENTION` still wins.
+7. **US11.7 — Today's quota**: Given a child with an active device, when the child calls
+   `/child-view/screen-time`, then the response shows today's quota, any grants, used seconds
+   and remaining seconds for every ACTIVE device; quota_sec is null for all past-day rows in the
+   screen-time report (no quota history is stored).
+8. **US11.8 — Time-zone change**: Given a child whose IANA time zone changed mid-range, when any
+   report covering both the before and after periods is requested, then days before the change use
+   the time zone in effect at the time each event was recorded, and days after use the new zone;
+   no day is omitted or duplicated.
+
+#### Out of Scope
+
+- Request history (clients count approvals and rejections from the US10 child-request lists).
+- Quota history for past days (quota_sec is null for all rows not covering today).
+- Administrator access to any report (403; FR-085 delivered in US12 scope but enforced here).
+- Any new audit record or security event on reading a report.
+- Subject values or domain strings in operational log output for the reporting path.
 
 ---
 
@@ -2359,19 +2391,66 @@ each heading for traceability.
   activity-data deletion MUST NOT delete requests; resolved and expired requests MUST be deleted
   90 days after their resolution or expiry (FR-078).
 
+#### Reporting — day status and time zones (input FR-068)
+
+- **FR-138**: A day in a report range carries status `UNAVAILABLE` when either of the following
+  applies: (a) `DELETED` — any second of the day (in the child's time zone) overlaps the range of
+  any accepted deletion request's tombstone, whether or not the server purge or the devices have
+  finished (a partly-deleted day is unavailable as a whole); (b) `RETENTION` — the day starts
+  (first second, child's time zone) more than 90 days before today in the child's time zone.
+  `RETENTION` MUST win when both conditions apply. Unavailable days MUST contribute nothing to screen time, top-application
+  totals, top-domain totals, or blocked counts, and MUST appear in the report with their status and
+  reason so that clients can distinguish gaps from quiet days.
+- **FR-139**: All date bucketing MUST use the child's IANA time zone, applied DST-correctly. Week
+  rows in the weekly screen-time report cover Monday–Sunday; partial weeks at the range boundaries
+  are included; each week row MUST carry its Monday's local date and the count of days within the
+  requested range (`days_in_range`). If the child's time zone has changed, days MUST be bucketed
+  using the time zone that was in effect when each event was recorded (the zone stored with the
+  child's profile at that time).
+- **FR-140**: Top-10 application rows MUST be derived from app_stop events only (summed
+  `duration_sec`). Launch counts MUST be derived from app_start events for the same application
+  over the same range. Ties in summed duration MUST be broken alphabetically by application name
+  (ascending, Unicode code-point order, case-insensitive).
+- **FR-141**: Reading any report MUST NOT create an audit record, security event, or any database
+  write. Subject values and domain names MUST NOT appear in operational log output on the reporting
+  path; only the top-N application names and domain strings are decrypted from the blind index and
+  returned, and they MUST NOT be logged.
+- **FR-142**: A parent MAY access reports only for children of their own household; a request for
+  another household's child MUST return 404 with nothing revealed. A child MUST access only their
+  own reports; the child-view auth token is scoped to self, so no ownership check beyond token
+  validation is needed. An administrator MUST receive 403 on every report route. A `device_id`
+  filter that does not belong to the requested child MUST return 404. A date range that ends before
+  it starts or exceeds 92 days (counting both endpoints inclusively) MUST return 422.
+
 #### Reporting (input FR-012)
 
-- **FR-068**: System MUST provide daily and weekly usage duration, top 10 applications, top 10
-  domains, count of blocked application events, count of blocked website events, and child request
-  history. Daily and weekly usage duration MUST be derived from device-reported per-device daily
-  usage (FR-028), shown per device and as a labelled sum across devices; application event
-  durations MUST NOT be presented as screen time.
-- **FR-069**: Reports MUST be filterable by authorized child, device, and date range, and long result
-  lists MUST be paginated with a bounded page size.
-- **FR-070**: Reports MUST be computed only from stored, non-deleted, deduplicated events.
-- **FR-071**: Top domains MUST be ranked by query count and presented as counts, never as time spent.
-- **FR-072**: A child MUST be able to see the same activity information for themselves that their
-  parent can see.
+- **FR-068**: The system MUST provide four reports per authorized child: (a) daily and weekly
+  screen-time usage, derived from device-reported per-device daily usage (FR-028), shown per device
+  and as a labelled sum; (b) top 10 applications by summed running time (app_stop event durations),
+  with per-application launch counts (app_start event count) and the metric label
+  `APPLICATION_RUNNING_TIME_SEC`; (c) top 10 domains by query count, ranked by count with the
+  metric label `DNS_LOOKUP_COUNT`; (d) blocked event counts per day (blocked_app and blocked_domain
+  event types only). Application durations MUST NOT be presented as screen time. Quota_sec is null
+  for every row not covering today (no quota history). Child request history is not part of these
+  reports.
+- **FR-069**: Reports MUST be filterable by authorized child, by device, and by a date range.
+  Each report is returned whole (bounded by the range ≤ 92 days and the top-10 caps for
+  application and domain reports); the range end MUST NOT precede the start; the range MUST NOT
+  exceed 92 days, counting both endpoints inclusively (`from` and `to` inclusive, so the maximum
+  span is 92 local days). No pagination is required.
+- **FR-070**: Reports MUST be computed only from stored, non-deleted, deduplicated events and usage
+  rows. Every calendar day in the range carries a status: `DATA` (at least one accepted event or
+  usage row for that day), `EMPTY` (the day is in range, all data for it is valid, but nothing was
+  recorded), or `UNAVAILABLE` (see FR-138). Unavailable days MUST contribute nothing to any
+  figure.
+- **FR-071**: Top domains MUST be ranked by query count and presented as counts, never as time
+  spent. Ties among domains with equal counts MUST be broken by alphabetical order of the
+  registrable domain (ascending, Unicode code-point order).
+- **FR-072**: A child MUST be able to see, for themselves, the same activity information that their
+  parent can see (the four reports above), through one shared code path that the parent calls
+  scoped to a child and the child calls scoped to themselves. In addition, the child MUST be able
+  to view today's quota, any granted extra time, used seconds and remaining seconds per own ACTIVE
+  device via `GET /child-view/screen-time` (FR-028, closing the US9 gap).
 
 #### Audit and Policy History (input FR-013)
 
@@ -2697,10 +2776,13 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 | FR-135 | US10.4 |
 | FR-136 | US10.12 |
 | FR-137 | US10.13 |
-| FR-068, FR-070 | US11.1 |
-| FR-069 | US11.4 |
+| FR-068, FR-070, FR-140 | US11.1 |
+| FR-072 | US11.2, US11.7 |
 | FR-071 | US11.3 |
-| FR-072 | US11.2 |
+| FR-069, FR-142 | US11.4 |
+| FR-138, FR-070 | US11.5, US11.6 |
+| FR-139 | US11.8 |
+| FR-141 | SC-042 |
 | FR-073 | US7.1, US7.5, US3.1, US3.21 |
 | FR-073a | US1.21, US8.10 |
 | FR-100 | US3.2, US3.21, US3.22 |
@@ -2840,7 +2922,7 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **SC-005**: Re-submitting any previously accepted event batch up to 10 times produces zero
   additional activity records and zero change in reported usage. (For events, SC-024 supersedes
   it: any number of replays, in any order.)
-- **SC-006**: For any child and period, the parent's and the child's reports show identical figures.
+- **SC-006**: For any child and period, the parent's and the child's reports show identical figures (see SC-041 for the byte-for-byte test criterion).
 - **SC-007**: 100% of policy changes made during acceptance testing have an audit record containing
   all five required fields.
 - **SC-008**: After the retention process runs, zero activity records older than 90 days remain.
@@ -2934,6 +3016,17 @@ Scenario references are `US<story>.<scenario>`. Test locations are mapped in
 - **SC-039**: After a child deletion, 0 of the child's requests remain; after an activity-data
   deletion, 100% of them remain; after a retention run, 0 requests resolved or expired more than 90
   days ago remain.
+- **SC-040**: p95 latency of a 90-day screen-time, top-applications, top-domains, or
+  blocked-counts report on the VPS hardware (1 vCPU, 512 MiB RAM), measured against a synthetic
+  database of realistic event density (at least 100 000 events for the child among at least
+  500 000 total), is below 1 second per report type.
+- **SC-041**: For every tested child and period, the parent's report and the child-view report are
+  byte-for-byte identical JSON values; 0 discrepancies across all four report types and across
+  every tested parameter combination.
+- **SC-042**: A read of any report writes 0 audit records, 0 security events, and 0 database rows;
+  0 occurrences of subject values (application names, raw executable paths) or domain strings
+  appear in log output for any read; `quota_sec` is null in every row of the screen-time report
+  that does not cover the current local day.
 
 ## Assumptions
 
@@ -2977,6 +3070,17 @@ planning.
   heard and bounds spam without a time-based rate limit.
 - **Domain query reporting**: Top domains are ranked by query count; no time-on-site figures are
   produced.
+- **Report range and density**: The 92-day window is the contract limit; benchmarks use at least
+  100 000 events for one child among 500 000 total to establish the ≤ 1 s p95 target on VPS
+  hardware (SC-040).
+- **Tie-breaking for top applications**: When two applications have the same summed duration, they
+  are ordered by application name ascending (Unicode code-point order, case-insensitive) to give a
+  deterministic, stable response every time.
+- **Partial weeks in weekly reports**: The first and last week in a weekly report may cover fewer
+  than 7 days; each row gives its Monday date and the count of days actually in the range
+  (`days_in_range`), so clients can display partial-week rows correctly.
+- **Child's time zone change**: Events are bucketed into the time zone stored with the child profile
+  at the time they were ingested; a time-zone update does not retroactively rebucket old events.
 - **Time zone and daily reset**: Each child has a household time zone set by the parent; daily
   quotas reset at local midnight; weekdays are Monday–Friday and weekends Saturday–Sunday.
 - **Deletion completion for offline devices**: Server-side deletion completes immediately; the
@@ -3009,6 +3113,9 @@ planning.
 
 ## Out of Scope
 
+- Request history in reports: clients count approvals and rejections from the US10 child-request
+  list endpoints.
+- Quota history for past days: `quota_sec` is null for all screen-time rows not covering today.
 - Windows process termination, local DNS proxying, keyboard/mouse activity detection, session locking,
   and system-tray functionality (Windows agent responsibilities).
 - Parent dashboard and child-facing user interfaces.

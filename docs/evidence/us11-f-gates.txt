@@ -1,0 +1,21 @@
+===== milestone gates, --randomly-seed=1 =====
+seed 1 exit=0
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed
+
+===== milestone gates, --randomly-seed=2 =====
+seed 2 exit=0
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed
+
+===== milestone gates, --randomly-seed=3 =====
+seed 3 exit=0
+traceability (milestone): OK
+== migrations
+No new upgrade operations detected.
+all gates passed
+

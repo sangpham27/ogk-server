@@ -1,6 +1,6 @@
 """``SubmitRequest``: a child asks for more time, reports a blocked website, or reports a blocked
 application (task T207; FR-063, FR-064, FR-133, FR-134; research R-99; analysis H4; Contract Pack
-v1.9.0 ``BLOCKED_APP``).
+v1.10.0 ``BLOCKED_APP``).
 
 1. The child view's token decides the child and the device; the route passes them.
 2. A read answers an earlier submission with the same ``Idempotency-Key`` as a replay (the caller

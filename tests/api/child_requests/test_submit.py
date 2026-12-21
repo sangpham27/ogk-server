@@ -256,7 +256,7 @@ def test_only_a_child_view_token_may_submit(
 def test_a_child_reports_a_blocked_application(
     bclient: TestClient, home: Household, db: sqlite3.Connection, contract: type[Contract]
 ) -> None:
-    """Contract Pack v1.9.0: ``BLOCKED_APP`` with ``executable`` (assignment NT3)."""
+    """Contract Pack v1.10.0: ``BLOCKED_APP`` with ``executable`` (assignment NT3)."""
     agent, child = agent_and_view(bclient, home)
     response = bclient.post(
         f"{API}/child-view/requests",

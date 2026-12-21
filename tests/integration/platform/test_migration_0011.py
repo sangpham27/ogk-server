@@ -1,4 +1,4 @@
-"""Migration ``0011_blocked_app_requests`` (Contract Pack v1.9.0; assignment NT3).
+"""Migration ``0011_blocked_app_requests`` (Contract Pack v1.10.0; assignment NT3).
 
 On throwaway databases only (the VPS never downgrades; it rolls back by restoring a backup):
 

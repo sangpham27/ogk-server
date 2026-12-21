@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.9, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pyproject.toml
+plugins: cov-7.1.0, anyio-4.16.0, hypothesis-6.170.23
+collected 66 items
+
+tests/acceptance/test_q16_reports.py xxxxxxxxxxx                         [ 16%]
+tests/api/reporting/test_parent_child_equivalence.py xxxxxxxx            [ 28%]
+tests/api/reporting/test_report_contracts.py xxxxxxxxxxxxxxxxxxxxxxxxxxx [ 69%]
+xxxxxxxxxxxxxxxxx                                                        [ 95%]
+tests/security/test_report_no_writes.py xxx                              [100%]
+
+============================= 66 xfailed in 8.54s ==============================

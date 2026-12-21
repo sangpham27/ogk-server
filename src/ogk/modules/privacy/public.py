@@ -7,6 +7,8 @@ start-up journal replay (R-93) on a composed container; the lifespan calls it th
 
 from __future__ import annotations
 
+import datetime as dt
+import uuid
 from typing import Any
 
 from ogk.modules.privacy.application.confirm import DeviceInstructions
@@ -23,6 +25,7 @@ from ogk.modules.privacy.infrastructure.usage_tombstones import (
     TombstoneUsageFilter,
     deleted_ranges,
 )
+from ogk.platform.db.uow import UnitOfWork
 
 __all__ = [
     "CloseOpenInstructions",
@@ -37,6 +40,7 @@ __all__ = [
     "TombstoneUsageFilter",
     "deleted_ranges",
     "replay_journal",
+    "tombstones_for_child",
 ]
 
 
@@ -44,3 +48,13 @@ def replay_journal(container: Any) -> ReplayReport:
     """Run the start-up journal replay on ``container`` (its ``business.privacy``)."""
     report: ReplayReport = container.business.privacy.replay.execute()
     return report
+
+
+def tombstones_for_child(
+    uow: UnitOfWork, child_id: uuid.UUID
+) -> list[tuple[dt.datetime | None, dt.datetime]]:
+    """The child's deletion tombstone ranges ``(start or None, end)`` in UTC (T455; FR-138), for
+    the report's DELETED-day test. A tombstone exists as soon as a deletion request is accepted,
+    so a day it covers is UNAVAILABLE whether or not the purge has finished (named alias of
+    ``deleted_ranges`` for the reporting adapter)."""
+    return deleted_ranges(uow, child_id)

@@ -325,7 +325,7 @@ def test_an_application_report_decision_changes_no_policy(
     bclient: TestClient, home: Household, db: sqlite3.Connection, contract: type[Contract],
     *, decision: str,
 ) -> None:  # fmt: skip
-    """Contract Pack v1.9.0: deciding ``BLOCKED_APP`` records the decision only, like a website."""
+    """Contract Pack v1.10.0: deciding ``BLOCKED_APP`` records the decision only, like a website."""
     agent, child = agent_with_view(bclient, home)
     response = bclient.post(
         f"{API}/child-view/requests", json={"type": "BLOCKED_APP", "executable": "scratch.exe"},

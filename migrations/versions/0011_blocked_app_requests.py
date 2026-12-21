@@ -1,5 +1,5 @@
 """0011 blocked-app requests: a child may report a blocked application, not only a website
-(NT3 of the assignment; Contract Pack v1.9.0 ``BLOCKED_APP``).
+(NT3 of the assignment; Contract Pack v1.10.0 ``BLOCKED_APP``).
 
 ``child_requests`` gains ``executable`` (the reported program's file name, lower-case, ending in
 ``.exe``, no path, 1 - 128 characters, the FR-101 application-name rule) and a third type. Its

@@ -28,7 +28,7 @@ from tests._support.accounts import (
 )
 from tests.api.conftest import openapi
 
-pytestmark = [pytest.mark.security, pytest.mark.req("FR-008", "FR-009")]
+pytestmark = [pytest.mark.security, pytest.mark.req("FR-008", "FR-009", "FR-142")]
 
 PRINCIPALS = ("none", "parent", "other_parent", "admin", "device", "child_view")
 DENIALS = {
@@ -54,6 +54,19 @@ EXAMPLE_BODIES: dict[str, dict[str, Any]] = {
     "childViewCreateRequest": {"type": "ADDITIONAL_TIME"},  # US10
     "approveChildRequest": {},  # US10: no note
     "rejectChildRequest": {},  # US10: no note
+}
+# Valid query strings, so ownership is decided before validation can answer first (US11 report
+# GET routes require from/to, and the screen-time reports also period). Contract Pack v1.9.0.
+_REPORT_RANGE = {"from": "2026-11-22", "to": "2026-11-28"}
+EXAMPLE_QUERIES: dict[str, dict[str, str]] = {
+    "reportScreenTime": {**_REPORT_RANGE, "period": "daily"},
+    "reportTopApps": _REPORT_RANGE,
+    "reportTopDomains": _REPORT_RANGE,
+    "reportBlockedCounts": _REPORT_RANGE,
+    "childViewReportScreenTime": {**_REPORT_RANGE, "period": "daily"},
+    "childViewReportTopApps": _REPORT_RANGE,
+    "childViewReportTopDomains": _REPORT_RANGE,
+    "childViewReportBlocked": _REPORT_RANGE,
 }
 
 
@@ -237,11 +250,14 @@ def test_every_cell_of_the_authorization_matrix(world: World) -> None:
         operation = operations[(method, template)]
         auth = operation["x-authorization"]
         body = EXAMPLE_BODIES.get(operation["operationId"])
+        params = EXAMPLE_QUERIES.get(operation["operationId"])
         for principal in PRINCIPALS:
             path, owned = concrete(template, world, method)
             outcome = expected(principal, auth, names_resource=owned)
             headers, _ = world.credentials(principal)
-            r = world.client.request(method, f"{API}{path}", json=body, headers=headers)
+            r = world.client.request(
+                method, f"{API}{path}", params=params, json=body, headers=headers
+            )
             problem = check(outcome, owned and principal == "parent")(r)
             cells += 1
             if problem:
@@ -267,7 +283,10 @@ def test_every_csrf_protected_operation_refuses_a_missing_token(world: World) ->
             path, _ = concrete(template, world, method)
             _, without_csrf = world.credentials(principal)
             body = EXAMPLE_BODIES.get(operation["operationId"])
-            r = world.client.request(method, f"{API}{path}", json=body, headers=without_csrf)
+            params = EXAMPLE_QUERIES.get(operation["operationId"])
+            r = world.client.request(
+                method, f"{API}{path}", params=params, json=body, headers=without_csrf
+            )
             if (r.status_code, code_of(r)) != (403, "CSRF_FAILED"):
                 failures.append(f"{method} {template} as {principal}: {r.status_code} {code_of(r)}")
     assert failures == []

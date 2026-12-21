@@ -1,4 +1,4 @@
-"""Response models of the child-request routes (Contract Pack v1.9.0 ``ChildRequest``,
+"""Response models of the child-request routes (Contract Pack v1.10.0 ``ChildRequest``,
 ``ChildRequestPage``)."""
 
 from __future__ import annotations

@@ -3,7 +3,7 @@ research R-99).
 
 A child-view token only (a parent session or a device token is 401). The token decides the
 child and the originating device; the body is ``type`` and, for a website report only,
-``domain``, for an application report only, ``executable`` (Contract Pack v1.9.0; any other
+``domain``, for an application report only, ``executable`` (Contract Pack v1.10.0; any other
 field 422). The request hash covers the body, so an ``Idempotency-Key``
 reused with another body is 422 ``IDEMPOTENCY_KEY_REUSED``.
 """

@@ -1,0 +1,19 @@
+{
+  "description": "GET /api/v1/child-view/screen-time -> 200 (today's quota, grants, used and remaining per own ACTIVE device; FR-028, US9 gap closed by US11)",
+  "validate": {
+    "openapi": "RemainingTime"
+  },
+  "payload": {
+    "local_date": "2026-11-29",
+    "devices": [
+      {
+        "device_id": "1c2d3e4f-5a6b-7c8d-9e0f-1a2b3c4d5e6f",
+        "quota_sec": 7200,
+        "granted_extra_sec": 900,
+        "used_sec": 1800,
+        "remaining_sec": 6300,
+        "stale": false
+      }
+    ]
+  }
+}

@@ -785,6 +785,7 @@ paths:
       parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/Period' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/ScreenTimeReport' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /children/{child_id}/reports/top-applications:
@@ -797,7 +798,9 @@ paths:
       parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/TopApplicationsReport' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /children/{child_id}/reports/top-domains:
     get:
       tags: [reports]
@@ -808,7 +811,9 @@ paths:
       parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/TopDomainsReport' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /children/{child_id}/reports/blocked-counts:
     get:
       tags: [reports]
@@ -819,7 +824,9 @@ paths:
       parameters: [ { $ref: '#/components/parameters/ChildId' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/BlockedCountsReport' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   # ───────────────────────────── audit (parent) ─────────────────────────────
   /children/{child_id}/policy-history:
@@ -1038,6 +1045,7 @@ paths:
       security: [ { childViewBearer: [] } ]
       responses:
         '200': { description: Remaining time, content: { application/json: { schema: { $ref: '#/components/schemas/RemainingTime' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
   /child-view/policy:
     get:
       tags: [child-view]
@@ -1067,6 +1075,9 @@ paths:
       parameters: [ { $ref: '#/components/parameters/Period' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/ScreenTimeReport' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /child-view/reports/top-applications:
     get:
       tags: [child-view, reports]
@@ -1077,6 +1088,9 @@ paths:
       parameters: [ { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/TopApplicationsReport' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /child-view/reports/top-domains:
     get:
       tags: [child-view, reports]
@@ -1087,6 +1101,9 @@ paths:
       parameters: [ { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/TopDomainsReport' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /child-view/reports/blocked-counts:
     get:
       tags: [child-view, reports]
@@ -1097,6 +1114,9 @@ paths:
       parameters: [ { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }, { $ref: '#/components/parameters/DeviceFilter' } ]
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/BlockedCountsReport' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /child-view/requests:
     get:
       tags: [child-view, child-requests]
@@ -1150,8 +1170,8 @@ components:
     Cursor: { name: cursor, in: query, schema: { type: string, maxLength: 512 } }
     From: { name: from, in: query, schema: { $ref: '#/components/schemas/Timestamp' } }
     To: { name: to, in: query, schema: { $ref: '#/components/schemas/Timestamp' } }
-    FromDate: { name: from, in: query, required: true, schema: { $ref: '#/components/schemas/LocalDate' }, description: Child-local date, inclusive }
-    ToDate: { name: to, in: query, required: true, schema: { $ref: '#/components/schemas/LocalDate' }, description: Child-local date, inclusive; range ≤ 92 days }
+    FromDate: { name: from, in: query, required: true, schema: { $ref: '#/components/schemas/LocalDate' }, description: 'Child-local date, inclusive' }
+    ToDate: { name: to, in: query, required: true, schema: { $ref: '#/components/schemas/LocalDate' }, description: 'Child-local date, inclusive; the range from..to covers at most 92 days' }
     Period: { name: period, in: query, required: true, schema: { type: string, enum: [daily, weekly] } }
     DeviceFilter: { name: device_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' }, description: Must belong to the scoped child }
     ParentId: { name: parent_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
@@ -1548,7 +1568,7 @@ components:
         executable:
           type: string
           maxLength: 128
-          description: The application the child reports (Contract Pack v1.9.0), a bare file name, lower case, ending in `.exe`, no path (the rule of application rules; issue INVALID_EXE_NAME). The server never rewrites it.
+          description: The application the child reports (Contract Pack v1.10.0), a bare file name, lower case, ending in `.exe`, no path (the rule of application rules; issue INVALID_EXE_NAME). The server never rewrites it.
       description: domain required iff type = BLOCKED_SITE, executable required iff type = BLOCKED_APP, each absent otherwise. No other field, and no free text, is accepted.
     DecisionRequest:
       type: object
@@ -1568,7 +1588,7 @@ components:
         device_id: { $ref: '#/components/schemas/Uuid' }
         type: { type: string, enum: [ADDITIONAL_TIME, BLOCKED_SITE, BLOCKED_APP] }
         domain: { type: [string, 'null'], description: 'BLOCKED_SITE: the registrable domain the submitted host was normalised to (Contract Pack v1.8.0); null otherwise' }
-        executable: { type: [string, 'null'], description: 'BLOCKED_APP: the reported executable name (Contract Pack v1.9.0); null otherwise' }
+        executable: { type: [string, 'null'], description: 'BLOCKED_APP: the reported executable name (Contract Pack v1.10.0); null otherwise' }
         status: { $ref: '#/components/schemas/RequestStatus' }
         created_at: { $ref: '#/components/schemas/Timestamp' }
         decided_at: { type: [string, 'null'], format: date-time }
@@ -1576,10 +1596,37 @@ components:
         grant_command: { oneOf: [ { $ref: '#/components/schemas/CommandStatusResponse' }, { type: 'null' } ], description: For approved ADDITIONAL_TIME — independent lifecycle }
     ChildRequestPage: { type: object, required: [items, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChildRequest' } }, next_cursor: { type: [string, 'null'] } } }
 
-    # ── reports ──
+    # ── reports (Contract Pack v1.9.0: day status and unavailable days, US11) ──
+    ReportDayStatus:
+      type: string
+      enum: [DATA, EMPTY, UNAVAILABLE]
+      description: >-
+        Status of a single local calendar day in a report range. DATA — the day is available and
+        has something to report. EMPTY — the day is available (not deleted, within retention) but
+        nothing was recorded for this report. UNAVAILABLE — the day's data cannot be shown; see
+        UnavailableReason.
+    UnavailableReason:
+      type: string
+      enum: [DELETED, RETENTION]
+      description: >-
+        Reason a day is UNAVAILABLE. DELETED — the day (even partially) overlaps the range of any
+        ACCEPTED deletion request (its tombstone exists), whether or not the server purge or the
+        devices have finished; the whole day is treated as unavailable. RETENTION — the day starts
+        more than 90 days before today in the child's time zone. When both reasons apply RETENTION
+        wins.
+    UnavailableDay:
+      type: object
+      required: [date, reason]
+      properties:
+        date: { $ref: '#/components/schemas/LocalDate' }
+        reason: { $ref: '#/components/schemas/UnavailableReason' }
     ScreenTimeReport:
       type: object
-      required: [child_id, period, from, to, time_zone, rows, notes]
+      required: [child_id, period, from, to, time_zone, rows, notes, unavailable_days]
+      description: >-
+        Weekly buckets (bucket_start = Monday of the week); partial weeks at the range boundaries
+        are included with their actual day count. UNAVAILABLE days contribute zero to any usage
+        figure.
       properties:
         child_id: { $ref: '#/components/schemas/Uuid' }
         period: { type: string, enum: [daily, weekly] }
@@ -1590,30 +1637,37 @@ components:
           type: array
           items:
             type: object
-            required: [bucket_start, per_device, sum_of_devices_sec]
+            required: [bucket_start, per_device, sum_of_devices_sec, status, days_in_range]
             properties:
               bucket_start: { $ref: '#/components/schemas/LocalDate' }
-              per_device: { type: array, items: { type: object, properties: { device_id: { $ref: '#/components/schemas/Uuid' }, used_sec: { type: integer }, quota_sec: { type: [integer, 'null'] } } } }
+              per_device: { type: array, items: { type: object, properties: { device_id: { $ref: '#/components/schemas/Uuid' }, used_sec: { type: integer }, quota_sec: { type: [integer, 'null'], description: 'Null for every day except today in the child''s time zone (no quota history); always null in weekly rows.' } } } }
               sum_of_devices_sec: { type: integer }
+              status: { $ref: '#/components/schemas/ReportDayStatus', description: 'Aggregate status of this bucket. DATA — at least one available day has usage > 0. EMPTY — all available days exist but usage is zero. UNAVAILABLE — every day in this bucket within the range is UNAVAILABLE.' }
+              unavailable_reason: { oneOf: [ { $ref: '#/components/schemas/UnavailableReason' }, { type: 'null' } ], description: 'Set when status is UNAVAILABLE, else null. For a fully UNAVAILABLE week that mixes reasons it is RETENTION if any day in the bucket is RETENTION, otherwise DELETED (consistent with RETENTION winning).' }
+              days_in_range: { type: integer, minimum: 1, maximum: 7, description: 'Count of calendar days in this bucket that fall within [from, to], regardless of UNAVAILABLE status: always 1 for daily rows; 1-7 for weekly rows (Mon-Sun), with partial-boundary weeks < 7.' }
         notes: { type: array, items: { type: string }, example: ['SUM_COUNTS_SIMULTANEOUS_USE_TWICE'] }
+        unavailable_days: { type: array, items: { $ref: '#/components/schemas/UnavailableDay' }, description: 'All UNAVAILABLE days in [from, to], ordered by date.' }
     TopApplicationsReport:
       type: object
-      required: [items, metric]
+      required: [items, metric, unavailable_days]
       properties:
         metric: { type: string, const: APPLICATION_RUNNING_TIME_SEC, description: Overlapping running time — not screen time }
         items: { type: array, maxItems: 10, items: { type: object, properties: { application: { type: string }, running_time_sec: { type: integer }, launches: { type: integer } } } }
+        unavailable_days: { type: array, items: { $ref: '#/components/schemas/UnavailableDay' }, description: 'UNAVAILABLE days excluded from the aggregation, ordered by date.' }
     TopDomainsReport:
       type: object
-      required: [items, metric]
+      required: [items, metric, unavailable_days]
       properties:
         metric: { type: string, const: DNS_LOOKUP_COUNT, description: Count of lookups — never a duration }
         items: { type: array, maxItems: 10, items: { type: object, properties: { domain: { type: string }, lookups: { type: integer } } } }
+        unavailable_days: { type: array, items: { $ref: '#/components/schemas/UnavailableDay' }, description: 'UNAVAILABLE days excluded from the aggregation, ordered by date.' }
     BlockedCountsReport:
       type: object
-      required: [rows]
+      required: [rows, unavailable_days]
       properties:
-        rows: { type: array, items: { type: object, properties: { date: { $ref: '#/components/schemas/LocalDate' }, blocked_app_events: { type: integer }, blocked_domain_events: { type: integer } } } }
+        rows: { type: array, items: { type: object, required: [date, blocked_app_events, blocked_domain_events, status], properties: { date: { $ref: '#/components/schemas/LocalDate' }, blocked_app_events: { type: integer }, blocked_domain_events: { type: integer }, status: { $ref: '#/components/schemas/ReportDayStatus', description: 'Per-day status.' }, unavailable_reason: { oneOf: [ { $ref: '#/components/schemas/UnavailableReason' }, { type: 'null' } ], description: 'Set when status is UNAVAILABLE; null otherwise.' } } } }
         totals: { type: object, properties: { blocked_app_events: { type: integer }, blocked_domain_events: { type: integer } } }
+        unavailable_days: { type: array, items: { $ref: '#/components/schemas/UnavailableDay' }, description: 'UNAVAILABLE days in the range, ordered by date. These days are also represented as individual rows with status UNAVAILABLE.' }
 
     # ── audit ──
     PolicyAuditRecord:

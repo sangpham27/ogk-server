@@ -89,6 +89,28 @@ def child_has_device(
     return found is not None
 
 
+def child_owns_device(uow: UnitOfWork, child_id: uuid.UUID, device_id: uuid.UUID) -> bool:
+    """True if the device is enrolled for that child, in any status (T455; the report's device
+    filter, FR-142). Scoped by ``child_id`` only, which the caller has already validated as the
+    scoped household's own child, so no ``parent_id`` is needed (and the child view has none)."""
+    found = uow.session.scalar(
+        select(DeviceRow.id).where(DeviceRow.id == device_id, DeviceRow.child_id == child_id)
+    )
+    return found is not None
+
+
+def active_child_devices(uow: UnitOfWork, child_id: uuid.UUID) -> list[uuid.UUID]:
+    """The child's ACTIVE devices in id order (T455; /child-view/screen-time, FR-072). Scoped by
+    ``child_id`` only: the child view has no ``parent_id`` but its token names its own child."""
+    return list(
+        uow.session.scalars(
+            select(DeviceRow.id)
+            .where(DeviceRow.child_id == child_id, DeviceRow.status == DeviceStatus.ACTIVE.value)
+            .order_by(DeviceRow.id)
+        )
+    )
+
+
 def child_devices(
     uow: UnitOfWork, parent_id: uuid.UUID, child_id: uuid.UUID
 ) -> list[tuple[uuid.UUID, str]]:
