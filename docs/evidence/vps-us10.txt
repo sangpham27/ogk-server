@@ -170,3 +170,36 @@ us10 smoke  run 0d4f11ca  started 2026-12-18T13:23:36Z  base https://<host>
   agent state folder deleted: True
 us10 smoke: all checks passed
 
+us10 smoke  run b47edf3c  started 2026-12-21T08:26:54Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates the child (201)  (201)
+  [PASS] a pairing code for agent 1 (201)  (201)
+  [PASS] a pairing code for agent 2 (201)  (201)
+  [PASS] two agents enroll for one child
+  [PASS] agent 1 opens the WebSocket (hello)
+  [PASS] agent 1 asks for more time (201 PENDING)  (201)
+  [PASS] the same Idempotency-Key returns the same request (200)  (200)
+  [PASS] the parent approves it (200 APPROVED with a grant)  (200)
+  [PASS] the grant is delivered over the WebSocket and executed  (1 execution(s))
+  [PASS] the request shows APPROVED with the grant EXECUTED
+  [PASS] a website report from an m. host is stored as its registrable domain  (201)
+  [PASS] the parent rejects it with a note the child view shows  (200)
+  [PASS] a second approval is 409 REQUEST_ALREADY_RESOLVED  (409 REQUEST_ALREADY_RESOLVED)
+  [PASS] agent 2 asks for more time (201)  (201)
+  [PASS] the parent revokes agent 2 (200)  (200)
+  [PASS] approval for the revoked agent 2 is 409 TARGET_DEVICE_INACTIVE  (409 TARGET_DEVICE_INACTIVE)
+  [PASS] the request is still PENDING and can be rejected  (200)
+  [PASS] the fourth pending request of a type is 409 TOO_MANY_PENDING_REQUESTS  (3 created)
+  list: p95 0.050 s over 10 calls
+  submit: p95 0.105 s over 10 calls
+  approve: p95 0.072 s over 10 calls
+  [PASS] the parent revokes and removes every smoke device
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  on the VPS (project owner, read-only): record MemoryCurrent / MemoryPeak (US8 peak about 168 MiB) and the database size; the expire_child_requests lease row exists (hourly); 0 ERROR lines in the journal since the update; count security events by reason
+  agent state folder deleted: True
+us10 smoke: all checks passed
+

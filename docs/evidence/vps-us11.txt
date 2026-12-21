@@ -1,0 +1,27 @@
+us11 smoke  run e1eaad1f  started 2026-12-21T08:27:03Z  base https://<host>
+  [PASS] the administrator signs in
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates the child (201)  (201)
+  [PASS] a pairing code (201)  (201)
+  [PASS] the agent reports a heartbeat (usage)  (in-sync)
+  [PASS] the Tray UI obtains a child-view token
+  [PASS] report screen-time: parent 200 and child-view 200  (200 / 200)
+  [PASS] report screen-time: parent and child-view are byte-for-byte identical
+  [PASS] report top-applications: parent 200 and child-view 200  (200 / 200)
+  [PASS] report top-applications: parent and child-view are byte-for-byte identical
+  [PASS] report top-domains: parent 200 and child-view 200  (200 / 200)
+  [PASS] report top-domains: parent and child-view are byte-for-byte identical
+  [PASS] report blocked-counts: parent 200 and child-view 200  (200 / 200)
+  [PASS] report blocked-counts: parent and child-view are byte-for-byte identical
+  [PASS] /child-view/screen-time answers 200  (200)
+  screen-time: p95 0.053 s over 10 calls
+  top-applications: p95 0.047 s over 10 calls
+  top-domains: p95 0.048 s over 10 calls
+  blocked-counts: p95 0.054 s over 10 calls
+  on the VPS (project owner, read-only): record MemoryCurrent / MemoryPeak and the database size; confirm 0 ERROR lines in the journal since the update; reading a report writes no household audit record and no security event (SC-042), checked offline by T457
+  cleanup after the failure: 1 device(s) revoked and removed
+us11 smoke: all checks passed
+

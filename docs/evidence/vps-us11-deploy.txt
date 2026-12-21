@@ -1,0 +1,85 @@
+US11 deployment — usage reports
+Date: 2026-12-21 (UTC). Host shown as <host>. Synthetic data only (@example.test). Production-like.
+No host, e-mail address or IP appears in this file.
+
+RELEASE
+- Release 404814e13672 (PR #31 usage reports + PR #32 bench venv/alembic fix, no uv on the VPS).
+- requirements.txt pins and hashes identical to the US10 release ee207c7c6f3a (1649 lines; only
+  uv's self-referential output-path comment differs).
+- Source tarball: 375 files (git archive, export-ignore honoured).
+- SHA256SUMS verified on macOS (shasum -a 256) and again on the VPS (sha256sum -c): OK.
+
+BASELINE (before the update, on the US10 release)
+- Backup: 12,537,856 bytes, taken 2026-12-21 07:50:41 UTC.
+- ogk audit verify: household 46 / 818 / 0 (households / records / breaks); policy 45 / 167 / 0.
+- ogk privacy journal-status: 8 / 0 / 8 / 0 (entries / pruned-through / applied-seq / to-replay).
+- alembic current: 0010 (head).
+- Devices: ACTIVE 4, REMOVED 57, REVOKED 10.
+- systemctl show ogk: MemoryCurrent 142,430,208; MemoryPeak 217,882,624.
+- Database: 12,533,760 bytes.
+
+BENCHMARK GATE ON THE VPS
+- scripts/bench_reports.py from the NEW release venv, as ogkadmin (not ogk), nice -n 19, scratch
+  folder under /var/tmp. Exit 0.
+- p95 per report (whole child / device A):
+    screen-time       0.7 ms / 0.5 ms
+    top-applications  71.2 ms / 231.8 ms
+    top-domains       49.0 ms / 222.1 ms
+    blocked-counts    54.5 ms / 217.4 ms
+- Worst p95 231.8 ms < 1 s. "Migration needed: NO". Scratch folder removed (0 left under /var/tmp).
+- KNOWN DEFECT: "Peak RSS (ru_maxrss): 0.0 MiB" on Linux — ru_maxrss is KiB on Linux, bytes on
+  macOS, so the MiB conversion underreads to 0. Fixed in a follow-up commit on this branch.
+
+UPDATE (07:53:14 UTC) — switch current, start, verify no migration
+- Readiness: 502 twice right after start, then ok (as noted in vps.md; brief nginx 502 while the
+  app starts).
+- alembic current: still 0010 (head) — US11 runs no migration.
+- ogk audit verify: household 46 / 818 / 0 and policy 45 / 167 / 0 — unchanged from baseline.
+- ogk privacy journal-status: 8 / 0 / 8 / 0 — unchanged.
+- 0 ERROR lines in the service journal since the update.
+
+SMOKES (all passed; synthetic households only). <id> = each smoke's run id, <n> = its check count.
+Batch 1, from 08:09:21 UTC:
+    US2  627046ff  24
+    US3  18ce91d3  29
+    US4  f6f7c299  27
+    US5  a5ce0efd  23   (sentinel 5dc3a797c977; 500-event batch 0.376 s)
+    US6  18023b3d  27   (p95 LOCK 0.366 s, UNLOCK 0.678 s, GRANT 0.242 s)
+Batch 2, from 08:26:42 UTC (after the 15-minute pacing window):
+    US7  22994225  22
+    US8  21f19459  28
+    US10 b47edf3c  25   (p95 list 0.050 s, submit 0.105 s, approve 0.072 s)
+    US11 e1eaad1f  18   (p95 screen-time 0.053 s, top-applications 0.047 s, top-domains 0.048 s,
+                         blocked-counts 0.054 s; parent and child-view bodies byte-for-byte
+                         identical for all four reports)
+
+AFTER THE SMOKES
+- Log greps: ERROR 0, sentinel 0, "Smoke-" 0, example.test 0, example.com/org 0, secrets 0.
+- ogk audit verify: household 55 / 990 / 0; policy 54 / 184 / 0.
+- ogk privacy journal-status: 10 / 0 / 10 / 0 (10 lines).
+- Devices: ACTIVE 4 (unchanged — no orphan device left by a smoke), REMOVED 71, REVOKED 11.
+- Security-event deltas vs baseline:
+    ENROLLMENT_SUCCEEDED                      +15
+    DEVICE_REVOKED        PARENT              +14
+    DEVICE_REVOKED        CHILD_DELETED       +1
+    DEVICE_REMOVED        PARENT              +14
+    ENROLLMENT_FAILED     PAIRING_CODE_INVALID +1
+    LATE_COMMAND_RESULT   COMMAND_EXPIRED     +1
+    PASSWORD_CHANGED                          +9
+    LOGIN_SUCCEEDED                           +28
+    LOGOUT                                    +16
+    LOGIN_FAILED          WRONG_PASSWORD      +3
+  The LOGIN_FAILED +3 and the +1 LOGIN_SUCCEEDED over the smokes' 27 are the project owner
+  mistyping on the Dashboard during the window, then one successful sign-in — not the smokes.
+- systemctl show ogk: MemoryCurrent 157,503,488; MemoryPeak 223,961,088.
+- Database: 13,279,232 bytes. Disk: 17% used.
+
+CLEANUP
+- Kept 404814e13672 (current) and ee207c7c6f3a (rollback target); removed eccc8834e789 (US8).
+
+RUNBOOK DEVIATIONS (what was actually used; folded back into vps.md and the helpers)
+- The shipped RUNBOOK-us11-update.md helpers were replaced by the US10 ones: Q with the literal
+  database path; READY via the public host with retries (not the loopback cert name); the backup
+  via ogk-backup.service; SINCE as "YYYY-mm-dd HH:MM:SS"; the US5 sentinel read from the US5
+  smoke's own output; example.* log greps must be 0; grep -ciE for the counts.
+- The smokes need `export PYTHONPATH=.` on macOS before running them — added to vps.md.
