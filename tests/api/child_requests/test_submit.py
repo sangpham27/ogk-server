@@ -193,6 +193,25 @@ def test_the_key_with_another_body_is_refused(
     assert rows(db, agent.device_id) == 1
 
 
+@pytest.mark.req("FR-063")
+def test_the_key_with_a_different_executable_is_refused(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, contract: type[Contract]
+) -> None:
+    """The request hash covers ``executable`` (it is in ``model_dump(exclude_none=True)``), so the
+    same key with a different application is a reuse, not a replay (Contract Pack v1.10.0)."""
+    agent, child = agent_and_view(bclient, home)
+
+    def report(name: str) -> Any:
+        return bclient.post(
+            f"{API}/child-view/requests", json={"type": APP, "executable": name},
+            headers={**child, "Idempotency-Key": KEY},
+        )  # fmt: skip
+
+    assert report("scratch.exe").status_code == 201
+    contract.assert_error(report("minecraft.exe"), 422, "IDEMPOTENCY_KEY_REUSED")
+    assert rows(db, agent.device_id) == 1
+
+
 def test_a_submission_that_loses_the_race_for_its_key_is_answered_as_the_replay(
     bclient: TestClient, business_app: Any, home: Household, db: sqlite3.Connection,
     contract: type[Contract],
