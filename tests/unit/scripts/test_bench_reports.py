@@ -8,11 +8,39 @@ monkeypatched out, so these tests stay fast; the end-to-end run is exercised by 
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from scripts import bench_reports
+
+
+# --------------------------------------------------------------------- migration runs without uv
+def test_migrate_runs_alembic_from_the_release_venv_without_uv(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """On the VPS there is no ``uv``: the scratch migration must run the release venv's own alembic
+    (``sys.executable -m alembic``) from the release root (where alembic.ini and migrations/ live),
+    with only ``OGK_DATABASE_PATH`` in its env — never the ambient env or /etc/ogk/ogk.env."""
+    captured: dict[str, Any] = {}
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> SimpleNamespace:
+        captured["cmd"] = cmd
+        captured["kwargs"] = kwargs
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(bench_reports.subprocess, "run", fake_run)
+    db = tmp_path / "scratch.sqlite3"
+    bench_reports._migrate(db)
+
+    assert captured["cmd"] == [sys.executable, "-m", "alembic", "upgrade", "head"]
+    assert "uv" not in captured["cmd"]
+    cwd = Path(captured["kwargs"]["cwd"])
+    assert (cwd / "alembic.ini").is_file()
+    assert (cwd / "migrations").is_dir()
+    assert captured["kwargs"]["env"] == {"OGK_DATABASE_PATH": str(db)}
 
 
 # --------------------------------------------------------------------- the /var/lib/ogk guard

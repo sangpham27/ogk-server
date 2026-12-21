@@ -93,13 +93,19 @@ def _blind(subject: str) -> bytes:
 
 _MIGRATION_THRESHOLD_MS: float = 500.0
 
+# The release root: the directory that holds alembic.ini and migrations/ (this file is in scripts/).
+_RELEASE_ROOT = Path(__file__).resolve().parents[1]
+
 
 def _migrate(db_path: Path) -> None:
-    env = {**os.environ, "OGK_DATABASE_PATH": str(db_path)}
+    # Run the migration with the running interpreter's own alembic — the release venv's on the VPS,
+    # where there is no ``uv`` — from the release root so alembic.ini and migrations/ are found.
+    # env.py reads only OGK_DATABASE_PATH, so pass only that: never the ambient env or ogk.env.
     result = subprocess.run(
-        ["uv", "run", "alembic", "upgrade", "head"],  # noqa: S607 - uv is on PATH
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
         check=False,
-        env=env,
+        cwd=_RELEASE_ROOT,
+        env={"OGK_DATABASE_PATH": str(db_path)},
         capture_output=True,
         text=True,
     )
