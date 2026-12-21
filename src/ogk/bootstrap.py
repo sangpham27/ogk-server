@@ -28,7 +28,11 @@ from ogk.modules.activity.domain.events import EventValidator
 from ogk.modules.activity.infrastructure.name_rules import SubjectNameRules
 from ogk.modules.activity.infrastructure.repositories import SqlEventStore
 from ogk.modules.activity.presentation.routers import build_event_router
-from ogk.modules.activity.public import ActivityDeviceEraser, ActivityPrivacyEraser
+from ogk.modules.activity.public import (
+    ActivityDeviceEraser,
+    ActivityPrivacyEraser,
+    ActivityReportReader,
+)
 from ogk.modules.audit.application import security_retention
 from ogk.modules.audit.presentation.child_view import build_child_view_history_router
 from ogk.modules.audit.presentation.policy_history import build_policy_history_router
@@ -192,6 +196,11 @@ from ogk.modules.privacy.public import (
     deleted_ranges,
     replay_journal,
 )
+from ogk.modules.reporting.presentation.routers import (
+    build_child_view_report_router,
+    build_report_router,
+)
+from ogk.modules.reporting.public import ReportQueryService, build_report_query_service
 from ogk.platform.clock import Clock, SystemClock
 from ogk.platform.config import Settings
 from ogk.platform.db.engine import checkpoint_wal, create_db_engine
@@ -286,6 +295,7 @@ class BusinessServices:
     commands: CommandsServices
     privacy: PrivacyServices
     child_requests: ChildRequestsServices
+    reporting: ReportQueryService
 
 
 @dataclass
@@ -527,6 +537,12 @@ def build_business_services(
                 grant_issuer=commands.child_request_grants,
             )
         ),
+        reporting=build_report_query_service(
+            children=SqlChildDirectory(cipher),
+            activity_reader=ActivityReportReader(cipher),
+            policy_facts=policies.facts,
+            clock=clock,
+        ),
     )
 
 
@@ -709,6 +725,8 @@ def register_business_routes(api: APIRouter, container: Container) -> None:
     api.include_router(build_policy_history_router(business.policy_history, business.cursors))
     api.include_router(build_child_view_requests_router(business.child_requests, business.cursors))
     api.include_router(build_child_requests_router(business.child_requests, business.cursors))
+    api.include_router(build_report_router(business.reporting, container.uow))
+    api.include_router(build_child_view_report_router(business.reporting, container.uow))
 
 
 def verify_composition(settings: Settings, container: Container, application: FastAPI) -> None:

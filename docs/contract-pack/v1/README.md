@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.8.0
+# OpenGuard Kids Contract Pack v1.9.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -9,7 +9,7 @@ server, and never pin them in a real agent.
 |---|---|
 | `contracts/` | Frozen copies of `openapi.yaml`, `websocket-protocol.md`, and `agent-sync-protocol.md`. A test fails if they drift from the authoritative contracts in `specs/001-backend-management-system/contracts/` |
 | `schemas/ws-messages.schema.json` | JSON Schema (2020-12) for every WebSocket message type |
-| `examples/*.json` | Example payloads for enrollment, refresh (including the grace re-issue), heartbeat (REST and WebSocket), the signed policy envelope, command deliver, ack, and result, the event batch and its result, deletion instruction and confirm, and the child-view token. Each file names the schema it validates against |
+| `examples/*.json` | Example payloads for enrollment, refresh (including the grace re-issue), heartbeat (REST and WebSocket), the signed policy envelope, command deliver, ack, and result, the event batch and its result, deletion instruction and confirm, the child-view token, the four usage reports and the child-view screen-time response (v1.9.0). Each file names the schema it validates against |
 | `vectors/policy-vectors.json` | Ed25519 golden vectors: canonical document bytes, SHA-256, signature, and expected agent behavior (accept, anti-rollback, reject a bad signature, reject a wrong device) |
 | `tls/` | Test CA, current and backup server certificates and keys, and their SPKI SHA-256 pins (`pins.json`) |
 | `exemption-baseline.json` | The mandatory exemption baseline that the agent installer embeds as its fallback. The current content is **placeholder** reserved domains; the production list needs the project owner's approval |
@@ -38,6 +38,34 @@ this.
 
 ## Revision notes
 
+- **v1.9.0 (2026-12-20)**: **Usage reports (US11): additive response fields and declared statuses
+  only.** The agent protocol, its messages and fields, the golden vectors, the signed policy
+  document and the 92-day query window are all unchanged; no path, parameter, request body or
+  authentication changed. For User Story 11:
+  - New schemas `ReportDayStatus` (`DATA` / `EMPTY` / `UNAVAILABLE`), `UnavailableReason`
+    (`DELETED` / `RETENTION`, `RETENTION` wins when both apply) and `UnavailableDay`
+    (`{date, reason}`).
+  - `ScreenTimeReport` rows gain `status`, `unavailable_reason` (null unless UNAVAILABLE) and
+    `days_in_range` (1-7; partial boundary weeks are < 7, `bucket_start` is the week's Monday);
+    all four reports gain a top-level `unavailable_days` array (ordered by date). UNAVAILABLE days
+    contribute zero to every figure.
+  - `BlockedCountsReport` has one row per local day, each with `status` and `unavailable_reason`.
+  - Declared statuses added: `403` and `422` on the four parent report routes; `401`, `404` and
+    `422` on the four `/child-view/reports/*` routes; `401` on `childViewScreenTime`
+    (`/child-view/screen-time` closes the US9 gap: today's quota, grants, used and remaining per
+    own ACTIVE device).
+  - New examples: `report-screen-time`, `report-top-applications`, `report-top-domains`,
+    `report-blocked-counts`, `child-view-screen-time-response`.
+  - Day-status wording: `DATA` means the day is available with something to report; `EMPTY` means
+    the day is available (not deleted, within retention) but nothing was recorded for this report.
+    `DELETED` means the day overlaps the range of any ACCEPTED deletion request (its tombstone
+    exists), whether or not the server purge or the devices have finished; `RETENTION` means the
+    day starts more than 90 days before today in the child's time zone. `quota_sec` is null for
+    every day except today in the child's time zone and always null in weekly rows; `days_in_range`
+    is 1 for daily rows and 1-7 for weekly rows.
+  - Wording fix (not a behaviour change): the `from` and `to` query-parameter descriptions were
+    quoted so their comma and semicolon no longer parse as stray YAML keys; `to` now reads "the
+    range from..to covers at most 92 days" (inclusive of both ends).
 - **v1.8.0 (2026-12-17)**: **Child requests: child view (Tray UI) and parent API only** (no new
   schema; the agent protocol, its messages and fields, vectors, examples and the signed policy
   document unchanged; `schema` stays `ogk.policy/1`, deviation D-1 of the constitution stays). For

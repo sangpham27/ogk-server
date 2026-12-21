@@ -1,0 +1,42 @@
+=== T466: scripts/bench_reports.py unit tests ===
+.........                                                                [100%]
+9 passed in 0.13s
+
+=== T467: bench_reports.py end-to-end run (exits 0 against a synthetic DB) ===
+Seeding 100 000 events for target child … done
+Seeding 400 000 background events … done
+Seeding 10 000 RETENTION events (older than 90 days) … done
+
+Scratch database: <tmp>
+RSS after seed: 46.7 MiB (peak)
+
+Range: 2026-09-21 … 2026-12-19 (Asia/Ho_Chi_Minh)
+       UTC 2026-09-20T17:00:00.000000Z … 2026-12-19T17:00:00.000000Z
+Target child: c38efacc-988e-4570-b4eb-963dcaab1269
+Device A:     e1de2380-440e-416f-a40a-21ea19a3776f
+Device B:     1442e066-a3ac-4774-8be2-9c7b7b609118
+Trials per query: 25
+
+
+
+
+
+
+
+
+
+
+--- Query timings ---
+  screen-time  (whole child)                  min=   0.1 ms  p95=   0.1 ms  max=   0.1 ms
+  screen-time  (device A)                     min=   0.1 ms  p95=   0.1 ms  max=   0.1 ms
+  top-apps     (whole child)                  min=  10.8 ms  p95=  11.9 ms  max=  11.9 ms
+  top-apps     (device A)                     min=  44.3 ms  p95=  50.3 ms  max=  51.8 ms
+  top-domains  (whole child)                  min=   8.6 ms  p95=   9.2 ms  max=   9.2 ms
+  top-domains  (device A)                     min=  43.8 ms  p95=  75.3 ms  max=  99.5 ms
+  blocked-counts (whole child)                min=   9.4 ms  p95=  10.2 ms  max=  10.2 ms
+  blocked-counts (device A)                   min=  45.0 ms  p95=  47.8 ms  max=  48.8 ms
+
+Peak RSS (ru_maxrss): 48.3 MiB
+
+Migration needed: NO — worst p95 is 75.3 ms (threshold 500 ms)
+EXIT=0

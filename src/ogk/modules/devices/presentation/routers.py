@@ -33,6 +33,8 @@ from ogk.modules.devices.presentation.responses import (
     Device,
     EnrollmentCode,
     EnrollmentResult,
+    RemainingTime,
+    RemainingTimeDevice,
     TokenPair,
 )
 from ogk.platform.web.auth_guards import (
@@ -277,6 +279,27 @@ def build_device_router(services: DevicesServices) -> APIRouter:
             device_id=found.device_id,
             device_name=found.device_name,
             time_zone=found.time_zone,
+        )
+
+    @router.get("/child-view/screen-time", tags=["child-view"])
+    def child_view_screen_time(principal: ChildViewBearer) -> RemainingTime:
+        """Today's quota, grants, used and remaining per own ACTIVE device (FR-072, FR-028)."""
+        local_date, lines = services.queries.child_view_screen_time(
+            principal.parent_id, principal.child_id
+        )
+        return RemainingTime(
+            local_date=local_date,
+            devices=[
+                RemainingTimeDevice(
+                    device_id=line.device_id,
+                    quota_sec=line.quota_sec,
+                    granted_extra_sec=line.granted_extra_sec,
+                    used_sec=line.used_sec,
+                    remaining_sec=line.remaining_sec,
+                    stale=line.stale,
+                )
+                for line in lines
+            ],
         )
 
     return router

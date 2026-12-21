@@ -1,4 +1,4 @@
-# Single-VPS deployment (production-like, US1 – US8, US10)
+# Single-VPS deployment (production-like, US1 – US8, US10, US11)
 
 How to run `main` for User Story 1 on one small Ubuntu 24.04 server. This is a
 **production-like test deployment with synthetic data only**. It is not a statement of production
@@ -1128,6 +1128,24 @@ second `EnvironmentFile` sets it.
       expiry and the 90-day retention can't be waited for: check only that the
       `expire_child_requests` and `retention_operational` lease rows move on later days.
 
+   For the User Story 11 release (usage reports), after the checks above:
+
+   a) **before switching `current`**, run the report benchmark as the `ogk` user. It builds its
+      own synthetic 500 000-event database in a private temp folder — it refuses any path under
+      `/var/lib/ogk`, so it never touches the live data — times every report under `nice -n 19`,
+      and exits non-zero if any p95 exceeds 1 s. A non-zero exit **stops the update**:
+
+      ```sh
+      sudo -u ogk env OGK_DATABASE_PATH=/dev/null /opt/ogk/current/venv/bin/python \
+        /opt/ogk/current/scripts/bench_reports.py
+      echo "exit: $?"   # must be 0; read the printed p95 per report and the peak RSS
+      ```
+
+   b) the US2 – US10 smokes (unchanged) and `ogk audit verify`;
+   c) `scripts/vps_smoke_us11.py` (synthetic household only), recording the p95 per report type it
+      prints; then `MemoryCurrent`, `MemoryPeak` and the database size. The parent and child-view
+      bodies are asserted byte-for-byte identical and reading writes no audit record.
+
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.
 
@@ -1141,6 +1159,11 @@ start, so a deletion made under US10 is applied again to the restored database (
 journal entry kind and keeps the journal format). Pointing `current` back **without** the restore
 is not possible: the database is then at 0010, which the US8 release doesn't know (not ready).
 Requests, decisions and grants written since the backup are lost with the restore.
+
+**User Story 11 and rollback.** User Story 11 adds **no migration** (reports read the existing
+tables) and writes nothing on the read path. Roll back by pointing `current` back at the previous
+release (`ee207c7c6f3a`) and restarting; no database restore is needed and the deletion-journal
+concern above does not apply, because the update changed no data.
 
 **Never run `alembic downgrade` on the VPS.** From the User Story 2 release on, migration 0003
 cannot be downgraded once the application has written any household audit entry: every new entry

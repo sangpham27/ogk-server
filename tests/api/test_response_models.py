@@ -81,7 +81,10 @@ def _compare(model: type[BaseModel], schema: dict[str, Any], where: str) -> list
     flat = _flatten(schema)
     contract = set(flat.get("properties", {}))
     required = set(flat.get("required", []))
-    fields = set(model.model_fields)
+    # A field is matched by its serialization name: its alias when it has one (a contract field
+    # such as ``from`` is a reserved word, so the model names it ``from_`` with alias ``from``).
+    by_name = {(info.alias or name): info for name, info in model.model_fields.items()}
+    fields = set(by_name)
     problems = [f"{where}: {f} is not in the contract" for f in sorted(fields - contract)]
     problems += [f"{where}: required {f} is missing" for f in sorted(required - fields)]
     problems += [
@@ -93,7 +96,7 @@ def _compare(model: type[BaseModel], schema: dict[str, Any], where: str) -> list
         prop = flat["properties"][name]
         if prop.get("type") == "array":
             prop = prop.get("items", {})
-        nested = _object_model(model.model_fields[name].annotation)
+        nested = _object_model(by_name[name].annotation)
         if "$ref" in prop:
             ref_name, _ = _component(prop["$ref"])
             if ref_name in {
@@ -106,6 +109,8 @@ def _compare(model: type[BaseModel], schema: dict[str, Any], where: str) -> list
                 "CommandType",
                 "CommandStatus",  # US6 (approved 2026-12-13)
                 "RequestStatus",  # US10: a string enum, like CommandStatus (listed at STOP 2)
+                "ReportDayStatus",  # US11: a string enum (DATA / EMPTY / UNAVAILABLE)
+                "UnavailableReason",  # US11: a string enum (DELETED / RETENTION)
                 "CategoryCode",
                 "RegistrableDomain",
             }:

@@ -16,7 +16,7 @@ from tests.acceptance.test_q15_requests import agent_with_view, child_list, subm
 from tests.api.conftest import Contract
 from tests.api.devices.conftest import Household, remove, revoke
 
-pytestmark = [pytest.mark.security, pytest.mark.req("FR-008", "FR-011")]
+pytestmark = [pytest.mark.security, pytest.mark.req("FR-008", "FR-011", "FR-072")]
 
 
 def test_the_child_view_sees_only_its_own_childs_requests(

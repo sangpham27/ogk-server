@@ -1794,7 +1794,116 @@ sequenceDiagram
 | A rollback to US8 after deletions | Low | US8 replays the journal; vps.md records the rule; the journal format is unchanged by US10 |
 | The device purge waits up to ~120 days for a device's requests | Low | Accepted: the parent's 90-day history wins; the purge retries every run |
 
+## User Story 11 Design Update (2026-12-20)
+
+**Research**: R-105 – R-112.  **Contract Pack v1.9.0** (additive; parent and child-view report
+routes, response schemas only; `contracts/proposals/openapi-v1.9.0.patch`).  **No migration**:
+benchmark on 500 000 events (100 000 target child, 2 devices, 90 days) gives worst p95 = 53.5 ms
+(macOS dev, nice +19); the existing `ix_activity_events_report` covering index from 0007 suffices
+(R-110, G-7).
+
+### Constitution Check (US11)
+
+| # | Principle | US11 gate | Status |
+|---|---|---|---|
+| I, II | Clean architecture, modular monolith | `reporting` reads ONLY through `activity.public`, `devices.public`, `households.public`, `privacy.public`, `policies.public`; no direct model import from any other module; `.importlinter` unchanged (R-108) | **PASS** |
+| IV | API-first | Routes, schemas, statuses and codes exactly as Contract Pack v1.9.0 (`openapi-v1.9.0.patch`); `childViewScreenTime` closes the US9 `/child-view/screen-time` gap | **PASS** |
+| VI | AuthN/AuthZ | Parent session + household ownership (200); administrator 403; child-view `self_child` 200; wrong household 404; wrong device 404; bad range 422 (R-109) | **PASS** |
+| VII | Privacy | Aggregation over blind index — no subject/domain in memory or in logs; FieldCipher decrypts only the top-N results; reads trigger no audit event and no security event; quota_sec null for past days (no quota history) | **PASS** |
+| XIII | Test-first | RED first with `red(story="US11", task=…)`; perf test after implementation; fake clock for day-status tests | **PASS** |
+| XIV | Performance | p95 < 500 ms on dev (R-110); `bench_reports.py` blocks VPS update if any p95 > 1 s (SC-040) | **PASS** (to be measured on VPS) |
+| D-1 | `ogk.policy/1` | Unchanged | **PASS** |
+
+### Decisions
+
+| # | Area | Decision | Research |
+|---|---|---|---|
+| a | No migration | `ix_activity_events_report(child_id, type, ts, subject_index, duration_sec)` from 0007 covers all whole-child aggregations; device-filtered queries use `ix_activity_events_device_id_ts`; worst dev-machine p95 = 53.5 ms | R-110, G-7 |
+| b | TimeZone helper | `TimeZone.day_bounds(date) → (UtcInstant, UtcInstant)` added to `shared/domain/value_objects.py`; computes DST-correct local midnight boundaries | R-105 |
+| c | ReportQueryService | New service in `reporting/application/`; four methods (screen_time, top_apps, top_domains, blocked_counts); raw SQL through `activity.public` and `devices.public` ports; decrypts only top-N after aggregation | R-106 |
+| d | Day status | RETENTION (day_start < now − 90 d) wins over DELETED (tombstone overlap); computed in application layer from tombstones fetched once per request; UNAVAILABLE days contribute zero | R-107 |
+| e | Module isolation | `reporting` reads through five `public.py` ports; writes nothing, issues no events, records no audit; `.importlinter` unchanged | R-108 |
+| f | Access control | One code path; parent and child-view routes share `ReportQueryService`; `/child-view/screen-time` stays in `devices` module (closes US9 gap; reads quota from `policies.public`, usage from own infrastructure) | R-109 |
+| g | bench_reports.py | Synthetic scratch DB from real schema; seeds 500 k events; times 8 queries × 25 trials; prints p95 + peak RSS; deletes temp folder; run on VPS before update — p95 > 1 s blocks update | R-110 |
+| h | vps_smoke_us11.py | Follows `smoke_devices.py`; ≤ 3 sign-ins, 1 enrollment; seeds 7 days via API; calls all 8 report routes; prints p95; follows vps.md pacing | R-112 |
+| i | Rollback | Switch `current` back to `ee207c7c6f3a` (US10 release) and restart; no DB restore (no migration added) | R-112 |
+
+### Flow: report query (screen-time example)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Parent (or Child view)
+    participant R as reporting routes
+    participant Q as ReportQueryService
+    participant HH as households.public
+    participant PR as privacy.public
+    participant DV as devices.public
+    participant DB as SQLite
+    P->>R: GET /children/{id}/reports/screen-time?from=&to=
+    R->>R: resolve child_id; check household ownership (404) or admin (403); validate range (422)
+    R->>Q: screen_time(child_id, from_date, to_date, device_id?)
+    Q->>HH: time_zone_for_child(child_id) → "Asia/Ho_Chi_Minh"
+    Q->>Q: day_bounds for each day in range (TimeZone helper)
+    Q->>PR: tombstones_for_child(child_id, range_start_utc, range_end_utc) → list[TombstoneRow]
+    Q->>Q: classify each day: RETENTION / DELETED / DATA / EMPTY
+    Q->>DV: weekly_usage(child_id, start_date, end_date, device_id?) → weekly rows
+    Q-->>R: ScreenTimeReport (rows + unavailable_days)
+    R-->>P: 200 ScreenTimeReport
+```
+
+### Module impact
+
+- **reporting** (content added): application (`ReportQueryService`, ports for the five adapters,
+  day-status evaluator); presentation (parent GET routes for screen-time / top-apps /
+  top-domains / blocked-counts + child-view twins, FR-072 one code path); `public.py` (empty,
+  no other module reads reporting).
+- **shared.domain.value_objects**: `TimeZone.day_bounds(date)` method (R-105).
+- **devices** (extend): `/child-view/screen-time` route body (closes US9 gap; FR-072): reads
+  today's `device_daily_usage` and `policies.public.screen_time_quota_today` for ACTIVE devices.
+  `devices.public`: `weekly_usage(session, child_id, start, end, device_id?)` port.
+- **activity.public**: `query_top_apps`, `query_top_domains`, `query_blocked_counts` ports (raw
+  SQL over covering index; return aggregated blobs, not decrypted strings).
+- **households.public**: `time_zone_for_child(session, child_id)` port.
+- **privacy.public**: `tombstones_for_child(session, child_id, range_start_utc, range_end_utc)`
+  port.
+- **policies.public**: `screen_time_quota_today(session, child_id)` port (device → quota_sec for
+  today only; null for past days per FR-068).
+- **bootstrap**: bind the five port adapters to `ReportQueryService`.
+- **scripts**: `bench_reports.py` (committed), `vps_smoke_us11.py`.
+- **migrations**: none.
+
+### Approved changes to existing artifacts (edited in tasks / implement, not in this plan)
+
+| Artifact | Change |
+|---|---|
+| `docs/deployment/vps.md` "Updating to a new release" | US11 update runbook (plain; no migration step) + rollback rule: switch `current` back to `ee207c7c6f3a` (R-112) |
+| `docs/deployment/vps.md` pacing / bench section | The `bench_reports.py` pre-update step and the p95 > 1 s stop rule |
+| `tests/security/test_authz_matrix.py` `EXAMPLE_QUERIES` | Query params for the eight GET report routes with valid `from`/`to` dates (standing approval) |
+| `tests/integration/activity/conftest.py` or the existing `Uploader` | Helper to seed known events by type for US11 integration tests (standing approval) |
+| `quickstart.md` Q16 and §16 | Updated in this plan (see below) |
+
+### US11 risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| VPS p95 > 1 s for device-filtered queries (macOS dev gave 50-54 ms; 1 vCPU SQLite may be slower) | Medium | `bench_reports.py` blocks the update; fallback: add `(child_id, device_id, type, ts, subject_index, duration_sec)` composite index as an emergency migration |
+| DST edge: a local day at a DST transition is 23 h or 25 h | Low | `TimeZone.day_bounds` uses `datetime.combine(date, time(0,0), tzinfo=zone)` which handles DST correctly; `test_report_tz_change.py` covers the edge case |
+| A tombstone's `range_start IS NULL` (delete-all request) mis-classifies some days | Medium | `tombstones_for_child` checks `range_start IS NULL OR range_start < day_end_utc`; test: US8.3-style full-delete tombstone marks all 90 days DELETED |
+| `/child-view/screen-time` returns stale quota (US9 open gap closed by US11) | Low | Route reads `policies.public.screen_time_quota_today` at request time; no cache; tested in existing US9 tests once updated |
+| Subject/domain leaks into application logs | High | `test_report_reads_only.py` captures log output during report calls and asserts no captured log line contains any app/domain string from the seed set |
+
 ## Readiness for `/speckit-tasks`
+
+> **User Story 11 (2026-12-20)**: design complete (R-105 – R-112); constitution gates pass on
+> 1.1.0 (D-1 unchanged); spec markers resolved (all decisions FINAL per session brief).
+> Contract Pack v1.9.0 is written as `contracts/proposals/openapi-v1.9.0.patch` (additive;
+> response fields and declared statuses only).  **No migration** (benchmark p95 ≤ 54 ms on
+> 500 k events, well under 500 ms threshold; G-7).  Ready for `/speckit-tasks`, which generates
+> the US11 phase: `TimeZone.day_bounds`, `ReportQueryService`, the five public-port adapters,
+> eight report routes (parent + child-view), `/child-view/screen-time` body (closes US9 gap),
+> `vps_smoke_us11.py`, vps.md update + rollback rule, perf / equality / writes-only /
+> tz-change tests, authz matrix params.
 
 > **User Story 10 (2026-12-17)**: design complete (R-98 – R-104); constitution gates pass on
 > 1.1.0 (D-1 unchanged); spec without markers (2026-12-17 clarifications). Contract Pack v1.8.0 is

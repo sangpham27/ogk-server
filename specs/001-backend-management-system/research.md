@@ -3113,6 +3113,172 @@ decisions).
 | G-4 | ~~Parent source IP redacted in the child-view policy history~~ superseded 2026-12-13: the child view shows the address as the parent sees it (Contract Pack v1.6.0, spec FR-123, R-82) | spec FR-123; openapi `PolicyAuditRecord.source_ip` |
 | G-5 | Heartbeat-reported per-device usage is the authoritative screen-time source, with backfill, dedup, retention, and deletion rules | spec FR-068, FR-082, US8.6; R-25, R-26 |
 | G-6 | Approval for an inactive device returns 409 `TARGET_DEVICE_INACTIVE`, and the request stays pending | spec FR-066, US10.8; openapi approve 409 |
+| G-7 | No new migration for US11: the covering index `ix_activity_events_report(child_id, type, ts, subject_index, duration_sec)` from migration 0007 covers all report aggregations; worst measured p95 = 53.5 ms on 500 000 events (macOS dev machine), well under the 500 ms planning threshold | spec SC-040; R-110 |
 
 No item conflicts with the constitution or with confirmed clarifications. **No open decisions
 remain.**
+
+---
+
+## User Story 11 Research (2026-12-20)
+
+Input: spec US11.1 – US11.8, FR-068 – FR-072, FR-138 – FR-142, SC-040 – SC-042.
+
+### R-105 TimeZone.day_bounds helper (spec FR-139; US11.8)
+
+- **Decision**: Add `day_bounds(date: dt.date) -> tuple[UtcInstant, UtcInstant]` to the existing
+  `TimeZone` dataclass in `src/ogk/shared/domain/value_objects.py`.  Returns `(start, end)` where
+  `start` is the UTC instant of local midnight at the start of `date` and `end` is local midnight
+  at the start of `date + 1 day` (i.e., `[start, end)` is the DST-correct local calendar day).
+  Uses `datetime.combine(date, time(0,0), tzinfo=zone)` for DST-correctness.
+- **Rationale**: Reuses the validated `ZoneInfo` already held by `TimeZone`; the existing
+  `next_local_midnight` already shows the pattern; placing it in the shared kernel keeps it
+  accessible to the reporting module without circular imports.
+- **Alternatives**: A standalone function in a new `reporting/domain/timezone.py`; rejected
+  because `TimeZone` already owns the zone and already has `local_date()` and
+  `next_local_midnight()`.
+- **Trade-offs**: The dataclass gets a third method; still < 10 lines; no new dependency.
+
+### R-106 ReportQueryService — SQL aggregation on blind index (spec FR-071, FR-140, FR-068)
+
+- **Decision**: A new `ReportQueryService` class in `reporting/application/` holds the four report
+  methods.  Each method issues raw SQL through an `activity.public` port that returns aggregated
+  `(subject_index, metric)` tuples — the query runs entirely within the covering index (no table
+  heap access for the aggregation itself).  After aggregation, `FieldCipher.decrypt_str` decrypts
+  only the returned top-N `subject_enc` values via a second query on the primary key.
+  For screen-time, an analogous `devices.public` port returns weekly usage rows from
+  `device_daily_usage`.
+- **Rationale**: Aggregation in SQL on the blind index satisfies FR-141 (no subjects/domains
+  logged or in memory during aggregation) and SC-040 (p95 latency).  Decrypting only the top-N
+  keeps compute minimal.  Using `activity.public` preserves the import-linter boundary.
+- **Alternatives**: An in-memory aggregation over all events — O(n) decryptions, violates FR-141
+  and SC-040 for large data sets.
+- **Query plans from benchmark** (500 000 total events, 100 000 target child):
+  - `top_apps/top_domains/blocked_counts (whole child)`: `SEARCH activity_events USING COVERING
+    INDEX ix_activity_events_report (child_id=? AND type=? AND ts>? AND ts<?)` — no heap access.
+  - `top_apps/top_domains/blocked_counts (device-filtered)`: `SEARCH activity_events USING INDEX
+    ix_activity_events_device_id_ts (device_id=? AND ts>? AND ts<?)` — heap access for
+    `child_id`, `subject_index`, `duration_sec`; still p95 ≤ 54 ms.
+  - `screen_time (child/device)`: `SEARCH device_daily_usage USING INDEX
+    ix_device_daily_usage_child_id_local_date` — trivial (≤ 180 rows for 90 days × 2 devices).
+- **Trade-offs**: Two round-trips per report (aggregate + decrypt); acceptable given the sub-100 ms
+  measurements.
+
+### R-107 Day status evaluation (spec FR-138, FR-070; US11.5, US11.6)
+
+- **Decision**: For each local calendar day in [from_date, to_date]:
+  1. Compute `[day_start_utc, day_end_utc)` via `TimeZone.day_bounds(date)`.
+  2. Classify RETENTION if `day_start_utc < now_utc − 90 days`.
+  3. Classify DELETED if any `TombstoneRow` for the child overlaps `[day_start_utc, day_end_utc)`.
+     A partial overlap marks the whole day unavailable.
+  4. RETENTION wins when both apply.
+  5. Otherwise DATA if the day's aggregate contains any events, EMPTY otherwise.
+  Classification is performed in the application layer using tombstone rows fetched once per request
+  through `privacy.public`.
+- **Rationale**: Matches spec FR-138 (RETENTION wins), FR-070 (every day appears once).  Fetching
+  tombstones once per request (at most ~90 days of data × small tombstone count) is O(1) in
+  practice and avoids per-day DB round-trips.
+- **Alternatives**: Classification in SQL — requires joining on tombstones inline; more complex,
+  no measurable performance benefit for this data size.
+
+### R-108 Module reads-only isolation (spec FR-141; Constitution I, II)
+
+- **Decision**: The `reporting` module imports ONLY from:
+  - `reporting/application/ports.py` (its own ports, bound in bootstrap)
+  - `shared.domain.*`  
+  The ports it declares are fulfilled by adapters in `activity.public`, `devices.public`,
+  `households.public`, `privacy.public`, `policies.public`.  No `infrastructure/models` import
+  from other modules.  `.importlinter` configuration is **unchanged** (the existing `reporting`
+  layer already sits at the correct depth; R-33).
+- **Rationale**: Constitution I/II (clean arch); the reporting module is read-only by design
+  (FR-141: writes nothing, issues no events, records no audit).
+- **Trade-offs**: Each of the five source modules needs a small `public.py` addition; this is
+  three-to-five additional functions total, all trivial SQL wrappers.
+
+### R-109 Access control (spec FR-142, FR-072; US11.2, US11.4)
+
+- **Decision**: All eight report routes share one authorization table:
+  - Parent session + household ownership → 200.
+  - Administrator session → 403 `ROLE_NOT_PERMITTED`.
+  - Child-view token + self_child ownership → 200 (same response object as parent).
+  - Child-view token + wrong child → 404 `CHILD_NOT_FOUND`.
+  - Parent session + wrong household → 404 `CHILD_NOT_FOUND`.
+  - device_id query param not belonging to the child → 404 `DEVICE_NOT_FOUND`.
+  - Invalid range (end < start, range > 92 days) → 422 `VALIDATION_FAILED`.
+  One code path: the route resolves `child_id` from the URL for parent routes and from the token
+  for child-view routes, then delegates to `ReportQueryService`.  `/child-view/screen-time` is in
+  the `devices` module (closes US9 gap; FR-072): it reads today's quota from `policies.public`
+  and today's device_daily_usage from `devices` infrastructure directly (same module).
+- **Rationale**: FR-072 (one code path); FR-142 (access rules); spec US11.2 (child sees same as
+  parent).
+
+### R-110 Benchmark and migration decision (spec SC-040; bench_reports.py)
+
+- **Decision**: No new migration needed.  Planning benchmark (macOS dev machine, nice +19):
+
+  | Query | min ms | p95 ms | max ms |
+  |---|---|---|---|
+  | screen-time (whole child, 90 days) | 0.2 | 0.2 | 0.2 |
+  | screen-time (device-filtered) | 0.1 | 0.1 | 0.1 |
+  | top-apps (whole child) | 11.0 | **12.2** | 12.4 |
+  | top-apps (device-filtered) | 44.7 | **53.5** | 55.2 |
+  | top-domains (whole child) | 8.6 | **9.8** | 11.2 |
+  | top-domains (device-filtered) | 43.7 | **50.2** | 67.9 |
+  | blocked-counts (whole child) | 9.5 | **10.2** | 11.1 |
+  | blocked-counts (device-filtered) | 45.5 | **51.6** | 52.1 |
+
+  Seed: 500 000 total events; 100 000 for the target child (2 devices, 90 days, real
+  AES-256-GCM subject_enc + HMAC-SHA256 subject_index); 400 000 background events (random bytes).
+  Scratch DB built via `alembic upgrade head` with `OGK_DATABASE_PATH` pointing at a temp file;
+  `PRAGMA foreign_keys=OFF` during seed only; deleted on exit.  25 timed trials per query.
+
+  EXPLAIN QUERY PLAN highlights:
+  - Whole-child (top-apps/top-domains/blocked-counts): `USING COVERING INDEX
+    ix_activity_events_report (child_id=? AND type=? AND ts>? AND ts<?)` — no heap access.
+  - Device-filtered: `USING INDEX ix_activity_events_device_id_ts (device_id=? AND ts>? AND
+    ts<?)` — non-covering (heap for child_id, subject_index, duration_sec).
+  - device_daily_usage: `USING INDEX ix_device_daily_usage_child_id_local_date` — trivial.
+
+  Worst planning p95 = 53.5 ms < 500 ms threshold → no migration.
+  A prior Windows dev run measured 190–240 ms p95 for the same device-filtered queries.
+  The VPS (1 vCPU / 512 MiB) is slower again; `bench_reports.py` re-runs the check on the VPS
+  before each update and blocks if any p95 > 1 s — that is the **real gate**, not these numbers.
+
+  **Note on the final bench_reports.py implementation** (delivered in its own task): the queries
+  timed must be the real report queries, using `day_bounds` for per-local-day bucketing and
+  excluding unavailable days via disjoint `ts` range parameters, for both whole-child and
+  device-filtered variants.  The planning queries above omit day-status filtering and use a
+  simplified UTC-offset bucketing; the VPS gate still applies to the production query form.
+
+- **Alternatives**: A composite index on `(child_id, device_id, type, ts, subject_index,
+  duration_sec)` would make device-filtered queries covering; not needed at current timings, but
+  available as an emergency migration if the VPS gate is ever missed.
+
+### R-111 Tests — perf, equality, writes/logs (spec SC-040 – SC-042; US11.1, US11.2, US11.3)
+
+- **Decision**: Three test modules in `tests/`:
+  1. `tests/perf/test_reports.py` (marked `@pytest.mark.perf, @pytest.mark.req("SC-040")`):
+     end-to-end HTTP route, 25 trials, asserts p95 < 1 s.  Run after implementation.
+  2. `tests/integration/reporting/test_report_equality.py` (marked `req("SC-041")`):
+     seeds known events, calls parent and child-view routes, asserts byte-for-byte JSON equality.
+  3. `tests/integration/reporting/test_report_reads_only.py` (marked `req("SC-042")`):
+     seeds events, calls all four routes, asserts zero new rows in `household_audit_records` and
+     zero new rows in `security_events`; asserts no DEBUG log line contains any app/domain name
+     (sentinel pattern).
+  4. `tests/integration/reporting/test_report_tz_change.py`: seeds events for a child whose
+     time-zone is changed mid-range; verifies that `day_bounds` uses the zone stored on the child
+     at query time (FR-139's "time-zone change" edge case, flagged T214).
+- **Alternatives**: A single combined test — rejected; three separate concerns, cleaner isolation.
+
+### R-112 Deployment: scripts, runbook, rollback (spec; vps.md)
+
+- **Decision**:
+  - `scripts/bench_reports.py`: runs before the update; any report p95 > 1 s stops the update.
+  - `scripts/vps_smoke_us11.py`: follows `scripts/smoke_devices.py` patterns; at most 3 sign-ins
+    and 1 enrollment; seeds 7 days of events via the API; calls all four parent and all four
+    child-view report routes; prints p95 per report; follows the pacing section of `vps.md`.
+  - **Update runbook** (plain; no migration step): backup → install → restart → readiness →
+    bench_reports.py (p95 all < 1 s) → ogk audit verify → vps_smoke_us11.py.
+  - **Rollback**: switch `current` back to `ee207c7c6f3a` (US10 release) and restart.  No
+    database restore required (US11 adds no migration; the schema is binary-compatible).
+- **Rationale**: Matches the spec runbook section; the no-migration rollback is simpler than US8/10.

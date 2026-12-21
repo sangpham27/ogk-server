@@ -12,6 +12,7 @@ T318; R-18, R-42, R-45). Exposed through ``policies/public.py``.
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from dataclasses import dataclass
 
@@ -21,6 +22,8 @@ from ogk.modules.policies.domain.effective import PolicySource
 from ogk.modules.policies.domain.records import DevicePolicyState
 from ogk.platform.db.uow import UnitOfWork
 from ogk.shared.domain.errors import NotFound
+
+SATURDAY = 5  # Python's date.weekday(): Monday is 0, Saturday 5, Sunday 6
 
 
 def signed_elsewhere(state: DevicePolicyState, key_id: str) -> bool:
@@ -73,3 +76,15 @@ class DevicePolicyFacts:
             return PolicyFacts(revision, None, None)
         quota = version.content.quota
         return PolicyFacts(revision, quota.weekday_min, quota.weekend_min)
+
+    def screen_time_quota_today(
+        self, uow: UnitOfWork, *, device_id: uuid.UUID, child_id: uuid.UUID, local_date: dt.date
+    ) -> int | None:
+        """Today's screen-time quota in seconds for the device's governing policy (T455; FR-068):
+        the weekend quota on Saturday or Sunday, else the weekday quota, in the child's local
+        time zone. None when no policy governs (the child is being deleted); the caller restricts
+        this to the child's ACTIVE devices. Read-only."""
+        facts = self.facts(uow, device_id=device_id, child_id=child_id)
+        is_weekend = local_date.weekday() >= SATURDAY
+        minutes = facts.weekend_quota_min if is_weekend else facts.weekday_quota_min
+        return None if minutes is None else minutes * 60

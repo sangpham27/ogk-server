@@ -1,0 +1,14 @@
+{
+  "description": "GET /api/v1/children/{child_id}/reports/top-domains?from=2026-11-16&to=2026-11-29 -> 200 (lookup counts, never duration)",
+  "validate": {
+    "openapi": "TopDomainsReport"
+  },
+  "payload": {
+    "metric": "DNS_LOOKUP_COUNT",
+    "items": [
+      { "domain": "youtube.com", "lookups": 142 },
+      { "domain": "example.com", "lookups": 17 }
+    ],
+    "unavailable_days": []
+  }
+}
