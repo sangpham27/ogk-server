@@ -43,6 +43,19 @@ def test_migrate_runs_alembic_from_the_release_venv_without_uv(
     assert captured["kwargs"]["env"] == {"OGK_DATABASE_PATH": str(db)}
 
 
+# --------------------------------------------------------------------- peak RSS unit per platform
+def test_peak_rss_bytes_is_bytes_on_linux_and_macos(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``ru_maxrss`` is the peak RSS in bytes on macOS but kibibytes on Linux; the benchmark must
+    report bytes on both, or Linux reads ~0 MiB (the deployment defect)."""
+    monkeypatch.setattr(
+        bench_reports.resource, "getrusage", lambda who: SimpleNamespace(ru_maxrss=50_000)
+    )
+    monkeypatch.setattr(bench_reports.sys, "platform", "linux")
+    assert bench_reports._peak_rss_bytes() == 50_000 * 1024  # Linux: KiB -> bytes
+    monkeypatch.setattr(bench_reports.sys, "platform", "darwin")
+    assert bench_reports._peak_rss_bytes() == 50_000  # macOS: already bytes
+
+
 # --------------------------------------------------------------------- the /var/lib/ogk guard
 @pytest.mark.parametrize(
     "path",
