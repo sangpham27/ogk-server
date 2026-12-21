@@ -608,13 +608,18 @@ synthetic parent with the temporary password and with the new one):
 | US7 | 3 | 2 | seconds |
 | US8 | 3 | 3 | seconds |
 | US10 | 3 | 2 | under a minute |
+| US11 | 3 | 1 | under a minute |
 
-All eight are 24 sign-ins and 15 enrolment attempts, more than one window allows. Run them in
+Run every smoke from the repository root on macOS with `export PYTHONPATH=.` in the shell first
+(`PY=.venv/bin/python`): the scripts import the simulated agent from `tests/`, so the repo root
+must be on `PYTHONPATH`. Without it the run fails at import, before any request.
+
+All nine are 27 sign-ins and 16 enrolment attempts, more than one window allows. Run them in
 two batches:
 
 1. US2, US3, US4, US5, US6, in that order (15 sign-ins, 8 enrolment attempts). US6's waits use
    most of the windows.
-2. Only once **15 minutes have passed since US2 started**: US7, US8, US10 (9 sign-ins, 7
+2. Only once **15 minutes have passed since US2 started**: US7, US8, US10, US11 (12 sign-ins, 8
    enrolment attempts). Order alone isn't enough: US7 starts about 13 minutes after US2.
 
 After any 429, wait 15 minutes before running anything again; a retry inside the window is
@@ -1130,21 +1135,27 @@ second `EnvironmentFile` sets it.
 
    For the User Story 11 release (usage reports), after the checks above:
 
-   a) **before switching `current`**, run the report benchmark as the `ogk` user. It builds its
-      own synthetic 500 000-event database in a private temp folder — it refuses any path under
-      `/var/lib/ogk`, so it never touches the live data — times every report under `nice -n 19`,
-      and exits non-zero if any p95 exceeds 1 s. A non-zero exit **stops the update**:
+   a) **before switching `current`**, run the report benchmark from the **new** release's venv as
+      `ogkadmin` (not `ogk`), at `nice -n 19`, with its scratch folder under `/var/tmp`. It builds
+      its own ~500 000-event database there — refusing any path under `/var/lib/ogk`, so it never
+      touches the live data — migrates it with the release venv's own alembic (no `uv` needed), and
+      exits non-zero if any p95 exceeds 1 s. A non-zero exit **stops the update**:
 
       ```sh
-      sudo -u ogk env OGK_DATABASE_PATH=/dev/null /opt/ogk/current/venv/bin/python \
-        /opt/ogk/current/scripts/bench_reports.py
+      sudo -u ogkadmin env TMPDIR=/var/tmp nice -n 19 \
+        /opt/ogk/releases/<rev>/venv/bin/python /opt/ogk/releases/<rev>/scripts/bench_reports.py
       echo "exit: $?"   # must be 0; read the printed p95 per report and the peak RSS
       ```
 
    b) the US2 – US10 smokes (unchanged) and `ogk audit verify`;
    c) `scripts/vps_smoke_us11.py` (synthetic household only), recording the p95 per report type it
       prints; then `MemoryCurrent`, `MemoryPeak` and the database size. The parent and child-view
-      bodies are asserted byte-for-byte identical and reading writes no audit record.
+      bodies are asserted byte-for-byte identical, the top lists non-empty and the blocked counts
+      non-zero, and reading writes no audit record; the smoke revokes and removes its own device.
+      After the smokes, the `ERROR`, sentinel, `Smoke-` and `example.*` log greps must all be 0
+      (`grep -ciE`). The update reuses the US10 runbook helpers: `Q` with the literal database path,
+      `READY` via the public host with a retry on the brief startup 502, `ogk-backup.service` for
+      the backup, and `SINCE` as `"YYYY-mm-dd HH:MM:SS"`.
 
 7. Roll back by pointing `current` at the previous release, but only if no migration ran; otherwise
    restore the backup taken in item 2.

@@ -492,9 +492,14 @@ ORDER BY local_day
 # ---------------------------------------------------------------------------
 
 
+def _peak_rss_bytes() -> int:
+    maxrss = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+    # ru_maxrss is the peak RSS: bytes on macOS, kibibytes on Linux (tests/perf/harness semantics).
+    return maxrss if sys.platform == "darwin" else maxrss * 1024
+
+
 def _rss_mb() -> float:
-    # ru_maxrss is peak RSS in bytes on macOS; current RSS on Linux.
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024)
+    return _peak_rss_bytes() / (1024 * 1024)
 
 
 def _print_result(label: str, stats: dict[str, float]) -> None:

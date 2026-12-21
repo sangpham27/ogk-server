@@ -153,3 +153,30 @@ us7 smoke  run f1edb78e  started 2026-12-18T12:30:21Z  base https://<host>
   agent state folder deleted: True
 us7 smoke: all checks passed
 
+us7 smoke  run 22994225  started 2026-12-21T08:26:42Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates child 1 (201)  (201)
+  [PASS] a pairing code for child 1 (201)  (201)
+  [PASS] parent creates child 2 (201)  (201)
+  [PASS] a pairing code for child 2 (201)  (201)
+  [PASS] two agents enroll, one per child
+  [PASS] the parent publishes version 2 and sets an override (201, 201)  (201, 201)
+  [PASS] the parent's and the child's histories are equal, newest first  (3 and 3 records)
+  [PASS] every parent change has a source address, the same one  (3 parent changes, 1 distinct address(es))
+  [PASS] every SYSTEM record has none
+  [PASS] one record per page walks the same history
+  [PASS] the device filter returns the override's records only  (1 record(s))
+  [PASS] another child's device is 404  (404 NOT_FOUND)
+  [PASS] the parent revokes the device (200)  (200)
+  [PASS] the revoked device's records are still filtered (200)  (200)
+  [PASS] the parent revokes and removes every smoke device
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  on the VPS (project owner, read-only): count the DEVICE_REVOKED and DEVICE_REMOVED security events (numbers only); record MemoryCurrent / MemoryPeak and the database size
+  agent state folder deleted: True
+us7 smoke: all checks passed
+

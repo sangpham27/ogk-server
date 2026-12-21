@@ -196,3 +196,36 @@ us8 smoke  run 8ac9eb67  started 2026-12-18T12:30:27Z  base https://<host>
   agent state folder deleted: True
 us8 smoke: all checks passed
 
+us8 smoke  run 21f19459  started 2026-12-21T08:26:48Z  base https://<host>
+  [PASS] the administrator signs in  (200)
+  [PASS] GET /auth/session is 200  (200)
+  [PASS] admin provisions a synthetic parent (201)  (201)
+  [PASS] parent signs in
+  [PASS] parent changes the password (204)  (204)
+  [PASS] parent signs in with the new password
+  [PASS] parent creates child A (201)  (201)
+  [PASS] parent creates child B (201)  (201)
+  [PASS] a pairing code for agent 1 (201)  (201)
+  [PASS] a pairing code for agent 2 (201)  (201)
+  [PASS] a pairing code for agent 3 (201)  (201)
+  [PASS] three agents enroll: two for child A, one for child B
+  [PASS] agent 1 opens the WebSocket (hello)
+  [PASS] both agents of child A upload their events (all ACCEPTED)  (4 outcome(s))
+  [PASS] the parent requests the activity deletion (202)  (202)
+  [PASS] the same Idempotency-Key returns the same request (200)  (200)
+  [PASS] agent 1 confirms over the WebSocket
+  [PASS] agent 2 confirms in its next REST heartbeat
+  [PASS] the request is COMPLETED and both instructions CONFIRMED  (COMPLETED, 2 instruction(s))
+  [PASS] the old events sent again are DUPLICATE  (2 outcome(s))
+  [PASS] a new event in the deleted range is DISCARDED DELETED_RANGE
+  [PASS] the parent deletes child B (202)  (202)
+  [PASS] child B is 404  (404 NOT_FOUND)
+  [PASS] agent 3's policy fetch is 403 DEVICE_DELETION_PENDING  (403 DEVICE_DELETION_PENDING)
+  [PASS] agent 3 confirms the CHILD instruction
+  [PASS] agent 3 is then refused DEVICE_REVOKED and wipes its state
+  [PASS] the parent revokes and removes child A's devices
+  [PASS] every HTTP request went over one connection  (1 connection(s))
+  on the VPS (project owner, read-only): the journal /var/lib/ogk/journal/deletions.jsonl grew by 2 lines and keeps mode 600 owner ogk; `sudo systemctl restart ogk`, then readiness and `ogk privacy journal-status` (entries to replay: 0); the next day, count the tombstones with end_day_cleared_at set (a number only); count security events by reason (DEVICE_REVOKED with CHILD_DELETED: +1 per run); record MemoryCurrent / MemoryPeak and the database size
+  agent state folder deleted: True
+us8 smoke: all checks passed
+
