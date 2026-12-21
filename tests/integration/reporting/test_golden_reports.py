@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ogk.platform.clock import FakeClock
-from tests._support.accounts import API
+from tests._support.accounts import API, create_child
 from tests.acceptance.test_q05_q07_policies import Agent, apply, enroll_agent, fingerprint
 from tests.acceptance.test_q16_reports import (
     midnight,
@@ -230,6 +230,35 @@ def test_blocked_counts_per_local_day(
     assert rows[MON.isoformat()]["status"] == "EMPTY"
     assert rows[THU.isoformat()]["status"] == "UNAVAILABLE"
     assert body["totals"] == {"blocked_app_events": 2, "blocked_domain_events": 1}
+
+
+# ----------------------------------- a deletion straddling a local-day boundary (FR-138)
+def test_utc_midnight_deletion_marks_both_local_days_unavailable(
+    bclient: TestClient, home: Household, db: Any
+) -> None:
+    """A tombstone aligned to UTC midnight overlaps TWO local days in Asia/Ho_Chi_Minh (UTC+7):
+    the day it starts in and the next. A partly-deleted day is unavailable as a whole (FR-138), so
+    both local days are UNAVAILABLE / DELETED."""
+    kid = create_child(bclient, home.session, time_zone="Asia/Ho_Chi_Minh").json()["id"]
+    # One UTC day, [2026-11-24T00:00Z, 2026-11-25T00:00Z), straddles HCM 2026-11-24 (which ends at
+    # 2026-11-24T17:00Z) and HCM 2026-11-25 (which starts there).
+    utc_t = dt.datetime(2026, 11, 24, tzinfo=dt.UTC)
+    seed_tombstone(db, kid, utc_t, utc_t + dt.timedelta(days=1), dt.date(2026, 11, 25))
+
+    body = bclient.get(
+        f"{API}/children/{kid}/reports/screen-time",
+        params={"from": "2026-11-24", "to": "2026-11-25", "period": "daily"},
+        headers=home.session.headers(),
+    ).json()
+    assert body["time_zone"] == "Asia/Ho_Chi_Minh"
+    assert body["unavailable_days"] == [
+        {"date": "2026-11-24", "reason": "DELETED"},
+        {"date": "2026-11-25", "reason": "DELETED"},
+    ]
+    assert [(r["bucket_start"], r["status"], r["unavailable_reason"]) for r in body["rows"]] == [
+        ("2026-11-24", "UNAVAILABLE", "DELETED"),
+        ("2026-11-25", "UNAVAILABLE", "DELETED"),
+    ]
 
 
 # --------------------------------------------------------------------- retention (FR-138)
