@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.9, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pyproject.toml
+plugins: cov-7.1.0, anyio-4.16.0, hypothesis-6.170.23
+collected 3 items
+
+tests/sim_agent/test_vps_smoke_us11.py ...                               [100%]
+
+============================== 3 passed in 1.11s ===============================
