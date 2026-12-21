@@ -39,7 +39,7 @@ stories:
     status: done
     requirements: [FR-008, FR-011, FR-063, FR-064, FR-064a, FR-065, FR-066, FR-067, FR-133, FR-134, FR-135, FR-136, FR-137, SC-037, SC-038, SC-039]
   US11:
-    status: in_progress
+    status: done
     requirements: [FR-068, FR-069, FR-070, FR-071, FR-072, FR-138, FR-139, FR-140, FR-141, FR-142]
   US12:
     # Deferred 2026-12-10 (spec Clarifications, scope: parent features only): out of v1 scope,
