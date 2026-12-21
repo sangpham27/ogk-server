@@ -262,9 +262,14 @@ def test_no_audit_record_is_written(
 # days ago are deleted by the same job, through the commands-owned OperationalRetentionStep.
 def request(
     db: sqlite3.Connection, home: Household, device: EnrolledDevice, clock: FakeClock, *,
-    status: str, decided_days_ago: float | None,
+    status: str, decided_days_ago: float | None, kind: str = "ADDITIONAL_TIME",
+    executable: str | None = None,
 ) -> str:  # fmt: skip
-    """A request of the device: decided ``decided_days_ago`` days ago, or pending (``None``)."""
+    """A request of the device: decided ``decided_days_ago`` days ago, or pending (``None``).
+
+    ``kind`` and ``executable`` let a caller store a ``BLOCKED_APP`` row (Contract Pack v1.10.0;
+    the 0011 CHECK requires ``executable`` exactly for that type).
+    """
     parent_id = db.execute("SELECT parent_id FROM children WHERE id = ?", (home.child_id,))
     decided = (
         None if decided_days_ago is None
@@ -273,10 +278,10 @@ def request(
     created = (decided or clock.now()) - dt.timedelta(days=1)
     request_id = str(uuid.uuid4())
     db.execute(
-        "INSERT INTO child_requests (id, parent_id, child_id, device_id, type, status,"
-        " created_at, decided_at) VALUES (?, ?, ?, ?, 'ADDITIONAL_TIME', ?, ?, ?)",
-        (request_id, parent_id.fetchone()[0], home.child_id, device.device_id, status,
-         created.strftime(ISO), None if decided is None else decided.strftime(ISO)),
+        "INSERT INTO child_requests (id, parent_id, child_id, device_id, type, executable, status,"
+        " created_at, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (request_id, parent_id.fetchone()[0], home.child_id, device.device_id, kind, executable,
+         status, created.strftime(ISO), None if decided is None else decided.strftime(ISO)),
     )  # fmt: skip
     db.commit()
     return request_id
@@ -301,6 +306,22 @@ def test_resolved_requests_older_than_90_days_are_deleted_and_the_rest_kept(
     assert run(business_app)
     assert requests_left(db) == kept
     assert old.isdisjoint(requests_left(db))
+
+
+@pytest.mark.req("FR-063", "FR-136")
+def test_a_resolved_blocked_app_request_is_deleted_with_the_rest(
+    business_app: Any, home: Household, device: EnrolledDevice, fake_clock: FakeClock,
+    db: sqlite3.Connection,
+) -> None:  # fmt: skip
+    """A ``BLOCKED_APP`` row (with its ``executable``) is subject to the same 90-day rule as every
+    other request type (Contract Pack v1.10.0): deleted when old, kept while recent."""
+    old = request(db, home, device, fake_clock, status="REJECTED", decided_days_ago=90.01,
+                  kind="BLOCKED_APP", executable="scratch.exe")  # fmt: skip
+    kept = request(db, home, device, fake_clock, status="REJECTED", decided_days_ago=89.99,
+                   kind="BLOCKED_APP", executable="minecraft.exe")  # fmt: skip
+    assert run(business_app)
+    assert requests_left(db) == {kept}
+    assert old not in requests_left(db)
 
 
 def test_requests_are_deleted_in_chunks(

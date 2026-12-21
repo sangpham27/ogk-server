@@ -500,7 +500,7 @@ runs `UPDATE device_policy_state SET effective_revision = effective_revision + 1
 | child_id | UUID | ✔ | FK children CASCADE |
 | type | TEXT | ✔ | CK `IN ('app_start','app_stop','domain_query','blocked_app','blocked_domain','quota_warning','locked','unlock_request','override_granted')` |
 | subject_enc | BLOB | | AES-GCM with the field key, AAD `activity_events.subject` (the e-mail mechanism, R-12); NULL exactly when the subject is empty (`unlock_request`, `override_granted`, and `locked` / `quota_warning` without an application). Format validated in the domain before encryption (R-24, Contract Pack v1.4.1) |
-| subject_index | BLOB(32) | | HMAC-SHA256 with the index key over `activity.subject ` + subject (the `BlindIndexer` mechanism, domain-separated from e-mail indexes); NULL exactly when `subject_enc` is NULL. CK `(subject_enc IS NULL) = (subject_index IS NULL)` |
+| subject_index | BLOB(32) | | HMAC-SHA256 with the index key over `activity.subject` + subject (the `BlindIndexer` mechanism, domain-separated from e-mail indexes); NULL exactly when `subject_enc` is NULL. CK `(subject_enc IS NULL) = (subject_index IS NULL)` |
 | duration_sec | INT | ✔ | CK `0 <= duration_sec <= 86400`; CK `duration_sec = 0 OR type = 'app_stop'` (Contract Pack v1.4.1) |
 | policy_id | UUID | ✔ | FK policies CASCADE (a policy of the child, any version, or an override of the device, retired included) |
 
@@ -649,7 +649,9 @@ Rules:
 
 #### `child_requests`
 
-Created by migration `0010_child_requests` (User Story 10, R-98).
+Created by migration `0010_child_requests` (User Story 10, R-98). Rebuilt by migration
+`0011_blocked_app_requests` (Contract Pack v1.10.0) to add `executable` and the `BLOCKED_APP`
+type; `remote_commands.child_request_id` links are preserved across the rebuild.
 
 | Column | Type | NN | Notes |
 |---|---|---|---|
@@ -657,8 +659,9 @@ Created by migration `0010_child_requests` (User Story 10, R-98).
 | parent_id | UUID | ✔ | **Owner** |
 | child_id | UUID | ✔ | composite FK `(child_id, parent_id)` → children CASCADE |
 | device_id | UUID | ✔ | FK devices CASCADE (the originating device: the child view's own) |
-| type | TEXT | ✔ | CK `IN ('ADDITIONAL_TIME','BLOCKED_SITE')` |
-| domain | TEXT | | the registrable domain of the reported host (Contract Pack v1.8.0); CK `(type='BLOCKED_SITE' AND domain IS NOT NULL) OR (type='ADDITIONAL_TIME' AND domain IS NULL)` |
+| type | TEXT | ✔ | CK `IN ('ADDITIONAL_TIME','BLOCKED_SITE','BLOCKED_APP')` |
+| domain | TEXT | | the registrable domain of the reported host (Contract Pack v1.8.0); CK `(type='BLOCKED_SITE') = (domain IS NOT NULL)` (Contract Pack v1.10.0 generalised the 0010 form; unchanged for the two older types) |
+| executable | TEXT(128) | | for an application report only: the reported program's file name, lower case, ending `.exe`, no path, the FR-101 application-name rule; the server never rewrites it (Contract Pack v1.10.0). CK `(type='BLOCKED_APP') = (executable IS NOT NULL) AND (executable IS NULL OR length(executable) BETWEEN 1 AND 128)` |
 | status | TEXT | ✔ | CK `IN ('PENDING','APPROVED','REJECTED','EXPIRED')` (P-2) |
 | created_at | TS | ✔ | submission time (server clock) |
 | decided_by_user_id | UUID | | FK users SET NULL; CK set only for `APPROVED`/`REJECTED` |
@@ -976,6 +979,7 @@ are unchanged.
 | `0009_privacy` | data_deletion_requests (with `scope`, `created_at`), deletion_tombstones (`child_id` without FK; `end_local_date`, `end_day_cleared_at`, `created_at`), device_deletion_instructions (with `closed_at`), deletion_journal_state (one row, 0); rebuilds `household_audit_records` to add the action `ACTIVITY_DELETION_REQUESTED` (rows, order and hash chain kept; both triggers re-created; `foreign_key_check` and `integrity_check` clean). Downgrade refuses while privacy rows or an `ACTIVITY_DELETION_REQUESTED` record exist. Rehearsed on a copy of the VPS backup (R-88, R-97) | US8 |
 | `0010_child_requests` | child_requests (with `created_at`); `remote_commands.child_request_id` by `ADD COLUMN` with its FK (SET NULL) and CHECK, plus the partial unique index (no rebuild of `remote_commands`); rebuilds `household_audit_records` to add `CHILD_REQUEST_APPROVED` and `CHILD_REQUEST_REJECTED` (rows, order and hash chain kept; both triggers re-created); the downgrade refuses while any request, link or new action exists. Rehearsed on a copy of the VPS backup before the update (R-98) | US10 |
 | — | User Story 11 needs no migration (R-110, G-7): the covering index `ix_activity_events_report(child_id, type, ts, subject_index, duration_sec)` from 0007 covers all report aggregations; benchmark p95 ≤ 54 ms on 500 000 events (100 000 for the target child) on a macOS dev machine at nice +19. `bench_reports.py` re-runs this check on the VPS before every update; p95 > 1 s blocks the update | US11 |
+| `0011_blocked_app_requests` | rebuilds `child_requests` to add `executable` and the `BLOCKED_APP` type (new `type`, `domain` and `executable` CHECKs; the five indexes re-created with their names). The only referencing table, `remote_commands.child_request_id` (SET NULL), has its links saved to a temp table and written back after the rebuild, so `foreign_key_check` is clean; one transaction, so a mid-way failure leaves 0010 intact. The downgrade refuses while any `BLOCKED_APP` request exists | BLOCKED_APP (Contract Pack v1.10.0, assignment NT3) |
 
 The chain is **strictly linear**: each revision's `down_revision` is the previous row.
 

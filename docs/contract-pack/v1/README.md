@@ -1,4 +1,4 @@
-# OpenGuard Kids Contract Pack v1.9.0
+# OpenGuard Kids Contract Pack v1.10.0
 
 Week-1 integration package for the Windows agent, Dashboard, and Tray UI teams (research R-35).
 Everything here is **test-only**: no production key, certificate, or secret is ever included.
@@ -38,6 +38,22 @@ this.
 
 ## Revision notes
 
+- **v1.10.0 (2026-12-21)**: **Child requests: a child may report a blocked application**
+  (assignment principle NT3; the agent protocol, its messages and fields, vectors, examples and
+  the signed policy document unchanged; `schema` stays `ogk.policy/1`):
+  - `ChildRequestCreate.type` and `ChildRequest.type` gain `BLOCKED_APP`. Its body carries
+    `executable`, the program's file name as application rules name it (a bare file name, lower
+    case, ending in `.exe`, no path; otherwise 422 `VALIDATION_FAILED`, field `executable`, issue
+    `INVALID_EXE_NAME`). The server never rewrites it. `executable` is required for `BLOCKED_APP`
+    and refused on the other types (issue `NOT_ALLOWED`); `domain` is refused on `BLOCKED_APP`.
+    Clients MUST send the executable in lower case (Windows process names are often mixed case);
+    the server refuses upper case with `INVALID_EXE_NAME` and never rewrites it.
+  - `ChildRequest` gains `executable` (null for the other types).
+  - Approving a `BLOCKED_APP` request records the decision only, like `BLOCKED_SITE`: no policy
+    changes; the parent adds an allow rule if they agree. The cap of 3 live pending requests per
+    type per device counts `BLOCKED_APP` on its own.
+  - Migration 0011 rebuilds `child_requests` (new `executable` column and CHECK; the `type` and
+    `domain` CHECKs accept the new type). Grant links of `remote_commands` are kept.
 - **v1.9.0 (2026-12-20)**: **Usage reports (US11): additive response fields and declared statuses
   only.** The agent protocol, its messages and fields, the golden vectors, the signed policy
   document and the 92-day query window are all unchanged; no path, parameter, request body or

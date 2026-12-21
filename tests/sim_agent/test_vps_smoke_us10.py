@@ -11,6 +11,7 @@ synthetic household: the US8 smoke passes before and after it in the same applic
 from __future__ import annotations
 
 import re
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +36,18 @@ def smoke() -> Any:
     return vps_smoke_us10
 
 
-def run_smoke(app: Any, client: TestClient, clock: FakeClock, tmp: Path, admin: Any) -> Any:
+def household_details(db: sqlite3.Connection) -> Any:
+    query = (
+        "SELECT new_value FROM household_audit_records WHERE new_value IS NOT NULL"
+        " ORDER BY occurred_at, seq"
+    )
+    return lambda: [row[0] for row in db.execute(query)]
+
+
+def run_smoke(
+    app: Any, client: TestClient, clock: FakeClock, tmp: Path, admin: Any, *,
+    db: sqlite3.Connection | None = None,
+) -> Any:  # fmt: skip
     module = smoke()
     report = module.Report10(None)
     module.run(
@@ -47,6 +59,7 @@ def run_smoke(app: Any, client: TestClient, clock: FakeClock, tmp: Path, admin: 
         state_dir=tmp,
         clock=clock.now,
         settle=lambda: None,
+        audit_details=None if db is None else household_details(db),
     )
     return report
 
@@ -69,9 +82,12 @@ def run_us8(app: Any, client: TestClient, clock: FakeClock, tmp: Path, admin: An
 
 
 def test_the_smoke_flow_passes_against_the_app(
-    business_app: Any, bclient: TestClient, fake_clock: FakeClock, tmp_path: Path
-) -> None:
-    report = run_smoke(business_app, bclient, fake_clock, tmp_path, bootstrap_admin(business_app))
+    business_app: Any, bclient: TestClient, fake_clock: FakeClock, tmp_path: Path,
+    db: sqlite3.Connection,
+) -> None:  # fmt: skip
+    report = run_smoke(
+        business_app, bclient, fake_clock, tmp_path, bootstrap_admin(business_app), db=db
+    )
     assert report.failures == 0, report.lines
     text = "\n".join(report.lines)
     for label in (
@@ -85,6 +101,9 @@ def test_the_smoke_flow_passes_against_the_app(
         "a website report from an m. host is stored as its registrable domain",
         "the parent rejects it with a note the child view shows",
         "a second approval is 409 REQUEST_ALREADY_RESOLVED",
+        "a child reports a blocked application (201)",
+        "the parent rejects the application report and no command is created",
+        "the household audit detail of the decision carries no executable",
         "agent 2 asks for more time (201)",
         "approval for the revoked agent 2 is 409 TARGET_DEVICE_INACTIVE",
         "the request is still PENDING and can be rejected",

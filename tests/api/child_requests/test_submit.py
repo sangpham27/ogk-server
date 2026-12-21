@@ -193,6 +193,25 @@ def test_the_key_with_another_body_is_refused(
     assert rows(db, agent.device_id) == 1
 
 
+@pytest.mark.req("FR-063")
+def test_the_key_with_a_different_executable_is_refused(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, contract: type[Contract]
+) -> None:
+    """The request hash covers ``executable`` (it is in ``model_dump(exclude_none=True)``), so the
+    same key with a different application is a reuse, not a replay (Contract Pack v1.10.0)."""
+    agent, child = agent_and_view(bclient, home)
+
+    def report(name: str) -> Any:
+        return bclient.post(
+            f"{API}/child-view/requests", json={"type": APP, "executable": name},
+            headers={**child, "Idempotency-Key": KEY},
+        )  # fmt: skip
+
+    assert report("scratch.exe").status_code == 201
+    contract.assert_error(report("minecraft.exe"), 422, "IDEMPOTENCY_KEY_REUSED")
+    assert rows(db, agent.device_id) == 1
+
+
 def test_a_submission_that_loses_the_race_for_its_key_is_answered_as_the_replay(
     bclient: TestClient, business_app: Any, home: Household, db: sqlite3.Connection,
     contract: type[Contract],
@@ -249,3 +268,71 @@ def test_only_a_child_view_token_may_submit(
     contract.assert_error(bclient.post(url, json=body), 401, "UNAUTHENTICATED")
     assert rows(db, agent.device_id) == 0
     assert bclient.post(url, json=body, headers=child).status_code == 201  # positive control
+
+
+# ----------------------------------------------------------------------------- blocked application
+@pytest.mark.req("FR-063")
+def test_a_child_reports_a_blocked_application(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, contract: type[Contract]
+) -> None:
+    """Contract Pack v1.10.0: ``BLOCKED_APP`` with ``executable`` (assignment NT3)."""
+    agent, child = agent_and_view(bclient, home)
+    response = bclient.post(
+        f"{API}/child-view/requests",
+        json={"type": "BLOCKED_APP", "executable": "scratch.exe"},
+        headers=child,
+    )
+    body = contract.assert_matches(response, "ChildRequest", 201)
+    assert (body["type"], body["executable"], body["domain"]) == (
+        "BLOCKED_APP",
+        "scratch.exe",
+        None,
+    )
+    assert rows(db, agent.device_id) == 1
+
+
+APP = "BLOCKED_APP"
+
+
+@pytest.mark.parametrize(
+    ("body", "field", "issue"),
+    [
+        ({"type": APP}, "executable", "REQUIRED"),
+        ({"type": APP, "executable": "Scratch.exe"}, "executable", "INVALID_EXE_NAME"),
+        ({"type": APP, "executable": "C:\\Games\\x.exe"}, "executable", "INVALID_EXE_NAME"),
+        ({"type": APP, "executable": "scratch"}, "executable", "INVALID_EXE_NAME"),
+        ({"type": APP, "executable": "a.exe", "domain": "youtube.com"}, "domain", "NOT_ALLOWED"),
+        ({"type": "ADDITIONAL_TIME", "executable": "a.exe"}, "executable", "NOT_ALLOWED"),
+        (
+            {"type": "BLOCKED_SITE", "domain": "youtube.com", "executable": "a.exe"},
+            "executable",
+            "NOT_ALLOWED",
+        ),
+    ],
+)  # fmt: skip
+def test_an_application_report_outside_the_contract_is_refused(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, contract: type[Contract],
+    *, body: dict[str, Any], field: str, issue: str,
+) -> None:  # fmt: skip
+    agent, child = agent_and_view(bclient, home)
+    response = bclient.post(f"{API}/child-view/requests", json=body, headers=child)
+    contract.assert_error(response, 422, "VALIDATION_FAILED")
+    assert {"field": field, "issue": issue} in detail(response)
+    assert rows(db, agent.device_id) == 0
+
+
+def test_application_reports_have_their_own_cap(
+    bclient: TestClient, home: Household, contract: type[Contract]
+) -> None:
+    _, child = agent_and_view(bclient, home)
+
+    def report(name: str) -> Any:
+        return bclient.post(
+            f"{API}/child-view/requests", json={"type": "BLOCKED_APP", "executable": name},
+            headers=child,
+        )  # fmt: skip
+
+    for name in ("a.exe", "b.exe", "c.exe"):
+        assert report(name).status_code == 201
+    contract.assert_error(report("d.exe"), 409, "TOO_MANY_PENDING_REQUESTS")
+    assert submit(bclient, child, "BLOCKED_SITE", "youtube.com").status_code == 201

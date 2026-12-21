@@ -1,4 +1,4 @@
-"""Response models of the child-request routes (Contract Pack v1.8.0 ``ChildRequest``,
+"""Response models of the child-request routes (Contract Pack v1.10.0 ``ChildRequest``,
 ``ChildRequestPage``)."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from ogk.modules.child_requests.application.reads import RequestView
 from ogk.platform.web.pagination import CursorCodec, InvalidCursor
 from ogk.platform.web.timestamps import api_timestamp, optional_timestamp
 
-RequestTypeName = Literal["ADDITIONAL_TIME", "BLOCKED_SITE"]
+RequestTypeName = Literal["ADDITIONAL_TIME", "BLOCKED_SITE", "BLOCKED_APP"]
 RequestStatusName = Literal["PENDING", "APPROVED", "REJECTED", "EXPIRED"]
 CommandStatusName = Literal[
     "PENDING", "DELIVERED", "ACKNOWLEDGED", "EXECUTED", "FAILED", "EXPIRED", "SUPERSEDED"
@@ -31,6 +31,7 @@ class ChildRequest(BaseModel):
     device_id: uuid.UUID
     type: RequestTypeName
     domain: str | None
+    executable: str | None
     status: RequestStatusName
     created_at: str
     decided_at: str | None
@@ -53,6 +54,7 @@ def request_view(view: RequestView) -> ChildRequest:
             "device_id": request.device_id,
             "type": request.type,
             "domain": request.domain,
+            "executable": request.executable,
             "status": request.status,
             "created_at": api_timestamp(request.created_at),
             "decided_at": optional_timestamp(request.decided_at),

@@ -11,7 +11,8 @@ FR-065, FR-066, FR-073a, FR-134; research R-100; analysis H2, M1, M2).
    - approving ``ADDITIONAL_TIME``: the grant through ``commands.public.ChildRequestGrants``
      in this transaction; a device that is not ACTIVE is 409 ``TARGET_DEVICE_INACTIVE`` and the
      whole transaction rolls back, so the request stays pending and can still be rejected;
-   - approving ``BLOCKED_SITE`` records the decision only: no policy changes (FR-066);
+   - approving ``BLOCKED_SITE`` or ``BLOCKED_APP`` records the decision only: no policy changes
+     (FR-066; the parent adds an allow rule if they agree);
    - one ``CHILD_REQUEST_APPROVED`` / ``CHILD_REQUEST_REJECTED`` household record, target the
      child, ``{request_id, type, command_id}``: no note and no domain (the record outlives the
      request).

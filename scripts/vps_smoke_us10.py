@@ -17,7 +17,9 @@ operator types the admin password at its prompt; the password is never echoed or
    executed, and the request shows ``APPROVED`` with the grant ``EXECUTED``.
 3. Agent 1 reports ``m.example.com``: stored as ``example.com``; the parent rejects it with a
    note, which the child view shows. A second approval of the first request is 409
-   ``REQUEST_ALREADY_RESOLVED``.
+   ``REQUEST_ALREADY_RESOLVED``. Agent 1 then reports a blocked application
+   (``example-app.exe``); the parent rejects it, which makes no command, and the decision's
+   household-audit detail never carries the executable (checked offline, SC-like US11's SC-042).
 4. Agent 2 asks for more time; the parent revokes agent 2; the approval is 409
    ``TARGET_DEVICE_INACTIVE``, the request stays ``PENDING`` and is then rejected.
 5. Agent 1's fourth pending request of a type is 409 ``TOO_MANY_PENDING_REQUESTS``.
@@ -128,6 +130,7 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
     clock: Callable[[], dt.datetime] | None = None,
     settle: Callable[[], object] = lambda: time.sleep(2),
     connections: Callable[[], int | None] = lambda: None,
+    audit_details: Callable[[], list[str]] | None = None,
 ) -> None:
     now = clock or (lambda: dt.datetime.now(dt.UTC))
     run_id = secrets.token_hex(4)
@@ -255,6 +258,36 @@ def run(  # noqa: PLR0912, PLR0915 - one linear scenario, kept in order for the 
         code_is(r, CONFLICT, "REQUEST_ALREADY_RESOLVED"),
         got(r),
     )
+
+    # A blocked-application report (Contract Pack v1.10.0): the parent rejects it; rejection makes
+    # no command, and the decision's household-audit detail carries {request_id, type, command_id}
+    # and never the executable. The audit detail is not exposed over HTTP, so it is checked only
+    # offline when a DB-backed reader is injected (as US11's SC-042 check is).
+    before = audit_details() if audit_details is not None else []
+    r = child_call(first, "POST", {"type": "BLOCKED_APP", "executable": "example-app.exe"})
+    report.check(
+        "a child reports a blocked application (201)",
+        r.status_code == CREATED and r.json().get("executable") == "example-app.exe",
+        got(r),
+    )
+    app_request = str(r.json().get("id", "")) if r.status_code == CREATED else ""
+    r = decide(parent, app_request, "reject", NOTE)
+    rejected_app = read_request(parent, app_request)
+    report.check(
+        "the parent rejects the application report and no command is created",
+        r.status_code == OK
+        and rejected_app.get("status") == "REJECTED"
+        and rejected_app.get("grant_command") is None,
+        got(r),
+    )
+    if audit_details is not None:
+        fresh = audit_details()[len(before) :]
+        clean = all("example-app.exe" not in d and "executable" not in d for d in fresh)
+        report.check(
+            "the household audit detail of the decision carries no executable",
+            bool(fresh) and clean,
+            f"{len(fresh)} new record(s)",
+        )
 
     r = child_call(second, "POST", {"type": "ADDITIONAL_TIME"})
     need("agent 2 asks for more time (201)", r.status_code == CREATED, got(r))

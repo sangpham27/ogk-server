@@ -318,3 +318,30 @@ def test_an_administrator_and_a_missing_csrf_token_are_refused(
     )
     assert stored_status(db, request["id"]) == "PENDING"
     assert bclient.post(url, json={}, headers=home.session.headers()).status_code == 200
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+def test_an_application_report_decision_changes_no_policy(
+    bclient: TestClient, home: Household, db: sqlite3.Connection, contract: type[Contract],
+    *, decision: str,
+) -> None:  # fmt: skip
+    """Contract Pack v1.10.0: deciding ``BLOCKED_APP`` records the decision only, like a website."""
+    agent, child = agent_with_view(bclient, home)
+    response = bclient.post(
+        f"{API}/child-view/requests", json={"type": "BLOCKED_APP", "executable": "scratch.exe"},
+        headers=child,
+    )  # fmt: skip
+    request = response.json()
+    versions = db.execute("SELECT count(*) FROM policy_versions").fetchone()[0]
+    body = contract.assert_matches(
+        decide(bclient, home, request["id"], decision), "ChildRequest", 200
+    )
+    assert (body["status"], body["executable"], body["grant_command"]) == (
+        DECISIONS[decision], "scratch.exe", None,
+    )  # fmt: skip
+    assert db.execute("SELECT count(*) FROM policy_versions").fetchone()[0] == versions
+    assert commands_of(db, agent.device_id) == 0
+    (record,) = audit_entries(db, f"CHILD_REQUEST_{DECISIONS[decision]}")
+    assert json.loads(record["new_value"]) == {
+        "request_id": request["id"], "type": "BLOCKED_APP", "command_id": None,
+    }  # fmt: skip

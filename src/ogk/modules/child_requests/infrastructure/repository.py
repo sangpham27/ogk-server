@@ -31,6 +31,7 @@ _FIELDS = (
     "device_id",
     "type",
     "domain",
+    "executable",
     "status",
     "created_at",
     "decided_by_user_id",

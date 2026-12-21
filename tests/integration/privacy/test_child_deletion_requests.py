@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from ogk.modules.child_requests.public import RequestReferences
 from ogk.modules.privacy.application import server_deletion
 from ogk.platform.clock import FakeClock
+from tests._support.accounts import API
 from tests.acceptance.test_q13_q19_privacy import accepted, delete_child
 from tests.acceptance.test_q15_requests import (
     agent_with_view,
@@ -84,6 +85,30 @@ def test_the_job_deletes_the_childs_requests_in_chunks(
     )
     assert db.execute(dangling).fetchone()[0] == 0
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+@pytest.mark.req("FR-063")
+def test_a_resolved_blocked_app_request_goes_with_the_child(
+    business_app: Any, bclient: TestClient, home: Household, db: sqlite3.Connection
+) -> None:
+    """A ``BLOCKED_APP`` row (with its ``executable``) is deleted with the child like every other
+    request type (Contract Pack v1.10.0): the route 404s at once and the job removes the row."""
+    _, child = agent_with_view(bclient, home)
+    report = bclient.post(
+        f"{API}/child-view/requests",
+        json={"type": "BLOCKED_APP", "executable": "scratch.exe"},
+        headers=child,
+    )
+    assert report.status_code == 201, report.text
+    request_id = report.json()["id"]
+    assert decide(bclient, home, request_id, "reject").status_code == 200
+    assert get_request(bclient, home, request_id).status_code == 200  # positive control
+    assert delete_child(bclient, home).status_code == 202
+    assert get_request(bclient, home, request_id).status_code == 404
+    run(business_app)
+    assert requests_of(db, home.child_id) == 0
+    executables = "SELECT count(*) FROM child_requests WHERE executable IS NOT NULL"
+    assert db.execute(executables).fetchone()[0] == 0
 
 
 def test_an_activity_deletion_keeps_every_request(
