@@ -46,6 +46,8 @@ this.
     case, ending in `.exe`, no path; otherwise 422 `VALIDATION_FAILED`, field `executable`, issue
     `INVALID_EXE_NAME`). The server never rewrites it. `executable` is required for `BLOCKED_APP`
     and refused on the other types (issue `NOT_ALLOWED`); `domain` is refused on `BLOCKED_APP`.
+    Clients MUST send the executable in lower case (Windows process names are often mixed case);
+    the server refuses upper case with `INVALID_EXE_NAME` and never rewrites it.
   - `ChildRequest` gains `executable` (null for the other types).
   - Approving a `BLOCKED_APP` request records the decision only, like `BLOCKED_SITE`: no policy
     changes; the parent adds an allow rule if they agree. The cap of 3 live pending requests per

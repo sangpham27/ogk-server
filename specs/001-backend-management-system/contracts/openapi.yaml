@@ -1568,7 +1568,7 @@ components:
         executable:
           type: string
           maxLength: 128
-          description: The application the child reports (Contract Pack v1.10.0), a bare file name, lower case, ending in `.exe`, no path (the rule of application rules; issue INVALID_EXE_NAME). The server never rewrites it.
+          description: The application the child reports (Contract Pack v1.10.0), a bare file name, lower case, ending in `.exe`, no path (the rule of application rules; issue INVALID_EXE_NAME). The server never rewrites it. Clients MUST send the executable in lower case (Windows process names are often mixed case); the server refuses upper case with INVALID_EXE_NAME and never rewrites it.
       description: domain required iff type = BLOCKED_SITE, executable required iff type = BLOCKED_APP, each absent otherwise. No other field, and no free text, is accepted.
     DecisionRequest:
       type: object

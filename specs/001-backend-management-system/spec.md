@@ -1686,10 +1686,10 @@ time, reported usage, and staleness indication.
 
 ### User Story 10 - Child requests and parental decisions (Priority: P3)
 
-A child asks for more screen time or reports a website they believe was blocked by mistake; the
-parent reviews pending requests and approves or rejects them; the child always sees the outcome
-(brief NT3: every request is recorded and answered; F3: the parent dashboard lists the child's
-requests).
+A child asks for more screen time or reports a website or an application they believe was blocked
+by mistake; the parent reviews pending requests and approves or rejects them; the child always
+sees the outcome (brief NT3: every request is recorded and answered; F3: the parent dashboard
+lists the child's requests).
 
 **Why this priority**: Gives the child a voice (NT3) and is required by F3; builds on enrollment,
 the child view, policies and the US6 grant command.
@@ -1735,6 +1735,11 @@ resolved again.
    parent's pending list; a host refused for other domain inputs (an IP literal included) or with
    no registrable domain, a missing domain, or any field beyond the type and the domain is `422
    VALIDATION_FAILED` and records nothing.
+2a. **Given** an authorized child view, **When** the child reports a blocked application with an
+   executable file name, **Then** the request records that name unchanged under the FR-101 rule
+   (lower case, ending `.exe`, no path; never rewritten) and appears in the parent's pending list;
+   an upper-case or path-bearing name, a missing executable, a domain on this type, or any field
+   beyond the type and the executable is `422 VALIDATION_FAILED` and records nothing.
 3. **Given** a device that already has 3 pending requests of one type, **When** its child view
    submits a fourth of that type, **Then** `409 TOO_MANY_PENDING_REQUESTS` and nothing is
    recorded; a request of the other type, or from another device of the child, is accepted. The
@@ -2355,8 +2360,9 @@ each heading for traceability.
 #### Child Requests (input FR-011)
 
 - **FR-063**: An authorized child view MUST be able to submit requests of type "additional screen
-  time" or "incorrectly blocked website" (identifying the website); the request's device is the
-  child view's own device.
+  time", "incorrectly blocked website" (identifying the website), or "incorrectly blocked
+  application" (identified by its executable file name, lower case, per the FR-101 rule; the server
+  never rewrites it); the request's device is the child view's own device.
 - **FR-064**: Each request MUST record its child, parent, type, submission time, status, and — once
   resolved — the decision, deciding parent, and decision time.
 - **FR-064a**: A pending request MUST expire 30 days after submission. An expired request is
